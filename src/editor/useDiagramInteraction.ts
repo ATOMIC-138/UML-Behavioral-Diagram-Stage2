@@ -30,13 +30,10 @@ export type Selection =
   | { type: 'edge'; id: string; waypoint: number | null }
   | { type: 'region'; id: string };
 
-export interface ContextMenu {
-  /** Canvas-relative screen position. */
-  x: number;
-  y: number;
-  regionId: string;
-  collapse: boolean;
-}
+export type ContextMenu = { x: number; y: number } & (
+  | { regionId: string; collapse: boolean }
+  | { edgeId: string }
+);
 
 // `start` is in client coordinates. Edits are applied to the document captured
 // when the drag began, so intermediate positions leave no trace.
@@ -392,6 +389,14 @@ export function useDiagramInteraction(
       if (edge.isRedirected) notify('這是收合後改接的連線，展開區域後才能編輯路徑。');
     },
 
+    onEdgeContextMenu(event, edge) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!doc || mode !== 'select') return;
+      setSelection({ type: 'edge', id: edge.id, waypoint: null });
+      setMenu({ ...canvasPoint(event), edgeId: edge.id });
+    },
+
     onEdgeDoubleClick(event, edge) {
       event.stopPropagation();
       const drawn = drawEdges(graph).find((item) => item.edge.id === edge.id);
@@ -426,7 +431,7 @@ export function useDiagramInteraction(
   };
 
   const runMenuAction = () => {
-    if (menu) toggleCollapse(menu.regionId, menu.collapse);
+    if (menu && 'regionId' in menu) toggleCollapse(menu.regionId, menu.collapse);
   };
 
   return {
@@ -442,6 +447,7 @@ export function useDiagramInteraction(
     selection,
     setSelection,
     menu,
+    closeMenu: () => setMenu(null),
     toggleCollapse,
     runMenuAction,
     remove,

@@ -1,0 +1,54 @@
+{
+  "nodes": [
+    { "id": "idle", "label": "Idle" },
+    { "id": "checked", "label": "Checked" },
+    { "id": "queued", "label": "Queued" },
+    { "id": "reserved", "label": "Reserved" },
+    { "id": "dispatched", "label": "Dispatched" },
+    { "id": "acknowledged", "label": "Acknowledged" },
+    { "id": "done", "label": "Done" }
+  ],
+  "edges": [
+    {
+      "id": "guarded", "source": "idle", "target": "checked", "label": "Check request",
+      "interaction": {
+        "condition": { "trigger": "requestReceived", "guard": "request.isValid" },
+        "action": {
+          "precode": "auditStart()",
+          "name": "checkRequest",
+          "behavior": "validate(request)",
+          "postcode": "auditEnd()"
+        }
+      }
+    },
+    {
+      "id": "missing", "source": "checked", "target": "queued",
+      "interaction": { "action": { "name": "enqueue" } }
+    },
+    {
+      "id": "signature", "source": "queued", "target": "reserved",
+      "interaction": {
+        "condition": { "trigger": "workerAvailable" },
+        "action": { "name": "reserve", "behavior": "reserve(itemId: ItemId, quantity: number): Reservation" }
+      }
+    },
+    {
+      "id": "process-reference", "source": "reserved", "target": "dispatched",
+      "interaction": {
+        "action": { "name": "dispatch", "behavior": "DispatchProcess" }
+      }
+    },
+    {
+      "id": "inherited", "source": "dispatched", "target": "acknowledged",
+      "interaction": {
+        "condition": {
+          "trigger": "deliveryConfirmed",
+          "guard": "receipt.valid",
+          "inheritedEnablingConditions": ["dispatchEnabled", "account.active"]
+        },
+        "action": { "name": "acknowledge" }
+      }
+    },
+    { "id": "legacy", "source": "acknowledged", "target": "done", "label": "archive [legacy] / close" }
+  ]
+}
