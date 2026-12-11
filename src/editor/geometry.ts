@@ -7,6 +7,8 @@ import {
   formatTransitionLabel,
   type ClipShape,
 } from './umlGeometry';
+import type { LabelStyle } from '../types/transitionLabel';
+import { augmentedLabelFields } from './transitionLabelGeometry';
 
 /** screen = world * scale + (x, y) */
 export interface Viewport {
@@ -32,6 +34,8 @@ export interface DrawnEdge {
   labelLines?: string[];
   /** World-space bounding box of the white-backed transition label. */
   labelBox?: Box;
+  /** Group L label style (see ./transitionLabelGeometry); absent for Stage 2 labels. */
+  labelStyle?: Required<LabelStyle>;
 }
 
 const MIN_FIT_SCALE = 0.02;
@@ -181,6 +185,8 @@ export function drawEdges(graph: VisibleGraph): DrawnEdge[] {
         ? clampPointToBarOutline(target, path[path.length - 1])
         : clipToOutline(target, path[path.length - 1] ?? boxCenter(source));
     const points = [start, ...path, end];
+    const augmented = augmentedLabelFields(edge, points);
+    if (augmented) return [{ edge, waypoints, points, ...augmented }];
     const labelText = formatTransitionLabel(edge);
     const labelLayout = labelText ? computeEdgeLabelBox(points, labelText, edge.labelOffset) : null;
     if (labelLayout) {

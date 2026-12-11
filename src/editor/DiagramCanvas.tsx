@@ -18,6 +18,10 @@ export interface CanvasHandlers {
   onEdgePointerDown(event: PointerEvent, edge: VisibleEdge): void;
   onEdgeDoubleClick(event: MouseEvent, edge: VisibleEdge): void;
   onWaypointPointerDown(event: PointerEvent, edge: VisibleEdge, waypoints: Point[], index: number): void;
+  /** Group L transition labels (optional; see ui/useTransitionLabels). `center` is in world space. */
+  onLabelPointerDown?(event: PointerEvent, edge: VisibleEdge, center: Point): void;
+  onLabelDoubleClick?(event: MouseEvent, edge: VisibleEdge): void;
+  onLabelContextMenu?(event: MouseEvent, edge: VisibleEdge): void;
   onWaypointContextMenu(event: MouseEvent, edge: VisibleEdge, index: number): void;
 }
 

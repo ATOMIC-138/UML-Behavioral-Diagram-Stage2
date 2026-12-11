@@ -5,6 +5,7 @@
  * - UnderlyingGraph holds complete original hierarchy, coordinates, and waypoints.
  * - VisibleGraph is a pure projection derived from UnderlyingGraph + collapsed states.
  */
+import type { TransitionLabelFields } from './transitionLabel';
 
 export interface Point {
   x: number;
@@ -75,7 +76,7 @@ export interface StateNode {
   interaction?: string;
 }
 
-export interface TransitionEdge {
+export interface TransitionEdge extends TransitionLabelFields {
   id: string;
   source: string;
   target: string;
@@ -143,7 +144,7 @@ export interface ExternalNodeInput
   height?: number;
 }
 
-export interface ExternalEdgeInput extends Pick<TransitionEdge, 'triggers' | 'guard' | 'effect' | 'sourceText' | 'sourceInteractionId' | 'labelOffset'> {
+export interface ExternalEdgeInput extends Pick<TransitionEdge, 'triggers' | 'guard' | 'effect' | 'sourceText' | 'sourceInteractionId' | 'labelOffset'>, TransitionLabelFields {
   id?: string;
   source: string;
   target: string;
@@ -187,7 +188,7 @@ export interface VisibleNode {
   anonymous?: boolean;
 }
 
-export interface VisibleEdge {
+export interface VisibleEdge extends TransitionLabelFields {
   id: string;
   /** Semantic source/target in UnderlyingGraph (never mutated by collapse). */
   originalSource: string;

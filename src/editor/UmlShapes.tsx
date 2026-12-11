@@ -13,6 +13,7 @@ import type { VisibleEdge, VisibleGraph, VisibleNode, VisibleRegion } from '../t
 import type { StateEligibility, StateId } from '../types/hierarchy';
 import type { CanvasHandlers } from './DiagramCanvas';
 import { boxCenter, contentBoxes, polylinePath, type Box, type DrawnEdge } from './geometry';
+import { AugmentedEdgeLabel, labelEvents } from './TransitionLabelShape';
 import {
   barBounds,
   computeNodeLabelBox,
@@ -553,13 +554,15 @@ function RegionNames({ graph }: UmlDiagramProps) {
 // --- 7. transition labels ---------------------------------------------------
 
 function EdgeLabels({ edges, interaction }: UmlDiagramProps) {
-  return edges.map(({ edge, labelLines, labelBox }) =>
-    labelLines && labelBox ? (
+  return edges.map(({ edge, labelLines, labelBox, labelStyle }) =>
+    labelLines && labelBox && labelStyle ? (
+      <AugmentedEdgeLabel key={edge.id} edge={edge} lines={labelLines} box={labelBox} style={labelStyle} interaction={interaction} />
+    ) : labelLines && labelBox ? (
       <g
         key={edge.id}
         className={classes('edge-label', interaction?.selectedEdgeId === edge.id && 'selected')}
         data-edge-label-id={edge.id}
-        onPointerDown={interaction && ((event) => interaction.handlers.onEdgePointerDown(event, edge))}
+        {...labelEvents(edge, labelBox, interaction)}
       >
         <rect {...labelBox} rx={3} fill={UML_THEME.surface} />
         <Lines

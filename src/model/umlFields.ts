@@ -6,6 +6,7 @@ import type {
   InternalTransition,
   StateBehaviors,
 } from '../types/graph';
+import { transitionLabelFields } from './transitionLabelFields';
 
 type RecordValue = Record<string, unknown>;
 export function record(value: unknown, field: string): RecordValue {
@@ -51,6 +52,7 @@ function transition(raw: RecordValue): Omit<InternalTransition, 'id'> {
 export function edgeFields(raw: RecordValue): Partial<TransitionEdge> {
   const out: Partial<TransitionEdge> = transition(raw);
   if (raw.labelOffset !== undefined) out.labelOffset = point(raw.labelOffset, 'labelOffset');
+  Object.assign(out, transitionLabelFields(raw));
   return out;
 }
 function common(raw: RecordValue) {
