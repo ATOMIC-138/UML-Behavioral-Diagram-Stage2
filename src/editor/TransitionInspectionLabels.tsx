@@ -1,4 +1,6 @@
-import type { Point, TransitionInteraction } from '../types/graph';
+import type { AugmentedInteraction } from '../types/transitionLabel';
+import { inspectInteraction } from './behaviorMenuModel';
+import type { Point } from '../types/graph';
 import type { Box } from './geometry';
 
 const CONDITION_LEFT = -64;
@@ -51,15 +53,16 @@ export function TransitionInspectionLabels({
   points,
   nodes,
 }: {
-  interaction: TransitionInteraction;
+  interaction: AugmentedInteraction;
   points: Point[];
   nodes: readonly Box[];
 }) {
-  const { condition, action } = interaction;
-  const inherited = condition?.inheritedEnablingConditions?.filter((value) => value.trim()) ?? [];
+  const { condition } = interaction;
+  const action = inspectInteraction(interaction);
+  const inherited = condition?.inheritedGuards?.filter((value) => value.trim()) ?? [];
   const conditionLines = [
-    `Trigger: ${display(condition?.trigger)}`,
-    `Guard: ${display(condition?.guard)}`,
+    `Trigger: ${display(condition.triggers.join(', '))}`,
+    `Guard: ${display(condition.localGuard)}`,
   ];
   if (inherited.length > 0) {
     conditionLines.push('Inherited enabling conditions:', ...inherited.map((value) => `• ${value}`));

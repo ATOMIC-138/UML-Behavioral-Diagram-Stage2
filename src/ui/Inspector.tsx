@@ -260,7 +260,10 @@ function TransitionForm({
         onChange={(triggers) => set({ triggers })}
       />
       <TextField label="Guard" value={edge.guard} onChange={(guard) => set({ guard })} />
-      <TextField label="Effect" value={edge.effect} onChange={(effect) => set({ effect })} />
+      <label className="field">
+        <span>Effect</span>
+        <textarea rows={2} value={edge.effect ?? ''} onChange={(event) => set({ effect: event.target.value || undefined })} />
+      </label>
       <TextField label="標籤文字" value={edge.label} onChange={(label) => set({ label })} />
       <p className="hint">填了 Triggers、Guard 或 Effect 時，圖上顯示它們的組合，不顯示標籤文字。</p>
       {edge.sourceText !== undefined && (

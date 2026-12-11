@@ -9,6 +9,7 @@ Following the Combined Task 2 — Stage 2 specification, **UML Behavioral Diagra
 | **State Machine Diagram** (Host Base) | Groups M&N (`ATOMIC-138/AI-Integration-of-Group-M-N` @ `5f88282`) | Sugiyama crossing-minimizing layout (LR / TB), 14 UML element types (10 pseudostates), orthogonal regions with dashed separators, hierarchical collapse/expand, non-blocking UML 2.5.1 diagnostics, 8 presets, JSON/SVG export, plus Stage 2 browser `Save Layout` and Process Algebra metadata round-trip |
 | **Sequence Diagram** | Groups J&K (`ginoisisgood-droid/AI-Integration-of-Group-J-K` @ `ce23186`, incl. assigned Group J `29f137e` notation geometry) | Optimal lifeline ordering (`exhaustive` / local search), full UML 2.5.1 rendering (Group J `29f137e` filled/open arrowheads & `25×10` pentagon operator tabs, 8 arrow types, actor/stereotype lifelines, activation bars, 12 combined fragments, draggable `6 4` dashed operand dividers & guards, `ref` frames), `nesting.js` nested-fragment refinement, **Pretty Sequence JSON adapter** (`web/pretty/adapter.js`), 7 bundled presets, plus Stage 2 zoom & `Fit to View` |
 | **Activity Diagram** | Groups Q&T (`5243549/GroupQT-Diagrams` @ `3813259`, `claude/laughing-johnson-ohsei3`) | Swimlane-aware Sugiyama layout + PrettyAD structured layout, 17 UML node shapes, pins, interruptible/structured regions, notes, 30 Process Algebra examples + 3 graph presets, undo/redo, live quality metrics, JSON/SVG/PNG export |
+| **State Machine Transition Labels** (add-on) | Group L (`shibawei0115/dynamic-sequence-diagrams` `feat/merged-transition-label` @ `d92c82c`) | Interaction editing, behavior display modes, label format & line breaks, drag along transition, label menu; see [docs/groupL/transition-labels.md](docs/groupL/transition-labels.md) |
 
 ---
 
@@ -81,24 +82,3 @@ Not ported: IP's server-side validation (this SPA has no backend; validation run
 2. **Undo / Redo Parity**: Activity Diagram supports full Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), whereas State Machine and Sequence editors do not yet implement command history stacks (preserved as documented Stage 1 limitations).
 3. **Activity Engine ES-Module Migration**: Activity Diagram's 18 classic UMD/global scripts are loaded cleanly and natively into the SPA via `src/activity/loadActivityEngine.ts` (zero iframes, full DOM/keyboard cleanup). Migrating them into typed TypeScript ES modules would provide end-to-end static typing across all three engines.
 4. **Unified Project-Level Multi-Diagram Storage**: Each diagram currently persists independently in browser `localStorage` (`smd:layout:*`, `dsd:layout:*`, and Q&T storage) plus individual JSON files. A future project container could bundle all three diagrams into a single workspace file or shared backend API.
-
-## Group C – Stage 2 Integration
-
-### Integrated Features
-- Member 1: Transition Condition and Action hover inspection.
-- Member 2: Behavior context menu and interaction name editing.
-- Member 3: Reference Registry and process definition management.
-- Member 4: Reference windows and nested references.
-
-### Verification
-- State Machine Diagram: Passed.
-- Sequence Diagram: Passed.
-- Activity Diagram: Passed.
-- Interaction name editing and JSON persistence: Passed.
-- Reference creation, editing and nested reference opening: Passed.
-- Build and automated tests: Passed.
-
-### Known Limitations
-- Process algebra parsing supports simplified sequential expressions only.
-- Reference definitions are stored in browser localStorage.
-- Open reference windows do not automatically synchronize changes.

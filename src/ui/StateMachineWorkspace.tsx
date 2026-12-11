@@ -1,3 +1,4 @@
+import { useTransitionLabels } from './useTransitionLabels';
 /** The whole state machine editor, adapted for the Stage 2 unified shell. */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { backend } from '../editor/backend';
@@ -146,6 +147,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       setDoc((previous) => previous ? reconcileHierarchyEdit(previous, next) : next);
     }, []);
     const editor = useDiagramInteraction(doc, applyEditorDocument, notify, direction, isActive && !fileDialog, modification);
+    const labels = useTransitionLabels({ doc, setDoc, editor, notify, isModifying });
     const lastMetrics = useRef<LayoutMetrics | null>(null);
     const didInit = useRef(false);
 
@@ -534,10 +536,11 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
               selection={editor.selection}
               mode={editor.mode}
               pendingSource={editor.pendingSource}
-              handlers={editor.handlers}
+              handlers={labels.canvasHandlers}
               activeRegionId={modification.activeRegionId}
               eligibility={modification.eligibility}
             />
+            {labels.canvasOverlay}
             {!doc && <p className="canvas-hint">建立新圖、開啟 JSON 或載入範例</p>}
             {isModifying && (
               <ul className="modification-legend" aria-label="Modification Mode">
@@ -648,6 +651,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           />
         )}
 
+        {labels.dialogs}
         {savedModalOpen && (
           <div className="unified-modal-backdrop" role="dialog" aria-modal="true" aria-label="開啟已儲存的狀態機">
             <div className="unified-modal">

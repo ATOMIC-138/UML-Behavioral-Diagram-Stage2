@@ -288,7 +288,8 @@ describe('Inspector', () => {
 
   it('shows trigger, guard and effect of a transition', () => {
     const html = inspect('edge', 'go');
-    for (const value of ['go', 'ready', 'log']) expect(html).toContain(`value="${value}"`);
+    for (const value of ['go', 'ready']) expect(html).toContain(`value="${value}"`);
+    expect(html).toContain('<textarea rows="2">log</textarea>');
   });
 
   it('keeps a state with parallel regions a composite state', () => {

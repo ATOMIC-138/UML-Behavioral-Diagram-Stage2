@@ -94,6 +94,7 @@ py scripts/run_checks.py
 - State Machine 與 Sequence 可從圖表 JSON 的 `meta.source` 和 `meta.context` 讀取附帶的程序代數與互動定義。現有 Pretty Sequence 匯入會保留其程序代數與互動定義。Activity 也可直接使用現有的「程序代數…」建圖功能。
 - Sequence 目標需要互動定義中的發送者與接收者（`from`/`to` 或 `sender`/`receiver`）。缺少資料、修改圖的行為後來源已過期，或用到限制外的語法時，畫面會顯示原因。
 - Pretty Sequence 的 Workflow 範例含有進階迴圈語法。在循序圖編輯器中可正常使用，跨圖轉換目前只支援 Task 2 規定的子集。
+- 轉成 State Machine 時，`pre` 是進入動作的轉移效果，`post` 是動作完成後離開的轉移效果。同一條轉移先執行來源動作的 `post`，再執行目標動作的 `pre`。
 - 轉換核心來自 [Groups R&S 的 Process Algebra Converter](https://github.com/noobist-saiko/process-algebra-converter/tree/7c0754a75b68f736536f22c6d4d2441b0ea5d81e/src)，已納入 `src/conversion/core`。合組專案的 TypeScript 設定要求移除一個未使用的區域變數。
 
 ---

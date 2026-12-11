@@ -1,3 +1,4 @@
+import { TransitionInspectionLabels } from './TransitionInspectionLabels';
 /**
  * UML 2.5 drawing of a VisibleGraph, ported from Group N's SVG renderer
  * (yyyunx/pretty-state-machine-diagrams, src/renderer/renderer.py).
@@ -9,11 +10,11 @@
  * is complete on its own; src/index.css only adds editor states on top. Without
  * `interaction` the output is the exported picture: no handlers or hit areas.
  */
-import { TransitionInspectionLabels } from './TransitionInspectionLabels';
 import type { VisibleEdge, VisibleGraph, VisibleNode, VisibleRegion } from '../types/graph';
 import type { StateEligibility, StateId } from '../types/hierarchy';
 import type { CanvasHandlers } from './DiagramCanvas';
 import { boxCenter, contentBoxes, polylinePath, type Box, type DrawnEdge } from './geometry';
+import { AugmentedEdgeLabel, labelEvents } from './TransitionLabelShape';
 import {
   barBounds,
   computeNodeLabelBox,
@@ -242,7 +243,7 @@ function Edges({ edges, interaction }: UmlDiagramProps) {
         onPointerDown={interaction && ((event) => interaction.handlers.onEdgePointerDown(event, edge))}
         onDoubleClick={interaction && ((event) => interaction.handlers.onEdgeDoubleClick(event, edge))}
         onContextMenu={interaction && ((event) => interaction.handlers.onEdgeContextMenu?.(event, edge))}
-        > 
+      >
         {interaction && <title>{edgeTitle(edge)}</title>}
         <path
           className="edge-line"
@@ -554,38 +555,43 @@ function RegionNames({ graph }: UmlDiagramProps) {
 
 // --- 7. transition labels ---------------------------------------------------
 
-function EdgeLabels({ graph, edges, interaction }: UmlDiagramProps) {
-  return edges.map(({ edge, points, labelLines, labelBox }) => (
-    <g
-      key={edge.id}
-      className={classes('edge-label', interaction?.selectedEdgeId === edge.id && 'selected')}
-      data-edge-label-id={edge.id}
-      onPointerDown={interaction && ((event) => interaction.handlers.onEdgePointerDown(event, edge))}
-      onContextMenu={interaction && ((event) => interaction.handlers.onEdgeContextMenu?.(event, edge))}
-    >
-      {labelLines && labelBox && (
-        <>
-          <rect {...labelBox} rx={3} fill={UML_THEME.surface} />
-          <Lines
-            x={labelBox.x + labelBox.width / 2}
-            y={labelBox.y + 12}
-            lines={labelLines}
-            size={10.5}
-            lineHeight={12}
-            color={UML_THEME.line}
-          />
-        </>
-      )}
+function EdgeLabels(props: UmlDiagramProps) {
+  const { graph, edges, interaction } = props;
+  return <>
+    <MainLabels {...props} />
+    {interaction && edges.map(({ edge, points, labelBox }) =>
+      edge.interaction && points.length > 0 ? (
+        <g key={edge.id} onContextMenu={event => interaction.handlers.onEdgeContextMenu?.(event, edge)}>
+          <TransitionInspectionLabels interaction={edge.interaction} points={points}
+            nodes={labelBox ? [...graph.nodes, labelBox] : graph.nodes} />
+        </g>
+      ) : null)}
+  </>;
+}
 
-      {interaction && edge.interaction && points.length > 0 && (
-        <TransitionInspectionLabels
-          interaction={edge.interaction}
-          points={points}
-          nodes={graph.nodes}
+function MainLabels({ edges, interaction }: UmlDiagramProps) {
+  return edges.map(({ edge, labelLines, labelBox, labelStyle }) =>
+    labelLines && labelBox && labelStyle ? (
+      <AugmentedEdgeLabel key={edge.id} edge={edge} lines={labelLines} box={labelBox} style={labelStyle} interaction={interaction} />
+    ) : labelLines && labelBox ? (
+      <g
+        key={edge.id}
+        className={classes('edge-label', interaction?.selectedEdgeId === edge.id && 'selected')}
+        data-edge-label-id={edge.id}
+        {...labelEvents(edge, labelBox, interaction)}
+      >
+        <rect {...labelBox} rx={3} fill={UML_THEME.surface} />
+        <Lines
+          x={labelBox.x + labelBox.width / 2}
+          y={labelBox.y + 12}
+          lines={labelLines}
+          size={10.5}
+          lineHeight={12}
+          color={UML_THEME.line}
         />
-      )}
-    </g>
-  ));
+      </g>
+    ) : null,
+  );
 }
 
 const LAYERS = [

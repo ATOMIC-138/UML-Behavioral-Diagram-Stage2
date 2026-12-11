@@ -1,3 +1,4 @@
+import { transitionLabelFields } from '../../src/model/transitionLabelFields';
 import { describe, expect, it } from 'vitest';
 import { behaviorInspection, renameInteraction } from '../../src/editor/behaviorMenuModel';
 import { openPreset, presets } from '../../src/editor/presets';
@@ -16,7 +17,7 @@ describe('Group C behavior context menu', () => {
   it('reads the same interaction data as hover inspection', () => {
     const doc = loadDemo();
     const edge = doc.edges.find(
-      e => e.interaction?.action?.name === 'checkRequest'
+      e => e.interaction?.behavior?.name === 'checkRequest'
     )!;
 
     expect(edge).toBeDefined();
@@ -33,12 +34,9 @@ describe('Group C behavior context menu', () => {
       target: 's2',
       waypoints: [],
       interaction: {
-        action: {
-          precode: 'prepare()',
-          name: 'checkRequest',
-          behavior: 'validate(request)',
-          postcode: 'finish()',
-        },
+        condition: { triggers: [] },
+        wrapper: { precode: 'prepare()', postcode: 'finish()' },
+        behavior: { name: 'checkRequest', signature: 'validate(request)' },
       },
     };
 
@@ -53,7 +51,7 @@ describe('Group C behavior context menu', () => {
   it('renames the interaction without changing other fields', () => {
     const doc = loadDemo();
     const edge = doc.edges.find(
-      e => e.interaction?.action?.name === 'checkRequest'
+      e => e.interaction?.behavior?.name === 'checkRequest'
     )!;
 
     const updated = renameInteraction(doc, edge.id, 'New Request');
@@ -61,20 +59,20 @@ describe('Group C behavior context menu', () => {
 
     expect(changed.interaction).toEqual({
       ...edge.interaction,
-      action: {
-        ...edge.interaction?.action,
+      behavior: {
+        ...edge.interaction?.behavior,
         name: 'New Request',
       },
     });
 
     expect(behaviorInspection(changed).name).toBe('New Request');
-    expect(edge.interaction?.action?.name).toBe('checkRequest');
+    expect(edge.interaction?.behavior?.name).toBe('checkRequest');
   });
 
   it('preserves the renamed interaction after saving and reopening', () => {
     const doc = loadDemo();
     const edge = doc.edges.find(
-      e => e.interaction?.action?.name === 'checkRequest'
+      e => e.interaction?.behavior?.name === 'checkRequest'
     )!;
 
     const updated = renameInteraction(doc, edge.id, 'Saved Request');
@@ -82,7 +80,7 @@ describe('Group C behavior context menu', () => {
     const reopened = openSavedDocument(json).doc;
     const restored = reopened.edges.find(e => e.id === edge.id)!;
 
-    expect(restored.interaction?.action?.name).toBe('Saved Request');
+    expect(restored.interaction?.behavior?.name).toBe('Saved Request');
     expect(behaviorInspection(restored).name).toBe('Saved Request');
   });
 
@@ -92,7 +90,7 @@ describe('Group C behavior context menu', () => {
       source: 's1',
       target: 's2',
       waypoints: [],
-      augmentedInteraction: {
+      ...transitionLabelFields({ augmentedInteraction: {
         behavior: {
           name: 'Check',
           definition: {
@@ -100,7 +98,7 @@ describe('Group C behavior context menu', () => {
             value: 'ValidateOrder',
           },
         },
-      },
+      } }),
     };
 
     expect(behaviorInspection(edge)).toMatchObject({

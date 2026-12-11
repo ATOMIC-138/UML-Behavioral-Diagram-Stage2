@@ -1,4 +1,3 @@
-
 /**
  * Shared Graph, Layout, Metrics, and Serialization contracts.
  *
@@ -6,6 +5,7 @@
  * - UnderlyingGraph holds complete original hierarchy, coordinates, and waypoints.
  * - VisibleGraph is a pure projection derived from UnderlyingGraph + collapsed states.
  */
+import type { TransitionLabelFields } from './transitionLabel';
 
 export interface Point {
   x: number;
@@ -57,42 +57,6 @@ export interface UmlDiagnostic {
   elementId?: string;
 }
 
-/** Group C: Condition and action hover inspection. */
-export interface TransitionInteraction {
-  readonly condition?: {
-    readonly trigger?: string;
-    readonly guard?: string;
-    readonly inheritedEnablingConditions?: readonly string[];
-  };
-  readonly action?: {
-    readonly precode?: string;
-    readonly name?: string;
-    readonly behavior?: string;
-    readonly postcode?: string;
-  };
-}
-
-/** Group C: Structured interaction and reference information. */
-export interface AugmentedInteraction {
-  condition?: {
-    trigger?: string;
-    guard?: string;
-    inheritedGuards?: string[];
-  };
-  wrapper?: {
-    precode?: string;
-    postcode?: string;
-  };
-  behavior?: {
-    name?: string;
-    smdName?: string;
-    definition?: {
-      kind: 'reference' | 'callSignature';
-      value: string;
-    };
-  };
-}
-
 export interface StateNode {
   id: string;
   label?: string;
@@ -112,7 +76,7 @@ export interface StateNode {
   interaction?: string;
 }
 
-export interface TransitionEdge {
+export interface TransitionEdge extends TransitionLabelFields {
   id: string;
   source: string;
   target: string;
@@ -125,8 +89,6 @@ export interface TransitionEdge {
   sourceText?: string;
   sourceInteractionId?: string;
   labelOffset?: Point;
-  interaction?: TransitionInteraction;
-  augmentedInteraction?: AugmentedInteraction;
 }
 
 export interface RegionNode {
@@ -140,7 +102,7 @@ export interface RegionNode {
   collapsed: boolean;
   /** Position of the circular proxy node when collapsed; defaults to region center. */
   collapsedPosition?: Point;
-  /** Radius of the circular proxy node when collapsed; defaults to 36. */
+  /** Radius of the circular proxy node when collapsed. */
   collapsedRadius?: number;
   role?: RegionRole;
   behaviors?: StateBehaviors;
@@ -182,22 +144,14 @@ export interface ExternalNodeInput
   height?: number;
 }
 
-export interface ExternalEdgeInput
-  extends Pick<
-    TransitionEdge,
-    'triggers' | 'guard' | 'effect' | 'sourceText' | 'sourceInteractionId' | 'labelOffset' | 'interaction' | 'augmentedInteraction'
-  > {
+export interface ExternalEdgeInput extends Pick<TransitionEdge, 'triggers' | 'guard' | 'effect' | 'sourceText' | 'sourceInteractionId' | 'labelOffset'>, TransitionLabelFields {
   id?: string;
   source: string;
   target: string;
   label?: string;
 }
 
-export interface ExternalRegionInput
-  extends Pick<
-    RegionNode,
-    'role' | 'behaviors' | 'internalTransitions' | 'anonymous' | 'separatorSegments'
-  > {
+export interface ExternalRegionInput extends Pick<RegionNode, 'role' | 'behaviors' | 'internalTransitions' | 'anonymous' | 'separatorSegments'> {
   id: string;
   label?: string;
   parent?: string | null;
@@ -234,7 +188,7 @@ export interface VisibleNode {
   anonymous?: boolean;
 }
 
-export interface VisibleEdge {
+export interface VisibleEdge extends TransitionLabelFields {
   id: string;
   /** Semantic source/target in UnderlyingGraph (never mutated by collapse). */
   originalSource: string;
@@ -252,8 +206,6 @@ export interface VisibleEdge {
   sourceText?: string;
   sourceInteractionId?: string;
   labelOffset?: Point;
-  interaction?: TransitionInteraction;
-  augmentedInteraction?: AugmentedInteraction;
 }
 
 export interface VisibleRegion {

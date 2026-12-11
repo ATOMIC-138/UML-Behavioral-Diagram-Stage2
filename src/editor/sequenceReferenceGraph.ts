@@ -20,9 +20,7 @@ export function sequenceReferenceGraph(definition: ProcessDefinition, modelId: s
     nodes: Array.from({ length: steps.length + 1 }, (_, i) => ({ id: `s${i}`, label: `S${i + 1}` })),
     edges: steps.map((step, i) => ({
       id: `e${i}`, source: `s${i}`, target: `s${i + 1}`, label: step.label,
-      ...(step.reference ? { augmentedInteraction: { behavior: {
-        definition: { kind: 'reference', value: step.reference },
-      } } } : {}),
+      ...(step.reference ? { interaction: { condition: { triggers: [] }, wrapper: {}, behavior: { paRef: step.reference } } } : {}),
     })),
   });
 }

@@ -126,8 +126,9 @@ export function flowDocument(
   if (exits.length) attach(exits, add('complete', null));
   const meta = { name: project.name, source: project.source, context: project.context };
   if (smd) {
+    const nodesWithOutgoingEdges = new Set(edges.map(({ source }) => source));
     const smNodes: ExternalNodeInput[] = nodes.map((node) => {
-      const { id, label, regionId, interaction: name, pre, post } = node;
+      const { id, label, regionId, interaction: name, post } = node;
       const common = { id, label, regionId, interaction: name };
       switch (node.kind) {
         case 'action':
@@ -135,7 +136,8 @@ export function flowDocument(
           return {
             ...common, umlKind: node.reference ? 'submachine' : 'state',
             ...(node.reference ? { submachine: { id: node.reference, displayName: node.reference } } : {}),
-            ...(pre || post ? { behaviors: { entry: pre ? [pre] : undefined, exit: post ? [post] : undefined } } : {}),
+            // A terminating submachine has no transition on which to show its post.
+            ...(post && !nodesWithOutgoingEdges.has(id) ? { behaviors: { exit: [post] } } : {}),
           };
         case 'complete':
           return { ...common, umlKind: 'final' };
@@ -145,7 +147,22 @@ export function flowDocument(
           return { ...common, umlKind: 'pseudostate', pseudostateKind: pseudo[node.kind] };
       }
     });
-    return { ...openExternalGraph({ nodes: smNodes, edges, regions, meta }).doc, format: 'state-machine-diagram' };
+    const nodesById = new Map(nodes.map((node) => [node.id, node]));
+    const smEdges = edges.map((edge) => {
+      const post = nodesById.get(edge.source)?.post;
+      const pre = nodesById.get(edge.target)?.pre;
+      // A shared transition finishes the source action before preparing the target.
+      let effect = post || pre;
+      if (post && pre) {
+        const lastPostLine = post.trimEnd().split('\n').at(-1) ?? '';
+        // Separate the snippets on a new line if the post may end with a line comment.
+        let separator = lastPostLine.endsWith(';') ? ' ' : '; ';
+        if (lastPostLine.includes('//')) separator = '\n; ';
+        effect = `${post}${separator}${pre}`;
+      }
+      return effect ? { ...edge, effect } : edge;
+    });
+    return { ...openExternalGraph({ nodes: smNodes, edges: smEdges, regions, meta }).doc, format: 'state-machine-diagram' };
   }
 
   return {

@@ -1,0 +1,129 @@
+/* Group L transition labels (shibawei0115/dynamic-sequence-diagrams @ d92c82c). Scoped to the label UI only. */
+.label-inspector-bar {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.6rem;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  font-size: 0.85rem;
+}
+
+.label-inspector-bar .inline-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.sm-transition-label-ui .modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.sm-transition-label-ui .modal-card {
+  width: min(560px, 95vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.2);
+}
+
+.sm-transition-label-ui .modal-card.compact {
+  width: min(380px, 92vw);
+}
+
+.sm-transition-label-ui .modal-header,
+.sm-transition-label-ui .modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.sm-transition-label-ui .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.sm-transition-label-ui .modal-body fieldset {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.sm-transition-label-ui .modal-body label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.sm-transition-label-ui .modal-body input,
+.sm-transition-label-ui .modal-body textarea,
+.sm-transition-label-ui .modal-body select {
+  font: inherit;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+.sm-transition-label-ui .inline-row {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.sm-transition-label-ui .inline-row input {
+  flex: 1;
+}
+
+.sm-transition-label-ui .inherited-box {
+  background: #f8fafc;
+  border: 1px dashed #94a3b8;
+  border-radius: 6px;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.82rem;
+}
+
+.sm-transition-label-ui button.primary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.label-context-menu {
+  min-width: 230px;
+}
+
+.label-context-menu .context-menu-heading {
+  padding: 0.3rem 0.75rem 0.1rem;
+  font-size: 0.75rem;
+  color: #64748b;
+  border-top: 1px solid #e5e7eb;
+}
+
+.sm-transition-label-ui .modal-body label.checkbox-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+}
