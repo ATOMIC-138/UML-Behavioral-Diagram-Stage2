@@ -11,6 +11,7 @@ export interface ActivityEditorInstance {
   render: () => void;
   fit: () => void;
   importJsonText: (text: string, filename: string) => boolean;
+  getProcessAlgebra: () => { name: string; meta: unknown } | null;
   destroy: () => void;
 }
 
@@ -36,6 +37,8 @@ const SCRIPT_ORDER = [
   'activity-lib/model.js',
   'activity-lib/samples.js',
   'activity-lib/storage.js',
+  'activity-lib/hierarchy.js',
+  'activity-lib/hierarchy-ui.js',
   'activity-lib/editor.js',
 ] as const;
 

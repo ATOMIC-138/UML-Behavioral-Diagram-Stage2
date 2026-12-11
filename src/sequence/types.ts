@@ -1,3 +1,5 @@
+import type { ProcessAlgebraMeta } from '../shared/diagramContract';
+
 export interface SequenceLifeline {
   id: string;
   label?: string;
@@ -56,6 +58,7 @@ export interface SequenceLayoutModel {
   showFrame?: boolean;
   savedAt?: string;
   imported?: boolean;
+  meta?: ProcessAlgebraMeta;
   lifelines: SequenceLifeline[];
   messages: SequenceMessage[];
   fragments: SequenceFragment[];
@@ -71,6 +74,7 @@ export interface SequenceLayoutModel {
 export interface SequenceRawDiagram {
   diagramId: string;
   title?: string;
+  meta?: ProcessAlgebraMeta;
   lifelines: Array<string | { id: string; label?: string; role?: string }>;
   messages: Array<Record<string, unknown>>;
   fragments?: Array<Record<string, unknown>>;

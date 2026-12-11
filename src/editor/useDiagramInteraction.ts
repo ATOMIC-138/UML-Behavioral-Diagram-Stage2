@@ -4,6 +4,10 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LayoutDirection, Point, StateMachineDocument, VisibleGraph } from '../types/graph';
+import type { CreateHierarchyRequest } from '../types/hierarchy';
+import { createHierarchyModel, regionValidation } from '../model';
+import { createHierarchyFromMenu } from './hierarchyCreation';
+import type { useHierarchyModification } from './useHierarchyModification';
 import { backend } from './backend';
 import type { CanvasHandlers } from './DiagramCanvas';
 import {
@@ -30,10 +34,14 @@ export type Selection =
   | { type: 'edge'; id: string; waypoint: number | null }
   | { type: 'region'; id: string };
 
-export type ContextMenu = { x: number; y: number } & (
-  | { regionId: string; collapse: boolean }
-  | { edgeId: string }
-);
+export type ContextMenu =
+  | { x: number; y: number; target: 'edge'; edgeId: string }
+  | { x: number; y: number; target: 'state'; stateId: string }
+  | { x: number; y: number; target: 'region'; regionId: string; outputRegionId: string; collapse: boolean };
+
+export type MenuAction = 'rooted' | 'enclosing' | 'nested' | 'modify' | 'accept' | 'reject' | 'collapse' | 'expand';
+
+export const hierarchyModel = createHierarchyModel(regionValidation);
 
 // `start` is in client coordinates. Edits are applied to the document captured
 // when the drag began, so intermediate positions leave no trace.
@@ -76,6 +84,7 @@ export function useDiagramInteraction(
   notify: (message: string) => void,
   direction: LayoutDirection = 'LR',
   isActive = true,
+  modification?: ReturnType<typeof useHierarchyModification>,
 ) {
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -88,6 +97,9 @@ export function useDiagramInteraction(
   const [menu, setMenu] = useState<ContextMenu | null>(null);
   const [element, setElement] = useState<ElementChoice>('state');
   const graph = useMemo(() => (doc ? backend.projectVisibleGraph(doc) : EMPTY_GRAPH), [doc]);
+
+  const activeRegionId = modification?.activeRegionId ?? null;
+  const isModifying = activeRegionId !== null;
 
   const setMode = useCallback((next: Mode) => {
     setModeState(next);
@@ -119,21 +131,21 @@ export function useDiagramInteraction(
   const deleteWaypoint = useCallback(
     (edgeId: string, index: number) => {
       const drawn = drawEdges(graph).find((item) => item.edge.id === edgeId);
-      if (!doc || !drawn || drawn.edge.isRedirected) return;
+      if (isModifying || !doc || !drawn || drawn.edge.isRedirected) return;
       setDoc(backend.updateEdgeWaypoints(doc, edgeId, removeAt(drawn.waypoints, index)));
       setSelection({ type: 'edge', id: edgeId, waypoint: null });
     },
-    [doc, graph, setDoc],
+    [doc, graph, isModifying, setDoc],
   );
 
   /** Delete an element. A region that still holds something is confirmed first: there is no undo. */
   const remove = useCallback(
     (kind: ElementKind, id: string) => {
       // A drag in progress would put the element back on the next pointer move.
-      if (!doc || drag.current) return;
+      if (isModifying || !doc || drag.current) return;
       const region = kind === 'region' ? doc.regions.find((item) => item.id === id) : undefined;
       const inside = region ? countContents(doc, id) : 0;
-      const question = `刪除「${region?.label || id}」會一併移除裡面的 ${inside} 個元件和相關連線，確定嗎？`;
+      const question = `確定刪除「${region?.label || id}」及其中的 ${inside} 個項目嗎？`;
       if (inside > 0 && !window.confirm(question)) return;
       setDoc(deleteElement(doc, kind, id));
       setSelection(null);
@@ -141,18 +153,18 @@ export function useDiagramInteraction(
       setMode('select');
       notify('已刪除。');
     },
-    [doc, setDoc, notify, setMode],
+    [doc, isModifying, setDoc, notify, setMode],
   );
 
   /** Select an element and make sure it can be seen: expand what hides it, pan to it. */
   const reveal = useCallback(
     (target: Selection) => {
-      if (!doc) return;
+      if (isModifying || !doc) return;
       const edge = target.type === 'edge' ? doc.edges.find((item) => item.id === target.id) : undefined;
       const { doc: opened, expanded } = expandTo(doc, edge ? [edge.source, edge.target] : [target.id]);
       if (expanded.length > 0) {
         setDoc(opened);
-        notify(`已展開「${expanded.map((region) => region.label || region.id).join('」「')}」以顯示目標。`);
+        notify(`已展開「${expanded.map((region) => region.label || region.id).join('、')}」以顯示選取項目。`);
       }
       setMode('select');
       setSelection(target);
@@ -160,7 +172,7 @@ export function useDiagramInteraction(
       const box = selectionBox(backend.projectVisibleGraph(opened), target);
       if (rect && box) setViewport((view) => showBox(view, box, rect.width, rect.height));
     },
-    [doc, setDoc, notify, setMode],
+    [doc, isModifying, setDoc, notify, setMode],
   );
 
   // Drags are tracked on window so they continue outside the canvas. (Pointer
@@ -238,6 +250,7 @@ export function useDiagramInteraction(
         return;
       }
       if (event.key === 'Escape') {
+        if (isModifying && !menu) modification?.reject();
         reset();
       } else if ((event.key === 'Delete' || event.key === 'Backspace') && mode === 'select' && selection) {
         event.preventDefault();
@@ -252,7 +265,7 @@ export function useDiagramInteraction(
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [doc, mode, selection, deleteWaypoint, remove, reset, isActive]);
+  }, [doc, mode, selection, deleteWaypoint, remove, reset, isActive, isModifying, menu, modification]);
 
   // React registers wheel listeners as passive, which cannot stop page scroll/zoom.
   useEffect(() => {
@@ -297,7 +310,7 @@ export function useDiagramInteraction(
     onBackgroundPointerDown(event) {
       if (event.button !== 0) return;
       setMenu(null);
-      if (mode === 'add-state' && doc) {
+      if (!isModifying && mode === 'add-state' && doc) {
         const at = screenToWorld(viewport, canvasPoint(event));
         try {
           const created = element === 'composite' ? createComposite(doc, at) : createVertex(doc, at, element, direction);
@@ -325,13 +338,15 @@ export function useDiagramInteraction(
       // A parallel region is not collapsed on its own: its composite state is.
       const region = doc?.regions.find((item) => item.id === regionId);
       const target = region?.role === 'orthogonal-region' ? (region.parentId ?? regionId) : regionId;
-      setMenu({ ...canvasPoint(event), regionId: target, collapse: true });
+      setMenu(isModifying && regionId !== activeRegionId ? null : {
+        ...canvasPoint(event), target: 'region', regionId: target, outputRegionId: regionId, collapse: true,
+      });
     },
 
     onRegionPointerDown(event, regionId) {
       if (event.button !== 0) return;
       // When placing an element the click falls through to the canvas.
-      if (mode === 'add-state') return;
+      if (isModifying || mode === 'add-state') return;
       event.stopPropagation();
       setMenu(null);
       if (mode === 'add-transition') {
@@ -348,10 +363,10 @@ export function useDiagramInteraction(
       if (event.button !== 0 || !doc) return;
       event.stopPropagation();
       setMenu(null);
-      if (mode === 'add-state') return;
+      if (isModifying || mode === 'add-state') return;
       if (mode === 'add-transition') {
         if (node.kind === 'collapsed-region') {
-          notify('收合的區域不能當連線端點，請先展開。');
+          notify('請先展開收合的區域，再建立連線。');
         } else {
           pickEndpoint(node.id);
         }
@@ -370,38 +385,47 @@ export function useDiagramInteraction(
             };
     },
 
+    onStateClick(event, stateId) {
+      if (!isModifying) return;
+      event.stopPropagation();
+      modification?.toggle(stateId);
+    },
+
     onNodeContextMenu(event, node) {
       event.preventDefault();
       event.stopPropagation();
-      setMenu(
-        node.kind === 'collapsed-region'
-          ? { ...canvasPoint(event), regionId: node.sourceRegionId ?? node.id, collapse: false }
-          : null,
-      );
+      if (isModifying) {
+        setMenu(null);
+        return;
+      }
+      const regionId = node.sourceRegionId ?? node.id;
+      setMenu(node.kind === 'collapsed-region'
+        ? { ...canvasPoint(event), target: 'region', regionId, outputRegionId: regionId, collapse: false }
+        : { ...canvasPoint(event), target: 'state', stateId: node.id });
     },
 
     onEdgePointerDown(event, edge) {
       // In the "add" modes the click falls through to the canvas.
-      if (event.button !== 0 || mode !== 'select') return;
+      if (isModifying || event.button !== 0 || mode !== 'select') return;
       event.stopPropagation();
       setMenu(null);
       setSelection({ type: 'edge', id: edge.id, waypoint: null });
-      if (edge.isRedirected) notify('這是收合後改接的連線，展開區域後才能編輯路徑。');
+      if (edge.isRedirected) notify('此連線因區域收合而重新導向，請先展開區域再編輯路徑。');
     },
 
     onEdgeContextMenu(event, edge) {
       event.preventDefault();
       event.stopPropagation();
-      if (!doc || mode !== 'select') return;
+      if (isModifying || !doc || mode !== 'select') return;
       setSelection({ type: 'edge', id: edge.id, waypoint: null });
-      setMenu({ ...canvasPoint(event), edgeId: edge.id });
+      setMenu({ ...canvasPoint(event), target: 'edge', edgeId: edge.id });
     },
 
     onEdgeDoubleClick(event, edge) {
       event.stopPropagation();
       const drawn = drawEdges(graph).find((item) => item.edge.id === edge.id);
       // Editing a redirected edge would overwrite the path Expand has to restore.
-      if (!doc || !drawn || mode !== 'select' || edge.isRedirected) return;
+      if (isModifying || !doc || !drawn || mode !== 'select' || edge.isRedirected) return;
       const point = screenToWorld(viewport, canvasPoint(event));
       const index = nearestSegmentIndex(drawn.points, point);
       setDoc(backend.updateEdgeWaypoints(doc, edge.id, insertAt(drawn.waypoints, index, point)));
@@ -409,7 +433,7 @@ export function useDiagramInteraction(
     },
 
     onWaypointPointerDown(event, edge, waypoints, index) {
-      if (event.button !== 0 || !doc) return;
+      if (isModifying || event.button !== 0 || !doc) return;
       event.stopPropagation();
       setMenu(null);
       setSelection({ type: 'edge', id: edge.id, waypoint: index });
@@ -424,14 +448,49 @@ export function useDiagramInteraction(
   };
 
   const toggleCollapse = (regionId: string, collapsed: boolean) => {
-    if (!doc) return;
+    if (isModifying || !doc) return;
     setDoc(backend.toggleRegionCollapse(doc, regionId, collapsed));
     setSelection(null);
     setMode('select');
   };
 
-  const runMenuAction = () => {
-    if (menu && 'regionId' in menu) toggleCollapse(menu.regionId, menu.collapse);
+  const runMenuAction = (action: MenuAction) => {
+    if (!doc || !menu || menu.target === 'edge') return;
+    setMenu(null);
+    if (isModifying) {
+      if (menu.target !== 'region' || menu.regionId !== activeRegionId) return;
+      if (action === 'accept') modification?.accept();
+      if (action === 'reject') modification?.reject();
+      return;
+    }
+    if (menu.target === 'region') {
+      if (action === 'collapse' || action === 'expand') {
+        toggleCollapse(menu.regionId, action === 'collapse');
+        return;
+      }
+      if (action === 'modify' && menu.collapse) {
+        reset();
+        modification?.begin(menu.regionId);
+        return;
+      }
+    }
+    let request: CreateHierarchyRequest;
+    if (action === 'rooted' && menu.target === 'state') {
+      request = { kind: 'rooted', stateId: menu.stateId };
+    } else if ((action === 'nested' || action === 'enclosing') && menu.target === 'region') {
+      request = { kind: action, regionId: menu.regionId };
+    } else {
+      return;
+    }
+    const result = createHierarchyFromMenu(doc, request, hierarchyModel);
+    if (!result.ok) {
+      notify('Cannot create submachine [' + result.error.code + ']: ' + result.error.message);
+      return;
+    }
+    setDoc(result.value.doc);
+    reset();
+    notify(['Created submachine ' + result.value.regionId + '.',
+      ...(result.diagnostics ?? []).map(({ message }) => message)].join(' '));
   };
 
   return {
@@ -447,6 +506,7 @@ export function useDiagramInteraction(
     selection,
     setSelection,
     menu,
+    dismissMenu: () => setMenu(null),
     closeMenu: () => setMenu(null),
     toggleCollapse,
     runMenuAction,

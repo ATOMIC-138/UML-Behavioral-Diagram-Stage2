@@ -23,14 +23,19 @@ export function diagramBounds(graph: VisibleGraph): Box {
   };
 }
 
-export function exportSvg(graph: VisibleGraph): string {
+function drawingPage(graph: VisibleGraph): Box {
   const content = diagramBounds(graph);
-  const page = {
+  return {
     x: Math.floor(content.x - PADDING),
     y: Math.floor(content.y - PADDING),
     width: Math.ceil(content.width + PADDING * 2),
     height: Math.ceil(content.height + PADDING * 2),
   };
+}
+
+export function exportSvg(graph: VisibleGraph, viewport?: Box): string {
+  const page = viewport ?? drawingPage(graph);
+  const diagram = h(UmlDiagram, { graph, edges: drawEdges(graph) });
   const markup = renderToStaticMarkup(
     h(
       'svg',
@@ -43,9 +48,12 @@ export function exportSvg(graph: VisibleGraph): string {
         'aria-label': 'UML State Machine Diagram',
       },
       h('title', null, 'UML State Machine Diagram'),
-      h('defs', null, h(ArrowMarkers)),
+      h('defs', null, h(ArrowMarkers), viewport && h('clipPath', {
+        id: 'smd-output-viewport',
+        clipPathUnits: 'userSpaceOnUse',
+      }, h('rect', { ...page }))),
       h('rect', { ...page, fill: UML_THEME.surface }),
-      h(UmlDiagram, { graph, edges: drawEdges(graph) }),
+      viewport ? h('g', { clipPath: 'url(#smd-output-viewport)' }, diagram) : diagram,
     ),
   );
   return `<?xml version="1.0" encoding="UTF-8"?>\n${markup.replace(NOT_XML, '')}\n`;

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { CanvasHandlers } from '../../src/editor/DiagramCanvas';
 import { backend } from '../../src/editor/backend';
+import { fitOutputPage, viewportBounds } from '../../src/editor/diagramOutput';
 import { diagramBounds, exportSvg } from '../../src/editor/exportSvg';
 import { drawEdges } from '../../src/editor/geometry';
 import { compositeNameBox, drawnBoxes, UmlDiagram } from '../../src/editor/UmlShapes';
@@ -242,6 +243,29 @@ describe('exportSvg', () => {
     expect(file).toContain('a&lt;b &amp; &quot;c&quot;</tspan>');
     expect(file).not.toContain('\u0001');
   });
+
+  it('clips an output SVG to the exact viewport in world coordinates using the UML drawing', () => {
+    const viewport = viewportBounds({ x: -190, y: 60, scale: 2 }, 800, 500);
+    expect(viewport).toEqual({ x: 95, y: -30, width: 400, height: 250 });
+    const cropped = exportSvg(backend.projectVisibleGraph(umlDoc()), viewport);
+    expect(cropped).toContain('viewBox="95 -30 400 250"');
+    expect(cropped).toContain('clip-path="url(#smd-output-viewport)"');
+    expect(cropped).toContain('data-kind="choice"');
+    expect(cropped).toContain('marker-end="url(#arrow)"');
+    expect(cropped).toContain('go [ready] / log');
+    expect(cropped).not.toContain('edge-hit');
+  });
+
+  it.each([[3200, 600, 'landscape'], [280, 1800, 'portrait']] as const)(
+    'fits an output of %d × %d on an A4 %s page without stretching',
+    (width, height, orientation) => {
+      const page = fitOutputPage({ x: 0, y: 0, width, height });
+      expect(page.orientation).toBe(orientation);
+      expect(page.width / page.height).toBeCloseTo(width / height);
+      expect(page.width).toBeLessThanOrEqual(page.pageWidth - 2 * page.margin);
+      expect(page.height).toBeLessThanOrEqual(page.pageHeight - 2 * page.margin);
+    },
+  );
 });
 
 describe('Inspector', () => {

@@ -1,5 +1,6 @@
 /** Unified Sequence Diagram workspace (Groups J&K latest ce23186 + Zoom/Fit + Smart Open). */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { readProcessAlgebra } from '../conversion/source';
 import { mountEditor } from '../sequence/editor/svgEditor.js';
 import { computeInitialLayout } from '../sequence/layout/layoutEngine.js';
 import {
@@ -127,6 +128,10 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
       ref,
       () => ({
         importJsonText,
+        getProcessAlgebra() {
+          const model = editorRef.current?.getModel();
+          return model ? readProcessAlgebra(model.title || model.diagramId, model.meta) : null;
+        },
         fitToView() {
           editorRef.current?.fitToContainer();
         },

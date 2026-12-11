@@ -1,6 +1,7 @@
 /** SVG rendering of a VisibleGraph. Stateless: all behaviour comes in through `handlers`. */
 import type { MouseEvent, PointerEvent, Ref } from 'react';
 import type { Point, VisibleEdge, VisibleGraph, VisibleNode } from '../types/graph';
+import type { StateEligibility, StateId } from '../types/hierarchy';
 import { drawEdges, type Viewport } from './geometry';
 import { ArrowMarkers, UmlDiagram } from './UmlShapes';
 import type { Mode, Selection } from './useDiagramInteraction';
@@ -12,6 +13,7 @@ export interface CanvasHandlers {
   /** Absent where regions are not selectable. */
   onRegionPointerDown?(event: PointerEvent, regionId: string): void;
   onNodePointerDown(event: PointerEvent, node: VisibleNode): void;
+  onStateClick?(event: MouseEvent, stateId: StateId): void;
   onNodeContextMenu(event: MouseEvent, node: VisibleNode): void;
   onEdgePointerDown(event: PointerEvent, edge: VisibleEdge): void;
   onEdgeDoubleClick(event: MouseEvent, edge: VisibleEdge): void;
@@ -26,6 +28,8 @@ export interface DiagramCanvasProps {
   selection: Selection | null;
   mode: Mode;
   pendingSource: string | null;
+  activeRegionId?: string | null;
+  eligibility?: ReadonlyMap<StateId, StateEligibility> | null;
   handlers: CanvasHandlers;
   svgRef?: Ref<SVGSVGElement>;
 }
@@ -38,6 +42,8 @@ export function DiagramCanvas({
   pendingSource,
   handlers,
   svgRef,
+  activeRegionId,
+  eligibility,
 }: DiagramCanvasProps) {
   const edges = drawEdges(graph);
   const selectedEdge = selection?.type === 'edge' ? edges.find((item) => item.edge.id === selection.id) : undefined;
@@ -59,6 +65,8 @@ export function DiagramCanvas({
           edges={edges}
           interaction={{
             handlers,
+            activeRegionId,
+            eligibility,
             selectedNodeId: selection?.type === 'node' ? selection.id : undefined,
             selectedEdgeId: selectedEdge?.edge.id,
             selectedRegionId: selection?.type === 'region' ? selection.id : undefined,

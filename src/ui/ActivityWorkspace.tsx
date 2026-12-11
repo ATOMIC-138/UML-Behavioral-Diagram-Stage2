@@ -1,6 +1,7 @@
 /** Unified Activity Diagram workspace (Groups Q&T Stage 1 3813259 + scoped mount + UI bugfixes). */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { loadActivityEngine, type ActivityEditorInstance } from '../activity/loadActivityEngine';
+import { readProcessAlgebra } from '../conversion/source';
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
 import './activity.css';
 
@@ -75,6 +76,10 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
         },
         fitToView() {
           instanceRef.current?.fit();
+        },
+        getProcessAlgebra() {
+          const current = instanceRef.current?.getProcessAlgebra();
+          return current ? readProcessAlgebra(current.name, current.meta) : null;
         },
       }),
       [],
@@ -217,6 +222,9 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
                 <li>拖曳<b>泳道標題</b>重排泳道順序，或拖曳右邊界調整寬度</li>
                 <li>點選<b>連線</b>拖曳方形把手調整正交折線；從節點下方圓點拖曳快速連線</li>
                 <li>右側面板可切換 17 種 UML 節點類型、Pin、Guard 與連線種類</li>
+                <li>
+                  <b>子活動</b>：右鍵節點選 Create Subactivity Rooted Here；右鍵虛線框可建立外層／內層、Modify、Remove（Group I&amp;P）
+                </li>
                 <li>支援 Ctrl+S 下載 JSON、Ctrl+Z / Ctrl+Y 復原重做、Delete 刪除</li>
               </ul>
             </section>
@@ -232,7 +240,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
                 : '正在載入 Activity Diagram 引擎…'}
           </span>
           <span className="mode-hint">
-            33 組範例與程序代數匯入 · 支援 Undo/Redo · 支援 JSON / SVG / PNG 匯出
+            34 組範例與程序代數匯入 · 子活動階層 · 支援 Undo/Redo · 支援 JSON / SVG / PNG 匯出
           </span>
         </footer>
 

@@ -4,6 +4,7 @@ import { backend } from '../../src/editor/backend';
 import { createState } from '../../src/editor/editorActions';
 import { openPreset, presets } from '../../src/editor/presets';
 import { openExternalGraph, openSavedDocument } from '../../src/editor/session';
+import { detectDiagramKind } from '../../src/shared/diagramContract';
 import type { StateMachineDocument } from '../../src/types/graph';
 import { sampleDoc } from './sampleDoc';
 
@@ -41,6 +42,25 @@ describe('opening documents', () => {
 
   it('rejects JSON that is not a saved document', () => {
     expect(() => openSavedDocument('{"nodes":[]}')).toThrow();
+  });
+
+  it('opens a legacy Group B file and resaves it using the unified header without changing the layout', () => {
+    const legacy = {
+      ...backend.toggleRegionCollapse(sampleDoc(), 'work', true),
+      schemaVersion: '1.0',
+      metadata: { documentId: 'legacy-id', documentName: 'group-b.json', processAlgebraRef: 'demo/model' },
+    };
+    expect(detectDiagramKind(legacy)).toBe('state-machine');
+    const opened = openExternalGraph(JSON.stringify(legacy));
+    const resaved = JSON.parse(backend.exportDocument(opened.doc));
+    expect(resaved).toMatchObject({
+      format: 'state-machine-diagram',
+      version: 2,
+      schemaVersion: '1.1',
+      metadata: legacy.metadata,
+    });
+    expect(saved(openSavedDocument(resaved).doc)).toEqual(saved(opened.doc));
+    expect(opened.comparison).toBeNull();
   });
 
   it('restores a saved file even when it is opened as external input, and says so', () => {

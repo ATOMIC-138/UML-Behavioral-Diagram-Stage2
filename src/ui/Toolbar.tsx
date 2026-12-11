@@ -8,18 +8,24 @@ export interface ToolbarProps {
   presetNames: string[];
   selectedPreset: number;
   hasDocument: boolean;
+  isModifying?: boolean;
   mode: Mode;
   element: ElementChoice;
   direction: LayoutDirection;
   zoomPercent: number;
-  onSelectPreset: (index: number) => void;
   onLoadPreset: (index: number) => void;
+  onNew: () => void;
+  onClose: () => void;
+  onSaveAs: () => void;
   onSaveBrowser: () => void;
   onOpenSavedDrawer: () => void;
   onImportExternal: (file: File) => void;
   onSave: () => void;
   onLoadSaved: (file: File) => void;
   onExportSvg: () => void;
+  onPrint: () => void;
+  onExportPdf: () => void;
+  outputBusy: boolean;
   onAutoLayout: () => void;
   onFitView: () => void;
   onZoomIn: () => void;
@@ -38,11 +44,7 @@ export function Toolbar(props: ToolbarProps) {
         <select
           aria-label="狀態機範例"
           value={props.selectedPreset}
-          onChange={(event) => {
-            const idx = Number(event.target.value);
-            props.onSelectPreset(idx);
-            props.onLoadPreset(idx);
-          }}
+          onChange={(event) => props.onLoadPreset(Number(event.target.value))}
         >
           {props.presetNames.map((name, index) => (
             <option key={name} value={index}>
@@ -56,6 +58,8 @@ export function Toolbar(props: ToolbarProps) {
       </div>
 
       <div className="toolbar-group">
+        <button type="button" onClick={props.onNew}>New</button>
+        <button type="button" onClick={props.onClose} disabled={!props.hasDocument}>Close</button>
         <button
           type="button"
           className="btn-accent"
@@ -78,10 +82,13 @@ export function Toolbar(props: ToolbarProps) {
         >
           Save JSON
         </button>
+        <button type="button" onClick={props.onSaveAs} disabled={!props.hasDocument}>Save As...</button>
         <FileButton label="Open JSON" onFile={props.onLoadSaved} title="原樣還原先前儲存的狀態機 JSON 檔案" />
         <button type="button" onClick={props.onExportSvg} disabled={!props.hasDocument} title="匯出獨立 UML SVG 圖片">
           Export SVG
         </button>
+        <button type="button" onClick={props.onPrint} disabled={!props.hasDocument || props.outputBusy}>Print...</button>
+        <button type="button" onClick={props.onExportPdf} disabled={!props.hasDocument || props.outputBusy}>Export to PDF...</button>
       </div>
 
       <div className="toolbar-group">
@@ -93,7 +100,7 @@ export function Toolbar(props: ToolbarProps) {
           <option value="LR">左→右 (LR)</option>
           <option value="TB">上→下 (TB)</option>
         </select>
-        <button type="button" onClick={props.onAutoLayout} disabled={!props.hasDocument}>
+        <button type="button" onClick={props.onAutoLayout} disabled={!props.hasDocument || props.isModifying}>
           Auto Layout
         </button>
       </div>
@@ -117,7 +124,7 @@ export function Toolbar(props: ToolbarProps) {
           type="button"
           aria-pressed={props.mode === 'add-state'}
           onClick={() => toggle('add-state')}
-          disabled={!props.hasDocument}
+          disabled={!props.hasDocument || props.isModifying}
         >
           + 元件
         </button>
@@ -125,7 +132,7 @@ export function Toolbar(props: ToolbarProps) {
           type="button"
           aria-pressed={props.mode === 'add-transition'}
           onClick={() => toggle('add-transition')}
-          disabled={!props.hasDocument}
+          disabled={!props.hasDocument || props.isModifying}
         >
           + Transition
         </button>

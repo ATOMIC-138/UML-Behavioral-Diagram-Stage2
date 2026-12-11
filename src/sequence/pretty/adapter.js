@@ -75,6 +75,7 @@ export function prettyToRaw({ diagramId, algebra, model }) {
       endMessageId: messages[a.end-1].id, level: a.depth ?? 0 };
   });
   return { diagramId: diagramId || model.title || "pretty-diagram", title: model.title,
+    meta: { source: algebra, context: { participants: model.participants, interactions: model.interactions, references: model.references } },
     lifelines, messages, fragments, references, activations,
     notes: [...(model.notes ?? []), ...(model.constraints ?? []).map(c => ({...c, text: "{" + c.text + "}"}))] };
 }

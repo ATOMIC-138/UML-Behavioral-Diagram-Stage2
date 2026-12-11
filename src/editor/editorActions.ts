@@ -608,13 +608,26 @@ export function updateRegion(doc: StateMachineDocument, regionId: string, patch:
 
 export type ElementKind = 'node' | 'edge' | 'region';
 
-/** How many states and regions sit inside a region, at any depth: deleting it takes them along. */
-export function countContents(doc: StateMachineDocument, regionId: string): number {
+/** The selected region and its descendant regions, at any depth. */
+export function regionSubtreeIds(regions: RegionNode[], regionId: string): Set<string> {
+  const children = new Map<string, string[]>();
+  for (const region of regions) {
+    if (region.parentId === null) continue;
+    const siblings = children.get(region.parentId) ?? [];
+    siblings.push(region.id);
+    children.set(region.parentId, siblings);
+  }
   const inside = new Set([regionId]);
   // A Set also visits what is added while it is walked, so this reaches every depth.
   for (const id of inside) {
-    for (const region of doc.regions) if (region.parentId === id) inside.add(region.id);
+    for (const child of children.get(id) ?? []) inside.add(child);
   }
+  return inside;
+}
+
+/** How many states and regions sit inside a region, at any depth: deleting it takes them along. */
+export function countContents(doc: StateMachineDocument, regionId: string): number {
+  const inside = regionSubtreeIds(doc.regions, regionId);
   return inside.size - 1 + doc.nodes.filter((node) => node.regionId && inside.has(node.regionId)).length;
 }
 

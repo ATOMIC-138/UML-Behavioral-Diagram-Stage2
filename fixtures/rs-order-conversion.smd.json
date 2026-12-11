@@ -1,0 +1,142 @@
+{
+  "format": "state-machine-diagram",
+  "nodes": [
+    {
+      "id": "start",
+      "umlKind": "pseudostate",
+      "pseudostateKind": "initial",
+      "width": 24,
+      "height": 24
+    },
+    {
+      "id": "fork",
+      "umlKind": "pseudostate",
+      "pseudostateKind": "fork",
+      "width": 14,
+      "height": 48
+    },
+    {
+      "id": "invoice",
+      "label": "Prepare invoice",
+      "regionId": "billing",
+      "interaction": "i1",
+      "width": 125.59999999999998,
+      "height": 48
+    },
+    {
+      "id": "packing",
+      "label": "Pack order",
+      "regionId": "warehouse",
+      "interaction": "i2",
+      "width": 100,
+      "height": 48
+    },
+    {
+      "id": "join",
+      "umlKind": "pseudostate",
+      "pseudostateKind": "join",
+      "width": 14,
+      "height": 48
+    },
+    {
+      "id": "ship",
+      "label": "Dispatch order",
+      "interaction": "i3",
+      "width": 118.15999999999998,
+      "height": 48
+    },
+    {
+      "id": "end",
+      "umlKind": "final",
+      "width": 24,
+      "height": 24
+    }
+  ],
+  "edges": [
+    {
+      "source": "start",
+      "target": "fork"
+    },
+    {
+      "source": "fork",
+      "target": "invoice"
+    },
+    {
+      "source": "fork",
+      "target": "packing"
+    },
+    {
+      "source": "invoice",
+      "target": "join"
+    },
+    {
+      "source": "packing",
+      "target": "join"
+    },
+    {
+      "source": "join",
+      "target": "ship"
+    },
+    {
+      "source": "ship",
+      "target": "end"
+    }
+  ],
+  "regions": [
+    {
+      "id": "orders",
+      "label": "Order preparation",
+      "role": "composite",
+      "parentId": null
+    },
+    {
+      "id": "billing",
+      "label": "Billing",
+      "role": "orthogonal-region",
+      "parentId": "orders"
+    },
+    {
+      "id": "warehouse",
+      "label": "Warehouse",
+      "role": "orthogonal-region",
+      "parentId": "orders"
+    }
+  ],
+  "meta": {
+    "name": "OrderPreparation",
+    "source": "OrderPreparation = ((i1 . C) par (i2 . C)) >> (i3 . C)",
+    "context": {
+      "participants": [
+        {
+          "id": "OrderService",
+          "label": "Order service"
+        },
+        {
+          "id": "Billing",
+          "label": "Billing"
+        },
+        {
+          "id": "Warehouse",
+          "label": "Warehouse"
+        }
+      ],
+      "interactions": {
+        "i1": {
+          "label": "Prepare invoice",
+          "from": "OrderService",
+          "to": "Billing"
+        },
+        "i2": {
+          "label": "Pack order",
+          "from": "OrderService",
+          "to": "Warehouse"
+        },
+        "i3": {
+          "label": "Dispatch order",
+          "from": "OrderService",
+          "to": "Warehouse"
+        }
+      }
+    }
+  }
+}

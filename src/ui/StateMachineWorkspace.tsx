@@ -1,6 +1,7 @@
 /** The whole state machine editor, adapted for the Stage 2 unified shell. */
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { backend } from '../editor/backend';
+import { readProcessAlgebra } from '../conversion/source';
 import {
   deleteSavedStateMachine,
   listSavedStateMachines,
@@ -9,7 +10,14 @@ import {
   saveStateMachineLayout,
   type SavedStateMachineEntry,
 } from '../editor/browserStorage';
+import { createMembershipSessionApi } from '../editor/membershipSession';
+import { useHierarchyModification } from '../editor/useHierarchyModification';
+import { regionValidation } from '../model';
+import { reconcileHierarchyEdit } from '../model/hierarchyMetadata';
+import type { StateEligibility } from '../types/hierarchy';
 import { DiagramCanvas } from '../editor/DiagramCanvas';
+import type { OutputAction, OutputScope } from '../editor/diagramOutput';
+import type { Viewport } from '../editor/geometry';
 import { openPreset, presets } from '../editor/presets';
 import {
   openExternalGraph,
@@ -18,14 +26,18 @@ import {
   trackLatestRequest,
   type OpenedDocument,
 } from '../editor/session';
-import { useDiagramInteraction } from '../editor/useDiagramInteraction';
+import { projectSubmachine } from '../editor/submachineOutput';
+import { hierarchyModel, useDiagramInteraction } from '../editor/useDiagramInteraction';
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
 import { downloadFile } from '../shared/download';
-import type { LayoutComparison, LayoutDirection, LayoutMetrics, StateMachineDocument } from '../types/graph';
+import type { LayoutComparison, LayoutDirection, LayoutMetrics, StateMachineDocument, VisibleGraph } from '../types/graph';
 import { DiagnosticsPanel } from './DiagnosticsPanel';
 import { ELEMENT_OPTIONS } from './elementOptions';
 import { Inspector } from './Inspector';
 import { MetricsPanel } from './MetricsPanel';
+import { StateMachineFileDialog } from './StateMachineFileDialog';
+import { StateMachineOutputDialog } from './StateMachineOutputDialog';
+import { StateMachineRegionMenu } from './StateMachineRegionMenu';
 import { Toolbar } from './Toolbar';
 import { BehaviorContextMenu } from './BehaviorContextMenu';
 import { renameInteraction } from '../editor/behaviorMenuModel';
@@ -50,8 +62,23 @@ function prepareReferences(doc: StateMachineDocument): StateMachineDocument {
 }
 
 
-const SAVE_FILE_NAME = 'state-machine-layout.json';
+const membershipSessions = createMembershipSessionApi(hierarchyModel, regionValidation);
+const eligibilityLabels: Record<StateEligibility, string> = {
+  removable: 'Removable',
+  addable: 'Addable',
+  fixed: 'Included but fixed',
+  unavailable: 'Unavailable',
+};
+
 const SVG_FILE_NAME = 'state-machine-diagram.svg';
+
+type FileDialog = { kind: 'replace'; apply: () => void } | { kind: 'save-as' } | { kind: 'output'; action: OutputAction };
+
+interface OutputRequest {
+  graph: VisibleGraph;
+  suffix: string;
+  view?: { viewport: Viewport; width: number; height: number };
+}
 
 export interface StateMachineWorkspaceProps {
   isActive?: boolean;
@@ -62,9 +89,26 @@ const DEFAULT_PRESET_INDEX = Math.max(
   presets.findIndex((p) => p.name.includes('uml-nested-orthogonal')),
 );
 
+function semanticShape(doc: StateMachineDocument) {
+  return JSON.stringify([
+    doc.nodes.map(({ x, y, width, height, ...node }) => node),
+    doc.edges.map(({ waypoints, labelOffset, ...edge }) => edge),
+    doc.regions.map(({ x, y, width, height, collapsed, collapsedPosition, collapsedRadius, separatorSegments, ...region }) => region),
+  ]);
+}
+
 export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMachineWorkspaceProps>(
   function StateMachineWorkspace({ isActive = true }, ref) {
-    const [doc, setDoc] = useState<StateMachineDocument | null>(null);
+    const [doc, replaceDoc] = useState<StateMachineDocument | null>(null);
+    const setDoc: typeof replaceDoc = useCallback((value) => {
+      replaceDoc((previous) => {
+        const next = typeof value === 'function' ? value(previous) : value;
+        if (previous && next?.meta?.source && semanticShape(previous) !== semanticShape(next)) {
+          return { ...next, meta: { ...next.meta, sourceStale: true } };
+        }
+        return next;
+      });
+    }, []);
     const [docName, setDocName] = useState<string>(presets[DEFAULT_PRESET_INDEX]?.name ?? 'state-machine');
     const [selectedPreset, setSelectedPreset] = useState<number>(DEFAULT_PRESET_INDEX);
     const [comparison, setComparison] = useState<LayoutComparison | null>(null);
@@ -72,6 +116,12 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     const [direction, setDirection] = useState<LayoutDirection>('LR');
     const [savedModalOpen, setSavedModalOpen] = useState(false);
     const [savedList, setSavedList] = useState<SavedStateMachineEntry[]>([]);
+    const [saved, setSaved] = useState<{ doc: StateMachineDocument; name: string } | null>(null);
+    const [fileDialog, setFileDialog] = useState<FileDialog | null>(null);
+    const [outputBusy, setOutputBusy] = useState(false);
+    const dirty = doc !== null && (doc !== saved?.doc || docName !== saved.name);
+    const currentDirty = useRef(dirty);
+    useLayoutEffect(() => { currentDirty.current = dirty; }, [dirty]);
 
     const [referenceName, setReferenceName] = useState('');
     const [referenceExpression, setReferenceExpression] = useState('');
@@ -79,7 +129,23 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     const [referenceDefinitions, setReferenceDefinitions] = useState<ProcessDefinition[]>([]);
 
     const notify = useCallback((text: string) => setStatus({ text, isError: false }), []);
-    const editor = useDiagramInteraction(doc, setDoc, notify, direction, isActive);
+    const downloadDocument = (candidate: StateMachineDocument, name = docName) => {
+      const safeName = sanitizeDiagramName(name);
+      const filename = `${safeName}.json`;
+      downloadFile(filename, backend.exportDocument({
+        ...candidate,
+        meta: { ...candidate.meta, name: safeName },
+      }), 'application/json');
+      setDocName(safeName);
+      setSaved({ doc: candidate, name: safeName });
+      return filename;
+    };
+    const modification = useHierarchyModification(doc, membershipSessions, downloadDocument, setDoc, notify);
+    const isModifying = modification.activeRegionId !== null;
+    const applyEditorDocument = useCallback((next: StateMachineDocument) => {
+      setDoc((previous) => previous ? reconcileHierarchyEdit(previous, next) : next);
+    }, []);
+    const editor = useDiagramInteraction(doc, applyEditorDocument, notify, direction, isActive && !fileDialog, modification);
     const lastMetrics = useRef<LayoutMetrics | null>(null);
     const didInit = useRef(false);
 
@@ -102,32 +168,49 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       [],
     );
 
+    const confirmReplacement = useCallback((apply: () => void) => {
+      // A file read may have started before the user edited this document.
+      if (currentDirty.current) setFileDialog({ kind: 'replace', apply });
+      else apply();
+    }, []);
+
+    const showOpened = useCallback((opened: OpenedDocument, message: string) => {
+      // Opening a document is not an edit: it must not mark its process algebra stale.
+      replaceDoc(opened.doc);
+      setComparison(opened.comparison);
+      modification.clear();
+      editor.reset();
+      requestAnimationFrame(() => editor.fitToView(opened.doc));
+      notify(opened.notice ?? message);
+    }, [editor, modification, notify]);
+
     const open = useCallback(
-      (action: string, produce: () => OpenedDocument, nextName?: string) => {
+      (action: string, produce: () => OpenedDocument, nextName: string, isClean = true, afterOpen?: () => void) => {
         try {
           const opened = produce();
-          const nextDoc = prepareReferences(opened.doc);
-          setDoc(nextDoc);
-          setReferenceDefinitions(new ReferenceRegistry(String(nextDoc.metadata?.modelId)).list());
-          if (nextName) setDocName(sanitizeDiagramName(nextName));
-          setComparison(opened.comparison);
-          editor.reset();
-          requestAnimationFrame(() => editor.fitToView(nextDoc));
-          notify(opened.notice ?? `${action}完成。`);
+          const name = sanitizeDiagramName(nextName);
+          confirmReplacement(() => {
+            const nextDoc = prepareReferences(opened.doc);
+            setReferenceDefinitions(new ReferenceRegistry(String(nextDoc.metadata?.modelId)).list());
+            setDocName(name);
+            setSaved(isClean ? { doc: nextDoc, name } : null);
+            showOpened({ ...opened, doc: nextDoc }, `${action}完成。`);
+            afterOpen?.();
+          });
         } catch (error) {
           fail(action, error);
         }
       },
-      [editor, fail, notify],
+      [confirmReplacement, fail, showOpened],
     );
 
     const [startOpenRequest] = useState(trackLatestRequest);
 
-    const openFile = (action: string, file: File, parse: (text: string) => OpenedDocument) => {
+    const openFile = (action: string, file: File, parse: (text: string) => OpenedDocument, isClean = true) => {
       const isLatest = startOpenRequest();
       file.text().then(
         (text) => {
-          if (isLatest()) open(action, () => parse(text), file.name.replace(/(\.smd)?\.json$/i, ''));
+          if (isLatest()) open(action, () => parse(text), file.name.replace(/(\.smd)?\.json$/i, ''), isClean);
         },
         (error: unknown) => {
           if (isLatest()) fail(action, error);
@@ -139,7 +222,6 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       (index: number) => {
         startOpenRequest();
         const preset = presets[index] ?? presets[0];
-        setSelectedPreset(index);
         open(
           '載入範例',
           () => {
@@ -147,6 +229,8 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
             return direction === 'TB' && opened.comparison ? runAutoLayout(opened.doc, { direction }) : opened;
           },
           preset.name.replace(/(\.smd)?\.json$/i, ''),
+          true,
+          () => setSelectedPreset(index),
         );
       },
       [direction, open, startOpenRequest],
@@ -161,6 +245,29 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
         else fail('載入參照視窗', new Error('Reference data not found.'));
       } else loadPreset(DEFAULT_PRESET_INDEX);
     }, [loadPreset, open, fail]);
+
+    const newDocument = () => {
+      startOpenRequest();
+      open('建立狀態機', () => ({
+        doc: backend.importExternalGraph({ nodes: [], edges: [] }),
+        comparison: null,
+      }), 'Untitled');
+    };
+
+    const closeDocument = () => {
+      startOpenRequest();
+      confirmReplacement(() => {
+        setDoc(null);
+        setDocName('');
+        setReferenceDefinitions([]);
+        setReferenceOpen(false);
+        setSaved(null);
+        setComparison(null);
+        modification.clear();
+        editor.reset();
+        notify('已關閉狀態機。');
+      });
+    };
 
     // Refit nicely when returning to an active tab after resize/load
     useEffect(() => {
@@ -177,18 +284,15 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     useImperativeHandle(
       ref,
       () => ({
+        getProcessAlgebra() {
+          return readProcessAlgebra(docName, doc?.meta);
+        },
         importJsonText(text: string, filename: string) {
           startOpenRequest();
           const baseName = filename.replace(/(\.smd)?\.json$/i, '') || 'imported-state-machine';
           open(
             'Smart Open 匯入狀態機',
-            () => {
-              const parsed = JSON.parse(text) as { layoutApplied?: unknown; schemaVersion?: unknown };
-              if (parsed.layoutApplied === true && (parsed.schemaVersion === '1.0' || parsed.schemaVersion === '1.1')) {
-                return openSavedDocument(text);
-              }
-              return openExternalGraph(text, { direction });
-            },
+            () => openExternalGraph(text, { direction }),
             baseName,
           );
         },
@@ -196,13 +300,15 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           if (doc) editor.fitToView(doc);
         },
       }),
-      [direction, doc, editor, open, startOpenRequest],
+      [direction, doc, docName, editor, open, startOpenRequest],
     );
 
     const handleSaveBrowser = () => {
       if (!doc) return;
       try {
         const entry = saveStateMachineLayout(docName, doc);
+        setDocName(entry.name);
+        setSaved({ doc, name: entry.name });
         notify(`已儲存「${entry.name}」至瀏覽器 (${new Date(entry.savedAt).toLocaleTimeString()})。`);
       } catch (error) {
         fail('瀏覽器儲存', error);
@@ -215,21 +321,19 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     };
 
     const handleLoadBrowserEntry = (name: string) => {
+      startOpenRequest();
       try {
         const loaded = loadStateMachineLayout(name);
         if (!loaded) {
           fail('讀取瀏覽器存檔', new Error(`找不到存檔「${name}」`));
           return;
         }
-        const nextDoc = prepareReferences(loaded);
-        setDoc(nextDoc);
-        setReferenceDefinitions(new ReferenceRegistry(String(nextDoc.metadata?.modelId)).list());
-        setDocName(name);
-        setComparison(null);
-        editor.reset();
-        requestAnimationFrame(() => editor.fitToView(nextDoc));
         setSavedModalOpen(false);
-        notify(`已從瀏覽器原樣還原「${name}」（未重新排版）。`);
+        open('讀取瀏覽器存檔', () => ({
+          doc: loaded,
+          comparison: null,
+          notice: `已從瀏覽器原樣還原「${name}」（未重新排版）。`,
+        }), name);
       } catch (error) {
         fail('讀取瀏覽器存檔', error);
       }
@@ -240,11 +344,44 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       setSavedList(listSavedStateMachines());
     };
 
-    const save = () => {
-      if (!doc) return;
-      const filename = `${sanitizeDiagramName(docName) || SAVE_FILE_NAME.replace('.json', '')}.json`;
-      downloadFile(filename, backend.exportDocument(doc), 'application/json');
-      notify(`已匯出 ${filename}。`);
+    const save = (name = docName) => {
+      if (!doc) return '沒有可儲存的狀態機。';
+      try {
+        const filename = downloadDocument(doc, name);
+        notify(`已匯出 ${filename}。`);
+        return undefined;
+      } catch (error) {
+        fail('儲存 JSON', error);
+        return error instanceof Error ? error.message : String(error);
+      }
+    };
+
+    const submitFileDialog = (value: string) => {
+      if (!fileDialog || fileDialog.kind === 'output') return;
+      if (fileDialog.kind === 'save-as') {
+        const name = value.trim().replace(/\.json$/i, '');
+        if (!name.trim()) return '請輸入新檔名。';
+        const normalized = sanitizeDiagramName(name).toLowerCase();
+        if (normalized === sanitizeDiagramName(docName).toLowerCase() || normalized === saved?.name.toLowerCase()) {
+          return '請為另存的新檔輸入不同的檔名。';
+        }
+        const error = save(name);
+        if (error) return error;
+      } else {
+        const error = save();
+        if (error) return error;
+        fileDialog.apply();
+      }
+      setFileDialog(null);
+    };
+
+    const autoLayout = () => {
+      if (!doc || isModifying) return;
+      try {
+        showOpened(runAutoLayout(doc, { direction }), '自動排版完成。');
+      } catch (error) {
+        fail('自動排版', error);
+      }
     };
 
     const exportImage = async () => {
@@ -284,7 +421,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
         const opened = openExternalGraph(sequenceReferenceGraph(definition, String(doc?.metadata?.modelId)), { direction });
         const nextDoc = { ...opened.doc, metadata: { ...opened.doc.metadata, modelId: doc?.metadata?.modelId, referenceDefinitions: registry.list() } };
         if (!openReferenceWindow(nextDoc)) throw new Error('Allow browser popups.');
-        editor.closeMenu();
+        editor.dismissMenu();
       } catch (error) { fail('開啟參照', error); }
     };
     const openCurrentReference = () => {
@@ -294,12 +431,59 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       } catch (error) { fail('開啟參照視窗', error); }
     };
 
-    const behaviorEdgeId = editor.menu && 'edgeId' in editor.menu ? editor.menu.edgeId : null;
+    const behaviorEdgeId = editor.menu?.target === 'edge' ? editor.menu.edgeId : null;
     const behaviorEdge = doc?.edges.find((edge) => edge.id === behaviorEdgeId);
+    const runOutput = async (action: OutputAction, request: () => OutputRequest) => {
+      if (outputBusy) return;
+      setOutputBusy(true);
+      try {
+        const { graph, suffix, view } = request();
+        const filename = `${sanitizeDiagramName(docName)}-${suffix}`;
+        const { prepareOutputDrawing, printDrawing, viewportBounds } = await import('../editor/diagramOutput');
+        const bounds = view ? viewportBounds(view.viewport, view.width, view.height) : undefined;
+        const drawing = prepareOutputDrawing(graph, bounds);
+        if (action === 'print') {
+          await printDrawing(drawing, filename);
+          notify('已開啟列印介面。');
+        } else {
+          const { exportDrawingPdf } = await import('../editor/diagramPdf');
+          await exportDrawingPdf(drawing, `${filename}.pdf`);
+          notify(`已匯出 ${filename}.pdf。`);
+        }
+      } catch (error) {
+        fail(action === 'print' ? '列印' : '匯出 PDF', error);
+      } finally {
+        setOutputBusy(false);
+      }
+    };
+
+    const outputDiagram = (action: OutputAction, scope: OutputScope) => {
+      setFileDialog(null);
+      const canvas = editor.svgRef.current;
+      if (!doc || !canvas) return;
+      const { width, height } = canvas.getBoundingClientRect();
+      const { graph, viewport } = editor;
+      return runOutput(action, () => ({
+        graph,
+        suffix: scope === 'entire' ? 'entire' : 'current-view',
+        view: scope === 'current' ? { viewport, width, height } : undefined,
+      }));
+    };
+
+    const outputSubmachine = (action: OutputAction) => {
+      if (!doc || isModifying || editor.menu?.target !== 'region') return;
+      const { outputRegionId } = editor.menu;
+      editor.dismissMenu();
+      return runOutput(action, () => {
+        const { graph, name } = projectSubmachine(doc, outputRegionId);
+        return { graph, suffix: `submachine-${sanitizeDiagramName(name)}` };
+      });
+    };
 
     const elementName = ELEMENT_OPTIONS.find((option) => option.value === editor.element)?.label;
-    const modeHint =
-      editor.mode === 'add-state'
+    const modeHint = isModifying
+      ? '點擊 State 修改成員，右鍵選擇接受或拒絕。'
+      : editor.mode === 'add-state'
         ? `點畫布放置「${elementName}」（Esc 取消）`
         : editor.mode === 'add-transition'
           ? editor.pendingSource
@@ -313,21 +497,27 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           presetNames={presets.map((preset) => preset.name)}
           selectedPreset={selectedPreset}
           hasDocument={doc !== null}
+          isModifying={isModifying}
           mode={editor.mode}
           element={editor.element}
           direction={direction}
           zoomPercent={Math.round(editor.viewport.scale * 100)}
-          onSelectPreset={setSelectedPreset}
           onLoadPreset={loadPreset}
+          onNew={newDocument}
+          onClose={closeDocument}
+          onSaveAs={() => setFileDialog({ kind: 'save-as' })}
           onSaveBrowser={handleSaveBrowser}
           onOpenSavedDrawer={handleOpenSavedDrawer}
           onImportExternal={(file) =>
-            openFile('匯入外部 JSON', file, (text) => openExternalGraph(text, { direction }))
+            openFile('匯入外部 JSON', file, (text) => openExternalGraph(text, { direction }), false)
           }
-          onSave={save}
+          onSave={() => { if (!fileDialog) save(); }}
           onLoadSaved={(file) => openFile('載入儲存檔', file, openSavedDocument)}
           onExportSvg={exportImage}
-          onAutoLayout={() => doc && open('自動排版', () => runAutoLayout(doc, { direction }))}
+          onPrint={() => setFileDialog({ kind: 'output', action: 'print' })}
+          onExportPdf={() => setFileDialog({ kind: 'output', action: 'pdf' })}
+          outputBusy={outputBusy}
+          onAutoLayout={autoLayout}
           onFitView={() => doc && editor.fitToView(doc)}
           onZoomIn={() => editor.zoomBy(1.2)}
           onZoomOut={() => editor.zoomBy(1 / 1.2)}
@@ -345,14 +535,26 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
               mode={editor.mode}
               pendingSource={editor.pendingSource}
               handlers={editor.handlers}
+              activeRegionId={modification.activeRegionId}
+              eligibility={modification.eligibility}
             />
-            {!doc && <p className="canvas-hint">載入範例或匯入外部 JSON 開始</p>}
-            {editor.menu && 'regionId' in editor.menu && (
-              <div className="context-menu" role="menu" style={{ left: editor.menu.x, top: editor.menu.y }}>
-                <button type="button" role="menuitem" onClick={editor.runMenuAction}>
-                  {editor.menu.collapse ? 'Collapse Region' : 'Expand Region'}
-                </button>
-              </div>
+            {!doc && <p className="canvas-hint">建立新圖、開啟 JSON 或載入範例</p>}
+            {isModifying && (
+              <ul className="modification-legend" aria-label="Modification Mode">
+                {Object.entries(eligibilityLabels).map(([state, label]) => (
+                  <li key={state} className={'eligibility-' + state}>{label}</li>
+                ))}
+              </ul>
+            )}
+            {editor.menu && editor.menu.target !== 'edge' && (
+              <StateMachineRegionMenu
+                menu={editor.menu}
+                isModifying={isModifying}
+                onHierarchyAction={editor.runMenuAction}
+                onOutput={(action) => void outputSubmachine(action)}
+                onDismiss={editor.dismissMenu}
+                outputBusy={outputBusy}
+              />
             )}
             {editor.menu && behaviorEdge && (
               <BehaviorContextMenu
@@ -361,17 +563,17 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
                 position={{ x: editor.menu.x, y: editor.menu.y }}
                 onRename={(edgeId, name) => {
                   if (!doc) return;
-                  setDoc(renameInteraction(doc, edgeId, name));
+                  applyEditorDocument(renameInteraction(doc, edgeId, name));
                   notify('Interaction name updated.');
                 }}
-                onClose={editor.closeMenu}
+                onClose={editor.dismissMenu}
                 onOpenReference={openNamedReference}
               />
             )}
           </section>
           <div className="side-panel">
             <section className="panel-card">
-              <h2>狀態機文件</h2>
+              <h2>狀態機文件{dirty && <span aria-label="有未儲存的變更"> *</span>}</h2>
               <label className="inline-field">
                 <span>名稱</span>
                 <input
@@ -379,6 +581,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
                   value={docName}
                   onChange={(e) => setDocName(e.target.value)}
                   spellCheck={false}
+                  disabled={!doc}
                 />
               </label>
             </section>
@@ -406,7 +609,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
               doc={doc}
               selection={editor.selection}
               direction={direction}
-              onChange={setDoc}
+              onChange={applyEditorDocument}
               onToggleCollapse={editor.toggleCollapse}
               onDelete={editor.remove}
             />
@@ -415,11 +618,35 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           </div>
         </main>
         <footer className="status-bar">
-          <span role="status" className={status.isError ? 'error' : undefined}>
-            {status.text}
+          <span role="status" className={status.isError || modification.error ? 'error' : undefined}>
+            {[...new Set([
+              ...(modification.error ? [modification.error.message] : []),
+              ...modification.diagnostics.map(({ message }) => message),
+            ])].join(' ') || status.text}
           </span>
           <span className="mode-hint">{modeHint}</span>
         </footer>
+
+        {isActive && fileDialog?.kind === 'output' && (
+          <StateMachineOutputDialog
+            action={fileDialog.action}
+            onConfirm={(scope) => void outputDiagram(fileDialog.action, scope)}
+            onCancel={() => setFileDialog(null)}
+          />
+        )}
+        {isActive && fileDialog && fileDialog.kind !== 'output' && (
+          <StateMachineFileDialog
+            key={fileDialog.kind}
+            kind={fileDialog.kind}
+            name={fileDialog.kind === 'save-as' ? `${sanitizeDiagramName(docName).slice(0, 59)}-copy` : docName}
+            onCancel={() => setFileDialog(null)}
+            onSubmit={submitFileDialog}
+            onDiscard={() => {
+              if (fileDialog.kind === 'replace') fileDialog.apply();
+              setFileDialog(null);
+            }}
+          />
+        )}
 
         {savedModalOpen && (
           <div className="unified-modal-backdrop" role="dialog" aria-modal="true" aria-label="開啟已儲存的狀態機">

@@ -18,6 +18,15 @@
   const FORMAT = 'activity-diagram-layout';
   const VERSION = 2;
   const EDGE_KINDS = ['control', 'object', 'interrupt', 'exception'];
+  function edgeKind(v) {
+    if (v == null || v === '') return null;
+    const k = String(v).toLowerCase().replace(/[\s_-]/g, '').replace(/(flow|edge)$/, '');
+    if (EDGE_KINDS.includes(k)) return k;
+    if (k === 'data') return 'object';
+    if (k === 'interrupting') return 'interrupt';
+    if (k === 'exceptionhandler') return 'exception';
+    return null;
+  }
   const REGION_KINDS = ['interruptible', 'structured'];
   const HEADER_H = AL.DEFAULTS.laneHeaderHeight;
   const MIN_LANE_W = 100;
@@ -143,9 +152,11 @@
       if (guard !== undefined && guard !== '') o.label = String(guard); else delete o.label;
       if (name !== undefined && name !== '' && String(name) !== o.label) o.name = String(name); else delete o.name;
       delete o.guard;
-      const kind = String(o.kind || (EDGE_KINDS.includes(o.type) ? o.type : '') || 'control');
-      o.kind = EDGE_KINDS.includes(kind) ? kind : 'control';
-      delete o.type;
+      // kind is canonical; flowType / edgeType / type spellings such as "objectFlow"
+      // (Group I&P files) or "ControlFlow" are accepted on import.
+      const kind = edgeKind(o.kind) || edgeKind(o.flowType) || edgeKind(o.edgeType) || edgeKind(o.type) || 'control';
+      o.kind = kind;
+      delete o.type; delete o.flowType; delete o.edgeType;
       const wps = pick(o, ['waypoints', 'points', 'bendpoints']);
       delete o.points; delete o.bendpoints;
       o.waypoints = Array.isArray(wps) ? wps.map(p => Array.isArray(p) ? { x: +p[0], y: +p[1] } : { x: +p.x, y: +p.y })
@@ -178,6 +189,11 @@
     lanes.sort((a, b) => (a.order - b.order) || (a._i - b._i));
     lanes.forEach((l, i) => { l.order = i; delete l._i; });
     const doc = { lanes, nodes, regions, edges, notes, meta: Object.assign({}, src.meta || {}) };
+    // Group I&P subactivity hierarchies: membership by node id, validated by ActivityHierarchy.
+    if (src.hierarchies != null) {
+      if (!Array.isArray(src.hierarchies)) throw new Error('Invalid hierarchy records.');
+      doc.hierarchies = clone(src.hierarchies);
+    }
     if (input.name && !doc.meta.name) doc.meta.name = input.name;
     if (input.title && !doc.meta.title) doc.meta.title = input.title;
     return { doc, warnings };
@@ -434,6 +450,7 @@
       edges: doc.edges.map(e => Object.assign({}, e, { waypoints: e.waypoints || [], manual: !!e.manual })),
       regions: doc.regions || [],
       notes: doc.notes || [],
+      ...(doc.hierarchies && doc.hierarchies.length ? { hierarchies: doc.hierarchies } : {}),
     });
   }
 

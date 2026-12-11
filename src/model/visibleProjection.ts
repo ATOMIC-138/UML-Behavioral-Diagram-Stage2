@@ -1,3 +1,4 @@
+import { readHierarchyMetadata } from './hierarchyMetadata';
 import type {
   RegionNode,
   StateMachineDocument,
@@ -49,6 +50,7 @@ export function projectVisibleGraph(doc: StateMachineDocument): VisibleGraph {
   const regionMap = new Map<string, RegionNode>(doc.regions.map((r) => [r.id, r]));
   const nodeMap = new Map(doc.nodes.map((n) => [n.id, n]));
 
+  const hierarchy = readHierarchyMetadata(doc)?.entryByRegionId;
   const visibleRegions: VisibleRegion[] = [];
   const visibleNodes: VisibleNode[] = [];
 
@@ -82,7 +84,11 @@ export function projectVisibleGraph(doc: StateMachineDocument): VisibleGraph {
       });
     } else {
       const { collapsed, collapsedRadius, collapsedPosition, ...view } = region;
-      visibleRegions.push({ ...structuredClone(view), role: view.role ?? 'composite' });
+      visibleRegions.push({
+        ...structuredClone(view),
+        role: view.role ?? 'composite',
+        ...(hierarchy && Object.hasOwn(hierarchy, region.id) ? { hierarchyBoundary: true } : {}),
+      });
     }
   }
 

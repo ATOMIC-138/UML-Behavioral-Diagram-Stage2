@@ -1,6 +1,7 @@
 import { importSmd } from './smdAdapter';
 import { nodeFields, regionFields, edgeFields, point as parsePoint } from './umlFields';
 import type { RegionNode, StateMachineDocument, StateNode, TransitionEdge } from '../types/graph';
+import { assertHierarchyMetadata, readHierarchyMetadata } from './hierarchyMetadata';
 
 const DEFAULT_NODE_WIDTH = 120;
 const DEFAULT_NODE_HEIGHT = 50;
@@ -203,7 +204,7 @@ export function importExternalGraph(rawJson: unknown): StateMachineDocument {
     };
   });
 
-  return {
+  const doc: StateMachineDocument = {
     schemaVersion: '1.1',
     layoutApplied: false,
     nodes,
@@ -212,6 +213,8 @@ export function importExternalGraph(rawJson: unknown): StateMachineDocument {
     metadata: isRecord(parsed.metadata) ? structuredClone(parsed.metadata) : undefined,
     ...(isRecord(parsed.meta) ? { meta: structuredClone(parsed.meta) as StateMachineDocument['meta'] } : {}),
   };
+  assertHierarchyMetadata(doc);
+  return doc;
 }
 
 /**
@@ -220,6 +223,7 @@ export function importExternalGraph(rawJson: unknown): StateMachineDocument {
  * Includes Stage 2 unified `format` and `version` header fields while staying 100% compatible with v1.1.
  */
 export function exportDocument(doc: StateMachineDocument): string {
+  assertHierarchyMetadata(doc);
   return JSON.stringify(
     {
       format: 'state-machine-diagram',
@@ -379,7 +383,7 @@ export function loadSavedDocument(rawJson: string | unknown): StateMachineDocume
     };
   });
 
-  return {
+  const doc: StateMachineDocument = {
     schemaVersion: parsed.schemaVersion,
     layoutApplied: true,
     nodes,
@@ -388,4 +392,12 @@ export function loadSavedDocument(rawJson: string | unknown): StateMachineDocume
     metadata: isRecord(parsed.metadata) ? structuredClone(parsed.metadata) : undefined,
     ...(isRecord(parsed.meta) ? { meta: structuredClone(parsed.meta) as StateMachineDocument['meta'] } : {}),
   };
+  const hierarchy = readHierarchyMetadata(doc);
+  if (hierarchy) {
+    for (const region of doc.regions) {
+      if (Object.hasOwn(hierarchy.entryByRegionId, region.id)) region.collapsedRadius ??= DEFAULT_COLLAPSED_RADIUS;
+    }
+  }
+  assertHierarchyMetadata(doc);
+  return doc;
 }

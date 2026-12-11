@@ -100,9 +100,24 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function updateState(nextState, emit = true) {
+    if (emit && nextState.meta?.source && !nextState.meta.sourceStale &&
+        sequenceBehavior(state) !== sequenceBehavior(nextState)) {
+      nextState = { ...nextState, meta: { ...nextState.meta, sourceStale: true } };
+    }
     state = nextState;
     render();
     if (emit) onChange(cloneModel(state));
+  }
+
+  function sequenceBehavior(model) {
+    return JSON.stringify([
+      model.lifelines.map(({ x, headerWidth, ...line }) => line),
+      model.messages.map(({ y, ...message }) => message),
+      model.fragments.map(({ x, y, width, height, dividers, operands, ...fragment }) => ({
+        ...fragment, operands: operands?.map(({ dividerY, ...operand }) => operand),
+      })),
+      (model.references || []).map(({ x, y, width, height, ...reference }) => reference),
+    ]);
   }
 
   function getAvailableInteractions() {

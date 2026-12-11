@@ -21,3 +21,5 @@ export {
 export { validateUmlDocument } from './umlValidation';
 export { projectVisibleGraph } from './visibleProjection';
 export { exportDocument, importExternalGraph, loadSavedDocument } from './serialization';
+export { createHierarchyModel } from './hierarchy';
+export { regionValidation } from './regionValidation';

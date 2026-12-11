@@ -254,6 +254,16 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
   const headerBottom = (showFrame ? 34 : 18) + 36 + (hasActor ? 16 : 0);
 
   const messageById = new Map();
+  const rawReferences = Array.isArray(rawDiagram?.references) ? rawDiagram.references : [];
+  const referencesBefore = new Map();
+  const referenceRowHeight = 76;
+  for (const reference of rawReferences) {
+    if (!reference.beforeMessageId) continue;
+    const upcoming = referencesBefore.get(reference.beforeMessageId) || [];
+    upcoming.push(reference);
+    referencesBefore.set(reference.beforeMessageId, upcoming);
+  }
+  const referenceY = new Map();
   let curY = config.startY;
   if (rawMessages.length > 0) {
     const firstMsg = rawMessages[0];
@@ -297,6 +307,14 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
         step = Math.max(baseStep, prevClearance + dividerSpace + gap + nextClearance);
       }
       curY += step;
+    }
+    const before = referencesBefore.get(msg.id) || [];
+    if (before.length) {
+      const opening = containingFragsByMsgId.get(msg.id) || new Set();
+      const topSpace = Math.max(24, computeOpeningTopSpace(opening, estimateMessageTopExtra(msg, xByLifelineId)));
+      const firstReferenceY = curY - topSpace;
+      before.forEach((ref, index) => referenceY.set(ref, firstReferenceY + index * referenceRowHeight));
+      curY += before.length * referenceRowHeight;
     }
     const positioned = {
       id: msg.id,
@@ -479,7 +497,6 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
   }
 
   // 6. Optional UML Interaction References (`ref`)
-  const rawReferences = Array.isArray(rawDiagram?.references) ? rawDiagram.references : [];
   const lastMsgY = messages.length > 0 ? messages[messages.length - 1].y : config.startY;
   const references = rawReferences.map((ref, idx) => {
     const refLifelines =
@@ -490,9 +507,11 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
     const minX = xs.length > 0 ? Math.min(...xs) : config.startX;
     const maxX = xs.length > 0 ? Math.max(...xs) : minX + 160;
     const afterMsg = ref.afterMessageId ? messageById.get(ref.afterMessageId) : null;
-    const y = Number.isFinite(ref.y)
+      const y = Number.isFinite(ref.y)
       ? ref.y
-      : afterMsg
+        : referenceY.has(ref)
+          ? referenceY.get(ref)
+          : afterMsg
         ? afterMsg.y + 24
         : lastMsgY + 34 + idx * 70;
     return {
@@ -547,6 +566,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
 
   return {
     diagramId: rawDiagram?.diagramId || "untitled",
+    ...(rawDiagram?.meta !== undefined ? { meta: rawDiagram.meta } : {}),
     ...(rawDiagram?.title !== undefined ? { title: rawDiagram.title } : {}),
     ...(rawDiagram?.showFrame !== undefined ? { showFrame: rawDiagram.showFrame } : {}),
     lifelines,

@@ -45,13 +45,30 @@ Following the Combined Task 2 — Stage 2 specification, **UML Behavioral Diagra
    - Eliminated Sequence diagram label, nested fragment pentagon/note/guard, operand divider, and wide lifeline-header overlaps (`nesting.js`, `layoutEngine.js`, `editorState.js`), verified across all 7 built-in Sequence presets.
    - Unified `Ctrl+S` / `Cmd+S` in `src/App.tsx` and `public/activity-lib/editor.js` so pressing `Ctrl+S` consistently downloads the active workspace's JSON file across all three editors.
 
+### 3.1 Group I&P Subactivity Hierarchy Integration
+
+Source: `julie0128ni/activity_diagram_IP` @ `16ab261` (`public/js/hierarchy.js`, `public/js/hierarchy-ui.js`). Only the hierarchy feature was ported; that repo's layout engine, model, samples and Node/Python servers duplicate the Q&T engine already here and were **not** copied.
+
+| Concern | How it is integrated (reused, not duplicated) |
+| :--- | :--- |
+| Analysis / validation | `public/activity-lib/hierarchy.js` (pure UMD, `window.ActivityHierarchy`), unchanged except that Q&T action kinds (`call`, `accept`, `acceptTime`, `send`, `raise`) are recognised as implicit-join actions. |
+| Data | Stored as `hierarchies` in the existing `activity-diagram-layout` document (`model.js` `normalize` / `serialize`); membership by node id, frames recomputed from node positions. No new file format; Smart Open detects it unchanged. Edge kinds stay Q&T's canonical `kind`; IP-style `type/flowType: "objectFlow"` is accepted on import. Node kinds use Q&T's existing alias table. |
+| Editing pipeline | Hooks into the editor's own `commit` / `mutate`: every edit is validated (an edit that breaks a subactivity is rolled back with a "Hierarchy protected" toast), so creation/removal/acceptance share the existing 150-step Undo/Redo, dirty state and `layoutState`. Loading validates `hierarchies` and rejects malformed records. `meta.processAlgebraSynchronized` is set when a diagram is built from process algebra and cleared on semantic changes, for the future shared PA compiler. |
+| Selection & sidebar | New selection kind `hierarchy` in the existing `state.sel` / `renderProps()` / `deleteSelection()`; frames hit-test through the editor's `data-kind` hit layer like region borders. The node panel gets a *Create Subactivity Rooted Here* button next to the existing region buttons; the subactivity panel offers Enclosing / Nested / Modify / Remove, and Accept / Reject while modifying. Delete on a frame removes only the frame (nodes kept), matching regions. |
+| Menus | The Activity editor had no context menu, so IP's right-click menu is kept (same command names as the IP spec) and drives the same commands as the sidebar buttons. No duplicate toolbar or menu was added. |
+| Shell scoping | `hierarchy-ui.js` is now a per-mount factory (`ActivityHierarchyUI.create`): DOM queries and the context menu stay inside the Activity `rootEl`, keys are handled only through the editor's active-tab `onKeyDown`, and `destroy()` removes its listeners. While modifying, only the Activity toolbar/sidebar sections are made `inert`; other tabs are unaffected. |
+| Rendering / export | Dashed frames drawn in a layer above the PrettyAD drawing; selection uses the regions' colours; draft candidates use orange/green/blue overlays. Export SVG/PNG include the frames. |
+| Samples & tests | New sample "子活動 Subactivity 示範（三層巢狀）" in the existing sample menu. IP's 28 hierarchy tests run under vitest against the unified engine (`tests/activity/hierarchy.test.js`; two IP-only type-name tests restated for Q&T's canonical kinds). Browser acceptance: `scripts/e2e_activity_hierarchy.py` (23 checks). |
+
+Not ported: IP's server-side validation (this SPA has no backend; validation runs on load and on every edit instead).
+
 ---
 
 ## 4. Verification Summary
 
 - **Automated Checks (`py scripts/run_checks.py`)**:
   - `npx tsc --noEmit`: **0 errors**
-  - `npx vitest run`: **22 test files / 221 tests passed** (18 preserved Stage 1 State Machine suites + 4 Stage 2 integration suites covering `detectDiagramKind`, State Machine Process Algebra round-trip, Sequence 7 presets + zero-overlap geometry validation + Pretty adapter + Six-Lifeline drag/nested-frame/round-trip acceptance, Group J `29f137e` arrowhead/pentagon/divider geometry parity, `<App />` shell & `data-save-json` verification, and strict V8 parse verification of all 16 `public/activity-lib/*.js` scripts).
+  - `npx vitest run`: **23 test files / 249 tests passed** (18 preserved Stage 1 State Machine suites + 4 Stage 2 integration suites covering `detectDiagramKind`, State Machine Process Algebra round-trip, Sequence 7 presets + zero-overlap geometry validation + Pretty adapter + Six-Lifeline drag/nested-frame/round-trip acceptance, Group J `29f137e` arrowhead/pentagon/divider geometry parity, `<App />` shell & `data-save-json` verification, strict V8 parse verification of all 18 `public/activity-lib/*.js` scripts, and 28 Group I&P subactivity hierarchy tests).
   - `npm run build` (`vite build`): **production bundle built cleanly**.
 - **Static Script Syntax Check**: All `public/activity-lib/*.js` and `public/activity-lib/pad/*.js` verified via strict JS parsing (0 syntax errors).
 - **Live Browser End-to-End Verification (Production Build)**: Verified all three tabs, interactive dragging/editing (including Six-Lifeline `A` dragged past `B` with all 11 messages attached), Group J `29f137e` arrowheads & operand dividers, Activity bugfix regressions, Sequence zoom/drag + Pretty preset rendering, browser save/restore, unified `Ctrl+S` JSON downloads across all three tabs, SVG export, and top-bar Smart Open cross-tab switching with **0 console errors and 0 failed network requests**.
@@ -60,9 +77,9 @@ Following the Combined Task 2 — Stage 2 specification, **UML Behavioral Diagra
 
 ## 5. Remaining Integration Problems & Future Work
 
-1. **Unified Process-Algebra Multi-Diagram Generator**: Activity Diagram includes a live Process Algebra dialog (`PrettyAD.parser`) and Sequence supports importing Pretty Sequence algebra JSON, while State Machine currently preserves `interaction` and `meta.source` fields without a direct PA-to-StateMachine compiler. Connecting a single shared Process-Algebra AST importer to synthesize and cross-highlight all three diagrams simultaneously remains future work.
+1. **Process-algebra coverage**: R&S cross-diagram conversion uses the source diagram's attached equations and interaction definitions, and sends a native document to the target editor. Deriving equations from an arbitrary hand-edited graph, cross-highlighting diagrams, and converting advanced diagram-specific constructs remain future work.
 2. **Undo / Redo Parity**: Activity Diagram supports full Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), whereas State Machine and Sequence editors do not yet implement command history stacks (preserved as documented Stage 1 limitations).
-3. **Activity Engine ES-Module Migration**: Activity Diagram's 16 classic UMD/global scripts are loaded cleanly and natively into the SPA via `src/activity/loadActivityEngine.ts` (zero iframes, full DOM/keyboard cleanup). Migrating them into typed TypeScript ES modules would provide end-to-end static typing across all three engines.
+3. **Activity Engine ES-Module Migration**: Activity Diagram's 18 classic UMD/global scripts are loaded cleanly and natively into the SPA via `src/activity/loadActivityEngine.ts` (zero iframes, full DOM/keyboard cleanup). Migrating them into typed TypeScript ES modules would provide end-to-end static typing across all three engines.
 4. **Unified Project-Level Multi-Diagram Storage**: Each diagram currently persists independently in browser `localStorage` (`smd:layout:*`, `dsd:layout:*`, and Q&T storage) plus individual JSON files. A future project container could bundle all three diagrams into a single workspace file or shared backend API.
 
 ## Group C – Stage 2 Integration

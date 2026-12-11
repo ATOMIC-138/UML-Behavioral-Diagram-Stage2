@@ -28,13 +28,18 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   const state = {
     doc: null, name: 'untitled',
-    sel: null,               // {kind: 'node'|'edge'|'lane'|'region'|'note', id}
+    sel: null,               // {kind: 'node'|'edge'|'lane'|'region'|'note'|'hierarchy', id}
     mode: 'select',          // 'select' | 'addNode' | 'connect'
     connectFrom: null,
     view: { x: 30, y: 20, k: 1 },
     undo: [], redo: [], dirty: false,
     drag: null, hover: null, lastDown: null,
   };
+  // Group I&P subactivity hierarchies (pure logic + scoped UI on top of this editor)
+  const HL = window.ActivityHierarchy;
+  const HU = window.ActivityHierarchyUI.create({
+    rootEl, svg, state, isActive, infoAt, selected, select, render, renderProps, mutate, toast, save,
+  });
 
   // ------------------------------------------------------------ utils --
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -58,6 +63,27 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   // -------------------------------------------------------- undo / commit --
   function commit(before, opts) {
     if (before === snapshot()) return;
+    const previous = JSON.parse(before);
+    if (state.doc.hierarchies && state.doc.hierarchies.length) {
+      // Edits must keep every subactivity valid (single entry, no split fork/join, ...).
+      const validation = HL.validateDocument(state.doc);
+      if (!validation.ok) {
+        state.doc = previous;
+        validateSelection(); afterChange(); renderProps();
+        const message = '子活動保護（Hierarchy protected）：' + validation.message;
+        if (opts && opts.hierarchyEdit) throw new Error(message);
+        toast(message, 5000);
+        return;
+      }
+      if (state.doc.meta.processAlgebraSynchronized === true &&
+          HL.semanticSignature(previous) !== HL.semanticSignature(state.doc)) {
+        state.doc.meta.processAlgebraSynchronized = false;
+      }
+      HL.refresh(state.doc);
+    }
+    if (state.doc.meta.source && activityBehavior(previous) !== activityBehavior(state.doc)) {
+      state.doc.meta.sourceStale = true;
+    }
     state.undo.push(before);
     if (state.undo.length > 150) state.undo.shift();
     state.redo = [];
@@ -65,21 +91,32 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!(opts && opts.keepState)) state.doc.meta.layoutState = 'modified';
     afterChange();
   }
+  function activityBehavior(doc) {
+    return JSON.stringify([
+      doc.nodes.map(({ x, y, width, height, ...node }) => node),
+      doc.edges.map(({ waypoints, manual, ...edge }) => edge),
+      doc.regions || [],
+      HL.semanticSignature(doc),
+    ]);
+  }
   function mutate(fn, opts) {
+    if (HU.active() && !(opts && opts.acceptHierarchyDraft)) return undefined;
     const before = snapshot();
     const res = fn();
     commit(before, opts);
     return res;
   }
   function undo() {
-    if (!state.undo.length) return;
+    if (HU.active() || !state.undo.length) return;
+    HU.reset();
     state.redo.push(snapshot());
     state.doc = JSON.parse(state.undo.pop());
     state.dirty = true;
     validateSelection(); afterChange(); renderProps();
   }
   function redo() {
-    if (!state.redo.length) return;
+    if (HU.active() || !state.redo.length) return;
+    HU.reset();
     state.undo.push(snapshot());
     state.doc = JSON.parse(state.redo.pop());
     state.dirty = true;
@@ -88,7 +125,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   function validateSelection() {
     const s = state.sel;
     if (!s) return;
-    const list = { node: state.doc.nodes, edge: state.doc.edges, lane: state.doc.lanes, region: state.doc.regions || [], note: state.doc.notes || [] }[s.kind] || [];
+    const list = { node: state.doc.nodes, edge: state.doc.edges, lane: state.doc.lanes, region: state.doc.regions || [], note: state.doc.notes || [], hierarchy: state.doc.hierarchies || [] }[s.kind] || [];
     if (!list.some(o => o.id === s.id)) state.sel = null;
   }
   function afterChange() {
@@ -155,7 +192,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   const pathOf = pts => 'M' + pts.map(p => `${r1(p.x)} ${r1(p.y)}`).join(' L');
 
   function hitMarkup(doc) {
-    let s = '';
+    let s = HU.hitMarkup(doc);
     for (const r of doc.regions || []) {
       const b = UML.regionBox(doc, r);
       if (!b) continue;
@@ -178,7 +215,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   function overlayMarkup(doc) {
-    let s = '';
+    let s = HU.overlayMarkup(doc);
     const d = state.drag;
     const sel = state.sel;
     const box = (b, cls, pad) => `<rect class="${cls}" x="${r1(b.x - pad)}" y="${r1(b.y - pad)}" width="${r1(b.width + 2 * pad)}" height="${r1(b.height + 2 * pad)}" rx="4"/>`;
@@ -236,6 +273,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       `<g id="vp" transform="translate(${r1(v.x)} ${r1(v.y)}) scale(${v.k})">` +
       `<g class="lanes">${laneMarkup(doc)}</g>` +
       `<g class="drawing" pointer-events="none">${drawing}</g>` +
+      `<g class="hierarchies" pointer-events="none">${HU.frameMarkup(doc, false)}</g>` +
       `<g class="hits">${hitMarkup(doc)}</g>` +
       `<g class="lane-ui">${laneUiMarkup(doc)}</g>` +
       `<g class="overlay">${overlayMarkup(doc)}</g></g>`;
@@ -284,7 +322,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   // ----------------------------------------------------------- export --
   function exportJSON() { download(ST.safeName(state.name) + '.json', JSON.stringify(M.serialize(state.doc), null, 2), 'application/json'); }
-  function exportSVGText() { return UML.exportSVG(M.toDrawing(state.doc), state.name); }
+  function exportSVGText() {
+    const text = UML.exportSVG(M.toDrawing(state.doc), state.name);
+    const frames = HU.frameMarkup(state.doc, true);
+    return frames ? text.replace(/<\/svg>$/, `<g class="hierarchies">${frames}</g></svg>`) : text;
+  }
   function exportSVG() { download(ST.safeName(state.name) + '.svg', exportSVGText(), 'image/svg+xml'); }
   function exportPNG() {
     const text = exportSVGText();
@@ -372,6 +414,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (e.button !== 0 && e.button !== 1) return;
     svg.focus({ preventScroll: true });
     const t = infoAt(e);
+    if (e.button === 0 && HU.pointerDown(t)) { state.lastDown = null; return; }
     const p = toDiagram(e);
     const doc = state.doc;
     // double click detection (the DOM is re-rendered between clicks)
@@ -392,6 +435,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (t.kind === 'lane-header') { select('lane', t.id); focusField('name'); return; }
       if (t.kind === 'note') { select('note', t.id); focusField('text'); return; }
       if (t.kind === 'region') { select('region', t.id); focusField('label'); return; }
+      if (t.kind === 'hierarchy') { select('hierarchy', t.id); render(); return; }
       if (t.kind === 'lane-body') { addNodeAt(p); return; }
     }
     if (state.mode === 'addNode') {
@@ -406,6 +450,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       return;
     }
     switch (t.kind) {
+      case 'hierarchy': select('hierarchy', t.id); render(); break;
       case 'node': {
         const n = M.nodeById(doc, t.id);
         select('node', t.id);
@@ -594,6 +639,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   const onKeyDown = e => {
     if (!isActive() || destroyed) return;
+    if (HU.keyDown(e)) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
     const mod = e.ctrlKey || e.metaKey;
     if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); exportJSON(); return; }
@@ -621,6 +667,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     else if (s.kind === 'edge') mutate(() => M.deleteEdge(doc, s.id));
     else if (s.kind === 'note') mutate(() => M.deleteNote(doc, s.id));
     else if (s.kind === 'region') mutate(() => M.deleteRegion(doc, s.id));
+    else if (s.kind === 'hierarchy') { HU.run('hierarchy-remove', s.id); return; }
     else if (s.kind === 'lane') {
       const count = doc.nodes.filter(n => n.lane === s.id).length;
       if (doc.lanes.length <= 1) { toast('至少需要保留一條泳道'); return; }
@@ -688,7 +735,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>寬 / 高</label><div class="pair"><input type="number" data-field="width" min="4" value="${r1(n.width)}"><input type="number" data-field="height" min="4" value="${r1(n.height)}"></div></div>
         <div class="muted small">進入 ${ins} 條、離開 ${outs} 條連線</div>
         <div class="btn-row"><button data-cmd="connect-from">從此節點連線</button><button data-cmd="autosize">自動大小</button><button data-cmd="add-note">附加註解</button></div>
-        <div class="btn-row"><button data-cmd="new-region" data-kind="interruptible">建立可中斷區域</button><button data-cmd="new-region" data-kind="structured">建立結構化節點</button><button class="danger" data-cmd="delete">刪除節點</button></div>`;
+        <div class="btn-row"><button data-cmd="new-region" data-kind="interruptible">建立可中斷區域</button><button data-cmd="new-region" data-kind="structured">建立結構化節點</button><button class="danger" data-cmd="delete">刪除節點</button></div>
+        <div class="btn-row"><button data-cmd="hierarchy-root" title="以此節點為入口，沿連線計算合法區域">Create Subactivity Rooted Here</button></div>`;
+    } else if (s.kind === 'hierarchy') {
+      h = HU.propsMarkup(doc, s.id);
+      if (h == null) { state.sel = null; renderProps(); return; }
     } else if (s.kind === 'edge') {
       const e = doc.edges.find(x => x.id === s.id);
       const a = M.shapeById(doc, e.from), b = M.shapeById(doc, e.to);
@@ -741,6 +792,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!s || !state.doc) return;
     const obj = s.kind === 'node' ? M.nodeById(state.doc, s.id) : s.kind === 'lane' ? M.laneById(state.doc, s.id)
       : s.kind === 'note' ? M.noteById(state.doc, s.id) : s.kind === 'region' ? M.regionById(state.doc, s.id)
+      : s.kind === 'hierarchy' ? (state.doc.hierarchies || []).find(h => h.id === s.id)
       : state.doc.edges.find(e => e.id === s.id);
     if (!obj) { validateSelection(); renderProps(); return; }
     $$('#props input[type=number]').forEach(inp => {
@@ -806,6 +858,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const cmd = e.target.dataset && e.target.dataset.cmd;
     const s = state.sel;
     if (!cmd || !s) return;
+    if (HU.run(cmd, s.id)) return;
     const doc = state.doc;
     switch (cmd) {
       case 'delete': deleteSelection(); break;
@@ -870,8 +923,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   // --------------------------------------------------- file operations --
   function loadInput(data, name, quiet, loadOpts) {
+    if (HU.active()) { toast('請先 Accept 或 Reject 目前的子活動修改。'); return false; }
     let res;
-    try { res = M.prepare(data, layoutOptions()); } catch (err) { toast('無法載入：' + err.message, 5000); return false; }
+    try {
+      res = M.prepare(data, layoutOptions());
+      const validation = HL.validateDocument(res.doc);
+      if (!validation.ok) throw new Error('子活動資料不合法：' + validation.message);
+      if (res.doc.hierarchies) HL.refresh(res.doc);
+    } catch (err) { toast('無法載入：' + err.message, 5000); return false; }
+    HU.reset();
     state.doc = res.doc;
     state.name = name || (res.doc.meta && res.doc.meta.name) || 'untitled';
     state.undo = []; state.redo = []; state.sel = null; state.mode = 'select';
@@ -1021,8 +1081,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const where = err.line ? `（第 ${err.line} 行第 ${err.column} 欄）` : '';
       return { error: `${err.stage === 'parse' || err.line ? '語法錯誤' : '語意錯誤'}${where}：${err.message}` };
     }
-    loadInput(input, name, true, loadOpts);
+    if (!loadInput(input, name, true, loadOpts)) return { error: '無法載入（請先完成子活動修改）' };
     state.doc.meta.layoutState = layout === 'structured' ? 'structured' : 'auto';
+    // Built from process algebra: the (empty) subactivity hierarchy matches the source.
+    state.doc.meta.processAlgebraSynchronized = true;
     state.dirty = loadOpts && loadOpts.clean ? false : true;
     updateStatus();
     clearTimeout(metricsTimer);
@@ -1140,8 +1202,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     render,
     fit,
     importJsonText,
+    getProcessAlgebra() { return state.doc ? { name: state.name, meta: state.doc.meta } : null; },
     destroy() {
       destroyed = true;
+      HU.destroy();
       clearTimeout(toastTimer);
       clearTimeout(metricsTimer);
       window.removeEventListener('keydown', onKeyDown);

@@ -11,6 +11,7 @@
  */
 import { TransitionInspectionLabels } from './TransitionInspectionLabels';
 import type { VisibleEdge, VisibleGraph, VisibleNode, VisibleRegion } from '../types/graph';
+import type { StateEligibility, StateId } from '../types/hierarchy';
 import type { CanvasHandlers } from './DiagramCanvas';
 import { boxCenter, contentBoxes, polylinePath, type Box, type DrawnEdge } from './geometry';
 import {
@@ -47,6 +48,8 @@ export interface UmlInteraction {
   selectedRegionId?: string;
   pendingSource?: string | null;
   viewportScale: number;
+  activeRegionId?: string | null;
+  eligibility?: ReadonlyMap<StateId, StateEligibility> | null;
 }
 
 export interface UmlDiagramProps {
@@ -148,6 +151,9 @@ function Plate({ box, text, size, weight }: { box: Box; text: string; size: numb
 function Containers({ graph, interaction }: UmlDiagramProps) {
   return outermostFirst(graph.regions).map((region) => {
     const box = { x: region.x, y: region.y, width: region.width, height: region.height };
+    const active = interaction?.activeRegionId === region.id;
+    const dotted = region.hierarchyBoundary || active;
+    const outline = { ...box, rx: cornerRadius(region, true) };
     return (
       <g
         key={region.id}
@@ -161,7 +167,24 @@ function Containers({ graph, interaction }: UmlDiagramProps) {
         onContextMenu={interaction && ((event) => interaction.handlers.onRegionContextMenu(event, region.id))}
         onPointerDown={interaction && ((event) => interaction.handlers.onRegionPointerDown?.(event, region.id))}
       >
-        {region.role === 'orthogonal-region' ? (
+        {dotted ? (
+          <>
+            <rect
+              {...outline}
+              className={classes('region-outline', active && 'region-outline-active')}
+              fill="none"
+              pointerEvents="none"
+              stroke={UML_THEME.region}
+              strokeWidth={1.5}
+              strokeDasharray="0 5"
+              strokeLinecap="round"
+            />
+            {interaction && (
+              <rect {...outline} className="region-hit" fill="none" stroke="transparent"
+                strokeWidth={Math.min(10 / interaction.viewportScale, 40)} pointerEvents="stroke" aria-hidden="true" />
+            )}
+          </>
+        ) : region.role === 'orthogonal-region' ? (
           // Only its separators are visible; this keeps it clickable.
           interaction && <rect className="shape" {...box} fill="none" pointerEvents="all" />
         ) : (
@@ -347,25 +370,33 @@ function VertexSymbol({ node, hitArea }: { node: VisibleNode; hitArea: boolean }
 }
 
 function Symbols({ graph, interaction }: UmlDiagramProps) {
-  return graph.nodes.map((node) => (
-    <g
-      key={node.id}
-      className={classes(
-        'node',
-        node.kind === 'state' ? 'state' : 'collapsed',
-        node.isUserCreated && 'user-created',
-        interaction?.selectedNodeId === node.id && 'selected',
-        interaction?.pendingSource === node.id && 'pending',
-      )}
-      data-node-id={node.id}
-      data-kind={resolveShapeKind(node)}
-      onPointerDown={interaction && ((event) => interaction.handlers.onNodePointerDown(event, node))}
-      onContextMenu={interaction && ((event) => interaction.handlers.onNodeContextMenu(event, node))}
-    >
-      {interaction && <title>{`${node.label ?? node.id} (${Math.round(node.x)}, ${Math.round(node.y)})`}</title>}
-      <VertexSymbol node={node} hitArea={interaction !== undefined} />
-    </g>
-  ));
+  return graph.nodes.map((node) => {
+    const eligibility = node.kind === 'state' ? interaction?.eligibility?.get(node.id) : undefined;
+    return (
+      <g
+        key={node.id}
+        className={classes(
+          'node',
+          node.kind === 'state' ? 'state' : 'collapsed',
+          node.isUserCreated && 'user-created',
+          interaction?.selectedNodeId === node.id && 'selected',
+          interaction?.pendingSource === node.id && 'pending',
+          eligibility && 'eligibility-' + eligibility,
+        )}
+        data-node-id={node.id}
+        data-kind={resolveShapeKind(node)}
+        data-eligibility={eligibility}
+        onClick={node.kind === 'state' && interaction?.handlers.onStateClick
+          ? (event) => interaction.handlers.onStateClick?.(event, node.id)
+          : undefined}
+        onPointerDown={interaction && ((event) => interaction.handlers.onNodePointerDown(event, node))}
+        onContextMenu={interaction && ((event) => interaction.handlers.onNodeContextMenu(event, node))}
+      >
+        {interaction && <title>{`${node.label ?? node.id} (${Math.round(node.x)}, ${Math.round(node.y)})`}</title>}
+        <VertexSymbol node={node} hitArea={interaction !== undefined} />
+      </g>
+    );
+  });
 }
 
 // --- 5. node labels (including the header of composite states) --------------
@@ -423,7 +454,11 @@ export function drawnBoxes(graph: VisibleGraph): Box[] {
   return [...contentBoxes(graph), ...[...nodeNames, ...regionNames].filter((box): box is Box => box !== null)];
 }
 
-function CompositeHeader({ region, nodes }: { region: VisibleRegion; nodes: VisibleNode[] }) {
+function CompositeHeader({ region, nodes, interaction }: {
+  region: VisibleRegion;
+  nodes: VisibleNode[];
+  interaction?: UmlInteraction;
+}) {
   const labelBox = compositeNameBox(region, nodes);
   const top = Math.max(17, (labelBox?.height ?? 0) / 2 + 7);
   return (
@@ -434,7 +469,19 @@ function CompositeHeader({ region, nodes }: { region: VisibleRegion; nodes: Visi
         behaviors={formatBehaviorLines(region.behaviors)}
         internal={formatInternalTransitionLines(region.internalTransitions)}
       />
-      {labelBox && <Plate box={labelBox} text={region.label!} size={12} weight={600} />}
+      {labelBox && (
+        <g
+          pointerEvents={region.hierarchyBoundary && interaction ? 'visiblePainted' : undefined}
+          onContextMenu={region.hierarchyBoundary && interaction
+            ? (event) => interaction.handlers.onRegionContextMenu(event, region.id)
+            : undefined}
+          onPointerDown={region.hierarchyBoundary && interaction
+            ? (event) => interaction.handlers.onRegionPointerDown?.(event, region.id)
+            : undefined}
+        >
+          <Plate box={labelBox} text={region.label!} size={12} weight={600} />
+        </g>
+      )}
     </>
   );
 }
@@ -472,14 +519,14 @@ function NodeText({ node }: { node: VisibleNode }) {
   );
 }
 
-function NodeLabels({ graph }: UmlDiagramProps) {
+function NodeLabels({ graph, interaction }: UmlDiagramProps) {
   return (
     <>
       {graph.regions
         .filter((region) => region.role !== 'orthogonal-region')
         .map((region) => (
           <g key={region.id} data-node-label-id={region.id}>
-            <CompositeHeader region={region} nodes={graph.nodes} />
+            <CompositeHeader region={region} nodes={graph.nodes} interaction={interaction} />
           </g>
         ))}
       {graph.nodes.map((node) => (

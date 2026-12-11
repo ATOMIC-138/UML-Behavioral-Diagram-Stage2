@@ -16,8 +16,8 @@ import type {
   TransitionEdge,
 } from '../types/graph';
 
-const REGION_EXPAND_MARGIN = 24;
-const DEFAULT_COLLAPSED_RADIUS = 36;
+export const REGION_EXPAND_MARGIN = 24;
+export const DEFAULT_COLLAPSED_RADIUS = 36;
 
 function clonePoint(p: Point): Point {
   return { x: p.x, y: p.y };
@@ -31,11 +31,12 @@ export function cloneDocument(doc: StateMachineDocument): StateMachineDocument {
  * Expands ancestor regions just enough to keep a moved node or collapsed child circle
  * inside them, without touching any other node's coordinates.
  */
-function ensureEnclosingRegions(
+export function ensureEnclosingRegions(
   doc: StateMachineDocument,
   previous: StateMachineDocument,
   startRegionId: string | null,
   bounds: { x: number; y: number; width: number; height: number },
+  includeCollapsedAncestors = false,
 ): void {
   const regionMap = new Map<string, RegionNode>(doc.regions.map((r) => [r.id, r]));
   let currentId = startRegionId;
@@ -49,7 +50,7 @@ function ensureEnclosingRegions(
   while (currentId && !visited.has(currentId)) {
     visited.add(currentId);
     const region = regionMap.get(currentId);
-    if (!region || region.collapsed) {
+    if (!region || (region.collapsed && !includeCollapsedAncestors)) {
       break;
     }
 

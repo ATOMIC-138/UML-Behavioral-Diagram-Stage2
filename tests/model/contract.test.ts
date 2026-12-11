@@ -1,3 +1,5 @@
+import { exportDocument, loadSavedDocument } from '../../src/model/serialization';
+import { nested } from '../fixtures/hierarchy';
 import { describe, expect, it } from 'vitest';
 import type { StateMachineDocument } from '../../src/types/graph';
 
@@ -54,5 +56,20 @@ describe('Shared Graph Contract (Phase 0 smoke test)', () => {
     expect(doc.nodes).toHaveLength(2);
     expect(doc.edges[0].waypoints).toHaveLength(1);
     expect(doc.regions[0].collapsed).toBe(false);
+  });
+});
+
+describe('Task 2 hierarchy storage contract', () => {
+  it('round-trips distinct levels with equal membership and their entry metadata', () => {
+    const original = nested(true);
+    const reopened = loadSavedDocument(exportDocument(original));
+
+    expect(reopened.metadata).toEqual(original.metadata);
+    expect(reopened.nodes.map(({ id, regionId }) => [id, regionId])).toEqual([
+      ['S1', 'inner'], ['S2', 'inner'], ['S3', 'inner'], ['S4', null],
+    ]);
+    expect(reopened.regions.map(({ id, parentId }) => [id, parentId])).toEqual([
+      ['outer', null], ['inner', 'outer'],
+    ]);
   });
 });

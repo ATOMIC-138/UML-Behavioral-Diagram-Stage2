@@ -1,0 +1,109 @@
+.bdd-canvas {
+  color: #26374a;
+}
+
+.bdd-canvas.mode-block,
+.bdd-canvas.mode-relationship {
+  cursor: crosshair;
+}
+
+.bdd-block,
+.bdd-link {
+  cursor: pointer;
+}
+
+.bdd-canvas.mode-select .bdd-block {
+  cursor: move;
+}
+
+.bdd-block-outline {
+  fill: white;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.bdd-block-rule,
+.bdd-link-line {
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.bdd-block.is-selected .bdd-block-outline,
+.bdd-block:focus-visible .bdd-block-outline,
+.bdd-link.is-selected .bdd-link-line,
+.bdd-link:focus-visible .bdd-link-line {
+  stroke: #2563eb;
+  stroke-width: 2.5;
+}
+
+.bdd-block-name {
+  fill: currentColor;
+  font-size: 15px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.bdd-stereotype,
+.bdd-value,
+.bdd-link-label {
+  fill: currentColor;
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.bdd-link-label {
+  stroke: white;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+}
+
+.bdd-workspace .toolbar-group {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.bdd-inspector {
+  padding: 0.9rem;
+}
+
+.bdd-inspector h2 {
+  margin: 0 0 0.7rem;
+  font-size: 1.02rem;
+}
+
+.bdd-inspector label {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.bdd-inspector input,
+.bdd-inspector textarea {
+  width: 100%;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: white;
+  color: #111827;
+  font: inherit;
+}
+
+.bdd-inspector p {
+  color: #475569;
+  font-size: 0.875rem;
+}
+
+@media (max-width: 660px) {
+  .bdd-workspace .app-main {
+    flex-direction: column;
+  }
+
+  .bdd-workspace .bdd-inspector {
+    width: 100%;
+    max-height: 30vh;
+    border-left: 0;
+    border-top: 1px solid #e5e7eb;
+  }
+}
