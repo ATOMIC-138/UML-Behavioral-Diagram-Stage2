@@ -64,3 +64,24 @@ Following the Combined Task 2 — Stage 2 specification, **UML Behavioral Diagra
 2. **Undo / Redo Parity**: Activity Diagram supports full Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), whereas State Machine and Sequence editors do not yet implement command history stacks (preserved as documented Stage 1 limitations).
 3. **Activity Engine ES-Module Migration**: Activity Diagram's 16 classic UMD/global scripts are loaded cleanly and natively into the SPA via `src/activity/loadActivityEngine.ts` (zero iframes, full DOM/keyboard cleanup). Migrating them into typed TypeScript ES modules would provide end-to-end static typing across all three engines.
 4. **Unified Project-Level Multi-Diagram Storage**: Each diagram currently persists independently in browser `localStorage` (`smd:layout:*`, `dsd:layout:*`, and Q&T storage) plus individual JSON files. A future project container could bundle all three diagrams into a single workspace file or shared backend API.
+
+## Group C – Stage 2 Integration
+
+### Integrated Features
+- Member 1: Transition Condition and Action hover inspection.
+- Member 2: Behavior context menu and interaction name editing.
+- Member 3: Reference Registry and process definition management.
+- Member 4: Reference windows and nested references.
+
+### Verification
+- State Machine Diagram: Passed.
+- Sequence Diagram: Passed.
+- Activity Diagram: Passed.
+- Interaction name editing and JSON persistence: Passed.
+- Reference creation, editing and nested reference opening: Passed.
+- Build and automated tests: Passed.
+
+### Known Limitations
+- Process algebra parsing supports simplified sequential expressions only.
+- Reference definitions are stored in browser localStorage.
+- Open reference windows do not automatically synchronize changes.

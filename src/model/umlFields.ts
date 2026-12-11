@@ -5,6 +5,8 @@ import type {
   TransitionEdge,
   InternalTransition,
   StateBehaviors,
+  TransitionInteraction,
+  AugmentedInteraction,
 } from '../types/graph';
 
 type RecordValue = Record<string, unknown>;
@@ -48,9 +50,107 @@ function transition(raw: RecordValue): Omit<InternalTransition, 'id'> {
   }
   return out;
 }
+function optionalString(value: unknown, field: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') throw Error('Invalid ' + field);
+  return value;
+}
+
+function parseInteraction(value: unknown): TransitionInteraction {
+  const raw = record(value, 'interaction');
+  const condition = raw.condition === undefined
+    ? undefined
+    : record(raw.condition, 'interaction.condition');
+  const action = raw.action === undefined
+    ? undefined
+    : record(raw.action, 'interaction.action');
+
+  return {
+    ...(condition && {
+      condition: {
+        trigger: optionalString(condition.trigger, 'trigger'),
+        guard: optionalString(condition.guard, 'guard'),
+        inheritedEnablingConditions:
+          condition.inheritedEnablingConditions === undefined
+            ? undefined
+            : strings(condition.inheritedEnablingConditions, 'inheritedEnablingConditions'),
+      },
+    }),
+    ...(action && {
+      action: {
+        precode: optionalString(action.precode, 'precode'),
+        name: optionalString(action.name, 'name'),
+        behavior: optionalString(action.behavior, 'behavior'),
+        postcode: optionalString(action.postcode, 'postcode'),
+      },
+    }),
+  };
+}
+
+function parseAugmentedInteraction(value: unknown): AugmentedInteraction {
+  const raw = record(value, 'augmentedInteraction');
+  const out: AugmentedInteraction = {};
+
+  if (raw.condition !== undefined) {
+    const c = record(raw.condition, 'condition');
+    out.condition = {
+      trigger: optionalString(c.trigger, 'trigger'),
+      guard: optionalString(c.guard, 'guard'),
+      inheritedGuards: c.inheritedGuards === undefined
+        ? undefined
+        : strings(c.inheritedGuards, 'inheritedGuards'),
+    };
+  }
+
+  if (raw.wrapper !== undefined) {
+    const w = record(raw.wrapper, 'wrapper');
+    out.wrapper = {
+      precode: optionalString(w.precode, 'precode'),
+      postcode: optionalString(w.postcode, 'postcode'),
+    };
+  }
+
+  if (raw.behavior !== undefined) {
+    const b = record(raw.behavior, 'behavior');
+    out.behavior = {
+      name: optionalString(b.name, 'behavior.name'),
+      smdName: optionalString(b.smdName, 'behavior.smdName'),
+    };
+
+    if (b.definition !== undefined) {
+      const d = record(b.definition, 'behavior.definition');
+      const kind = choice(
+        d.kind,
+        ['reference', 'callSignature'],
+        'behavior.definition.kind',
+      );
+
+      if (typeof d.value !== 'string') {
+        throw Error('Invalid behavior.definition.value');
+      }
+
+      out.behavior.definition = {
+        kind,
+        value: d.value,
+      };
+    }
+  }
+
+  return out;
+}
+
 export function edgeFields(raw: RecordValue): Partial<TransitionEdge> {
   const out: Partial<TransitionEdge> = transition(raw);
-  if (raw.labelOffset !== undefined) out.labelOffset = point(raw.labelOffset, 'labelOffset');
+
+  if (raw.labelOffset !== undefined)
+    out.labelOffset = point(raw.labelOffset, 'labelOffset');
+
+  if (raw.interaction !== undefined)
+    out.interaction = parseInteraction(raw.interaction);
+
+  if (raw.augmentedInteraction !== undefined)
+    out.augmentedInteraction = parseAugmentedInteraction(raw.augmentedInteraction);
+
   return out;
 }
 function common(raw: RecordValue) {

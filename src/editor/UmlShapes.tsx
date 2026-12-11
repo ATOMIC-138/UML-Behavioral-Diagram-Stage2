@@ -9,6 +9,7 @@
  * is complete on its own; src/index.css only adds editor states on top. Without
  * `interaction` the output is the exported picture: no handlers or hit areas.
  */
+import { TransitionInspectionLabels } from './TransitionInspectionLabels';
 import type { VisibleEdge, VisibleGraph, VisibleNode, VisibleRegion } from '../types/graph';
 import type { CanvasHandlers } from './DiagramCanvas';
 import { boxCenter, contentBoxes, polylinePath, type Box, type DrawnEdge } from './geometry';
@@ -217,7 +218,8 @@ function Edges({ edges, interaction }: UmlDiagramProps) {
         data-edge-id={edge.id}
         onPointerDown={interaction && ((event) => interaction.handlers.onEdgePointerDown(event, edge))}
         onDoubleClick={interaction && ((event) => interaction.handlers.onEdgeDoubleClick(event, edge))}
-      >
+        onContextMenu={interaction && ((event) => interaction.handlers.onEdgeContextMenu?.(event, edge))}
+        > 
         {interaction && <title>{edgeTitle(edge)}</title>}
         <path
           className="edge-line"
@@ -505,27 +507,38 @@ function RegionNames({ graph }: UmlDiagramProps) {
 
 // --- 7. transition labels ---------------------------------------------------
 
-function EdgeLabels({ edges, interaction }: UmlDiagramProps) {
-  return edges.map(({ edge, labelLines, labelBox }) =>
-    labelLines && labelBox ? (
-      <g
-        key={edge.id}
-        className={classes('edge-label', interaction?.selectedEdgeId === edge.id && 'selected')}
-        data-edge-label-id={edge.id}
-        onPointerDown={interaction && ((event) => interaction.handlers.onEdgePointerDown(event, edge))}
-      >
-        <rect {...labelBox} rx={3} fill={UML_THEME.surface} />
-        <Lines
-          x={labelBox.x + labelBox.width / 2}
-          y={labelBox.y + 12}
-          lines={labelLines}
-          size={10.5}
-          lineHeight={12}
-          color={UML_THEME.line}
+function EdgeLabels({ graph, edges, interaction }: UmlDiagramProps) {
+  return edges.map(({ edge, points, labelLines, labelBox }) => (
+    <g
+      key={edge.id}
+      className={classes('edge-label', interaction?.selectedEdgeId === edge.id && 'selected')}
+      data-edge-label-id={edge.id}
+      onPointerDown={interaction && ((event) => interaction.handlers.onEdgePointerDown(event, edge))}
+      onContextMenu={interaction && ((event) => interaction.handlers.onEdgeContextMenu?.(event, edge))}
+    >
+      {labelLines && labelBox && (
+        <>
+          <rect {...labelBox} rx={3} fill={UML_THEME.surface} />
+          <Lines
+            x={labelBox.x + labelBox.width / 2}
+            y={labelBox.y + 12}
+            lines={labelLines}
+            size={10.5}
+            lineHeight={12}
+            color={UML_THEME.line}
+          />
+        </>
+      )}
+
+      {interaction && edge.interaction && points.length > 0 && (
+        <TransitionInspectionLabels
+          interaction={edge.interaction}
+          points={points}
+          nodes={graph.nodes}
         />
-      </g>
-    ) : null,
-  );
+      )}
+    </g>
+  ));
 }
 
 const LAYERS = [

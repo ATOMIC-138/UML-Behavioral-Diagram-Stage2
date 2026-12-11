@@ -1,0 +1,38 @@
+import type { StateMachineDocument } from "../types/graph";
+
+const REFERENCE_PREFIX = "state-machine-reference:";
+
+export function openReferenceWindow(doc: StateMachineDocument): boolean {
+    const id = crypto.randomUUID();
+    const key = REFERENCE_PREFIX + id;
+
+    sessionStorage.setItem(key, JSON.stringify(doc));
+
+    const url = new URL(window.location.href);
+    url.searchParams.set("reference", id);
+
+    try {
+        const child = window.open(
+            url.toString(),
+            "_blank",
+            "popup,width=1000,height=700"
+        );
+
+        return child !== null;
+    } finally {
+        sessionStorage.removeItem(key);
+    }
+}
+
+export function loadReferenceWindow(): string | null {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("reference");
+
+    if (!id) return null;
+
+    return sessionStorage.getItem(REFERENCE_PREFIX + id);
+}
+
+export function isReferenceWindow(): boolean {
+    return new URLSearchParams(window.location.search).has("reference");
+}

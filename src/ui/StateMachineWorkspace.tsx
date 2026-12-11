@@ -27,6 +27,28 @@ import { ELEMENT_OPTIONS } from './elementOptions';
 import { Inspector } from './Inspector';
 import { MetricsPanel } from './MetricsPanel';
 import { Toolbar } from './Toolbar';
+import { BehaviorContextMenu } from './BehaviorContextMenu';
+import { renameInteraction } from '../editor/behaviorMenuModel';
+import { ReferenceRegistry, type ProcessDefinition } from '../references/referenceRegistry';
+import { openReferenceWindow, loadReferenceWindow, isReferenceWindow } from '../editor/referenceWindow';
+import { sequenceReferenceGraph } from '../editor/sequenceReferenceGraph';
+
+function prepareReferences(doc: StateMachineDocument): StateMachineDocument {
+  const metadata = doc.metadata ?? {};
+  const modelId = typeof metadata.modelId === 'string' && metadata.modelId.trim()
+    ? metadata.modelId : crypto.randomUUID();
+  const registry = new ReferenceRegistry(modelId);
+  if (Array.isArray(metadata.referenceDefinitions)) {
+    for (const entry of metadata.referenceDefinitions) {
+      if (!entry || typeof entry.name !== 'string' || typeof entry.processAlgebra !== 'string') continue;
+      if (!registry.list().some(item => item.name === entry.name.trim())) {
+        registry.create(entry.name, entry.processAlgebra);
+      }
+    }
+  }
+  return { ...doc, metadata: { ...metadata, modelId, referenceDefinitions: registry.list() } };
+}
+
 
 const SAVE_FILE_NAME = 'state-machine-layout.json';
 const SVG_FILE_NAME = 'state-machine-diagram.svg';
@@ -50,6 +72,11 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     const [direction, setDirection] = useState<LayoutDirection>('LR');
     const [savedModalOpen, setSavedModalOpen] = useState(false);
     const [savedList, setSavedList] = useState<SavedStateMachineEntry[]>([]);
+
+    const [referenceName, setReferenceName] = useState('');
+    const [referenceExpression, setReferenceExpression] = useState('');
+    const [referenceOpen, setReferenceOpen] = useState(false);
+    const [referenceDefinitions, setReferenceDefinitions] = useState<ProcessDefinition[]>([]);
 
     const notify = useCallback((text: string) => setStatus({ text, isError: false }), []);
     const editor = useDiagramInteraction(doc, setDoc, notify, direction, isActive);
@@ -79,11 +106,13 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       (action: string, produce: () => OpenedDocument, nextName?: string) => {
         try {
           const opened = produce();
-          setDoc(opened.doc);
+          const nextDoc = prepareReferences(opened.doc);
+          setDoc(nextDoc);
+          setReferenceDefinitions(new ReferenceRegistry(String(nextDoc.metadata?.modelId)).list());
           if (nextName) setDocName(sanitizeDiagramName(nextName));
           setComparison(opened.comparison);
           editor.reset();
-          requestAnimationFrame(() => editor.fitToView(opened.doc));
+          requestAnimationFrame(() => editor.fitToView(nextDoc));
           notify(opened.notice ?? `${action}完成。`);
         } catch (error) {
           fail(action, error);
@@ -126,8 +155,12 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     useEffect(() => {
       if (didInit.current) return;
       didInit.current = true;
-      loadPreset(DEFAULT_PRESET_INDEX);
-    }, [loadPreset]);
+      if (isReferenceWindow()) {
+        const text = loadReferenceWindow();
+        if (text) open('載入參照視窗', () => openSavedDocument(text), 'reference');
+        else fail('載入參照視窗', new Error('Reference data not found.'));
+      } else loadPreset(DEFAULT_PRESET_INDEX);
+    }, [loadPreset, open, fail]);
 
     // Refit nicely when returning to an active tab after resize/load
     useEffect(() => {
@@ -188,11 +221,13 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           fail('讀取瀏覽器存檔', new Error(`找不到存檔「${name}」`));
           return;
         }
-        setDoc(loaded);
+        const nextDoc = prepareReferences(loaded);
+        setDoc(nextDoc);
+        setReferenceDefinitions(new ReferenceRegistry(String(nextDoc.metadata?.modelId)).list());
         setDocName(name);
         setComparison(null);
         editor.reset();
-        requestAnimationFrame(() => editor.fitToView(loaded));
+        requestAnimationFrame(() => editor.fitToView(nextDoc));
         setSavedModalOpen(false);
         notify(`已從瀏覽器原樣還原「${name}」（未重新排版）。`);
       } catch (error) {
@@ -224,6 +259,43 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
         fail('匯出 SVG', error);
       }
     };
+
+    const getRegistry = () => {
+      const modelId = doc?.metadata?.modelId;
+      if (typeof modelId !== 'string') throw new Error('No active model.');
+      return new ReferenceRegistry(modelId);
+    };
+    const saveReference = () => {
+      try {
+        const registry = getRegistry();
+        if (registry.list().some(item => item.name === referenceName.trim()))
+          registry.update(referenceName, referenceExpression);
+        else registry.create(referenceName, referenceExpression);
+        const definitions = registry.list();
+        setReferenceDefinitions(definitions);
+        setDoc(current => current ? { ...current, metadata: { ...current.metadata, referenceDefinitions: definitions } } : current);
+        notify('Reference saved.');
+      } catch (error) { fail('儲存參照', error); }
+    };
+    const openNamedReference = (name: string) => {
+      try {
+        const registry = getRegistry();
+        const definition = registry.resolve(name);
+        const opened = openExternalGraph(sequenceReferenceGraph(definition, String(doc?.metadata?.modelId)), { direction });
+        const nextDoc = { ...opened.doc, metadata: { ...opened.doc.metadata, modelId: doc?.metadata?.modelId, referenceDefinitions: registry.list() } };
+        if (!openReferenceWindow(nextDoc)) throw new Error('Allow browser popups.');
+        editor.closeMenu();
+      } catch (error) { fail('開啟參照', error); }
+    };
+    const openCurrentReference = () => {
+      if (!doc) return;
+      try {
+        if (!openReferenceWindow(doc)) throw new Error('Allow browser popups.');
+      } catch (error) { fail('開啟參照視窗', error); }
+    };
+
+    const behaviorEdgeId = editor.menu && 'edgeId' in editor.menu ? editor.menu.edgeId : null;
+    const behaviorEdge = doc?.edges.find((edge) => edge.id === behaviorEdgeId);
 
     const elementName = ELEMENT_OPTIONS.find((option) => option.value === editor.element)?.label;
     const modeHint =
@@ -275,12 +347,26 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
               handlers={editor.handlers}
             />
             {!doc && <p className="canvas-hint">載入範例或匯入外部 JSON 開始</p>}
-            {editor.menu && (
+            {editor.menu && 'regionId' in editor.menu && (
               <div className="context-menu" role="menu" style={{ left: editor.menu.x, top: editor.menu.y }}>
                 <button type="button" role="menuitem" onClick={editor.runMenuAction}>
                   {editor.menu.collapse ? 'Collapse Region' : 'Expand Region'}
                 </button>
               </div>
+            )}
+            {editor.menu && behaviorEdge && (
+              <BehaviorContextMenu
+                key={behaviorEdge.id}
+                edge={behaviorEdge}
+                position={{ x: editor.menu.x, y: editor.menu.y }}
+                onRename={(edgeId, name) => {
+                  if (!doc) return;
+                  setDoc(renameInteraction(doc, edgeId, name));
+                  notify('Interaction name updated.');
+                }}
+                onClose={editor.closeMenu}
+                onOpenReference={openNamedReference}
+              />
             )}
           </section>
           <div className="side-panel">
@@ -295,6 +381,26 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
                   spellCheck={false}
                 />
               </label>
+            </section>
+            <section className="panel-card">
+              <h2>Reference Registry</h2>
+              <button type="button" disabled={!doc} onClick={openCurrentReference}>Open Reference Window</button>
+              <button type="button" disabled={!doc} onClick={() => {
+                try { setReferenceDefinitions(getRegistry().list()); setReferenceOpen(!referenceOpen); }
+                catch (error) { fail('參照管理', error); }
+              }}>Manage References</button>
+              {referenceOpen && <div className="behavior-edit-form">
+                <label>Reference name</label>
+                <input value={referenceName} onChange={e => setReferenceName(e.target.value)} />
+                <label>Process algebra</label>
+                <textarea value={referenceExpression} onChange={e => setReferenceExpression(e.target.value)} placeholder="Start >> ref ValidateOrder >> C" />
+                <button type="button" onClick={saveReference}>Save Reference</button>
+                {referenceDefinitions.map(item => <div key={item.name}>
+                  <strong>{item.name}</strong>{' '}
+                  <button type="button" onClick={() => { setReferenceName(item.name); setReferenceExpression(item.processAlgebra); }}>Edit</button>{' '}
+                  <button type="button" onClick={() => openNamedReference(item.name)}>Open</button>
+                </div>)}
+              </div>}
             </section>
             <Inspector
               doc={doc}

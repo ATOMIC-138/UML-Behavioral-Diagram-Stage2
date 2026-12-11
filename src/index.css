@@ -667,3 +667,86 @@ button:disabled {
   display: flex;
   gap: 0.35rem;
 }
+
+/* Group C - Transition Hover Inspection */
+
+.transition-inspection-labels {
+  pointer-events: all;
+  cursor: help;
+}
+
+.transition-inspection-labels rect {
+  fill: #ffffff;
+  stroke: #64748b;
+  stroke-width: 1;
+}
+
+.transition-inspection-labels text {
+  fill: #334155;
+  font-size: 10px;
+  font-weight: 500;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+.transition-inspection-labels g:hover rect {
+  fill: #dbeafe;
+  stroke: #2563eb;
+}
+
+.transition-inspection-labels g:hover text {
+  fill: #1d4ed8;
+}
+
+/* Group C - Behavior Context Menu */
+
+.behavior-context-menu {
+  min-width: 240px;
+  max-width: 340px;
+  padding: 12px;
+  z-index: 100;
+}
+
+.behavior-menu-title {
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.behavior-edge-id {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.behavior-menu-details {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.behavior-menu-details dt {
+  font-weight: 600;
+}
+
+.behavior-menu-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.behavior-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.behavior-edit-form input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px;
+}
+
+.behavior-menu-actions {
+  display: flex;
+  gap: 6px;
+}
