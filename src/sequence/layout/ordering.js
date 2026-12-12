@@ -5,11 +5,11 @@ import { DEFAULT_WEIGHTS, evaluateOrderingCost } from "./cost.js";
  * Exhaustive search over all permutations using Heap's algorithm.
  */
 function findBestOrderExhaustive(lifelineIds, messages, fragments, weights) {
-  let bestOrder = [...lifelineIds];
-  let bestCost = evaluateOrderingCost(bestOrder, messages, fragments, weights);
+  // visitPermutations emits the input order first, including ties.
+  let bestOrder, bestCost;
   visitPermutations(lifelineIds, arr => {
     const candidateCost = evaluateOrderingCost(arr, messages, fragments, weights);
-    if (candidateCost.total < bestCost.total) {
+    if (!bestCost || candidateCost.total < bestCost.total) {
       bestCost = candidateCost;
       bestOrder = [...arr];
     }
