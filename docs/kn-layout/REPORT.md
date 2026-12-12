@@ -1,0 +1,45 @@
+# KN — Task 2 layout consolidation
+
+Base: `fb863a23c889b526361fe18676b678b5d6852847` (teacher's Stage 2 ZIP comment matches the fork main). Work branch: `kn/layout-consolidation`. No cross-team contact requested. Only layout algorithms, loader compatibility, tests and KN documentation are changed. Do not merge main or deploy until integration owner approves.
+
+## Best-of-Both-Worlds comparison
+
+| Aspect | SMD | AD | SD | Shared decision |
+|---|---|---|---|---|
+| Layering | Iterative DFS feedback reversal, longest-path DAG | DFS prioritizes initial/source nodes, DAG plus lane congestion balancing; PrettyAD separate tree/backup rank | Time-ordered messages, not a DAG layout | Reuse DFS and DAG rank; retain source priority, AD balancing, SMD reversal and PrettyAD ignore-feedback policy; SD not forced into DAG. |
+| Crossing minimization | Fenwick count groups shared sources; barycentric sweeps + adjacent swaps | Fenwick with packed integer pair encoding, lane-constrained sweeps, swaps | Lifeline cost with exhaustive / local search | SMD grouped Fenwick count and shared barycenter/swap gain; preserve different sweep constraints. Removes AD's fixed-width 100000 position encoding. |
+| Ordering | Layer vertex order | Heap permutations for lane candidates, insertion/adjacent search | Heap permutations and pair swaps | Shared Heap permutation enumeration, distinct objectives and large-input search policies. |
+| Placement/spacing | Center layer and space nodes | Center lane groups, weighted isotonic regression, port alignment | Width-aware lifeline gaps, time/label spacing | Shared size-aware packed span, centered starts and center distance; keep AD weighted regression and SD vertical chronology. |
+| Routing | Obstacle grid, weighted A*, hierarchy-aware ports and feedback routes | Channels/ports plus bend-aware orthogonal A* | Time-axis messages and self-loops | Shared binary priority heap and interior/rectangle geometry; specialized routing and ports remain separate. |
+| Containers | Composite/orthogonal state layout | Structured regions, partitions and fork/join | Nested combined fragments and guard space | Shared rectangle expansion and union; retain semantic containment policies. |
+
+Single source of truth: `src/shared/layout/core.js`, with TypeScript contract `core.d.ts`. The Activity host loads this same ESM implementation before its existing classic scripts; Node test loader injects the same module for CommonJS-style scripts. No generated duplicate bundle, no new dependency. `src/layout/cycleRemoval.ts` is a compatibility re-export, not a second implementation.
+
+## Test evidence
+
+Node 22.16.0, global TypeScript 5.8.3; compare original and consolidated source with `node scripts/compare_kn_layout.mjs /path/to/original/checkout` from project root. It compiles the two SMD layout dependency trees separately, then compares real layout outputs. The baseline must be the commit above; use `git worktree add --detach ../kn-baseline fb863a23c889b526361fe18676b678b5d6852847` on a checkout with original history. Run after `npm ci` or with global `tsc`.
+
+| Checks | Passed | Evidence |
+|---|---:|---|
+| SMD (10 repository fixtures, LR/TB, optimized/baseline) | 40 | Full result deep equality including geometry/routes, existing hierarchy. |
+| AD (4 built-ins, 12 seeded random graphs, two modes) | 32 | Full result equality excluding runtime measurement; all existing geometric metrics identical. |
+| SD (5 real raw/Pretty demos + empty/single lifeline, two ordering modes) | 14 | Full result equality, lifeline/message/fragment geometry and semantic fields. |
+| AD individual edge routing | 2 | Route result equality. |
+| Shared primitives | 11 | Crossing endpoints and position 100000, cycles, permutations, packing and priority queue. |
+| PrettyAD | 32 | 30 valid examples identical + 1 DAG backup identical + 1 cyclic backup finite coordinates / original edges. |
+| PrettyAD expected invalid examples | 4 | Identical parser rejection/stage. |
+| Total | 135 | All passed. |
+
+The comparison script uses a VM to test classic-script loading, not a real browser. Geometry equality proves no change on tested cases; it does not establish universal optimality or runtime improvement. PrettyAD cyclic fallback intentionally ignores DFS feedback edges for rank rather than exploring cyclic paths recursively; original edge directions are preserved. No timing claim; runtime fields are excluded. Full `npm ci`, `npm run typecheck`, `npm test`, `npm run build` and browser E2E are pending because the sandbox cannot resolve external hosts, offline cache is missing packages, and online npm installation failed. Existing tests remain intact; new Vitest tests in `tests/layout/sharedCore.test.ts` still need full Vitest execution. No agents were launched remotely, no deployment performed.
+
+## Handoff / remaining acceptance
+
+| ID | Owner | Status | Scope / acceptance |
+|---|---|---|---|
+| KN-01 | ChatGPT | Verified | Source audit, algorithm selection, matching baseline. |
+| KN-02 | ChatGPT | Implemented and targeted tests passed | Shared core and three editor call sites, PAD fallback. |
+| KN-03 | ChatGPT | Verified | 135 checks; reproduce with comparison script. |
+| KN-04 | Codex or teammate | Ready, not assigned | On a separate branch from current KN head: npm ci, typecheck/test/build; execute existing browser regression, Auto Layout in all 3 editors including nesting/swimlanes/fragments, save/reopen; capture screenshots and results. Fix only KN-related issues. |
+| KN-05 | KN integration owner | Pending | Review git diff; verify remote commit and tests; PR to teacher's main only after approval. |
+
+Codex handoff: fetch fork, inspect `kn/layout-consolidation` HEAD and this report, do not reimplement existing core. Use `kn/verify-layout` branch. Run `npm ci`, `npm run typecheck`, `npm test`, `npm run build`; use existing `tests/browser/` and real browser checks. Check original editor import, auto layout, editing, and reopening. Record actual commands, outputs, screenshots, test failures and commit SHA in this report. Do not modify other groups' parser, hierarchy semantics, persistence or conversion code. Do not alter global dependencies/CI without approval; report unrelated failures separately. Commit and push only KN verification branch, then hand off to integration owner.

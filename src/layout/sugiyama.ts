@@ -1,5 +1,6 @@
 import type { LayoutDirection, Point, TransitionEdge } from '../types/graph';
 import { findFeedbackEdges } from './cycleRemoval';
+import { rankDag, countLayerCrossings, barycenter, adjacentSwapGain, packedSpan, centeredStarts } from '../shared/layout/core.js';
 
 export interface LayoutBox extends Point {
   width: number;
@@ -40,20 +41,7 @@ function updateOrder(layer: Vertex[]) {
 function crossings(layers: Vertex[][]): number {
   let count = 0;
   for (let index = 0; index + 1 < layers.length; index++) {
-    const counts = new Array<number>(layers[index + 1].length + 1).fill(0);
-    let seen = 0;
-    for (const source of layers[index]) {
-      for (const target of source.after) {
-        let smallerOrEqual = 0;
-        for (let i = target.order + 1; i > 0; i -= i & -i) smallerOrEqual += counts[i];
-        count += seen - smallerOrEqual;
-      }
-      // Insert this vertex's edges together so a shared endpoint never contributes a crossing.
-      for (const target of source.after) {
-        for (let i = target.order + 1; i < counts.length; i += i & -i) counts[i]++;
-        seen++;
-      }
-    }
+    count += countLayerCrossings(layers[index].map(source => source.after.map(target => target.order)), layers[index + 1].length);
   }
   return count;
 }
@@ -61,9 +49,7 @@ function crossings(layers: Vertex[][]): number {
 function swapGain(left: Vertex, right: Vertex): number {
   let gain = 0;
   for (const side of ['before', 'after'] as const) {
-    for (const a of left[side]) {
-      for (const b of right[side]) gain += Math.sign(a.order - b.order);
-    }
+    gain += adjacentSwapGain(left[side].map(a => a.order), right[side].map(b => b.order));
   }
   return gain;
 }
@@ -77,9 +63,7 @@ function reduceCrossings(layers: Vertex[][], limit: number): number {
     const side = forward ? 'before' : 'after';
     const sweep = forward ? layers.slice(1) : layers.slice(0, -1).reverse();
     for (const layer of sweep) {
-      const barycenters = new Map(layer.map((item) => [item, item[side].length
-        ? item[side].reduce((sum, neighbor) => sum + neighbor.order, 0) / item[side].length
-        : item.order]));
+      const barycenters = new Map(layer.map((item) => [item, barycenter(item[side].map(neighbor => neighbor.order), item.order)]));
       layer.sort((a, b) => barycenters.get(a)! - barycenters.get(b)! || a.order - b.order);
       updateOrder(layer);
     }
@@ -114,22 +98,8 @@ export function layoutLayers(
     return { edge, source: nodes.get(reverse ? edge.target : edge.source)!,
       target: nodes.get(reverse ? edge.source : edge.target)! };
   });
-  const successors = new Map([...nodes.values()].map((item) => [item, [] as Vertex[]]));
-  const incoming = new Map([...nodes.values()].map((item) => [item, 0]));
-  for (const { source, target } of oriented) {
-    successors.get(source)!.push(target);
-    incoming.set(target, incoming.get(target)! + 1);
-  }
-  const queue = [...nodes.values()].filter((item) => incoming.get(item) === 0);
-  for (let i = 0; i < queue.length; i++) {
-    const source = queue[i];
-    for (const target of successors.get(source)!) {
-      target.rank = Math.max(target.rank, source.rank + 1);
-      const remaining = incoming.get(target)! - 1;
-      incoming.set(target, remaining);
-      if (remaining === 0) queue.push(target);
-    }
-  }
+  const { ranks } = rankDag([...nodes.values()], oriented);
+  for (const [item, rank] of ranks) item.rank = rank;
 
   const layers: Vertex[][] = [];
   for (const item of nodes.values()) (layers[item.rank] ??= []).push(item);
@@ -157,18 +127,18 @@ export function layoutLayers(
   const horizontal = settings.direction === 'LR';
   const depth = (item: Vertex) => horizontal ? item.width : item.height;
   const breadth = (item: Vertex) => horizontal ? item.height : item.width;
-  const layerBreadths = layers.map((layer) => layer.reduce((sum, item) => sum + breadth(item),
-    Math.max(0, layer.length - 1) * settings.nodeSpacing));
+  const gapsFor = (layer: Vertex[]) => layer.slice(1).map(() => settings.nodeSpacing);
+  const layerBreadths = layers.map(layer => packedSpan(layer.map(breadth), gapsFor(layer)));
   const widest = layerBreadths.reduce((max, size) => Math.max(max, size), 0);
   let primary = 0;
-  layers.forEach((layer, index) => {
+  layers.forEach(layer => {
     const thickness = layer.reduce((max, item) => Math.max(max, depth(item)), 0);
-    let secondary = (widest - layerBreadths[index]) / 2;
-    for (const item of layer) {
+    const starts = centeredStarts(layer.map(breadth), gapsFor(layer), 0, widest);
+    for (const [index, item] of layer.entries()) {
+      const secondary = starts[index];
       const start = primary + (thickness - depth(item)) / 2;
       item.box.x = horizontal ? start : secondary;
       item.box.y = horizontal ? secondary : start;
-      secondary += breadth(item) + settings.nodeSpacing;
     }
     primary += thickness + settings.layerSpacing;
   });

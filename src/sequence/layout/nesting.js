@@ -1,3 +1,4 @@
+import { expandRect, unionRect } from "../../shared/layout/core.js";
 export const FRAGMENT_TAB_CLEARANCE = 34;
 export const FRAGMENT_GUARD_CLEARANCE = 50;
 
@@ -39,12 +40,7 @@ export function encloseChildren(fragments, padding = 12) {
       if (!enclosing) continue;
       visit(inner);
       const topPadding = getNestedTopPadding(outer, padding);
-      const right = Math.max(outer.x + outer.width, inner.x + inner.width + padding);
-      const bottom = Math.max(outer.y + outer.height, inner.y + inner.height + padding);
-      outer.x = Math.min(outer.x, inner.x - padding);
-      outer.y = Math.min(outer.y, inner.y - topPadding);
-      outer.width = right - outer.x;
-      outer.height = bottom - outer.y;
+      Object.assign(outer, unionRect(outer, expandRect(inner, padding, topPadding)));
     }
     visiting.delete(outer);
     seen.add(outer);

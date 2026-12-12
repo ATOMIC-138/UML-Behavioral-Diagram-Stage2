@@ -1,3 +1,4 @@
+import * as layoutCore from '../../src/shared/layout/core.js';
 /**
  * Loads the classic UMD scripts in public/activity-lib as CommonJS inside Node.
  * The package is "type": "module", so Node would otherwise treat them as ES modules.
@@ -15,7 +16,7 @@ export function loadActivityLib(rel) {
   const module = { exports: {} };
   cache.set(file, module);
   const code = fs.readFileSync(file, 'utf8');
-  const localRequire = id => loadActivityLib(path.relative(LIB, path.resolve(path.dirname(file), id.endsWith('.js') ? id : id + '.js')));
+  const localRequire = id => id.endsWith('/src/shared/layout/core.js') ? layoutCore : loadActivityLib(path.relative(LIB, path.resolve(path.dirname(file), id.endsWith('.js') ? id : id + '.js')));
   new Function('module', 'exports', 'require', code).call(module.exports, module, module.exports, localRequire);
   return module.exports;
 }

@@ -15,12 +15,12 @@
  *                             track assignment that avoids extra crossings
  *
  * Works in the browser (window.ActivityLayout) and in Node (require()).
- * No dependencies.
+ * Depends on the shared UMLLayoutCore loaded by the host.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.ActivityLayout = factory();
-}(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('../../src/shared/layout/core.js'));
+  else root.ActivityLayout = factory(root.UMLLayoutCore);
+}(typeof self !== 'undefined' ? self : this, function (core) {
   'use strict';
 
   const DEFAULTS = {
@@ -234,22 +234,7 @@
 
   /** Number of crossings between two consecutive layers (inversion count with a BIT). */
   function countLayerCrossings(upper, pos, down, lowerSize) {
-    const pairs = [];
-    for (const a of upper) for (const nb of down[a]) pairs.push(pos[a] * 100000 + pos[nb.e]);
-    if (pairs.length < 2) return 0;
-    pairs.sort((x, y) => x - y);
-    const tree = new Int32Array(lowerSize + 1);
-    let total = 0, inserted = 0;
-    for (const key of pairs) {
-      const pb = key % 100000;
-      // count inserted with position > pb
-      let s = 0;
-      for (let i = pb + 1; i > 0; i -= i & -i) s += tree[i];
-      total += inserted - s;
-      for (let i = pb + 1; i <= lowerSize; i += i & -i) tree[i]++;
-      inserted++;
-    }
-    return total;
+    return core.countLayerCrossings(upper.map(a => down[a].map(nb => pos[nb.e])), lowerSize);
   }
 
   // ===================================================================== //
@@ -290,30 +275,13 @@
       edges.push({ src: e, u, v, self: u === v });
     });
 
-    const outAdj = range(nN).map(() => []);
     const inDeg = new Int32Array(nN);
-    edges.forEach((e, k) => { if (!e.self) { outAdj[e.u].push(k); inDeg[e.v]++; } });
+    edges.forEach(e => { if (!e.self) inDeg[e.v]++; });
 
     // ---------------------------------------------- 2. cycle removal --
     const priority = i => (nodes[i].type === 'initial' ? 0 : inDeg[i] === 0 ? 1 : 2);
     const visitOrder = range(nN).sort((a, b) => priority(a) - priority(b) || a - b);
-    const state = new Uint8Array(nN);
-    const reversed = new Set();
-    for (const s of visitOrder) {
-      if (state[s]) continue;
-      const stack = [[s, 0]];
-      state[s] = 1;
-      while (stack.length) {
-        const top = stack[stack.length - 1];
-        const v = top[0];
-        if (top[1] < outAdj[v].length) {
-          const k = outAdj[v][top[1]++];
-          const w = edges[k].v;
-          if (state[w] === 1) reversed.add(k);
-          else if (state[w] === 0) { state[w] = 1; stack.push([w, 0]); }
-        } else { state[v] = 2; stack.pop(); }
-      }
-    }
+    const reversed = core.findFeedbackEdges(visitOrder, edges.map((e, id) => ({id, source: e.u, target: e.v})));
     edges.forEach((e, k) => {
       e.reversed = reversed.has(k);
       e.a = e.reversed ? e.v : e.u;   // oriented source (upper)
@@ -321,18 +289,11 @@
     });
 
     // ------------------------------------------- 3. layer assignment --
-    const preds = range(nN).map(() => []), succs = range(nN).map(() => []);
-    edges.forEach(e => { if (!e.self) { succs[e.a].push(e.b); preds[e.b].push(e.a); } });
-    const indeg = preds.map(p => p.length);
-    const topo = [];
-    const queue = range(nN).filter(i => indeg[i] === 0).sort((a, b) => priority(a) - priority(b) || a - b);
-    while (queue.length) {
-      const v = queue.shift();
-      topo.push(v);
-      for (const w of succs[v]) if (--indeg[w] === 0) queue.push(w);
-    }
-    const layer = new Int32Array(nN);
-    for (const v of topo) for (const w of succs[v]) layer[w] = Math.max(layer[w], layer[v] + 1);
+    const ranked = core.rankDag(visitOrder, edges.map(e => ({source: e.a, target: e.b})));
+    const preds = range(nN).map(i => ranked.predecessors.get(i));
+    const succs = range(nN).map(i => ranked.successors.get(i));
+    const topo = ranked.order;
+    const layer = Int32Array.from(range(nN).map(i => ranked.ranks.get(i)));
 
     // Balancing: move every node inside its feasible interval to the layer that
     // minimises total edge length (net-simplex-like local moves). Ties are broken
@@ -469,13 +430,10 @@
       }
       return { order: best, crossings: bestC };
     }
-    function avg(list, pos) { let s = 0; for (const nb of list) s += pos[nb.e]; return s / list.length; }
-    function pairCross(a, b, pos) {
-      // crossings among edges of a and b (a left of b) with layers above and below
-      let c = 0;
-      for (const x of up[a]) for (const y of up[b]) if (pos[x.e] > pos[y.e]) c++;
-      for (const x of down[a]) for (const y of down[b]) if (pos[x.e] > pos[y.e]) c++;
-      return c;
+    function avg(list, pos) { return core.barycenter(list.map(nb => pos[nb.e]), 0); }
+    function swapGain(a, b, pos) {
+      return core.adjacentSwapGain(up[a].map(nb => pos[nb.e]), up[b].map(nb => pos[nb.e]))
+        + core.adjacentSwapGain(down[a].map(nb => pos[nb.e]), down[b].map(nb => pos[nb.e]));
     }
     function transpose(order, pos, laneRank) {
       let improved = true, rounds = 0;
@@ -485,7 +443,7 @@
           for (let i = 0; i + 1 < lay.length; i++) {
             const a = lay[i], b = lay[i + 1];
             if (laneRank[el[a].lane] !== laneRank[el[b].lane]) continue;
-            if (pairCross(b, a, pos) < pairCross(a, b, pos)) {
+            if (swapGain(a, b, pos) > 0) {
               lay[i] = b; lay[i + 1] = a; pos[b] = i; pos[a] = i + 1; improved = true;
             }
           }
@@ -543,24 +501,14 @@
       let ranked = [];
       if (nLanes <= opt.exhaustiveLaneLimit) {
         // exhaustive enumeration (Heap's algorithm) of the linear-arrangement cost
-        const p = inputPerm.slice(), c = new Int32Array(nLanes);
-        const consider = () => {
+        core.visitPermutations(inputPerm, p => {
           if (p[0] > p[nLanes - 1]) return;      // skip mirror images
           ranked.push({ perm: p.slice(), cost: spanCost(p) });
           if (ranked.length > opt.laneCandidates * 8) {
             ranked.sort((x, y) => x.cost - y.cost);
             ranked.length = opt.laneCandidates * 2;
           }
-        };
-        consider();
-        let i = 0;
-        while (i < nLanes) {
-          if (c[i] < i) {
-            if (i % 2 === 0) { const t = p[0]; p[0] = p[i]; p[i] = t; }
-            else { const t = p[c[i]]; p[c[i]] = p[i]; p[i] = t; }
-            consider(); c[i]++; i = 0;
-          } else { c[i] = 0; i++; }
-        }
+        });
         searchInfo.method = 'exhaustive';
       } else {
         // heuristic: several starts + insertion local search on the span cost
@@ -607,6 +555,8 @@
     // ------------------------------------ 7. coordinate assignment ----
     const x = new Float64Array(nE);
     const gapBetween = (a, b) => (el[a].real >= 0 && el[b].real >= 0) ? opt.nodeGap : opt.dummyGap;
+    const sizesOf = arr => arr.map(e => el[e].w);
+    const gapsOf = arr => arr.slice(1).map((e, i) => gapBetween(arr[i], e));
     const groups = order.map(lay => {
       const g = range(nLanes).map(() => []);
       for (const e of lay) g[el[e].lane].push(e);
@@ -617,9 +567,7 @@
       for (let li = 0; li < nLanes; li++) {
         const arr = g[li];
         if (!arr.length) continue;
-        let w = 0;
-        for (let i = 0; i < arr.length; i++) w += el[arr[i]].w + (i ? gapBetween(arr[i - 1], arr[i]) : 0);
-        inner[li] = Math.max(inner[li], w);
+        inner[li] = Math.max(inner[li], core.packedSpan(sizesOf(arr), gapsOf(arr)));
       }
     }
     const selfLoopLane = new Set();
@@ -638,14 +586,8 @@
       for (let li = 0; li < nLanes; li++) {
         const arr = g[li];
         if (!arr.length) continue;
-        let w = 0;
-        for (let i = 0; i < arr.length; i++) w += el[arr[i]].w + (i ? gapBetween(arr[i - 1], arr[i]) : 0);
-        let cx = laneLeft[li] + (laneWidth[li] - w) / 2;
-        for (let i = 0; i < arr.length; i++) {
-          if (i) cx += gapBetween(arr[i - 1], arr[i]);
-          x[arr[i]] = cx + el[arr[i]].w / 2;
-          cx += el[arr[i]].w;
-        }
+        const starts = core.centeredStarts(sizesOf(arr), gapsOf(arr), laneLeft[li], laneWidth[li]);
+        arr.forEach((e, i) => { x[e] = starts[i] + el[e].w / 2; });
       }
     }
     const placeGroup = (arr, li, mode) => {
@@ -662,7 +604,7 @@
         // weak pull towards the current position keeps isolated nodes stable
         s += 0.02 * x[e]; sw += 0.02;
         target[i] = s / sw; weight[i] = sw;
-        if (i) off[i] = off[i - 1] + (el[arr[i - 1]].w + el[e].w) / 2 + gapBetween(arr[i - 1], e);
+        if (i) off[i] = off[i - 1] + core.centerDistance(el[arr[i - 1]].w, el[e].w, gapBetween(arr[i - 1], e));
       }
       // weighted isotonic regression (pool adjacent violators) on y = x - offset
       const blocks = [];
@@ -779,7 +721,7 @@
             for (let i = 0; i < arr.length; i++) {
               const e = arr[i];
               if (!incident[e].length) continue;
-              const lo = i ? x[arr[i - 1]] + (el[arr[i - 1]].w + el[e].w) / 2 + gapBetween(arr[i - 1], e)
+              const lo = i ? x[arr[i - 1]] + core.centerDistance(el[arr[i - 1]].w, el[e].w, gapBetween(arr[i - 1], e))
                            : laneLeft[li] + opt.lanePadding + el[e].w / 2;
               const hi = i < arr.length - 1 ? x[arr[i + 1]] - (el[arr[i + 1]].w + el[e].w) / 2 - gapBetween(e, arr[i + 1])
                            : laneLeft[li] + laneWidth[li] - opt.lanePadding - el[e].w / 2;
@@ -806,7 +748,7 @@
     // common x so the long edge becomes a single vertical line.
     const boundsOf = e => {
       const l = el[e].layer, li = el[e].lane, arr = groups[l][li], i = arr.indexOf(e);
-      const lo = i ? x[arr[i - 1]] + (el[arr[i - 1]].w + el[e].w) / 2 + gapBetween(arr[i - 1], e)
+      const lo = i ? x[arr[i - 1]] + core.centerDistance(el[arr[i - 1]].w, el[e].w, gapBetween(arr[i - 1], e))
                    : laneLeft[li] + opt.lanePadding + el[e].w / 2;
       const hi = i < arr.length - 1 ? x[arr[i + 1]] - (el[arr[i + 1]].w + el[e].w) / 2 - gapBetween(e, arr[i + 1])
                    : laneLeft[li] + laneWidth[li] - opt.lanePadding - el[e].w / 2;
@@ -1095,7 +1037,7 @@
     const inflate = margin - 1;
     const blocked = (px, py) => {
       for (const o of obs) {
-        if (px > o.x - inflate && px < o.x + o.width + inflate && py > o.y - inflate && py < o.y + o.height + inflate) return true;
+        if (core.containsInterior({x: px, y: py}, o, inflate)) return true;
       }
       return false;
     };
@@ -1114,7 +1056,7 @@
     const g = new Float64Array(N).fill(Infinity);
     const prev = new Int32Array(N).fill(-1);
     const closed = new Uint8Array(N);
-    const heap = new MinHeap();
+    const heap = new core.MinHeap();
     const h = (i, j) => Math.abs(xs[i] - xs[ti]) + Math.abs(ys[j] - ys[tj]);
     const sIdx = (sj * NX + si) * 4 + startDir;
     g[sIdx] = 0; heap.push(h(si, sj), sIdx);
@@ -1161,39 +1103,6 @@
     }
     const full = simplifyPoints(orthogonalize(pts, sp.side, tp.side));
     return { sourcePort: sp, targetPort: tp, waypoints: full.slice(1, -1) };
-  }
-
-  function MinHeap() {
-    const keys = [], vals = [];
-    this.size = () => vals.length;
-    this.push = (k, v) => {
-      keys.push(k); vals.push(v);
-      let i = vals.length - 1;
-      while (i > 0) {
-        const p = (i - 1) >> 1;
-        if (keys[p] <= keys[i]) break;
-        [keys[p], keys[i]] = [keys[i], keys[p]]; [vals[p], vals[i]] = [vals[i], vals[p]];
-        i = p;
-      }
-    };
-    this.pop = () => {
-      const top = vals[0];
-      const lk = keys.pop(), lv = vals.pop();
-      if (vals.length) {
-        keys[0] = lk; vals[0] = lv;
-        let i = 0;
-        for (;;) {
-          const l = 2 * i + 1, r = l + 1;
-          let m = i;
-          if (l < vals.length && keys[l] < keys[m]) m = l;
-          if (r < vals.length && keys[r] < keys[m]) m = r;
-          if (m === i) break;
-          [keys[m], keys[i]] = [keys[i], keys[m]]; [vals[m], vals[i]] = [vals[i], vals[m]];
-          i = m;
-        }
-      }
-      return top;
-    };
   }
 
   // ===================================================================== //

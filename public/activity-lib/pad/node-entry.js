@@ -4,6 +4,7 @@
  * same files with <script> tags in this order.
  */
 'use strict';
+globalThis.UMLLayoutCore = require('../../../src/shared/layout/core.js');
 const FILES = ['text', 'parser', 'symbols', 'model', 'geometry', 'builder', 'layout', 'renderer', 'api', 'examples'];
 for (const f of FILES) require(`./${f}.js`);
 module.exports = globalThis.PrettyAD;

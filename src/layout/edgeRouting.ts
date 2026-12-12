@@ -1,3 +1,4 @@
+import { containsInterior, expandRect, MinHeap } from '../shared/layout/core.js';
 import type { Point, TransitionEdge } from '../types/graph';
 import type { LayoutBox, LayoutSettings } from './sugiyama';
 
@@ -37,12 +38,11 @@ function clear(from: Point, to: Point, obstacles: readonly LayoutBox[]): boolean
 }
 
 function inside(point: Point, box: LayoutBox): boolean {
-  return point.x > box.x + EPSILON && point.x < box.x + box.width - EPSILON
-    && point.y > box.y + EPSILON && point.y < box.y + box.height - EPSILON;
+  return containsInterior(point, box, 0, EPSILON);
 }
 
 function padBox(box: LayoutBox, margin: number): LayoutBox {
-  return { x: box.x - margin, y: box.y - margin, width: box.width + 2 * margin, height: box.height + 2 * margin };
+  return expandRect(box, margin);
 }
 
 function terminalPort(box: LayoutBox, toward: Point, margin: number, obstacles: readonly LayoutBox[]): Point | undefined {
@@ -81,7 +81,7 @@ function detour(start: Point, end: Point, obstacles: readonly LayoutBox[]): Poin
   return gridRoute(start, end, obstacles);
 }
 
-interface GridVisit { id: number; distance: number; priority: number }
+interface GridVisit { id: number; distance: number }
 
 function gridRoute(start: Point, end: Point, obstacles: readonly LayoutBox[]): Point[] | undefined {
   // Search the orthogonal grid formed by obstacle boundaries. Grid edges are
@@ -96,20 +96,10 @@ function gridRoute(start: Point, end: Point, obstacles: readonly LayoutBox[]): P
   const remaining = (point: Point) => Math.abs(end.x - point.x) + Math.abs(end.y - point.y);
   const previous = new Map<number, number>([[startId, startId]]);
   const distances = new Map<number, number>([[startId, 0]]);
-  const queue: GridVisit[] = [{ id: startId, distance: 0, priority: remaining(start) }];
-  while (queue.length) {
-    const { id, distance } = queue[0];
-    const last = queue.pop()!;
-    if (queue.length) {
-      let index = 0;
-      for (let child = 1; child < queue.length; child = 2 * index + 1) {
-        if (child + 1 < queue.length && queue[child + 1].priority < queue[child].priority) child++;
-        if (queue[child].priority >= last.priority) break;
-        queue[index] = queue[child];
-        index = child;
-      }
-      queue[index] = last;
-    }
+  const queue = new MinHeap<GridVisit>();
+  queue.push(remaining(start), { id: startId, distance: 0 });
+  while (queue.size()) {
+    const { id, distance } = queue.pop()!;
     if (id === endId) break;
     if (distance !== distances.get(id)) continue;
     const x = id % xs.length;
@@ -125,16 +115,7 @@ function gridRoute(start: Point, end: Point, obstacles: readonly LayoutBox[]): P
       previous.set(next, id);
       distances.set(next, cost);
       // A slightly higher weight favors moving toward the destination on broad grids.
-      const visit = { id: next, distance: cost, priority: cost + 1.1 * remaining(nextPoint) };
-      let index = queue.length;
-      queue.push(visit);
-      while (index > 0) {
-        const parent = (index - 1) >> 1;
-        if (queue[parent].priority <= visit.priority) break;
-        queue[index] = queue[parent];
-        index = parent;
-      }
-      queue[index] = visit;
+      queue.push(cost + 1.1 * remaining(nextPoint), { id: next, distance: cost });
     }
   }
 

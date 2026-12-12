@@ -1,3 +1,4 @@
+import { centerDistance } from "../../shared/layout/core.js";
 import {
   encloseChildren,
   getNestedTopPadding,
@@ -162,7 +163,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
     const x =
       idx === 0
         ? Math.max(config.startX, Math.ceil(halfW + 32))
-        : prevX + Math.max(config.lifelineSpacing, Math.ceil(prevHalfW + halfW + 28));
+        : prevX + Math.max(config.lifelineSpacing, Math.ceil(centerDistance(prevHalfW * 2, halfW * 2, 28)));
     prevX = x;
     prevHalfW = halfW;
     xByLifelineId.set(id, x);

@@ -1,3 +1,5 @@
+import * as layoutCore from '../shared/layout/core.js';
+
 /**
  * Sequential singleton script loader for Groups Q&T's Activity Diagram engine
  * (PrettyAD renderer + Sugiyama swimlane layout + scoped mountActivityEditor).
@@ -17,6 +19,7 @@ export interface ActivityEditorInstance {
 
 declare global {
   interface Window {
+    UMLLayoutCore?: typeof layoutCore;
     mountActivityEditor?: (rootEl: HTMLElement, options?: ActivityEditorOptions) => ActivityEditorInstance;
   }
 }
@@ -69,6 +72,7 @@ export function loadActivityEngine(): Promise<void> {
     return Promise.resolve();
   }
   if (!loadPromise) {
+    window.UMLLayoutCore = layoutCore;
     const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
     loadPromise = SCRIPT_ORDER.reduce<Promise<void>>(
       (chain, relPath) => chain.then(() => appendScript(`${base}${relPath}`)),
