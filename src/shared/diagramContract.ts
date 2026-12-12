@@ -4,12 +4,13 @@
  * and automatic JSON schema detection for the global Smart Open workflow.
  */
 
-export type DiagramKind = 'state-machine' | 'sequence' | 'activity' | 'block-definition';
+export type DiagramKind = 'state-machine' | 'sequence' | 'activity' | 'block-definition' | 'interaction-overview';
 
 export const DIAGRAM_FORMATS = {
   'state-machine': 'state-machine-diagram',
   sequence: 'sequence-diagram',
   activity: 'activity-diagram-layout',
+  'interaction-overview': 'interaction-overview-diagram',
   'block-definition': 'block-definition-diagram',
 } as const;
 
@@ -49,6 +50,7 @@ export function detectDiagramKind(parsed: unknown): DiagramKind | null {
   // 1. Explicit unified format header
   if (typeof parsed.format === 'string') {
     const fmt = parsed.format.toLowerCase();
+    if (fmt === DIAGRAM_FORMATS['interaction-overview']) return 'interaction-overview';
     if (fmt === DIAGRAM_FORMATS['block-definition']) return 'block-definition';
     if (fmt === DIAGRAM_FORMATS['state-machine'] || fmt.includes('state-machine')) {
       return 'state-machine';
@@ -132,3 +134,4 @@ export function detectDiagramKind(parsed: unknown): DiagramKind | null {
 
   return null;
 }
+

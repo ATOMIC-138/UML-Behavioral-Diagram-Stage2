@@ -6,6 +6,7 @@ import {
   type DiagramKind,
   type DiagramWorkspaceHandle,
 } from './shared/diagramContract';
+import { InteractionOverviewWorkspace } from './ui/InteractionOverviewWorkspace';
 import { ActivityWorkspace } from './ui/ActivityWorkspace';
 import { BlockDefinitionWorkspace } from './ui/BlockDefinitionWorkspace';
 import { FileButton } from './ui/FileButton';
@@ -16,6 +17,7 @@ const TABS: Array<{ id: DiagramKind; label: string; subtitle: string }> = [
   { id: 'state-machine', label: 'State Machine Diagram', subtitle: '狀態機圖' },
   { id: 'sequence', label: 'Sequence Diagram', subtitle: '循序圖' },
   { id: 'activity', label: 'Activity Diagram', subtitle: '活動圖' },
+  { id: 'interaction-overview', label: 'Interaction Overview Diagram', subtitle: 'IOD' },
   { id: 'block-definition', label: 'Block Definition Diagram', subtitle: 'BDD' },
 ];
 
@@ -23,6 +25,7 @@ const KIND_LABELS: Record<DiagramKind, string> = {
   'state-machine': 'State Machine Diagram',
   sequence: 'Sequence Diagram',
   activity: 'Activity Diagram',
+  'interaction-overview': 'Interaction Overview Diagram',
   'block-definition': 'Block Definition Diagram',
 };
 
@@ -38,8 +41,9 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const smRef = useRef<DiagramWorkspaceHandle>(null);
   const seqRef = useRef<DiagramWorkspaceHandle>(null);
   const actRef = useRef<DiagramWorkspaceHandle>(null);
+  const iodRef = useRef<DiagramWorkspaceHandle>(null);
   const bddRef = useRef<DiagramWorkspaceHandle>(null);
-  const workspaces = { 'state-machine': smRef, sequence: seqRef, activity: actRef, 'block-definition': bddRef };
+  const workspaces = { 'state-machine': smRef, sequence: seqRef, activity: actRef, 'interaction-overview': iodRef, 'block-definition': bddRef };
 
   useEffect(() => {
     if (!preview) return;
@@ -225,9 +229,11 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       <div className="workspace-slot" hidden={activeTab !== 'activity'}>
         <ActivityWorkspace ref={actRef} isActive={activeTab === 'activity'} />
       </div>
+      <div className="workspace-slot" hidden={activeTab !== 'interaction-overview'}><InteractionOverviewWorkspace ref={iodRef} /></div>
       <div className="workspace-slot" hidden={activeTab !== 'block-definition'}>
         <BlockDefinitionWorkspace ref={bddRef} isActive={activeTab === 'block-definition'} />
       </div>
     </div>
   );
 }
+
