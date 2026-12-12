@@ -43,3 +43,11 @@ The comparison script uses a VM to test classic-script loading, not a real brows
 | KN-05 | KN integration owner | Pending | Review git diff; verify remote commit and tests; PR to teacher's main only after approval. |
 
 Codex handoff: fetch fork, inspect `kn/layout-consolidation` HEAD and this report, do not reimplement existing core. Use `kn/verify-layout` branch. Run `npm ci`, `npm run typecheck`, `npm test`, `npm run build`; use existing `tests/browser/` and real browser checks. Check original editor import, auto layout, editing, and reopening. Record actual commands, outputs, screenshots, test failures and commit SHA in this report. Do not modify other groups' parser, hierarchy semantics, persistence or conversion code. Do not alter global dependencies/CI without approval; report unrelated failures separately. Commit and push only KN verification branch, then hand off to integration owner.
+
+## KN verification log — 2026-12-12
+
+The following entries supersede the pending checks above. Fork Yeargao/UML-Behavioral-Diagram-Stage2, branch `kn/verify-layout` created from fetched `kn/layout-consolidation` at `29bbb257c333213c0ba7f2e104c42b962efe39ca`. No prior verification branch or newer KN head found. Only REPORT.md changed in C01–03.
+
+- KN-C01 PASS. Node 24.22.3, npm 11.19.1, TypeScript 5.9.3, Vite 6.4.6, Vitest 3.2.7, system Chromium 156 and preinstalled Playwright. Used `export npm_config_cache=/workspace/.npm-cache` for writable cache and `npm ci` in both checkouts. No dependency edits.
+- KN-C02 PASS. `npm run typecheck`, `npm test` (47 files, 534 passed including 5 sharedCore tests, zero failures/skips), `npm run build` (chunk size warning above 500 kB). No regression to repair.
+- KN-C03 PASS. Ran the exact detached worktree command above and `node scripts/compare_kn_layout.mjs ../kn-baseline`. Reproduced all seven counts in the table, including four expected rejections. Next run real browser checks and measure layouts.
