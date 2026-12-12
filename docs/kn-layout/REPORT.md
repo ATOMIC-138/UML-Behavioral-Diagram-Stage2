@@ -1,6 +1,8 @@
 # KN — Task 2 layout consolidation
 
-Base: `fb863a23c889b526361fe18676b678b5d6852847` (teacher's Stage 2 ZIP comment matches the fork main). Work branch: `kn/layout-consolidation`. No cross-team contact requested. Only layout algorithms, loader compatibility, tests and KN documentation are changed. Do not merge main or deploy until integration owner approves.
+**Current verification branch** [kn/verify-layout](https://github.com/Yeargao/UML-Behavioral-Diagram-Stage2/tree/kn/verify-layout) · [PR #1](https://github.com/Yeargao/UML-Behavioral-Diagram-Stage2/pull/1) · [Verification log](#kn-verification-log--2026-12-12)
+
+Base: `fb863a23c889b526361fe18676b678b5d6852847` (teacher's Stage 2 ZIP comment matches the fork main). First-round branch: `kn/layout-consolidation`. No cross-team contact requested. Only layout algorithms, loader compatibility, tests and KN documentation are changed. Do not merge main or deploy until integration owner approves.
 
 ## Best-of-Both-Worlds comparison
 
@@ -15,7 +17,7 @@ Base: `fb863a23c889b526361fe18676b678b5d6852847` (teacher's Stage 2 ZIP comment 
 
 Single source of truth: `src/shared/layout/core.js`, with TypeScript contract `core.d.ts`. The Activity host loads this same ESM implementation before its existing classic scripts; Node test loader injects the same module for CommonJS-style scripts. No generated duplicate bundle, no new dependency. `src/layout/cycleRemoval.ts` is a compatibility re-export, not a second implementation.
 
-## Test evidence
+## First-round test evidence (historical)
 
 Node 22.16.0, global TypeScript 5.8.3; compare original and consolidated source with `node scripts/compare_kn_layout.mjs /path/to/original/checkout` from project root. It compiles the two SMD layout dependency trees separately, then compares real layout outputs. The baseline must be the commit above; use `git worktree add --detach ../kn-baseline fb863a23c889b526361fe18676b678b5d6852847` on a checkout with original history. Run after `npm ci` or with global `tsc`.
 
@@ -32,7 +34,7 @@ Node 22.16.0, global TypeScript 5.8.3; compare original and consolidated source 
 
 The comparison script uses a VM to test classic-script loading, not a real browser. Geometry equality proves no change on tested cases; it does not establish universal optimality or runtime improvement. PrettyAD cyclic fallback intentionally ignores DFS feedback edges for rank rather than exploring cyclic paths recursively; original edge directions are preserved. No timing claim; runtime fields are excluded. Full `npm ci`, `npm run typecheck`, `npm test`, `npm run build` and browser E2E are pending because the sandbox cannot resolve external hosts, offline cache is missing packages, and online npm installation failed. Existing tests remain intact; new Vitest tests in `tests/layout/sharedCore.test.ts` still need full Vitest execution. No agents were launched remotely, no deployment performed.
 
-## Handoff / remaining acceptance
+## Original handoff (superseded by verification log below)
 
 | ID | Owner | Status | Scope / acceptance |
 |---|---|---|---|
@@ -81,3 +83,7 @@ PASS. Repeated `node scripts/compare_kn_layout.mjs ../kn-baseline --benchmark` t
 - SMD and AD measured slower, particularly AD (+0.1762 ms). SD measured slightly faster. These small samples do not establish general speed changes. No performance threshold or universal optimality assumed. Profile AD mapping allocations on larger inputs before changing the core.
 - Re-ran scripts/kn_browser.py after C05, 9/9 scenarios on each build. Compared full Ctrl+S payloads except meta/metadata, visible SVG text counts and positive-area bounding-box intersections after fit. All matched. The [loan](evidence/ad-loan-application-after.png) example has two pre-existing intersections in both versions, [低] with 風險等級? and [是] with 核准? (about 9.08 × 2.65 CSS px each). All other samples measured zero. Text bounds are a proxy for glyph collisions. Canvas geometry equality does not imply perfect legibility. AD UI timing text can differ in screenshots.
 - Production o3-modification.mjs and rs-conversion.mjs also passed with the same Chromium preload. Verification covers Chromium on Linux, selected fixtures and semantic fields, not every browser, interaction or arbitrary graph. No changes to serialization, parser, hierarchy rules, CI or dependency files. Next verify delivery to fork.
+
+### KN-C07 — delivery
+
+Verification and evidence complete on `kn/verify-layout`. The SD fix is `23f3d485e9a3c6d22ab844e0066bbd8e3acc99a5`. Tested implementation and evidence tip `c09ed1686dbc55533874767e3bbcfb4866c4dab8` was pushed and matched `git ls-remote origin refs/heads/kn/verify-layout`. This final REPORT.md update is documentation only. Retrieve its exact SHA via that command or [PR #1 commits](https://github.com/Yeargao/UML-Behavioral-Diagram-Stage2/pull/1/commits). Reviewed diff, file list and working tree for unrelated files and credentials. PR #1 targets Yeargao's `kn/layout-consolidation`. Review the timing tradeoff and screenshots before manual integration. No automatic merge, main push, upstream PR or deployment.
