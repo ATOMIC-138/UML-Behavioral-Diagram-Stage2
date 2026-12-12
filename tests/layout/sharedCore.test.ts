@@ -1,3 +1,4 @@
+import { optimizeLifelineOrder } from '../../src/sequence/layout/ordering.js';
 import { describe, expect, it } from 'vitest';
 import { adjacentSwapGain, barycenter, centeredStarts, containsInterior, countLayerCrossings,
   expandRect, findFeedbackEdges, MinHeap, packedSpan, rankDag, unionRect, visitPermutations } from '../../src/shared/layout/core.js';
@@ -44,4 +45,22 @@ describe('KN shared layout primitives', () => {
     expect([heap.pop(),heap.pop(),heap.pop(),heap.pop()]).toEqual(['a','b','c',undefined]);
     expect(heap.size()).toBe(0);
   });
+});
+
+it('scores each SD permutation once and keeps the original order on ties', () => {
+  const ids = ['a', 'b', 'c'];
+  let reads = 0;
+  const message = { id: 'm', get sender() { reads++; return 'a'; }, receiver: 'a' };
+  const result = optimizeLifelineOrder(ids, [message], []);
+  expect(reads).toBe(6);
+  expect(result.order).toEqual(ids);
+});
+
+it('handles empty graphs and deep cyclic chains without recursive traversal', () => {
+  expect(rankDag([], []).order).toEqual([]);
+  const ids = Array.from({length: 20000}, (_, i) => i);
+  const edges = ids.map(source => ({id: source, source, target: (source + 1) % ids.length}));
+  expect(findFeedbackEdges(ids, edges)).toEqual(new Set([ids.length - 1]));
+  expect(() => rankDag(ids, edges)).toThrow('acyclic');
+  expect(rankDag(ids, edges.slice(0, -1)).ranks.get(ids.length - 1)).toBe(ids.length - 1);
 });

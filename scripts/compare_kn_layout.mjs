@@ -17,7 +17,7 @@ const imp = (dir, f) => import(pathToFileURL(resolve(dir, f)));
 const counts = {smd: 0, ad: 0, sd: 0, routes: 0, core: 0, pad: 0, expectedRejections: 0};
 function compile(dir, output, consolidated) {
   const compiler = join(after, 'node_modules/typescript/bin/tsc');
-  const args = ['--target','es2022','--module','commonjs','--moduleResolution','node','--allowJs','--skipLibCheck','--strict','--typeRoots',join(temp,'empty-types'),'--outDir',output,'src/layout/index.ts','src/model/serialization.ts'];
+  const args = ['--target','es2022','--module','commonjs','--moduleResolution','node','--allowJs','--skipLibCheck','--strict','--typeRoots',join(temp,'empty-types'),'--outDir',output,'src/layout/index.ts','src/model/serialization.ts','src/metrics/metrics.ts'];
   if (consolidated) args.push('src/shared/layout/core.js');
   if (existsSync(compiler)) execFileSync(process.execPath,[compiler,...args],{cwd:dir,stdio:'inherit'});
   else execFileSync('tsc',args,{cwd:dir,stdio:'inherit'});
@@ -63,6 +63,38 @@ try {
   sds.push({lifelines:[],messages:[],fragments:[]},{lifelines:[{id:'a'}],messages:[],fragments:[]});
   for (const d of sds) for (const opts of [{},{exhaustiveLimit:2}]) {
     assert.deepStrictEqual(sd1.computeInitialLayout(d,opts),sd0.computeInitialLayout(d,opts)); counts.sd++;
+  }
+  if (process.argv.includes('--benchmark')) {
+    // Time engine calls only. Alternate execution order to reduce warm-up bias.
+    function compare(name, engines, metrics) {
+      const times = [[], []];
+      const outputs = [];
+      for (let round = 0; round < 36; round++) {
+        for (const i of round % 2 ? [1, 0] : [0, 1]) {
+          const start = performance.now();
+          outputs[i] = engines[i]();
+          const elapsed = performance.now() - start;
+          if (round >= 5) times[i].push(elapsed);
+        }
+      }
+      const medianMs = times.map(t => Number(t.sort((x,y) => x-y)[15].toFixed(4)));
+      const values = outputs.map(metrics);
+      assert.deepStrictEqual(values[0], values[1], name);
+      console.log(JSON.stringify({name, medianMs, values}));
+    }
+    const raw = read('fixtures/uml-nested-orthogonal.smd.json');
+    const smd = [oldJs, newJs].map(dir => {
+      const doc = require(join(dir,'model/serialization.js')).importExternalGraph(raw);
+      const {computeLayout} = require(join(dir,'layout/index.js'));
+      return () => computeLayout(doc, {direction:'LR', enableCrossingReduction:true});
+    });
+    const {evaluateLayout} = require(join(newJs,'metrics/metrics.js'));
+    compare('SMD nested orthogonal LR', smd, output => evaluateLayout(output.document));
+    const order = ads.find(d => d.name === 'order-fulfilment');
+    compare('AD order fulfilment', [ad0,ad1].map(lib => () => lib.layout(order, {})),
+      doc => ad1.computeMetrics(doc));
+    compare('SD sample-raw', [sd0,sd1].map(lib => () => lib.computeInitialLayout(sds[0], {})),
+      doc => doc.layoutMeta.cost);
   }
   assert.equal(core.countLayerCrossings([[2,0],[1]],3),1); counts.core++;
   assert.equal(core.countLayerCrossings([[2,0]],3),0); counts.core++;
