@@ -51,3 +51,12 @@ The following entries supersede the pending checks above. Fork Yeargao/UML-Behav
 - KN-C01 PASS. Node 24.22.3, npm 11.19.1, TypeScript 5.9.3, Vite 6.4.6, Vitest 3.2.7, system Chromium 156 and preinstalled Playwright. Used `export npm_config_cache=/workspace/.npm-cache` for writable cache and `npm ci` in both checkouts. No dependency edits.
 - KN-C02 PASS. `npm run typecheck`, `npm test` (47 files, 534 passed including 5 sharedCore tests, zero failures/skips), `npm run build` (chunk size warning above 500 kB). No regression to repair.
 - KN-C03 PASS. Ran the exact detached worktree command above and `node scripts/compare_kn_layout.mjs ../kn-baseline`. Reproduced all seven counts in the table, including four expected rejections. Next run real browser checks and measure layouts.
+
+### KN-C04 — Chromium acceptance
+
+PASS on the handoff build. Started `npm run dev -- --host 127.0.0.1 --port 5173 --strictPort` in candidate, 5174 in baseline. Run `python scripts/kn_browser.py` with Python Playwright and /usr/bin/chromium. Nine cases per checkout, 1600×1000. See [screenshots](evidence/) with before/after suffixes.
+
+- smd = LR nested orthogonal preset, smd-0 = TB cycles/feedback. Exported node, region and transition identities and membership survived Auto Layout.
+- ad = order fulfilment (swimlanes and fork/join), loan-application (branch/loop), subactivity-nested (three hierarchy records), pa7 (Auto Layout and PrettyAD structured layout). Checked window.UMLLayoutCore at runtime.
+- sd = login/retry, sd-1 = showcase including self-message, sd-0 = default with nested fragments. Checked chronological message IDs, distinct lifeline positions, proper-subset fragment bounds in default and membership. AD and SD drag changed exported x coordinates, then re-layout, Ctrl+S and Smart Open restored semantic fields.
+- Existing `node -r /tmp/chrome.cjs tests/browser/stage2-regression.mjs` passed all four groups on production preview including SMD drag, re-layout, storage and SVG. Local preload only redirected playwright-core chromium.launch from msedge to /usr/bin/chromium (set channel undefined and executablePath). `CHROME_PATH=/usr/bin/chromium python scripts/e2e_activity_hierarchy.py http://127.0.0.1:5173/ /tmp/hier` passed 23/23. No page or console errors apart from missing favicon on both versions. Next audit shared algorithms and quantify geometry.
