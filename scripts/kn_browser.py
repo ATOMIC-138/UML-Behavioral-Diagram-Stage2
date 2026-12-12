@@ -47,6 +47,16 @@ def run(browser, diagram, sample, version):
     click('Fit to View')
     stem = diagram if sample in ['6', 'order-fulfilment', '2'] else diagram + '-' + sample.replace(':', '')
     page.screenshot(path=OUT / f'{stem}-{version}.png')
+    canvas = w.locator({'smd': '.canvas-area svg', 'ad': '#canvas',
+                        'sd': '.sequence-canvas-host svg'}[diagram]).first
+    labels = canvas.locator('text').evaluate_all("""elements => elements
+        .filter(e => e.textContent.trim() && e.checkVisibility())
+        .map(e => e.getBoundingClientRect())
+        .filter(r => r.width && r.height)
+        .map(r => [r.left, r.top, r.right, r.bottom])""")
+    overlaps = sum(min(a[2], b[2]) > max(a[0], b[0]) and min(a[3], b[3]) > max(a[1], b[1])
+                   for i, a in enumerate(labels) for b in labels[:i])
+    print(stem, version, 'SVG texts / overlapping pairs', len(labels), overlaps, flush=True)
     result = save()
     def semantic(data):
         fields = ('id label type umlKind pseudostateKind regionId parentId lane from to '
@@ -99,13 +109,19 @@ def run(browser, diagram, sample, version):
         assert semantic(reopened) == semantic(result)
         if diagram == 'sd':
             assert chronology(reopened) == chronology(result)
-    Path(f'/tmp/{stem}-{version}.json').write_text(json.dumps(result))
+    geometry = {k: v for k, v in result.items() if k not in ('meta', 'metadata')}
+    snapshot = (geometry, len(labels), overlaps)
+    if version == 'after':
+        snapshots[stem] = snapshot
+    else:
+        assert snapshots[stem] == snapshot, stem
     print(stem, version, errors, flush=True)
     assert not errors, errors
     page.close()
 
 
 if __name__ == '__main__':
+    snapshots = {}
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path='/usr/bin/chromium')
         for version in ['after', 'before']:
