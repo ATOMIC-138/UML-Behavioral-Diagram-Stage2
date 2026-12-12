@@ -35,6 +35,7 @@ export type Selection =
   | { type: 'region'; id: string };
 
 export type ContextMenu =
+  | { x: number; y: number; target: 'edge'; edgeId: string }
   | { x: number; y: number; target: 'state'; stateId: string }
   | { x: number; y: number; target: 'region'; regionId: string; outputRegionId: string; collapse: boolean };
 
@@ -144,7 +145,7 @@ export function useDiagramInteraction(
       if (isModifying || !doc || drag.current) return;
       const region = kind === 'region' ? doc.regions.find((item) => item.id === id) : undefined;
       const inside = region ? countContents(doc, id) : 0;
-      const question = `刪除「${region?.label || id}」會一併移除裡面的 ${inside} 個元件和相關連線，確定嗎？`;
+      const question = `確定刪除「${region?.label || id}」及其中的 ${inside} 個項目嗎？`;
       if (inside > 0 && !window.confirm(question)) return;
       setDoc(deleteElement(doc, kind, id));
       setSelection(null);
@@ -163,7 +164,7 @@ export function useDiagramInteraction(
       const { doc: opened, expanded } = expandTo(doc, edge ? [edge.source, edge.target] : [target.id]);
       if (expanded.length > 0) {
         setDoc(opened);
-        notify(`已展開「${expanded.map((region) => region.label || region.id).join('」「')}」以顯示目標。`);
+        notify(`已展開「${expanded.map((region) => region.label || region.id).join('、')}」以顯示選取項目。`);
       }
       setMode('select');
       setSelection(target);
@@ -365,7 +366,7 @@ export function useDiagramInteraction(
       if (isModifying || mode === 'add-state') return;
       if (mode === 'add-transition') {
         if (node.kind === 'collapsed-region') {
-          notify('收合的區域不能當連線端點，請先展開。');
+          notify('請先展開收合的區域，再建立連線。');
         } else {
           pickEndpoint(node.id);
         }
@@ -409,7 +410,15 @@ export function useDiagramInteraction(
       event.stopPropagation();
       setMenu(null);
       setSelection({ type: 'edge', id: edge.id, waypoint: null });
-      if (edge.isRedirected) notify('這是收合後改接的連線，展開區域後才能編輯路徑。');
+      if (edge.isRedirected) notify('此連線因區域收合而重新導向，請先展開區域再編輯路徑。');
+    },
+
+    onEdgeContextMenu(event, edge) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (isModifying || !doc || mode !== 'select') return;
+      setSelection({ type: 'edge', id: edge.id, waypoint: null });
+      setMenu({ ...canvasPoint(event), target: 'edge', edgeId: edge.id });
     },
 
     onEdgeDoubleClick(event, edge) {
@@ -446,7 +455,7 @@ export function useDiagramInteraction(
   };
 
   const runMenuAction = (action: MenuAction) => {
-    if (!doc || !menu) return;
+    if (!doc || !menu || menu.target === 'edge') return;
     setMenu(null);
     if (isModifying) {
       if (menu.target !== 'region' || menu.regionId !== activeRegionId) return;
@@ -498,6 +507,7 @@ export function useDiagramInteraction(
     setSelection,
     menu,
     dismissMenu: () => setMenu(null),
+    closeMenu: () => setMenu(null),
     toggleCollapse,
     runMenuAction,
     remove,

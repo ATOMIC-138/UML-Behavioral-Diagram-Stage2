@@ -1,0 +1,129 @@
+{
+  "nodes": [
+    {
+      "id": "idle",
+      "label": "Idle"
+    },
+    {
+      "id": "checked",
+      "label": "Checked"
+    },
+    {
+      "id": "queued",
+      "label": "Queued"
+    },
+    {
+      "id": "reserved",
+      "label": "Reserved"
+    },
+    {
+      "id": "dispatched",
+      "label": "Dispatched"
+    },
+    {
+      "id": "acknowledged",
+      "label": "Acknowledged"
+    },
+    {
+      "id": "done",
+      "label": "Done"
+    }
+  ],
+  "edges": [
+    {
+      "id": "guarded",
+      "source": "idle",
+      "target": "checked",
+      "label": "Check request",
+      "interaction": {
+        "condition": {
+          "triggers": [
+            "requestReceived"
+          ],
+          "localGuard": "request.isValid"
+        },
+        "wrapper": {
+          "precode": "auditStart()",
+          "postcode": "auditEnd()"
+        },
+        "behavior": {
+          "name": "checkRequest",
+          "signature": "validate(request)"
+        }
+      }
+    },
+    {
+      "id": "missing",
+      "source": "checked",
+      "target": "queued",
+      "interaction": {
+        "condition": {
+          "triggers": []
+        },
+        "wrapper": {},
+        "behavior": {
+          "name": "enqueue"
+        }
+      }
+    },
+    {
+      "id": "signature",
+      "source": "queued",
+      "target": "reserved",
+      "interaction": {
+        "condition": {
+          "triggers": [
+            "workerAvailable"
+          ]
+        },
+        "wrapper": {},
+        "behavior": {
+          "name": "reserve",
+          "signature": "reserve(itemId: ItemId, quantity: number): Reservation"
+        }
+      }
+    },
+    {
+      "id": "process-reference",
+      "source": "reserved",
+      "target": "dispatched",
+      "interaction": {
+        "condition": {
+          "triggers": []
+        },
+        "wrapper": {},
+        "behavior": {
+          "name": "dispatch",
+          "paRef": "DispatchProcess"
+        }
+      }
+    },
+    {
+      "id": "inherited",
+      "source": "dispatched",
+      "target": "acknowledged",
+      "interaction": {
+        "condition": {
+          "triggers": [
+            "deliveryConfirmed"
+          ],
+          "localGuard": "receipt.valid",
+          "inheritedGuards": [
+            "dispatchEnabled",
+            "account.active"
+          ]
+        },
+        "wrapper": {},
+        "behavior": {
+          "name": "acknowledge"
+        }
+      }
+    },
+    {
+      "id": "legacy",
+      "source": "acknowledged",
+      "target": "done",
+      "label": "archive [legacy] / close"
+    }
+  ]
+}

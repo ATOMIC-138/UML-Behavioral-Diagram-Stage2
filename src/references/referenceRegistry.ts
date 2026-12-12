@@ -1,0 +1,189 @@
+export interface ProcessDefinition {
+  name: string;
+  processAlgebra: string;
+}
+
+interface RegistryData {
+  schemaVersion: '1.0';
+  definitions: ProcessDefinition[];
+}
+
+// Allows tests to supply an in-memory storage implementation.
+export interface RegistryStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+export class ReferenceRegistry {
+  private readonly storageKey: string;
+
+  constructor(
+    modelId: string,
+    private readonly storage: RegistryStorage = window.localStorage,
+  ) {
+    if (!modelId.trim()) {
+      throw new Error('Model ID must not be empty.');
+    }
+
+    this.storageKey =
+      `smd:reference-registry:${encodeURIComponent(modelId.trim())}`;
+  }
+
+  private validateName(name: string): string {
+    if (typeof name !== 'string' || !name.trim()) {
+      throw new Error('Reference name must not be empty.');
+    }
+
+    return name.trim();
+  }
+
+  private validateDefinition(processAlgebra: string): string {
+    if (
+      typeof processAlgebra !== 'string' ||
+      !processAlgebra.trim()
+    ) {
+      throw new Error('Process-algebra definition must not be empty.');
+    }
+
+    // Preserve the original expression; parsing belongs to the existing parser.
+    return processAlgebra;
+  }
+
+  private read(): RegistryData {
+    let raw: string | null;
+
+    try {
+      raw = this.storage.getItem(this.storageKey);
+    } catch {
+      throw new Error('Unable to read the reference registry.');
+    }
+
+    if (raw === null) {
+      return {
+        schemaVersion: '1.0',
+        definitions: [],
+      };
+    }
+
+    let parsed: unknown;
+
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error('Reference registry contains invalid JSON.');
+    }
+
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      !('schemaVersion' in parsed) ||
+      parsed.schemaVersion !== '1.0' ||
+      !('definitions' in parsed) ||
+      !Array.isArray(parsed.definitions)
+    ) {
+      throw new Error('Unsupported or invalid reference registry format.');
+    }
+
+    const names = new Set<string>();
+    const definitions: ProcessDefinition[] = [];
+
+    for (const entry of parsed.definitions) {
+      if (
+        typeof entry !== 'object' ||
+        entry === null ||
+        !('name' in entry) ||
+        typeof entry.name !== 'string' ||
+        !('processAlgebra' in entry) ||
+        typeof entry.processAlgebra !== 'string'
+      ) {
+        throw new Error('Reference registry contains an invalid entry.');
+      }
+
+      const name = this.validateName(entry.name);
+      const processAlgebra =
+        this.validateDefinition(entry.processAlgebra);
+
+      if (names.has(name)) {
+        throw new Error(`Duplicate reference name "${name}".`);
+      }
+
+      names.add(name);
+      definitions.push({ name, processAlgebra });
+    }
+
+    return {
+      schemaVersion: '1.0',
+      definitions,
+    };
+  }
+
+  private write(data: RegistryData): void {
+    try {
+      this.storage.setItem(this.storageKey, JSON.stringify(data));
+    } catch {
+      throw new Error(
+        'Unable to save the reference registry. Check browser storage permissions or available space.',
+      );
+    }
+  }
+
+  list(): ProcessDefinition[] {
+    return this.read().definitions;
+  }
+
+  resolve(name: string): ProcessDefinition {
+    const referenceName = this.validateName(name);
+    const definition = this.read().definitions.find(
+      (entry) => entry.name === referenceName,
+    );
+
+    if (!definition) {
+      throw new Error(`Reference "${referenceName}" was not found.`);
+    }
+
+    return definition;
+  }
+
+  create(name: string, processAlgebra: string): ProcessDefinition {
+    const referenceName = this.validateName(name);
+    const expression = this.validateDefinition(processAlgebra);
+    const data = this.read();
+
+    if (data.definitions.some((entry) => entry.name === referenceName)) {
+      throw new Error(`Reference "${referenceName}" already exists.`);
+    }
+
+    const definition: ProcessDefinition = {
+      name: referenceName,
+      processAlgebra: expression,
+    };
+
+    data.definitions.push(definition);
+    this.write(data);
+
+    return { ...definition };
+  }
+
+  update(name: string, processAlgebra: string): ProcessDefinition {
+    const referenceName = this.validateName(name);
+    const expression = this.validateDefinition(processAlgebra);
+    const data = this.read();
+    const index = data.definitions.findIndex(
+      (entry) => entry.name === referenceName,
+    );
+
+    if (index === -1) {
+      throw new Error(`Reference "${referenceName}" was not found.`);
+    }
+
+    const definition: ProcessDefinition = {
+      name: referenceName,
+      processAlgebra: expression,
+    };
+
+    data.definitions[index] = definition;
+    this.write(data);
+
+    return { ...definition };
+  }
+}

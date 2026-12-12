@@ -95,8 +95,31 @@ function labelStyle(value: unknown): LabelStyle {
  */
 export function transitionLabelFields(raw: Raw): TransitionLabelFields & Pick<TransitionEdge, 'triggers' | 'guard' | 'effect'> {
   const out: TransitionLabelFields & Pick<TransitionEdge, 'triggers' | 'guard' | 'effect'> = {};
-  if (raw.interaction !== undefined) {
-    out.interaction = interaction(raw.interaction);
+  // Read pre-Group-L files once. Persist only the upstream interaction schema.
+  if (raw.interaction !== undefined || raw.augmentedInteraction !== undefined) {
+    const current = raw.interaction === undefined ? {} : obj(raw.interaction, 'interaction');
+    const legacy = raw.augmentedInteraction === undefined ? {} : obj(raw.augmentedInteraction, 'augmentedInteraction');
+    const record = (v: unknown): Raw => v === undefined ? {} : obj(v, 'interaction field');
+    const c = { ...record(legacy.condition), ...record(current.condition) };
+    const a = record(current.action);
+    const b = record(legacy.behavior);
+    const def = record(b.definition);
+    const text = optString(a.behavior, 'action.behavior');
+    const ref = text?.match(/^ref\s+(.+)$/)?.[1];
+    out.interaction = interaction({
+      condition: {
+        ...c, triggers: c.triggers ?? (c.trigger === undefined ? [] : [c.trigger]),
+        localGuard: c.localGuard ?? c.guard,
+        inheritedGuards: c.inheritedGuards ?? c.inheritedEnablingConditions,
+      },
+      wrapper: { ...record(legacy.wrapper), ...a, ...record(current.wrapper) },
+      behavior: {
+        ...b, name: a.name ?? b.name,
+        signature: ref ? undefined : text ?? (def.kind === 'callSignature' ? def.value : undefined),
+        paRef: ref ?? (def.kind === 'reference' ? def.value : undefined),
+        ...record(current.behavior),
+      },
+    });
     if (raw.triggers === undefined && raw.guard === undefined && raw.effect === undefined) {
       Object.assign(out, umlFieldsFromInteraction(out.interaction));
     }

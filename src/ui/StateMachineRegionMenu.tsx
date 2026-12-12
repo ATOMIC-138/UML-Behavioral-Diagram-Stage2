@@ -25,6 +25,8 @@ export function StateMachineRegionMenu({
     panel.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
   }, [menu]);
 
+  if (menu.target === 'edge') return null;
+
   return (
     <div
       ref={ref}

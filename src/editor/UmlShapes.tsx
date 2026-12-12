@@ -1,3 +1,4 @@
+import { TransitionInspectionLabels } from './TransitionInspectionLabels';
 /**
  * UML 2.5 drawing of a VisibleGraph, ported from Group N's SVG renderer
  * (yyyunx/pretty-state-machine-diagrams, src/renderer/renderer.py).
@@ -241,6 +242,7 @@ function Edges({ edges, interaction }: UmlDiagramProps) {
         data-edge-id={edge.id}
         onPointerDown={interaction && ((event) => interaction.handlers.onEdgePointerDown(event, edge))}
         onDoubleClick={interaction && ((event) => interaction.handlers.onEdgeDoubleClick(event, edge))}
+        onContextMenu={interaction && ((event) => interaction.handlers.onEdgeContextMenu?.(event, edge))}
       >
         {interaction && <title>{edgeTitle(edge)}</title>}
         <path
@@ -553,7 +555,21 @@ function RegionNames({ graph }: UmlDiagramProps) {
 
 // --- 7. transition labels ---------------------------------------------------
 
-function EdgeLabels({ edges, interaction }: UmlDiagramProps) {
+function EdgeLabels(props: UmlDiagramProps) {
+  const { graph, edges, interaction } = props;
+  return <>
+    <MainLabels {...props} />
+    {interaction && edges.map(({ edge, points, labelBox }) =>
+      edge.interaction && points.length > 0 ? (
+        <g key={edge.id} onContextMenu={event => interaction.handlers.onEdgeContextMenu?.(event, edge)}>
+          <TransitionInspectionLabels interaction={edge.interaction} points={points}
+            nodes={labelBox ? [...graph.nodes, labelBox] : graph.nodes} />
+        </g>
+      ) : null)}
+  </>;
+}
+
+function MainLabels({ edges, interaction }: UmlDiagramProps) {
   return edges.map(({ edge, labelLines, labelBox, labelStyle }) =>
     labelLines && labelBox && labelStyle ? (
       <AugmentedEdgeLabel key={edge.id} edge={edge} lines={labelLines} box={labelBox} style={labelStyle} interaction={interaction} />
