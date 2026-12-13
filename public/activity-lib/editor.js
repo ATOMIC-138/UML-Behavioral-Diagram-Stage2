@@ -52,10 +52,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => t.classList.remove('show'), ms || 3200);
   }
-  function selected(kind, id) { return state.sel && state.sel.kind === kind && state.sel.id === id; }
+  function selected(kind, id) {
+    return window.umlGraphicalEditing?.isEditorSelection(state.sel, kind, id)
+      ?? Boolean(state.sel && state.sel.kind === kind && state.sel.id === id);
+  }
   function select(kind, id) {
     const next = kind ? { kind, id } : null;
-    const changed = JSON.stringify(next) !== JSON.stringify(state.sel);
+    const changed = window.umlGraphicalEditing?.sameEditorSelection(state.sel, next)
+      ? false
+      : JSON.stringify(next) !== JSON.stringify(state.sel);
     state.sel = next;
     if (changed) renderProps();
   }
@@ -81,7 +86,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       }
       HL.refresh(state.doc);
     }
-    if (state.doc.meta.source && activityBehavior(previous) !== activityBehavior(state.doc)) {
+    const changeKind = window.umlGraphicalEditing?.classifyEdit(
+      previous, state.doc, activityBehavior, activityLayout,
+    );
+    if (state.doc.meta.source && (changeKind
+      ? changeKind === 'behavior' || changeKind === 'mixed'
+      : activityBehavior(previous) !== activityBehavior(state.doc))) {
       state.doc.meta.sourceStale = true;
     }
     state.undo.push(before);
@@ -98,6 +108,14 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       doc.regions || [],
       HL.semanticSignature(doc),
     ]);
+  }
+  function activityLayout(doc) {
+    return [
+      doc.nodes.map(({ x, y, width, height }) => [x, y, width, height]),
+      doc.edges.map(({ waypoints, manual }) => [waypoints, manual]),
+      doc.lanes.map(({ x, width, order }) => [x, width, order]),
+      (doc.notes || []).map(({ x, y, width, height }) => [x, y, width, height]),
+    ];
   }
   function mutate(fn, opts) {
     if (HU.active() && !(opts && opts.acceptHierarchyDraft)) return undefined;
@@ -296,10 +314,16 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const mx = rect && rect.width > 0 ? rect.width / 2 : 400;
     const my = rect && rect.height > 0 ? rect.height / 2 : 300;
     const v = state.view;
-    const k = Math.min(3, Math.max(0.15, v.k * factor));
-    v.x = mx - (mx - v.x) * k / v.k;
-    v.y = my - (my - v.y) * k / v.k;
-    v.k = k;
+    const zoom = window.umlGraphicalEditing?.zoomViewportAt;
+    if (zoom) {
+      const next = zoom({ x: v.x, y: v.y, scale: v.k }, { x: mx, y: my }, factor, { min: 0.15, max: 3 });
+      v.x = next.x; v.y = next.y; v.k = next.scale;
+    } else {
+      const k = Math.min(3, Math.max(0.15, v.k * factor));
+      v.x = mx - (mx - v.x) * k / v.k;
+      v.y = my - (my - v.y) * k / v.k;
+      v.k = k;
+    }
     applyView();
   }
   function drawingBounds(doc) {
@@ -510,8 +534,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     }
     switch (d.type) {
       case 'pan':
-        state.view.x = d.vx + e.clientX - d.sx;
-        state.view.y = d.vy + e.clientY - d.sy;
+        {
+          const delta = window.umlGraphicalEditing?.pointerDelta({ x: d.sx, y: d.sy }, { x: e.clientX, y: e.clientY });
+          state.view.x = d.vx + (delta?.x ?? e.clientX - d.sx);
+          state.view.y = d.vy + (delta?.y ?? e.clientY - d.sy);
+        }
         applyView();
         break;
       case 'node': {
@@ -630,10 +657,18 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const r = svg.getBoundingClientRect();
     const mx = e.clientX - r.left, my = e.clientY - r.top;
     const v = state.view;
-    const k = Math.min(3, Math.max(0.15, v.k * Math.exp(-e.deltaY * 0.0015)));
-    v.x = mx - (mx - v.x) * k / v.k;
-    v.y = my - (my - v.y) * k / v.k;
-    v.k = k;
+    const zoom = window.umlGraphicalEditing?.zoomViewportAt;
+    if (zoom) {
+      const next = zoom({ x: v.x, y: v.y, scale: v.k }, { x: mx, y: my }, Math.exp(-e.deltaY * 0.0015), { min: 0.15, max: 3 });
+      v.x = next.x;
+      v.y = next.y;
+      v.k = next.scale;
+    } else {
+      const k = Math.min(3, Math.max(0.15, v.k * Math.exp(-e.deltaY * 0.0015)));
+      v.x = mx - (mx - v.x) * k / v.k;
+      v.y = my - (my - v.y) * k / v.k;
+      v.k = k;
+    }
     applyView();
   }, { passive: false });
 
@@ -657,7 +692,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       mutate(() => M.moveNode(state.doc, n.id, n.x + dx, n.y + dy));
     }
   };
-  window.addEventListener('keydown', onKeyDown);
+  const unregisterKeyboard = window.umlGraphicalEditing?.registerEditorKeyboard({ isActive, handler: onKeyDown, ignoreEditable: false })
+    ?? (() => window.removeEventListener('keydown', onKeyDown));
+  if (!window.umlGraphicalEditing?.registerEditorKeyboard) window.addEventListener('keydown', onKeyDown);
 
   function deleteSelection() {
     const s = state.sel;
@@ -1208,7 +1245,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       HU.destroy();
       clearTimeout(toastTimer);
       clearTimeout(metricsTimer);
-      window.removeEventListener('keydown', onKeyDown);
+    unregisterKeyboard();
       window.removeEventListener('resize', onResize);
     },
   };

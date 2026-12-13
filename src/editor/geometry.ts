@@ -9,6 +9,7 @@ import {
 } from './umlGeometry';
 import type { LabelStyle } from '../types/transitionLabel';
 import { augmentedLabelFields } from './transitionLabelGeometry';
+import { zoomViewportAt } from './graphicalEditingServices';
 
 /** screen = world * scale + (x, y) */
 export interface Viewport {
@@ -60,9 +61,7 @@ export function screenToWorld(view: Viewport, point: Point): Point {
 /** Zoom while the world point under `anchor` (screen coordinates) stays put. */
 export function zoomAt(view: Viewport, anchor: Point, factor: number): Viewport {
   const minScale = Math.min(MIN_FIT_SCALE, view.scale);
-  const scale = Math.min(MAX_SCALE, Math.max(minScale, view.scale * factor));
-  const world = screenToWorld(view, anchor);
-  return { scale, x: anchor.x - world.x * scale, y: anchor.y - world.y * scale };
+  return zoomViewportAt(view, anchor, factor, { min: minScale, max: MAX_SCALE });
 }
 
 /** Center the boxes in a width × height canvas, shrinking (never enlarging) to fit. */

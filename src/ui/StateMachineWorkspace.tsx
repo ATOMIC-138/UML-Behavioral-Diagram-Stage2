@@ -45,6 +45,7 @@ import { renameInteraction } from '../editor/behaviorMenuModel';
 import { ReferenceRegistry, type ProcessDefinition } from '../references/referenceRegistry';
 import { openReferenceWindow, loadReferenceWindow, isReferenceWindow } from '../editor/referenceWindow';
 import { sequenceReferenceGraph } from '../editor/sequenceReferenceGraph';
+import { classifyEdit } from '../editor/graphicalEditingServices';
 
 function prepareReferences(doc: StateMachineDocument): StateMachineDocument {
   const metadata = doc.metadata ?? {};
@@ -91,11 +92,20 @@ const DEFAULT_PRESET_INDEX = Math.max(
 );
 
 function semanticShape(doc: StateMachineDocument) {
-  return JSON.stringify([
+  return [
     doc.nodes.map(({ x, y, width, height, ...node }) => node),
     doc.edges.map(({ waypoints, labelOffset, ...edge }) => edge),
     doc.regions.map(({ x, y, width, height, collapsed, collapsedPosition, collapsedRadius, separatorSegments, ...region }) => region),
-  ]);
+  ];
+}
+
+function layoutShape(doc: StateMachineDocument) {
+  return [
+    doc.nodes.map(({ id, x, y, width, height }) => [id, x, y, width, height]),
+    doc.edges.map(({ id, waypoints, labelOffset }) => [id, waypoints, labelOffset]),
+    doc.regions.map(({ id, x, y, width, height, collapsed, collapsedPosition, collapsedRadius, separatorSegments }) =>
+      [id, x, y, width, height, collapsed, collapsedPosition, collapsedRadius, separatorSegments]),
+  ];
 }
 
 export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMachineWorkspaceProps>(
@@ -104,7 +114,9 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     const setDoc: typeof replaceDoc = useCallback((value) => {
       replaceDoc((previous) => {
         const next = typeof value === 'function' ? value(previous) : value;
-        if (previous && next?.meta?.source && semanticShape(previous) !== semanticShape(next)) {
+        if (previous && next?.meta?.source && ['behavior', 'mixed'].includes(
+          classifyEdit(previous, next, semanticShape, layoutShape),
+        )) {
           return { ...next, meta: { ...next.meta, sourceStale: true } };
         }
         return next;

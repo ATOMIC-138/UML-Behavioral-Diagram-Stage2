@@ -34,6 +34,7 @@ import {
   renderSequenceModel,
 } from "../renderer/sequenceSvgRenderer.js";
 import { SVG_NS, createSvgElement } from "../renderer/umlPrimitives.js";
+import { clampEditorScale, classifyEdit, pointerDelta, registerEditorKeyboard, translateViewport } from "../../editor/graphicalEditingServices.ts";
 
 /**
  * Mounts the integrated interactive UML 2.5.1 Sequence Diagram editor inside `containerEl`.
@@ -101,7 +102,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
 
   function updateState(nextState, emit = true) {
     if (emit && nextState.meta?.source && !nextState.meta.sourceStale &&
-        sequenceBehavior(state) !== sequenceBehavior(nextState)) {
+        ["behavior", "mixed"].includes(classifyEdit(state, nextState, sequenceBehavior, sequenceLayout))) {
       nextState = { ...nextState, meta: { ...nextState.meta, sourceStale: true } };
     }
     state = nextState;
@@ -118,6 +119,15 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       })),
       (model.references || []).map(({ x, y, width, height, ...reference }) => reference),
     ]);
+  }
+
+  function sequenceLayout(model) {
+    return [
+      model.lifelines.map(({ x, headerWidth }) => [x, headerWidth]),
+      model.messages.map(({ y }) => y),
+      model.fragments.map(({ x, y, width, height, dividers, operands }) => [x, y, width, height, dividers, operands?.map(({ dividerY }) => dividerY)]),
+      (model.references || []).map(({ x, y, width, height }) => [x, y, width, height]),
+    ];
   }
 
   function getAvailableInteractions() {
@@ -230,8 +240,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function setScale(nextScale) {
-    const clamped = Math.min(2.5, Math.max(0.25, Number(nextScale) || 1));
-    currentScale = Math.round(clamped * 100) / 100;
+    currentScale = clampEditorScale(nextScale);
     applyScale();
     onScaleChange(currentScale);
     return currentScale;
@@ -466,10 +475,10 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   const onWindowMouseMove = (e) => {
     if (!dragAction) return;
     if (dragAction.kind === "pan") {
-      const dx = e.clientX - dragAction.startClientX;
-      const dy = e.clientY - dragAction.startClientY;
-      scrollHost.scrollLeft = Math.max(0, dragAction.startScrollLeft - dx);
-      scrollHost.scrollTop = Math.max(0, dragAction.startScrollTop - dy);
+      const delta = pointerDelta({ x: dragAction.startClientX, y: dragAction.startClientY }, { x: e.clientX, y: e.clientY });
+      const offset = translateViewport({ x: -dragAction.startScrollLeft, y: -dragAction.startScrollTop, scale: 1 }, -delta.x, -delta.y);
+      scrollHost.scrollLeft = Math.max(0, -offset.x);
+      scrollHost.scrollTop = Math.max(0, -offset.y);
       return;
     }
     const pt = getSvgPoint(e.clientX, e.clientY);
@@ -556,7 +565,6 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   };
 
   const onKeyDown = (e) => {
-    if (!isActive()) return;
     if (e.key === "Escape" && drawModeType) {
       cancelDrawMode();
       dragAction = null;
@@ -587,7 +595,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   scrollHost.addEventListener("wheel", onWheel, { passive: false });
   window.addEventListener("mousemove", onWindowMouseMove);
   window.addEventListener("mouseup", onWindowMouseUp);
-  document.addEventListener("keydown", onKeyDown);
+  const unregisterKeyboard = registerEditorKeyboard({ isActive, handler: onKeyDown, target: document });
 
   render();
 
@@ -616,7 +624,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       scrollHost.removeEventListener("wheel", onWheel);
       window.removeEventListener("mousemove", onWindowMouseMove);
       window.removeEventListener("mouseup", onWindowMouseUp);
-      document.removeEventListener("keydown", onKeyDown);
+      unregisterKeyboard();
       contextMenu.destroy();
       interactionModal.destroy();
       elementModal.destroy();
