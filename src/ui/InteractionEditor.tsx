@@ -4,7 +4,7 @@
  * listed first; the other common fields (caller, callee, operation, pre / post, behavior references…)
  * can be filled in any diagram and are kept in the document's interaction library.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { formatSignature, parseSignature } from '../shared/interaction/signature';
 import type { DiagramKind, InteractionDefinition, InteractionLibrary, MessageSort } from '../shared/interaction/types';
@@ -43,12 +43,30 @@ export function InteractionEditor(props: InteractionEditorProps) {
   const [base, setBase] = useState<InteractionDefinition | null>(definition);
   const [draft, setDraft] = useState<Draft | null>(definition ? draftFromDefinition(definition) : null);
   const [error, setError] = useState<string | null>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const { onClose } = props;
 
   useEffect(() => {
     setBase(definition);
     setDraft(definition ? draftFromDefinition(definition) : null);
     setError(null);
   }, [definition]);
+
+  useEffect(() => {
+    if (!definition) return;
+    const el = backdropRef.current;
+    if (!el) return;
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      // Stop keyboard events inside the dialog from triggering canvas shortcuts (Delete, 1-3, Ctrl+Z, Esc).
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    el.addEventListener('keydown', onKeyDown);
+    return () => el.removeEventListener('keydown', onKeyDown);
+  }, [definition, onClose]);
 
   const libraryIds = useMemo(() => Object.keys(library).sort(), [library]);
   if (!definition || !draft || !base) return null;
@@ -63,8 +81,20 @@ export function InteractionEditor(props: InteractionEditorProps) {
 
   const loadExisting = () => {
     if (!otherExisting) return;
-    setBase(otherExisting);
-    setDraft(draftFromDefinition(otherExisting));
+    let nextBase = otherExisting;
+    if (diagram === 'smd') {
+      const inheritedGuards = definition.smd?.inheritedGuards;
+      const inheritedSources = definition.smd?.inheritedSources;
+      const { inheritedGuards: _g, inheritedSources: _s, ...otherSmd } = otherExisting.smd ?? {};
+      const nextSmd = {
+        ...otherSmd,
+        ...(inheritedGuards ? { inheritedGuards } : {}),
+        ...(inheritedSources ? { inheritedSources } : {}),
+      };
+      nextBase = { ...otherExisting, smd: Object.keys(nextSmd).length ? nextSmd : undefined };
+    }
+    setBase(nextBase);
+    setDraft(draftFromDefinition(nextBase));
     setError(null);
   };
 
@@ -88,8 +118,12 @@ export function InteractionEditor(props: InteractionEditorProps) {
     const next = definitionFromDraft(base, draft, diagram);
     const problem = validateDefinition(next, diagram, idRequired);
     if (problem) return setError(problem);
-    props.onSave(next);
-    props.onClose();
+    try {
+      props.onSave(next);
+      props.onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const participantSelect = (key: 'caller' | 'callee', disabled: boolean) =>
@@ -285,8 +319,18 @@ export function InteractionEditor(props: InteractionEditorProps) {
   }
 
   return (
-    <div className="ie-backdrop" role="dialog" aria-modal="true" aria-label="Edit Interaction">
-      <form className="ie-card" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && props.onClose()}>
+    <div ref={backdropRef} className="ie-backdrop" role="dialog" aria-modal="true" aria-label="Edit Interaction">
+      <form
+        className="ie-card"
+        onSubmit={submit}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            props.onClose();
+          }
+        }}
+      >
         <div className="ie-header">
           <h2>
             Edit Interaction（編輯互動） <span className="ie-sub">{elementLabel} · {DIAGRAM_NAMES[diagram]}</span>
@@ -341,7 +385,18 @@ export function InteractionEditor(props: InteractionEditorProps) {
         )}
         <div className="ie-footer">
           {props.onDelete && (
-            <button type="button" className="ie-danger" onClick={() => (props.onDelete!(), props.onClose())}>
+            <button
+              type="button"
+              className="ie-danger"
+              onClick={() => {
+                try {
+                  props.onDelete!();
+                  props.onClose();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : String(err));
+                }
+              }}
+            >
               Delete element（刪除元素）
             </button>
           )}

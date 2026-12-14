@@ -14,6 +14,12 @@ const AD_RESERVED = new Set(['interactions', 'objectFlows', 'notes', 'options'])
 /** Keys of an SD pretty context that are not interaction definitions. */
 const SD_RESERVED = new Set(['participants', 'references', 'title', 'lifelines']);
 
+/** True when `context` stores definitions at the top level rather than inside `interactions`. */
+export function isShorthandInteractionContext(context: unknown): boolean {
+  if (!isRecord(context) || isRecord(context.interactions)) return false;
+  return Object.keys(context).some((k) => !AD_RESERVED.has(k) && !SD_RESERVED.has(k));
+}
+
 /**
  * Reads the definitions of a process-algebra `context`:
  *  - `{ interactions: { i1: … } }` (SD, AD, conversion), or

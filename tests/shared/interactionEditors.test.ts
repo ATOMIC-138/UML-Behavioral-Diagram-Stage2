@@ -4,6 +4,7 @@
  * and the shared editor's form ↔ definition conversion.
  */
 import { afterEach, describe, expect, it } from 'vitest';
+import { loadActivityEngine } from '../../src/activity/loadActivityEngine';
 import { updateEdge, updateNode } from '../../src/editor/editorActions';
 import * as editorState from '../../src/sequence/editor/editorState.js';
 import {
@@ -95,6 +96,23 @@ describe('Activity editor — ActivityModel.updateNode', () => {
     expect(d.nodes.map((n) => [n.interaction, n.label])).toEqual([
       ['pay', 'Settle'], ['pay', 'Settle'], ['pay', 'Settle'],
     ]);
+  });
+
+  it('installs globalThis.UMLInteraction even when window.mountActivityEditor is already defined', async () => {
+    const hadWindow = 'window' in globalThis;
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    try {
+      (globalThis as { window?: unknown }).window = { mountActivityEditor: () => ({}) };
+      delete (globalThis as { UMLInteraction?: unknown }).UMLInteraction;
+      await loadActivityEngine();
+      expect((globalThis as { UMLInteraction?: { shareActivityNodeEdit?: unknown } }).UMLInteraction?.shareActivityNodeEdit).toBe(
+        shareActivityNodeEdit,
+      );
+    } finally {
+      delete (globalThis as { UMLInteraction?: unknown }).UMLInteraction;
+      if (hadWindow) (globalThis as { window?: unknown }).window = prevWindow;
+      else delete (globalThis as { window?: unknown }).window;
+    }
   });
 });
 

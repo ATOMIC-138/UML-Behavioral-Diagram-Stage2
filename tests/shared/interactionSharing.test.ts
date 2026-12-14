@@ -126,6 +126,18 @@ describe('AD — nodes sharing an interaction (in-place model)', () => {
     expect(bare.nodes.slice(0, 2).map((n) => [n.label, n.keyword])).toEqual([['Pack', 'parallel'], ['Pack', 'parallel']]);
     expect(activityLibrary(bare).i1).toMatchObject({ name: 'Pack' });
   });
+
+  it('writes to context.interactions when a non-shorthand context only has reserved keys like options', () => {
+    const doc = adDoc();
+    doc.meta!.source!.context = { options: { layout: 'smart' } };
+    const was = { ...doc.nodes[0] };
+    doc.nodes[0].label = 'Take Order';
+    shareActivityNodeEdit(doc, 'a1', was, adUpdate(doc));
+    expect(doc.meta!.source!.context).toEqual({
+      options: { layout: 'smart' },
+      interactions: { i1: 'Take Order' },
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -182,6 +194,47 @@ describe('SMD — transitions and states sharing an interaction', () => {
     const after = shareStateMachineEdit(before, edited, { kind: 'node', id: 's1' });
     expect(after.nodes.map((n) => n.label)).toEqual(['Waiting', 'Waiting']);
     expect(stateMachineLibrary(after).p).toMatchObject({ name: 'Waiting' });
+  });
+
+  it('keeps each transition’s own inheritedGuards / inheritedSources without leaking through shared library', () => {
+    const doc: StateMachineDocument = {
+      ...smdDoc(),
+      edges: [
+        edge('e1', {
+          sourceInteractionId: 't',
+          triggers: ['go'],
+          guard: 'ready',
+          effect: 'run',
+          interaction: {
+            condition: { triggers: ['go'], localGuard: 'ready', inheritedGuards: ['outerA'], inheritedSources: ['alt1'] },
+            wrapper: {},
+            behavior: { name: 'run' },
+          },
+        }),
+        edge('e2', {
+          sourceInteractionId: 't',
+          triggers: ['go'],
+          guard: 'ready',
+          effect: 'run',
+          interaction: {
+            condition: { triggers: ['go'], localGuard: 'ready', inheritedGuards: ['outerB'], inheritedSources: ['opt2'] },
+            wrapper: {},
+            behavior: { name: 'run' },
+          },
+        }),
+      ],
+    };
+    const defE1 = transitionDefinition(doc, doc.edges[0]);
+    const saved = applyStateMachineDefinition(doc, { ...defE1, name: 'execute', guard: 'armed' });
+    expect(saved.edges[0].interaction?.condition.inheritedGuards).toEqual(['outerA']);
+    expect(saved.edges[0].interaction?.condition.inheritedSources).toEqual(['alt1']);
+    expect(saved.edges[1].interaction?.condition.inheritedGuards).toEqual(['outerB']);
+    expect(saved.edges[1].interaction?.condition.inheritedSources).toEqual(['opt2']);
+    const libEntry = (saved.meta!.context as { interactions: Record<string, Record<string, unknown>> }).interactions.t;
+    expect(libEntry.inheritedGuards).toBeUndefined();
+    expect(libEntry.inheritedSources).toBeUndefined();
+    expect(transitionDefinition(saved, saved.edges[0]).smd?.inheritedGuards).toEqual(['outerA']);
+    expect(transitionDefinition(saved, saved.edges[1]).smd?.inheritedGuards).toEqual(['outerB']);
   });
 });
 

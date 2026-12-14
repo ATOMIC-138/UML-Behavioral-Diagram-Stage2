@@ -53,6 +53,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
 
     const ensureEditor = useCallback((model: SequenceLayoutModel) => {
       if (editorRef.current) {
+        interactions.close();
         editorRef.current.setModel(model);
         setModelSummary(editorRef.current.getModel());
       } else if (canvasHostRef.current) {
@@ -90,7 +91,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
         });
         setModelSummary(editorRef.current.getModel());
       }
-    }, []);
+    }, [interactions.close]);
 
     const openPresetByIndex = useCallback(
       (index: number) => {

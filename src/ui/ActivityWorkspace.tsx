@@ -70,6 +70,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
       ref,
       () => ({
         importJsonText(text: string, filename: string) {
+          interactions.close();
           if (instanceRef.current) {
             instanceRef.current.importJsonText(text, filename);
             requestAnimationFrame(() => instanceRef.current?.fit());
@@ -83,6 +84,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
           return instanceRef.current.exportProjectSnapshot();
         },
         prepareProjectSnapshot(snapshot) {
+          interactions.close();
           if (!instanceRef.current) throw new Error('The Activity editor is still loading or could not start.');
           return instanceRef.current.prepareProjectSnapshot(snapshot);
         },
@@ -94,7 +96,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
           return current ? readProcessAlgebra(current.name, current.meta) : null;
         },
       }),
-      [],
+      [interactions.close],
     );
 
     return (

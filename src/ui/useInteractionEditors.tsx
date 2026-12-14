@@ -26,10 +26,12 @@ import { InteractionEditor } from './InteractionEditor';
 
 export function useSequenceInteractionEditor(): {
   editMessage: (request: SequenceMessageEditRequest) => void;
+  close: () => void;
   dialog: ReactNode;
 } {
   const [request, setRequest] = useState<SequenceMessageEditRequest | null>(null);
   const editMessage = useCallback((next: SequenceMessageEditRequest) => setRequest(next), []);
+  const close = useCallback(() => setRequest(null), []);
 
   const view = useMemo(() => {
     if (!request) return null;
@@ -61,7 +63,7 @@ export function useSequenceInteractionEditor(): {
       />
     ) : null;
 
-  return { editMessage, dialog };
+  return { editMessage, close, dialog };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -81,10 +83,12 @@ export interface ActivityInteractionEditRequest {
 
 export function useActivityInteractionEditor(): {
   editInteraction: (request: ActivityInteractionEditRequest) => void;
+  close: () => void;
   dialog: ReactNode;
 } {
   const [request, setRequest] = useState<ActivityInteractionEditRequest | null>(null);
   const editInteraction = useCallback((next: ActivityInteractionEditRequest) => setRequest(next), []);
+  const close = useCallback(() => setRequest(null), []);
 
   const view = useMemo(() => {
     if (!request) return null;
@@ -104,7 +108,13 @@ export function useActivityInteractionEditor(): {
     request && view ? (
       <InteractionEditor
         diagram="ad"
-        elementLabel={`${typeof view.node.kind === 'string' ? view.node.kind : 'Node'} ${view.node.id}`}
+        elementLabel={`${
+          typeof view.node.type === 'string'
+            ? view.node.type
+            : typeof view.node.kind === 'string'
+              ? view.node.kind
+              : 'Node'
+        } ${view.node.id}`}
         definition={view.definition}
         library={view.library}
         usages={view.usages}
@@ -116,5 +126,5 @@ export function useActivityInteractionEditor(): {
       />
     ) : null;
   // The Activity editor's root is managed by its own script: keep the dialog outside it.
-  return { editInteraction, dialog: dialog && typeof document !== 'undefined' ? createPortal(dialog, document.body) : null };
+  return { editInteraction, close, dialog: dialog && typeof document !== 'undefined' ? createPortal(dialog, document.body) : null };
 }
