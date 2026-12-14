@@ -6,32 +6,30 @@ import { convertDiagram, type ConvertibleDiagramKind } from '../../src/conversio
 import { backend } from '../../src/editor/backend';
 import { readProcessAlgebra } from '../../src/conversion/source';
 import { loadActivityLib } from '../activity/loadActivityLib.js';
-import { parseImportedJson, serializeLayout } from '../../src/sequence/persistence/storage.js';
-import { computeInitialLayout } from '../../src/sequence/layout/layoutEngine.js';
 
 type Project = typeof control;
+type FlowTarget = Exclude<ConvertibleDiagramKind, 'sequence'>;
 type Diagram = Record<string, any>;
-const project = control as Project;
+function projectFor(from: ConvertibleDiagramKind): Project {
+  if (from === 'activity') return control;
+  return { ...control, source: control.source.replace('fork(i3 . C, i4 . C) >> join', '((i3 . C) par (i4 . C))') };
+}
 const orderProject = readProcessAlgebra('OrderPreparation', orderSample.meta)!;
 const graphDirections = [
   ['activity', 'state-machine'], ['state-machine', 'activity'],
   ['sequence', 'state-machine'], ['sequence', 'activity'],
 ] as const satisfies readonly (readonly [ConvertibleDiagramKind, ConvertibleDiagramKind])[];
 
-function reopen(kind: ConvertibleDiagramKind, file: string): Diagram {
+function reopen(kind: FlowTarget, file: string): Diagram {
   if (kind === 'state-machine') return JSON.parse(backend.exportDocument(backend.loadSavedDocument(file))) as Diagram;
-  if (kind === 'activity') {
-    const activity = loadActivityLib('model.js');
-    return activity.serialize(activity.prepare(JSON.parse(file)).doc) as Diagram;
-  }
-  const { model } = parseImportedJson(file, computeInitialLayout);
-  return JSON.parse(serializeLayout(model)) as Diagram;
+  const activity = loadActivityLib('model.js');
+  return activity.serialize(activity.prepare(JSON.parse(file)).doc) as Diagram;
 }
 
-function edgesFor(document: Diagram, kind: ConvertibleDiagramKind): { from: string; to: string; guard?: string }[] {
-  if (kind === 'sequence') return document.messages.map((message: Diagram) => ({ from: message.sender, to: message.receiver, guard: message.guard }));
+function edgesFor(document: Diagram, kind: FlowTarget): { from: string; to: string; guard?: string }[] {
+  // The native AD serializer stores guards in label, whereas SMD keeps guard.
   return document.edges.map((edge: Diagram) => kind === 'activity'
-    ? { from: edge.from, to: edge.to, guard: edge.guard }
+    ? { from: edge.from, to: edge.to, guard: edge.label }
     : { from: edge.source, to: edge.target, guard: edge.guard });
 }
 
@@ -46,10 +44,11 @@ describe('S flow document sharing and Object Flow boundary', () => {
     const stateMachine = JSON.parse(convertDiagram(readProcessAlgebra(orderProject.name, reopened.meta)!, 'activity', 'state-machine').file) as Diagram;
     expect(stateMachine.nodes.filter((node: Diagram) => node.interaction === 'i3')).toHaveLength(1);
     expect(stateMachine.regions.filter((region: Diagram) => region.role === 'orthogonal-region')).toHaveLength(2);
-    expect(backend.validateUmlDocument(stateMachine)).toEqual([]);
+    expect(backend.validateUmlDocument(backend.loadSavedDocument(JSON.stringify(stateMachine)))).toEqual([]);
   });
 
   it.each(graphDirections)('preserves reachable guarded branches, parallel branches, order, and single continuation: %s → %s', (from, to) => {
+    const project = projectFor(from);
     const conversion = convertDiagram(project, from, to);
     expect(conversion).toMatchObject({ kind: to, name: project.name, file: expect.any(String) });
     const opened = reopen(to, conversion.file);
@@ -60,53 +59,49 @@ describe('S flow document sharing and Object Flow boundary', () => {
       ...(opened.regions ?? []).map((region: Diagram) => region.id),
     ]);
     const graphEdges = edgesFor(opened, to);
-    if (to !== 'sequence') {
-      expect(graphEdges.length).toBeGreaterThan(0);
-      for (const edge of graphEdges) {
-        expect(nodeIds.has(edge.from)).toBe(true);
-        expect(nodeIds.has(edge.to)).toBe(true);
-      }
-      const named = (name: string) => opened.nodes.find((node: Diagram) => node.interaction === name)?.id;
-      for (const interaction of ['i1', 'i2', 'i3', 'i4', 'i5']) expect(named(interaction)).toBeDefined();
-      const start = opened.nodes.find((node: Diagram) => to === 'activity' ? node.type === 'initial' : node.pseudostateKind === 'initial')?.id;
-      const reachable = new Set<string>();
-      const pending = [start].filter((id): id is string => Boolean(id));
-      while (pending.length) {
-        const current = pending.pop()!;
-        if (reachable.has(current)) continue;
-        reachable.add(current);
-        for (const edge of graphEdges) if (edge.from === current && !reachable.has(edge.to)) pending.push(edge.to);
-        // Entering a composite SMD region starts each contained orthogonal region
-        // at its initial pseudostate; containment is implicit in the edge list.
-        const childRegions = (opened.regions ?? []).filter((region: Diagram) => region.parentId === current && region.role === 'orthogonal-region');
-        for (const child of childRegions) {
-          for (const entry of opened.nodes.filter((node: Diagram) => node.regionId === child.id && node.pseudostateKind === 'initial')) {
-            if (!reachable.has(entry.id)) pending.push(entry.id);
-          }
+    expect(graphEdges.length).toBeGreaterThan(0);
+    for (const edge of graphEdges) {
+      expect(nodeIds.has(edge.from)).toBe(true);
+      expect(nodeIds.has(edge.to)).toBe(true);
+    }
+    const named = (name: string) => opened.nodes.find((node: Diagram) => node.interaction === name)?.id;
+    for (const interaction of ['i1', 'i2', 'i3', 'i4', 'i5']) expect(named(interaction)).toBeDefined();
+    const start = opened.nodes.find((node: Diagram) => to === 'activity' ? node.type === 'initial' : node.pseudostateKind === 'initial')?.id;
+    const reachable = new Set<string>();
+    const pending = [start].filter((id): id is string => Boolean(id));
+    while (pending.length) {
+      const current = pending.pop()!;
+      if (reachable.has(current)) continue;
+      reachable.add(current);
+      for (const edge of graphEdges) if (edge.from === current && !reachable.has(edge.to)) pending.push(edge.to);
+      // Entering a composite SMD region starts each contained orthogonal region
+      // at its initial pseudostate; containment is implicit in the edge list.
+      const childRegions = (opened.regions ?? []).filter((region: Diagram) => region.parentId === current && region.role === 'orthogonal-region');
+      for (const child of childRegions) {
+        for (const entry of opened.nodes.filter((node: Diagram) => node.regionId === child.id && node.pseudostateKind === 'initial')) {
+          if (!reachable.has(entry.id)) pending.push(entry.id);
         }
       }
-      for (const interaction of ['i1', 'i2', 'i3', 'i4', 'i5']) expect(reachable.has(named(interaction))).toBe(true);
-      const branches = opened.nodes.filter((node: Diagram) => ['i1', 'i2'].includes(node.interaction));
-      const guarded = graphEdges.filter((edge) => branches.some((node: Diagram) => node.id === edge.to));
-      expect(guarded.map((edge) => edge.guard).sort()).toEqual(['ready', 'retry']);
-      expect(opened.nodes.filter((node: Diagram) => node.interaction === 'i5')).toHaveLength(1);
-      const continuation = opened.nodes.find((node: Diagram) => node.interaction === 'i5');
-      expect(continuation.label).toBe('Finish once');
-      const synchronizer = to === 'activity'
-        ? opened.nodes.find((node: Diagram) => node.type === 'join')?.id
-        : opened.regions.find((region: Diagram) => region.label === 'Parallel')?.id;
-      expect(synchronizer).toBeDefined();
-      expect(graphEdges.filter((edge) => edge.from === synchronizer && edge.to === continuation.id)).toHaveLength(1);
-    } else {
-      expect(opened.messages.map((message: Diagram) => message.interaction)).toEqual(['i1', 'i2', 'i3', 'i4', 'i5']);
-      expect(opened.fragments.some((fragment: Diagram) => fragment.type === 'alt')).toBe(true);
-      expect(opened.fragments.some((fragment: Diagram) => fragment.type === 'par')).toBe(true);
     }
+    for (const interaction of ['i1', 'i2', 'i3', 'i4', 'i5']) expect(reachable.has(named(interaction))).toBe(true);
+    const branches = opened.nodes.filter((node: Diagram) => ['i1', 'i2'].includes(node.interaction));
+    const guarded = graphEdges.filter((edge) => branches.some((node: Diagram) => node.id === edge.to));
+    expect(guarded).toHaveLength(2);
+    expect(guarded).toContainEqual(expect.objectContaining({ to: named('i1'), guard: 'ready' }));
+    expect(guarded).toContainEqual(expect.objectContaining({ to: named('i2'), guard: 'retry' }));
+    expect(opened.nodes.filter((node: Diagram) => node.interaction === 'i5')).toHaveLength(1);
+    const continuation = opened.nodes.find((node: Diagram) => node.interaction === 'i5');
+    expect(continuation.label).toBe('Finish once');
+    const synchronizer = to === 'activity'
+      ? opened.nodes.find((node: Diagram) => node.type === 'join')?.id
+      : opened.regions.find((region: Diagram) => region.label === 'Parallel')?.id;
+    expect(synchronizer).toBeDefined();
+    expect(graphEdges.filter((edge) => edge.from === synchronizer && edge.to === continuation.id)).toHaveLength(1);
 
     if (to === 'state-machine') {
       expect(opened.nodes.some((node: Diagram) => node.pseudostateKind === 'choice')).toBe(true);
       expect(opened.nodes.some((node: Diagram) => node.pseudostateKind === 'junction')).toBe(true);
-      expect(backend.validateUmlDocument(opened)).toEqual([]);
+      expect(backend.validateUmlDocument(backend.loadSavedDocument(JSON.stringify(opened)))).toEqual([]);
     }
     if (to === 'activity') {
       expect(opened.nodes.some((node: Diagram) => node.type === 'decision')).toBe(true);
@@ -115,9 +110,20 @@ describe('S flow document sharing and Object Flow boundary', () => {
   });
 
   it.each(graphDirections)('rejects object-flow pair before conversion and leaves source metadata unchanged: %s → %s', (from, to) => {
-    const before = JSON.stringify(objectFlow);
-    expect(() => convertDiagram(objectFlow, from, to)).toThrow(/object flows are outside/i);
-    expect(JSON.stringify(objectFlow)).toBe(before);
+    const input = structuredClone({ ...objectFlow, source: projectFor(from).source });
+    const before = structuredClone(input);
+    const kinds = { activity: 'AD', 'state-machine': 'SMD', sequence: 'SD' };
+    const legacy = 'Object flows are outside the supported cross-diagram conversion scope.';
+    const diagnostic = `${kinds[from]} → ${kinds[to]}: Object flows cannot be represented by the current cross-diagram conversion.`;
+    let failure: unknown;
+    try {
+      convertDiagram(input, from, to);
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toBeInstanceOf(Error);
+    expect([legacy, diagnostic]).toContain((failure as Error).message);
+    expect(input).toEqual(before);
   });
 
   it('records the equivalent control-only case and confirms Object Flow adds data semantics', () => {
@@ -130,8 +136,8 @@ describe('S flow document sharing and Object Flow boundary', () => {
   it('retains the shared flow builder target-specific pseudostate mapping', () => {
     // flowDocument uses one node/edge traversal, then maps decision/merge to
     // SMD choice/junction or AD decision/merge at the serialization boundary.
-    const smd = JSON.parse(convertDiagram(project, 'sequence', 'state-machine').file);
-    const ad = JSON.parse(convertDiagram(project, 'sequence', 'activity').file);
+    const smd = JSON.parse(convertDiagram(projectFor('sequence'), 'sequence', 'state-machine').file);
+    const ad = JSON.parse(convertDiagram(projectFor('sequence'), 'sequence', 'activity').file);
     expect(smd.nodes.map((node: Diagram) => node.pseudostateKind).filter(Boolean)).toContain('choice');
     expect(smd.nodes.map((node: Diagram) => node.pseudostateKind).filter(Boolean)).toContain('junction');
     expect(ad.nodes.map((node: Diagram) => node.type)).toContain('decision');
