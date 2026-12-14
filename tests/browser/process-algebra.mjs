@@ -31,6 +31,7 @@ try {
   const smartOpen = (name, data) => page.getByLabel('Open File (Smart)').setInputFiles({
     name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)),
   });
+  const convert = page.getByRole('button', { name: 'Open Converted Diagram' });
   const save = async () => {
     const [file] = await Promise.all([
       page.waitForEvent('download'), workspace.locator('[data-save-json]').click(),
@@ -52,6 +53,43 @@ try {
   assert.match(activity.meta.source.processAlgebra, /loop\(1,3\)\[retry\]/);
   assert.ok(activity.edges.some(({ label, constraint }) => label === '[retry]' && constraint === '{min = 1, max = 3}'));
   console.log('PASS Activity dialog, bounded loop and positioned parse error');
+
+  const nativeActivity = {
+    format: 'activity-diagram-layout',
+    version: 2,
+    meta: {
+      source: 'System = i1 . i2 . C',
+      context: { interactions: {
+        i1: { label: 'Produce report', from: 'Client', to: 'Worker' },
+        i2: { label: 'Consume report', from: 'Worker', to: 'Client' },
+      } },
+    },
+    nodes: [
+      { id: 'start', type: 'initial', x: 120, y: 50 },
+      { id: 'produce', type: 'action', label: 'Produce report', x: 100, y: 160 },
+      { id: 'consume', type: 'action', label: 'Consume report', x: 100, y: 270 },
+    ],
+    edges: [
+      { id: 'start-edge', from: 'start', to: 'produce', kind: 'control' },
+      { id: 'object-edge', from: 'produce', to: 'consume', kind: 'object', label: 'Report' },
+    ],
+  };
+  await smartOpen('native-object-flow.json', nativeActivity);
+  await workspace.locator('.edge-hit[data-id="object-edge"]').waitFor({ state: 'attached' });
+  const beforeRejection = await save();
+  assert.equal(beforeRejection.meta.context.objectFlows, undefined);
+  assert.equal(beforeRejection.edges.find(({ id }) => id === 'object-edge').kind, 'object');
+  for (const [target, diagramType] of [['state-machine', 'SMD'], ['sequence', 'SD']]) {
+    await page.getByLabel('Convert To').selectOption(target);
+    await convert.click();
+    await page.getByRole('alert').filter({ hasText: 'AD → ' + diagramType + ': Object flows' }).waitFor();
+    assert.equal(page.context().pages().length, 1);
+  }
+  const afterRejection = await save();
+  assert.deepEqual(afterRejection.nodes, beforeRejection.nodes);
+  assert.deepEqual(afterRejection.edges, beforeRejection.edges);
+  assert.deepEqual(afterRejection.meta.context, beforeRejection.meta.context);
+  console.log('PASS Activity native object-flow rejection for both target editors');
 
   await tab('Sequence Diagram').click();
   const presets = workspace.getByLabel('循序圖範例');
@@ -80,7 +118,6 @@ try {
   await workspace.getByLabel('狀態機範例').selectOption({ label: 'rs-order-conversion.smd.json' });
   await workspace.getByRole('button', { name: 'Load Preset' }).click();
   await page.getByLabel('Convert To').selectOption('activity');
-  const convert = page.getByRole('button', { name: 'Open Converted Diagram' });
   const [converted] = await Promise.all([page.context().waitForEvent('page'), convert.click()]);
   await converted.getByLabel('Activity diagram canvas').locator('text').filter({ hasText: /^Dispatch order$/ }).waitFor();
   await converted.close();

@@ -333,7 +333,7 @@ it('keeps the next pre outside a trailing line comment in the previous post', ()
     const source = 'System = i1 .\nDone = i2 . C';
     const imported = readProcessAlgebra(project.name, { ...sample.meta, source })!;
     expect(() => convertDiagram(imported, 'state-machine', 'activity'))
-      .toThrow(/PARSE_MISSING_OPERAND: An operand is missing after '\.'/);
+      .toThrow(/^SMD → AD: PARSE_MISSING_OPERAND \(System\): An operand is missing after '\.'/);
   });
 
   it('refuses incomplete behavior, absent sequence endpoints, stale metadata and object flows', () => {

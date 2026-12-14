@@ -18,7 +18,7 @@ export function readProcessAlgebra(name: string, value: unknown): DiagramProcess
   return source ? { name, source, context: record(meta.context ?? nativeSource.context) } : null;
 }
 
-export function validateConversionContext(context: DiagramProcessAlgebra['context']): void {
+export function validateConversionContext({ context, hasNativeObjectFlows }: DiagramProcessAlgebra): void {
   const constructs = {
     objectFlows: 'Object flows',
     notes: 'Diagram notes',
@@ -26,9 +26,9 @@ export function validateConversionContext(context: DiagramProcessAlgebra['contex
     constraints: 'Sequence constraints',
   };
   for (const [key, label] of Object.entries(constructs)) {
-    if (!Object.hasOwn(context, key)) continue;
-    const value = context[key];
-    if (Array.isArray(value) && value.length > 0) {
+    const value = Object.hasOwn(context, key) ? context[key] : undefined;
+    const hasNativeConstruct = key === 'objectFlows' && hasNativeObjectFlows;
+    if (hasNativeConstruct || (Array.isArray(value) && value.length > 0)) {
       throw new Error(`${label} cannot be represented by the current cross-diagram conversion.`);
     }
   }

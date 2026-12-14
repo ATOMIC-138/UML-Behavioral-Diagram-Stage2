@@ -133,6 +133,15 @@ describe('S flow document sharing and Object Flow boundary', () => {
     expect(objectFlow.context.objectFlows).toHaveLength(1);
   });
 
+  it.each([
+    ['state-machine', 'SMD'],
+    ['sequence', 'SD'],
+  ] as const)('rejects native Activity object flows targeting %s without context entries', (to, targetType) => {
+    const input = { ...control, hasNativeObjectFlows: true };
+    expect(() => convertDiagram(input, 'activity', to))
+      .toThrow('AD → ' + targetType + ': Object flows cannot be represented by the current cross-diagram conversion.');
+  });
+
   it('retains the shared flow builder target-specific pseudostate mapping', () => {
     // flowDocument uses one node/edge traversal, then maps decision/merge to
     // SMD choice/junction or AD decision/merge at the serialization boundary.

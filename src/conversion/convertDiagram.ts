@@ -38,7 +38,7 @@ export function convertDiagram(project: DiagramProcessAlgebra, from: Convertible
   const targetType = types[to];
   try {
     if (from === to) throw new Error('Choose a different target diagram type.');
-    validateConversionContext(project.context);
+    validateConversionContext(project);
     // The native Pretty editors allow one bare expression. The shared converter expects named equations.
     const source = project.source.trim();
     const equations = /^\p{L}[\p{L}\p{N}_]*\s*=|^_[\p{L}\p{N}_]*\s*=/u.test(source)

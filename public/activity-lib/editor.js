@@ -1290,7 +1290,14 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         lastSampleValue = '';
       };
     },
-    getProcessAlgebra() { return state.doc ? { name: state.name, meta: state.doc.meta } : null; },
+    getProcessAlgebra() {
+      if (!state.doc) return null;
+      return {
+        name: state.name,
+        meta: state.doc.meta,
+        hasNativeObjectFlows: state.doc.edges.some(({ kind }) => kind === 'object'),
+      };
+    },
     destroy() {
       destroyed = true;
       HU.destroy();

@@ -93,7 +93,9 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
         },
         getProcessAlgebra() {
           const current = instanceRef.current?.getProcessAlgebra();
-          return current ? readProcessAlgebra(current.name, current.meta) : null;
+          if (!current) return null;
+          const project = readProcessAlgebra(current.name, current.meta);
+          return project && current.hasNativeObjectFlows ? { ...project, hasNativeObjectFlows: true } : project;
         },
       }),
       [interactions.close],
