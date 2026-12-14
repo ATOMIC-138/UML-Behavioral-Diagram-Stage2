@@ -27,6 +27,7 @@ export interface DiagramProcessAlgebra {
   name: string;
   source: string;
   context: Record<string, unknown>;
+  hasNativeObjectFlows?: boolean;
 }
 
 export interface DiagramWorkspaceHandle {

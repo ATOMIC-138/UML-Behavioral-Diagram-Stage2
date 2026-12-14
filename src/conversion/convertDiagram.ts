@@ -4,6 +4,7 @@ import type { DiagramType } from './core/shared/types';
 import { readBehavior } from './behavior';
 import { flowDocument } from './flowDocuments';
 import { sequenceDocument } from './sequenceDocument';
+import { validateConversionContext } from './source';
 
 const types = { 'state-machine': 'SMD', sequence: 'SD', activity: 'AD' } as const satisfies Partial<Record<DiagramKind, DiagramType>>;
 export type ConvertibleDiagramKind = keyof typeof types;
@@ -18,25 +19,44 @@ export interface DiagramConversion {
   file: string;
 }
 
+// Reject a missing definition even if the target builder returned the rest of the diagram.
+function requireSequenceReferenceDefinitions(document: ReturnType<typeof sequenceDocument>) {
+  const catalog = ('interactionDefinitions' in document ? document.interactionDefinitions : undefined) ?? {};
+  for (const diagram of [document, ...Object.values(catalog)]) {
+    for (const reference of diagram.references ?? []) {
+      const target = reference.targetDiagramId;
+      if (typeof target === 'string' && !Object.hasOwn(catalog, target)) {
+        throw new Error(`Named reference "${target}" cannot be rendered because the Sequence builder did not produce its definition.`);
+      }
+    }
+  }
+  return document;
+}
+
 export function convertDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKind, to: ConvertibleDiagramKind): DiagramConversion {
-  if (from === to) throw new Error('Choose a different target diagram type.');
-  if (Array.isArray(project.context.objectFlows) && project.context.objectFlows.length) {
-    throw new Error('Object flows are outside the supported cross-diagram conversion scope.');
+  const sourceType = types[from];
+  const targetType = types[to];
+  try {
+    if (from === to) throw new Error('Choose a different target diagram type.');
+    validateConversionContext(project);
+    // The native Pretty editors allow one bare expression. The shared converter expects named equations.
+    const source = project.source.trim();
+    const equations = /^\p{L}[\p{L}\p{N}_]*\s*=|^_[\p{L}\p{N}_]*\s*=/u.test(source)
+      ? source : `Process = ${source}`;
+    const result = convertSource(equations, sourceType, targetType);
+    if (result.status !== 'success' || !result.targetAst || result.output === null) {
+      const messages = result.diagnostics.filter((diagnostic) => diagnostic.severity !== 'information')
+        .map(({ code, message, equationName }) => `${code}${equationName ? ` (${equationName})` : ''}: ${message}`);
+      throw new Error(messages.join(' ') || 'The selected conversion is unsupported.');
+    }
+    const { name, body, definitions } = readBehavior(result.targetAst);
+    const converted = { ...project, name: project.name || name, source: result.output };
+    const document = to === 'sequence'
+      ? requireSequenceReferenceDefinitions(sequenceDocument(converted, body, definitions))
+      : flowDocument(converted, body, definitions, to);
+    return { kind: to, name: converted.name, file: JSON.stringify({ ...document, format: DIAGRAM_FORMATS[to] }) };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`${sourceType} → ${targetType}: ${message}`, { cause: error });
   }
-  // The native Pretty editors allow one bare expression. The shared converter expects named equations.
-  const source = project.source.trim();
-  const equations = /^\p{L}[\p{L}\p{N}_]*\s*=|^_[\p{L}\p{N}_]*\s*=/u.test(source)
-    ? source : `Process = ${source}`;
-  const result = convertSource(equations, types[from], types[to]);
-  if (result.status !== 'success' || !result.reparsed || !result.output) {
-    const messages = result.diagnostics.filter((diagnostic) => diagnostic.severity !== 'information')
-      .map(({ code, message }) => `${code}: ${message}`);
-    throw new Error(messages.join(' ') || 'The selected conversion is unsupported.');
-  }
-  const { name, body, definitions } = readBehavior(result.output);
-  const converted = { ...project, name: project.name || name, source: result.output };
-  const document = to === 'sequence'
-    ? sequenceDocument(converted, body, definitions)
-    : flowDocument(converted, body, definitions, to);
-  return { kind: to, name: converted.name, file: JSON.stringify({ ...document, format: DIAGRAM_FORMATS[to] }) };
 }

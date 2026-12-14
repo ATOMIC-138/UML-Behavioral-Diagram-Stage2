@@ -11,7 +11,7 @@ const messageTypes: Record<string, string> = {
 };
 
 // Build each named definition using the existing sequence conversion and layout.
-// Keep unsupported reference placeholders and preserve the original root conversion.
+// A failed local definition invalidates the whole conversion, including its callers.
 export function sequenceDocument(project: DiagramProcessAlgebra, body: Behavior, definitions: ReadonlyMap<string, Behavior>) {
   const root = buildSequenceDocument(project, body, definitions);
   const catalog: Record<string, ReturnType<typeof buildSequenceDocument>> = {};
@@ -27,8 +27,9 @@ export function sequenceDocument(project: DiagramProcessAlgebra, body: Behavior,
         const child = buildSequenceDocument({ ...project, name: id }, definition, definitions);
         Object.defineProperty(catalog, id, { value: child, enumerable: true });
         resolveReferences(child);
-      } catch {
-        // Existing conversion may not support a subordinate construct. Do not invent its layout.
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`Cannot build SD definition "${id}": ${reason}`, { cause: error });
       }
     }
   }
@@ -92,7 +93,9 @@ function buildSequenceDocument(project: DiagramProcessAlgebra, body: Behavior, d
   const frames = raw.fragments!;
   const refs = raw.references!;
   const pendingRefs: Record<string, unknown>[] = [];
-  function visit(node: Behavior, parentId: string | null = null): void {
+  type Operand = { frameId: string; type: string; index: number };
+  function visit(node: Behavior, operand?: Operand): void {
+    const parentId = operand?.frameId ?? null;
     switch (node.kind) {
       case 'action': {
         const { data, type, sender, receiver } = endpoints(node.name);
@@ -107,7 +110,13 @@ function buildSequenceDocument(project: DiagramProcessAlgebra, body: Behavior, d
         return;
       }
       case 'reference': {
-        if (parentId) throw new Error('This Sequence renderer cannot place a reference inside a combined fragment.');
+        // A parentFragmentId alone cannot establish operand membership or ordering.
+        if (operand) {
+          throw new Error(
+            `Cannot convert ref "${node.target}" to SD in ${operand.type} ${operand.frameId}, operand ${operand.index + 1}: ` +
+            'SD operands track message IDs only; reference membership and order cannot be preserved.',
+          );
+        }
         const supplied = record(record(project.context.references)[node.target]);
         const ref = { id: `ref-${refs.length + 1}`, label: node.target, lifelineIds: referenceLifelines(node.target),
           // Preserve the existing converter's reserved reference row and message order.
@@ -125,7 +134,7 @@ function buildSequenceDocument(project: DiagramProcessAlgebra, body: Behavior, d
         // References occupy their own rows. Their ordering relative to messages is retained by the layout anchors.
         if (node.items.some((item) => item.kind === 'reference')) {
           for (const item of node.items) {
-            visit(item, parentId);
+            visit(item, operand);
             if (!canContinue(item, definitions)) break;
           }
           return;
@@ -136,7 +145,7 @@ function buildSequenceDocument(project: DiagramProcessAlgebra, body: Behavior, d
           if (!canContinue(item, definitions)) break;
         }
         if (visited.length > 1) frame('strict', visited, parentId);
-        else if (visited[0]) visit(visited[0], parentId);
+        else if (visited[0]) visit(visited[0], operand);
         return;
       }
       case 'region':
@@ -156,9 +165,9 @@ function buildSequenceDocument(project: DiagramProcessAlgebra, body: Behavior, d
     const id = `frame-${frames.length + 1}`;
     const frameData = { id, parentId, type, headerNote, origin: 'generated', messageIds: [] as string[], operands: [] as { messageIds: string[]; guard?: string }[] };
     frames.push(frameData);
-    for (const item of items) {
+    for (const [index, item] of items.entries()) {
       const start = raw.messages.length;
-      visit(item, id);
+      visit(item, { frameId: id, type, index });
       const messageIds = raw.messages.slice(start).map((message) => String(message.id));
       frameData.messageIds.push(...messageIds);
       frameData.operands.push({ messageIds, ...(type === 'alt' || type === 'opt' ? { guard: leadingGuard(item) } : {}) });
