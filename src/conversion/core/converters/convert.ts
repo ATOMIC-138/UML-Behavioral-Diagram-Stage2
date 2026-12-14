@@ -437,5 +437,6 @@ export function convertDocument(
     diagnostics,
     appliedRules: [...appliedRules],
     reparsed: true,
+    targetAst: parsed.ast,
   };
 }

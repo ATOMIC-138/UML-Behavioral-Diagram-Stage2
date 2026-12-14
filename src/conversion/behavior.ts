@@ -1,5 +1,5 @@
 import { analyzeProgram } from './core/semantic/analyzer';
-import { parseProgram } from './core/language/parser';
+import type { ProgramNode } from './core/language/ast';
 import { toConversionDocument } from './core/semantic/to-conversion-document';
 import { createParallelCompletionCheck } from './core/converters/parallel-completion';
 import type { ProcessNode } from './core/converters/conversion-model';
@@ -12,10 +12,8 @@ export type Behavior =
   | { kind: 'region'; name?: string; body: Behavior }
   | { kind: 'continue' | 'terminate' };
 
-export function readBehavior(source: string) {
-  const parsed = parseProgram(source);
-  if (!parsed.ast || parsed.diagnostics.length) throw new Error('Cannot parse the converted equations.');
-  const program = analyzeProgram(parsed.ast);
+export function readBehavior(ast: ProgramNode) {
+  const program = analyzeProgram(ast);
   if (program.recursion.cycles.length) throw new Error('Cross-diagram rendering of recursive processes is unsupported.');
   if (program.completeness !== 'complete' || !program.entryEquation) {
     throw new Error('The converted equations must have a complete entry process.');
