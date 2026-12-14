@@ -7,7 +7,18 @@ import {
   type DiagramWorkspaceHandle,
 } from './shared/diagramContract';
 import { downloadFile } from './shared/download';
-import { isProjectFile, isProjectKind, prepareProject, serializeProject } from './shared/projectDocument';
+import {
+  deleteSavedProject,
+  isProjectFile,
+  isProjectKind,
+  listSavedProjects,
+  loadProjectFromBrowser,
+  prepareProject,
+  sanitizeProjectName,
+  saveProjectToBrowser,
+  serializeProject,
+  type SavedProjectEntry,
+} from './shared/projectDocument';
 import { InteractionOverviewWorkspace } from './ui/InteractionOverviewWorkspace';
 import { ActivityWorkspace } from './ui/ActivityWorkspace';
 import { BlockDefinitionWorkspace } from './ui/BlockDefinitionWorkspace';
@@ -40,6 +51,9 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const [previewLink, setPreviewLink] = useState<string | null>(null);
 
   const [projectFilename, setProjectFilename] = useState('behavioral-diagrams.project.json');
+  const [projectName, setProjectName] = useState('behavioral-diagrams');
+  const [projectsModalOpen, setProjectsModalOpen] = useState(false);
+  const [savedProjects, setSavedProjects] = useState<SavedProjectEntry[]>([]);
   const openFileSequence = useRef(0);
   const shellRef = useRef<HTMLDivElement>(null);
   const smRef = useRef<DiagramWorkspaceHandle>(null);
@@ -75,7 +89,15 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
 
   useEffect(() => {
     const onSaveActive = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 's') {
+        return;
+      }
+      if (event.shiftKey) {
+        const saveProjectBtn = shellRef.current?.querySelector<HTMLButtonElement>('[data-save-project]');
+        if (!saveProjectBtn || saveProjectBtn.disabled) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        saveProjectBtn.click();
         return;
       }
       const saveBtn = shellRef.current?.querySelector<HTMLButtonElement>(
@@ -104,6 +126,21 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     return { 'state-machine': smRef.current, sequence: seqRef.current, activity: actRef.current, 'block-definition': bddRef.current, 'interaction-overview': iodRef.current };
   };
 
+  const applyPreparedProject = (
+    prepared: ReturnType<typeof prepareProject>,
+    filename: string,
+    noticeText: string,
+  ) => {
+    prepared.restore();
+    setActiveTab(prepared.activeDiagram);
+    setProjectFilename(filename);
+    if (prepared.meta?.name) setProjectName(prepared.meta.name);
+    setConversionTarget('');
+    setConversionError(null);
+    setPreviewLink(null);
+    showNotice(noticeText);
+  };
+
   const handleSaveProject = () => {
     try {
       const activeDiagram = isProjectKind(activeTab) ? activeTab : 'state-machine';
@@ -115,6 +152,47 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     } catch (error) {
       showNotice(error instanceof Error ? error.message : String(error), true);
     }
+  };
+
+  const handleOpenProjectsModal = () => {
+    setSavedProjects(listSavedProjects());
+    setProjectsModalOpen(true);
+  };
+
+  const handleSaveProjectToBrowser = () => {
+    try {
+      const activeDiagram = isProjectKind(activeTab) ? activeTab : 'state-machine';
+      const editors = getProjectWorkspaces();
+      const entry = saveProjectToBrowser(projectName, editors, activeDiagram);
+      Object.values(editors).forEach(editor => editor.markProjectSaved?.());
+      setProjectName(entry.name);
+      setProjectFilename(`${entry.name}.project.json`);
+      setSavedProjects(listSavedProjects());
+      showNotice(`Saved project "${entry.name}" to browser storage.`);
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : String(error), true);
+    }
+  };
+
+  const handleLoadProjectFromBrowser = (name: string) => {
+    try {
+      const loaded = loadProjectFromBrowser(name);
+      if (!loaded) {
+        showNotice(`Saved project "${name}" could not be found or is invalid.`, true);
+        return;
+      }
+      const prepared = prepareProject(loaded, getProjectWorkspaces());
+      if (!window.confirm('Open this project and replace the current diagrams included in the project?')) return;
+      setProjectsModalOpen(false);
+      applyPreparedProject(prepared, `${name}.project.json`, `Opened project "${name}" from browser storage.`);
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : String(error), true);
+    }
+  };
+
+  const handleDeleteProjectFromBrowser = (name: string) => {
+    deleteSavedProject(name);
+    setSavedProjects(listSavedProjects());
   };
 
   const handleSmartOpen = async (file: File) => {
@@ -133,13 +211,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       if (isProjectFile(parsed)) {
         const prepared = prepareProject(parsed, getProjectWorkspaces());
         if (!window.confirm('Open this project and replace the current diagrams included in the project?')) return;
-        prepared.restore();
-        setActiveTab(prepared.activeDiagram);
-        setProjectFilename(file.name);
-        setConversionTarget('');
-        setConversionError(null);
-        setPreviewLink(null);
-        showNotice(`Opened project "${file.name}".`);
+        applyPreparedProject(prepared, file.name, `Opened project "${file.name}".`);
         return;
       }
       const kind = detectDiagramKind(parsed);
@@ -225,8 +297,22 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
               Open Converted Diagram
             </button>
           </>}
-          <button type="button" className="btn-smart-open" onClick={handleSaveProject}>
+          <button
+            type="button"
+            className="btn-smart-open"
+            data-save-project=""
+            title="Save unified project file (Ctrl+Shift+S)"
+            onClick={handleSaveProject}
+          >
             Save Project
+          </button>
+          <button
+            type="button"
+            className="btn-smart-open"
+            title="Manage unified projects stored in browser storage"
+            onClick={handleOpenProjectsModal}
+          >
+            Projects
           </button>
           <FileButton
             label="Open File (Smart)"
@@ -277,6 +363,57 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       <div className="workspace-slot" hidden={activeTab !== 'block-definition'}>
         <BlockDefinitionWorkspace ref={bddRef} isActive={activeTab === 'block-definition'} />
       </div>
+
+      {projectsModalOpen && (
+        <div className="unified-modal-backdrop" role="dialog" aria-modal="true" aria-label="Unified Project Storage">
+          <div className="unified-modal">
+            <div className="unified-modal-head">
+              <h3>Unified Projects (Browser Storage)</h3>
+              <button type="button" onClick={() => setProjectsModalOpen(false)}>
+                Close
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem' }}>
+              <input
+                type="text"
+                aria-label="Project Name"
+                value={projectName}
+                onChange={(event) => setProjectName(event.target.value)}
+                onBlur={() => setProjectName((current) => sanitizeProjectName(current))}
+                placeholder="behavioral-diagrams"
+                style={{ flex: 1, padding: '0.35rem 0.5rem', border: '1px solid #d1d5db', borderRadius: '6px' }}
+              />
+              <button type="button" className="btn-smart-open" onClick={handleSaveProjectToBrowser}>
+                Save to Browser
+              </button>
+            </div>
+            {savedProjects.length === 0 ? (
+              <p className="muted-note">No saved projects in browser storage yet. Enter a name and click "Save to Browser".</p>
+            ) : (
+              <ul className="saved-items-list">
+                {savedProjects.map((item) => (
+                  <li key={item.name}>
+                    <div>
+                      <strong>{item.name}</strong>
+                      <div className="saved-meta">
+                        {item.savedAt ? new Date(item.savedAt).toLocaleString() : ''}
+                      </div>
+                    </div>
+                    <div className="saved-actions">
+                      <button type="button" onClick={() => handleLoadProjectFromBrowser(item.name)}>
+                        Open
+                      </button>
+                      <button type="button" onClick={() => handleDeleteProjectFromBrowser(item.name)}>
+                        Delete
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -10,10 +10,23 @@
   const LAST = 'adle:last';
   let serverOk = null;
 
+  function sharedBridge() {
+    return root && root.__UML_SHARED_DOCUMENT_STORAGE__ ? root.__UML_SHARED_DOCUMENT_STORAGE__ : null;
+  }
   function safeName(name) {
+    const bridge = sharedBridge();
+    if (bridge && typeof bridge.sanitizeDocumentName === 'function') {
+      return bridge.sanitizeDocumentName(name, 'untitled');
+    }
     return String(name || 'untitled').trim().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'untitled';
   }
-  function ls() { try { return root.localStorage; } catch (e) { return null; } }
+  function ls() {
+    const bridge = sharedBridge();
+    if (bridge && typeof bridge.resolveBrowserStorage === 'function') {
+      return bridge.resolveBrowserStorage();
+    }
+    try { return root.localStorage; } catch (e) { return null; }
+  }
 
   async function hasServer() {
     if (serverOk !== null) return serverOk;
@@ -53,7 +66,12 @@
   async function list() {
     const items = new Map();
     const store = ls();
-    if (store) {
+    const bridge = sharedBridge();
+    if (bridge && typeof bridge.listPrefixedEntries === 'function' && store) {
+      for (const entry of bridge.listPrefixedEntries(PREFIX, store)) {
+        items.set(entry.name, { name: entry.name, sources: ['browser'], savedAt: entry.savedAt || '' });
+      }
+    } else if (store) {
       for (let i = 0; i < store.length; i++) {
         const k = store.key(i);
         if (k && k.startsWith(PREFIX)) {

@@ -1,15 +1,28 @@
 import type { DiagramWorkspaceHandle } from './diagramContract';
+import {
+  createBrowserDocumentStore,
+  sanitizeDocumentName,
+  type StoredDocumentEntry,
+} from './documentStorage';
 
 export const PROJECT_FORMAT = 'uml-behavioral-project';
+export const PROJECT_STORAGE_PREFIX = 'uml:project:';
 export const PROJECT_KINDS = ['state-machine', 'sequence', 'activity', 'block-definition', 'interaction-overview'] as const;
 export type ProjectKind = (typeof PROJECT_KINDS)[number];
+export type SavedProjectEntry = StoredDocumentEntry;
 type DiagramSnapshot = Record<string, unknown>;
 type ProjectWorkspaces = Record<ProjectKind, DiagramWorkspaceHandle>;
 
-interface ProjectDocument {
+export interface ProjectMeta {
+  name?: string;
+  savedAt?: string;
+}
+
+export interface ProjectDocument {
   format: typeof PROJECT_FORMAT;
   version: 1;
   activeDiagram: ProjectKind;
+  meta?: ProjectMeta;
   diagrams: Partial<Record<ProjectKind, DiagramSnapshot>>;
 }
 
@@ -23,6 +36,18 @@ export function isProjectKind(value: unknown): value is ProjectKind {
 
 export function isProjectFile(value: unknown): boolean {
   return isRecord(value) && value.format === PROJECT_FORMAT;
+}
+
+export function sanitizeProjectName(raw: string): string {
+  return sanitizeDocumentName(raw, 'behavioral-diagrams');
+}
+
+function normalizeProjectMeta(value: unknown): ProjectMeta | undefined {
+  if (!isRecord(value)) return undefined;
+  const meta: ProjectMeta = {};
+  if (typeof value.name === 'string' && value.name.trim()) meta.name = value.name.trim();
+  if (typeof value.savedAt === 'string' && value.savedAt.trim()) meta.savedAt = value.savedAt.trim();
+  return Object.keys(meta).length > 0 ? meta : undefined;
 }
 
 export function readProject(value: unknown): ProjectDocument {
@@ -45,21 +70,35 @@ export function readProject(value: unknown): ProjectDocument {
     }
   }
   if (!diagrams[value.activeDiagram]) throw new Error('Active diagram is missing from project.');
+  const meta = normalizeProjectMeta(value.meta);
   return {
     format: PROJECT_FORMAT,
     version: 1,
     activeDiagram: value.activeDiagram,
+    ...(meta ? { meta } : {}),
     diagrams,
   };
 }
 
-export function serializeProject(workspaces: ProjectWorkspaces, activeDiagram: ProjectKind): string {
+export function buildProjectDocument(
+  workspaces: ProjectWorkspaces,
+  activeDiagram: ProjectKind,
+  meta?: ProjectMeta,
+): ProjectDocument {
   const diagrams = Object.fromEntries(PROJECT_KINDS.map((kind) => {
     const workspace = workspaces[kind];
     if (!workspace.exportProjectSnapshot) throw new Error(`${kind}: workspace cannot save project data.`);
     return [kind, workspace.exportProjectSnapshot()];
   }));
-  return JSON.stringify(readProject({ format: PROJECT_FORMAT, version: 1, activeDiagram, diagrams }), null, 2);
+  return readProject({ format: PROJECT_FORMAT, version: 1, activeDiagram, ...(meta ? { meta } : {}), diagrams });
+}
+
+export function serializeProject(
+  workspaces: ProjectWorkspaces,
+  activeDiagram: ProjectKind,
+  meta?: ProjectMeta,
+): string {
+  return JSON.stringify(buildProjectDocument(workspaces, activeDiagram, meta), null, 2);
 }
 
 export function prepareProject(value: unknown, workspaces: ProjectWorkspaces) {
@@ -78,6 +117,49 @@ export function prepareProject(value: unknown, workspaces: ProjectWorkspaces) {
   // State Machine applies its reference registry first, before any diagram is replaced.
   return {
     activeDiagram: project.activeDiagram,
+    meta: project.meta,
     restore: () => apply.forEach((restore) => restore()),
   };
+}
+
+const projectStore = createBrowserDocumentStore<ProjectDocument>({
+  prefix: PROJECT_STORAGE_PREFIX,
+  defaultName: 'behavioral-diagrams',
+  sanitizeKey: sanitizeProjectName,
+  serialize: (project, key, savedAt) =>
+    JSON.stringify(
+      readProject({
+        ...project,
+        meta: {
+          ...project.meta,
+          name: key,
+          savedAt,
+        },
+      }),
+      null,
+      2,
+    ),
+  parse: (raw) => readProject(JSON.parse(raw)),
+});
+
+export function saveProjectToBrowser(
+  name: string,
+  workspaces: ProjectWorkspaces,
+  activeDiagram: ProjectKind,
+  storage?: Storage,
+): SavedProjectEntry {
+  const project = buildProjectDocument(workspaces, activeDiagram, { name: sanitizeProjectName(name) });
+  return projectStore.save(name, project, storage);
+}
+
+export function loadProjectFromBrowser(name: string, storage?: Storage): ProjectDocument | null {
+  return projectStore.load(name, storage);
+}
+
+export function listSavedProjects(storage?: Storage): SavedProjectEntry[] {
+  return projectStore.list(storage);
+}
+
+export function deleteSavedProject(name: string, storage?: Storage): void {
+  projectStore.remove(name, storage);
 }

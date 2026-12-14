@@ -1,22 +1,28 @@
+import { createBrowserDocumentStore } from "../../shared/documentStorage.ts";
 import { prettyToRaw } from "../pretty/adapter.js";
 
 /**
  * Persistence manager for saving, restoring, exporting, and importing
  * sequence diagram layouts without overwriting user edits with auto-layout.
+ * Delegates browser storage operations to the shared Task 6 document storage engine.
  */
 
 export const STORAGE_PREFIX = "dsd:layout:";
 
-function getDefaultStorage(storage) {
-  if (storage) return storage;
-  return {
-    getItem(key) { try { return globalThis.localStorage.getItem(key); } catch { return null; } },
-    setItem(key, value) { globalThis.localStorage.setItem(key, value); },
-    removeItem(key) { try { globalThis.localStorage.removeItem(key); } catch { /* unavailable */ } },
-    get length() { try { return globalThis.localStorage.length; } catch { return 0; } },
-    key(index) { try { return globalThis.localStorage.key(index); } catch { return null; } },
-  };
-}
+const sequenceStore = createBrowserDocumentStore({
+  prefix: STORAGE_PREFIX,
+  defaultName: "sequence-diagram",
+  sanitizeKey: (key) => String(key),
+  serialize: (model, _key, savedAt) =>
+    JSON.stringify({
+      ...JSON.parse(JSON.stringify(model)),
+      savedAt,
+    }),
+  parse: (raw) => {
+    const parsed = JSON.parse(raw);
+    return isValidLayoutModel(parsed) ? parsed : null;
+  },
+});
 
 /**
  * Checks whether `data` is a valid LayoutModel (already has visual coordinates).
@@ -81,13 +87,11 @@ export function saveLayout(model, storage) {
   if (!isValidLayoutModel(model)) {
     throw new Error("Cannot save invalid LayoutModel.");
   }
-  const store = getDefaultStorage(storage);
-  const payload = {
+  const entry = sequenceStore.save(model.diagramId, model, storage);
+  return {
     ...JSON.parse(JSON.stringify(model)),
-    savedAt: new Date().toISOString(),
+    savedAt: entry.savedAt,
   };
-  store.setItem(`${STORAGE_PREFIX}${model.diagramId}`, JSON.stringify(payload));
-  return payload;
 }
 
 /**
@@ -98,15 +102,7 @@ export function saveLayout(model, storage) {
  */
 export function loadLayout(diagramId, storage) {
   if (!diagramId) return null;
-  const store = getDefaultStorage(storage);
-  const raw = store.getItem(`${STORAGE_PREFIX}${diagramId}`);
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw);
-    return isValidLayoutModel(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
+  return sequenceStore.load(diagramId, storage);
 }
 
 /**
@@ -116,8 +112,7 @@ export function loadLayout(diagramId, storage) {
  */
 export function deleteSavedLayout(diagramId, storage) {
   if (!diagramId) return;
-  const store = getDefaultStorage(storage);
-  store.removeItem(`${STORAGE_PREFIX}${diagramId}`);
+  sequenceStore.remove(diagramId, storage);
 }
 
 /**
@@ -126,15 +121,7 @@ export function deleteSavedLayout(diagramId, storage) {
  * @returns {string[]}
  */
 export function listSavedDiagramIds(storage) {
-  const store = getDefaultStorage(storage);
-  const ids = [];
-  for (let i = 0; i < store.length; i += 1) {
-    const key = store.key(i);
-    if (key && key.startsWith(STORAGE_PREFIX)) {
-      ids.push(key.slice(STORAGE_PREFIX.length));
-    }
-  }
-  return ids;
+  return sequenceStore.list(storage).map((entry) => entry.name);
 }
 
 /**
@@ -203,18 +190,29 @@ export function parseImportedJson(jsonText, computeFn) {
   throw new Error("Imported JSON does not match LayoutModel or RawDiagram schema.");
 }
 // Child-window layouts use a different namespace so they cannot overwrite a root view.
+const sequenceViewStore = createBrowserDocumentStore({
+  prefix: "dsd:view:",
+  defaultName: "sequence-view",
+  sanitizeKey: (key) => String(key),
+  serialize: (model, _key, savedAt) =>
+    JSON.stringify({
+      ...JSON.parse(JSON.stringify(model)),
+      savedAt,
+    }),
+  parse: (raw) => {
+    const parsed = JSON.parse(raw);
+    return isValidLayoutModel(parsed) ? parsed : null;
+  },
+});
+
 export function saveWindowView(key, model, storage) {
   if (!isValidLayoutModel(model)) throw new Error('Cannot save invalid child layout.');
-  const payload = { ...JSON.parse(JSON.stringify(model)), savedAt: new Date().toISOString() };
-  getDefaultStorage(storage).setItem(`dsd:view:${key}`, JSON.stringify(payload));
-  return payload;
+  const entry = sequenceViewStore.save(key, model, storage);
+  return { ...JSON.parse(JSON.stringify(model)), savedAt: entry.savedAt };
 }
 export function loadWindowView(key, storage) {
-  try {
-    const model = JSON.parse(getDefaultStorage(storage).getItem(`dsd:view:${key}`));
-    return isValidLayoutModel(model) ? model : null;
-  } catch { return null; }
+  return sequenceViewStore.load(key, storage);
 }
 export function deleteWindowView(key, storage) {
-  getDefaultStorage(storage).removeItem(`dsd:view:${key}`);
+  sequenceViewStore.remove(key, storage);
 }

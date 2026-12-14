@@ -1,7 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ReferenceRegistry } from '../../src/references/referenceRegistry';
 import { isValidLayoutModel } from '../../src/sequence/persistence/storage.js';
-import { PROJECT_KINDS, prepareProject, readProject, serializeProject, type ProjectKind } from '../../src/shared/projectDocument';
+import {
+  deleteSavedProject,
+  listSavedProjects,
+  loadProjectFromBrowser,
+  PROJECT_FORMAT,
+  PROJECT_KINDS,
+  PROJECT_STORAGE_PREFIX,
+  prepareProject,
+  readProject,
+  saveProjectToBrowser,
+  serializeProject,
+  type ProjectKind,
+} from '../../src/shared/projectDocument';
 import type { DiagramWorkspaceHandle } from '../../src/shared/diagramContract';
 
 function setup() {
@@ -96,5 +108,34 @@ describe('isValidLayoutModel', () => {
     ).toBe(false);
     expect(isValidLayoutModel({ ...validModel, notes: {} })).toBe(false);
     expect(isValidLayoutModel({ ...validModel, references: 'bad' })).toBe(false);
+  });
+});
+
+describe('unified project browser storage', () => {
+  it('saves, lists, loads, and deletes unified projects through shared document storage', () => {
+    const map = new Map<string, string>();
+    const storage: Storage = {
+      get length() { return map.size; },
+      clear() { map.clear(); },
+      getItem(key) { return map.has(key) ? map.get(key)! : null; },
+      key(index) { return Array.from(map.keys())[index] ?? null; },
+      removeItem(key) { map.delete(key); },
+      setItem(key, value) { map.set(key, String(value)); },
+    };
+    const { workspaces } = setup();
+
+    const entry = saveProjectToBrowser('Order System v1', workspaces, 'interaction-overview', storage);
+    expect(entry.name).toBe('Order-System-v1');
+    expect(storage.getItem(`${PROJECT_STORAGE_PREFIX}${entry.name}`)).not.toBeNull();
+    expect(listSavedProjects(storage).map((item) => item.name)).toEqual(['Order-System-v1']);
+
+    const loaded = loadProjectFromBrowser(entry.name, storage);
+    expect(loaded?.format).toBe(PROJECT_FORMAT);
+    expect(loaded?.activeDiagram).toBe('interaction-overview');
+    expect(loaded?.meta?.name).toBe('Order-System-v1');
+    expect(Object.keys(loaded?.diagrams ?? {})).toEqual([...PROJECT_KINDS]);
+
+    deleteSavedProject(entry.name, storage);
+    expect(listSavedProjects(storage)).toEqual([]);
   });
 });

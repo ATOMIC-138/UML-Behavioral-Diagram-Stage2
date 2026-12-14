@@ -18,6 +18,9 @@ describe('Stage 2 Unified App Shell & Static Asset Integrity', () => {
     expect(html).toContain('Block Definition Diagram');
     expect(html).toContain('aria-label="BDD 畫布"');
     expect(html).not.toContain('data-bdd-block=');
+    expect(html).toContain('Save Project');
+    expect(html).toContain('data-save-project');
+    expect(html).toContain('Projects');
     expect(html).toContain('Open File (Smart)');
     expect(html).toContain('aria-label="狀態機工具列"');
     expect(html).toContain('aria-label="循序圖工具列"');

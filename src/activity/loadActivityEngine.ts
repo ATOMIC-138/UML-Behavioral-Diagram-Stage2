@@ -3,6 +3,7 @@
  * (PrettyAD renderer + Sugiyama swimlane layout + scoped mountActivityEditor).
  */
 
+import { installSharedStorageBridge } from '../shared/documentStorage';
 import { installActivityParser } from './processAlgebra';
 
 export interface ActivityEditorOptions {
@@ -71,6 +72,7 @@ function appendScript(src: string): Promise<void> {
 }
 
 export function loadActivityEngine(): Promise<void> {
+  installSharedStorageBridge();
   if (typeof window !== 'undefined' && typeof window.mountActivityEditor === 'function') {
     return Promise.resolve();
   }
