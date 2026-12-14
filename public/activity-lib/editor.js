@@ -959,15 +959,27 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   // --------------------------------------------------- file operations --
+  function prepareInput(data, strict = false) {
+    const result = M.prepare(data, layoutOptions(), strict);
+    if (strict && (result.mode !== 'restored' || result.warnings.length)) {
+      throw new Error('Activity project data has invalid elements or missing layout coordinates.');
+    }
+    const validation = HL.validateDocument(result.doc);
+    if (!validation.ok) throw new Error(strict ? validation.message : '子活動資料不合法：' + validation.message);
+    if (result.doc.hierarchies) HL.refresh(result.doc);
+    return result;
+  }
+
   function loadInput(data, name, quiet, loadOpts) {
     if (HU.active()) { toast('請先 Accept 或 Reject 目前的子活動修改。'); return false; }
     let res;
     try {
-      res = M.prepare(data, layoutOptions());
-      const validation = HL.validateDocument(res.doc);
-      if (!validation.ok) throw new Error('子活動資料不合法：' + validation.message);
-      if (res.doc.hierarchies) HL.refresh(res.doc);
+      res = prepareInput(data);
     } catch (err) { toast('無法載入：' + err.message, 5000); return false; }
+    return applyInput(res, name, quiet, loadOpts);
+  }
+
+  function applyInput(res, name, quiet, loadOpts) {
     HU.reset();
     state.doc = res.doc;
     state.name = name || (res.doc.meta && res.doc.meta.name) || 'untitled';
@@ -1239,6 +1251,29 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     render,
     fit,
     importJsonText,
+    markProjectSaved() { state.dirty = false; updateStatus(); },
+    exportProjectSnapshot() {
+      if (HU.active()) throw new Error('Accept or reject the current Activity hierarchy edit before saving.');
+      if (!state.doc) throw new Error('No Activity diagram is open.');
+      const snapshot = M.serialize(M.clone(state.doc));
+      snapshot.meta.name = state.name;
+      return snapshot;
+    },
+    prepareProjectSnapshot(snapshot) {
+      if (HU.active()) throw new Error('Accept or reject the current Activity hierarchy edit before opening a project.');
+      if (snapshot.format !== M.FORMAT || snapshot.version !== M.VERSION ||
+          !Array.isArray(snapshot.lanes) || !Array.isArray(snapshot.nodes) || !Array.isArray(snapshot.edges)) {
+        throw new Error('Invalid Activity layout snapshot.');
+      }
+      const prepared = prepareInput(snapshot, true);
+      return () => {
+        const openDlg = $('#open-dialog');
+        if (openDlg && openDlg.open) openDlg.close();
+        applyInput(prepared, prepared.doc.meta.name, true, { clean: true });
+        sampleSel.value = '';
+        lastSampleValue = '';
+      };
+    },
     getProcessAlgebra() { return state.doc ? { name: state.name, meta: state.doc.meta } : null; },
     destroy() {
       destroyed = true;

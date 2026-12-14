@@ -248,6 +248,8 @@ it('keeps the next pre outside a trailing line comment in the previous post', ()
     expect(result.messages.map(({ interaction }: { interaction: string }) => interaction)).toEqual(['i3']);
     expect(result.references).toHaveLength(1);
     expect(result.references[0].label).toBe('Prepare');
+    expect(result.references[0].targetDiagramId).toBe('Prepare');
+    expect(result.interactionDefinitions.Prepare.messages.map(({ interaction }: { interaction: string }) => interaction)).toEqual(['i1']);
     expect(result.references[0].y + result.references[0].height).toBeLessThan(result.messages[0].y);
   });
 
@@ -281,6 +283,13 @@ it('keeps the next pre outside a trailing line comment in the previous post', ()
     expect(output.edges).toContainEqual(expect.objectContaining({ guard: 'allowed ( i1 , i2 )' }));
     expect(() => convertDiagram({ ...project, source: '(i1 . C) alt [approved] (i2 . C)' }, 'activity', 'state-machine'))
       .toThrow(/requires exactly two guards/);
+  });
+
+  it('surfaces a shared syntax diagnostic when converting State Machine metadata', () => {
+    const source = 'System = i1 .\nDone = i2 . C';
+    const imported = readProcessAlgebra(project.name, { ...sample.meta, source })!;
+    expect(() => convertDiagram(imported, 'state-machine', 'activity'))
+      .toThrow(/PARSE_MISSING_OPERAND: An operand is missing after '\.'/);
   });
 
   it('refuses incomplete behavior, absent sequence endpoints, stale metadata and object flows', () => {

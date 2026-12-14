@@ -3,11 +3,16 @@
  * (PrettyAD renderer + Sugiyama swimlane layout + scoped mountActivityEditor).
  */
 
+import { installActivityParser } from './processAlgebra';
+
 export interface ActivityEditorOptions {
   isActive?: () => boolean;
 }
 
 export interface ActivityEditorInstance {
+  markProjectSaved?: () => void;
+  exportProjectSnapshot: () => Record<string, unknown>;
+  prepareProjectSnapshot: (snapshot: Record<string, unknown>) => () => void;
   render: () => void;
   fit: () => void;
   importJsonText: (text: string, filename: string) => boolean;
@@ -18,6 +23,7 @@ export interface ActivityEditorInstance {
 declare global {
   interface Window {
     mountActivityEditor?: (rootEl: HTMLElement, options?: ActivityEditorOptions) => ActivityEditorInstance;
+    PrettyAD?: Parameters<typeof installActivityParser>[0]['PrettyAD'];
   }
 }
 
@@ -69,6 +75,7 @@ export function loadActivityEngine(): Promise<void> {
     return Promise.resolve();
   }
   if (!loadPromise) {
+    installActivityParser(window);
     const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
     loadPromise = SCRIPT_ORDER.reduce<Promise<void>>(
       (chain, relPath) => chain.then(() => appendScript(`${base}${relPath}`)),

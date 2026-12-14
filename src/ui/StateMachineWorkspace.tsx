@@ -162,6 +162,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     const labels = useTransitionLabels({ doc, setDoc, editor, notify, isModifying });
     const lastMetrics = useRef<LayoutMetrics | null>(null);
     const didInit = useRef(false);
+    const fitPendingRef = useRef(false);
 
     const metrics = useMemo(() => {
       if (!doc) {
@@ -194,7 +195,10 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       setComparison(opened.comparison);
       modification.clear();
       editor.reset();
-      requestAnimationFrame(() => editor.fitToView(opened.doc));
+      fitPendingRef.current = true;
+      requestAnimationFrame(() => {
+        if (editor.fitToView(opened.doc)) fitPendingRef.current = false;
+      });
       notify(opened.notice ?? message);
     }, [editor, modification, notify]);
 
@@ -287,8 +291,11 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     useEffect(() => {
       if (isActive && doc) {
         const raf = requestAnimationFrame(() => {
-          if (editor.viewport.scale === 1 && editor.viewport.x === 0 && editor.viewport.y === 0) {
-            editor.fitToView(doc);
+          if (
+            fitPendingRef.current ||
+            (editor.viewport.scale === 1 && editor.viewport.x === 0 && editor.viewport.y === 0)
+          ) {
+            if (editor.fitToView(doc)) fitPendingRef.current = false;
           }
         });
         return () => cancelAnimationFrame(raf);
@@ -298,6 +305,71 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     useImperativeHandle(
       ref,
       () => ({
+        markProjectSaved() {
+          setSaved(doc ? { doc, name: docName } : null);
+        },
+        exportProjectSnapshot() {
+          if (isModifying) throw new Error('Accept or reject the current State Machine hierarchy edit before saving.');
+          if (!doc) return { closed: true };
+          const modelId = doc.metadata?.modelId;
+          let exportedDefinitions = referenceDefinitions.length
+            ? referenceDefinitions
+            : (doc.metadata?.referenceDefinitions ?? []);
+          if (typeof modelId === 'string' && modelId.trim()) {
+            try {
+              exportedDefinitions = new ReferenceRegistry(modelId).list();
+            } catch {
+              // Keep in-memory definitions when localStorage is unavailable.
+            }
+          }
+          return JSON.parse(backend.exportDocument({
+            ...doc,
+            meta: { ...doc.meta, name: docName },
+            metadata: { ...doc.metadata, referenceDefinitions: exportedDefinitions },
+          }));
+        },
+        prepareProjectSnapshot(snapshot) {
+          if (isModifying) throw new Error('Accept or reject the current State Machine hierarchy edit before opening a project.');
+          if (snapshot.closed === true && Object.keys(snapshot).length === 1) {
+            return () => {
+              startOpenRequest();
+              setSavedModalOpen(false);
+              setFileDialog(null);
+              setReferenceDefinitions([]);
+              setReferenceOpen(false);
+              setDocName('');
+              setSaved(null);
+              replaceDoc(null);
+              setComparison(null);
+              modification.clear();
+              editor.reset();
+              notify('No State Machine document in this project.');
+            };
+          }
+          if (snapshot.format !== 'state-machine-diagram' || snapshot.version !== 2) {
+            throw new Error('Invalid State Machine layout snapshot.');
+          }
+          const opened = openSavedDocument(JSON.stringify(snapshot));
+          const metadata = opened.doc.metadata;
+          const modelId = metadata?.modelId;
+          if (typeof modelId !== 'string' || !modelId.trim()) throw new Error('Missing State Machine model ID.');
+          const validatedDefinitions = ReferenceRegistry.validateDefinitions(
+            metadata?.referenceDefinitions === undefined ? [] : metadata.referenceDefinitions,
+          );
+          const name = opened.doc.meta?.name || 'state-machine';
+          return () => {
+            const nextDefinitions = new ReferenceRegistry(modelId).replaceAll(validatedDefinitions);
+            const nextDoc = { ...opened.doc, metadata: { ...metadata, referenceDefinitions: nextDefinitions } };
+            startOpenRequest();
+            setSavedModalOpen(false);
+            setFileDialog(null);
+            setReferenceOpen(false);
+            setReferenceDefinitions(nextDefinitions);
+            setDocName(name);
+            setSaved({ doc: nextDoc, name });
+            showOpened({ ...opened, doc: nextDoc }, 'State Machine diagram restored from project.');
+          };
+        },
         getProcessAlgebra() {
           return readProcessAlgebra(docName, doc?.meta);
         },
@@ -314,7 +386,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           if (doc) editor.fitToView(doc);
         },
       }),
-      [direction, doc, docName, editor, open, startOpenRequest],
+      [direction, doc, docName, editor, isModifying, modification, notify, open, referenceDefinitions, showOpened, startOpenRequest],
     );
 
     const handleSaveBrowser = () => {
