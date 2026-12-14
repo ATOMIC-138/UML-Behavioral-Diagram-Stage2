@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { readConversionPreview } from './conversion/preview';
-import { clampEditorScale, classifyEdit, isEditorSelection, pointerDelta, registerEditorKeyboard, sameEditorSelection, selectionIdentity, translateViewport, zoomViewportAt } from './editor/graphicalEditingServices';
+import { clampEditorScale, classifyEdit, isEditableKeyboardTarget, isEditorSelection, pointerDelta, registerEditorKeyboard, sameEditorSelection, selectionIdentity, translateViewport, zoomViewportAt } from './editor/graphicalEditingServices';
 import './index.css';
 
 declare global {
@@ -10,6 +10,7 @@ declare global {
     umlGraphicalEditing: {
       clampEditorScale: typeof clampEditorScale;
       classifyEdit: typeof classifyEdit;
+      isEditableKeyboardTarget: typeof isEditableKeyboardTarget;
       isEditorSelection: typeof isEditorSelection;
       pointerDelta: typeof pointerDelta;
       registerEditorKeyboard: typeof registerEditorKeyboard;
@@ -21,7 +22,7 @@ declare global {
   }
 }
 
-window.umlGraphicalEditing = { clampEditorScale, classifyEdit, isEditorSelection, pointerDelta, registerEditorKeyboard, sameEditorSelection, selectionIdentity, translateViewport, zoomViewportAt };
+window.umlGraphicalEditing = { clampEditorScale, classifyEdit, isEditableKeyboardTarget, isEditorSelection, pointerDelta, registerEditorKeyboard, sameEditorSelection, selectionIdentity, translateViewport, zoomViewportAt };
 
 const preview = readConversionPreview(window);
 const expiredPreview = new URLSearchParams(window.location.search).has('converted') && !preview;
