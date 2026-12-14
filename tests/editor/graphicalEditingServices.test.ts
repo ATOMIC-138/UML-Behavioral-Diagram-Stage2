@@ -66,4 +66,17 @@ describe('shared graphical editing services', () => {
     event();
     expect(handler).toHaveBeenCalledTimes(1);
   });
+
+  it('guards non-positive or non-finite scales in zoomViewportAt without producing NaN/Infinity', () => {
+    const anchor = { x: 100, y: 80 };
+    const fromZero = zoomViewportAt({ x: 10, y: 20, scale: 0 }, anchor, 2, { min: 0.2, max: 4 });
+    expect(fromZero.scale).toBe(2);
+    expect(Number.isFinite(fromZero.x)).toBe(true);
+    expect(Number.isFinite(fromZero.y)).toBe(true);
+
+    const fromNaN = zoomViewportAt({ x: 10, y: 20, scale: Number.NaN }, anchor, 0.5, { min: 0.2, max: 4 });
+    expect(fromNaN.scale).toBe(0.5);
+    expect(Number.isFinite(fromNaN.x)).toBe(true);
+    expect(Number.isFinite(fromNaN.y)).toBe(true);
+  });
 });

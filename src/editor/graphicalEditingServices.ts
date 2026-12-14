@@ -48,9 +48,10 @@ export function zoomViewportAt<V extends EditingViewport>(
   factor: number,
   bounds: { min: number; max: number },
 ): V {
-  const scale = Math.min(bounds.max, Math.max(bounds.min, view.scale * factor));
-  const worldX = (anchor.x - view.x) / view.scale;
-  const worldY = (anchor.y - view.y) / view.scale;
+  const currentScale = Number.isFinite(view.scale) && view.scale > 0 ? view.scale : 1;
+  const scale = Math.min(bounds.max, Math.max(bounds.min, currentScale * factor));
+  const worldX = (anchor.x - view.x) / currentScale;
+  const worldY = (anchor.y - view.y) / currentScale;
   return { ...view, scale, x: anchor.x - worldX * scale, y: anchor.y - worldY * scale };
 }
 

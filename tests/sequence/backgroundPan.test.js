@@ -32,7 +32,7 @@ it.each([[30, 20], [-30, -20], [0, 0], [120, 15], [-10, 130]])(
   const elements = [];
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('document', Object.assign(new EventTarget(), {
-    createElement: () => ({}),
+    createElement: () => ({ setAttribute() {} }),
     createElementNS: (_namespace, tagName) => {
       const element = new SvgElement(tagName);
       elements.push(element);
