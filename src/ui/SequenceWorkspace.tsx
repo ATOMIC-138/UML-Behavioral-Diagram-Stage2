@@ -7,6 +7,7 @@ import { mountEditor } from '../sequence/editor/svgEditor.js';
 import { computeInitialLayout } from '../sequence/layout/layoutEngine.js';
 import {
   deleteSavedLayout,
+  isValidLayoutModel,
   listSavedDiagramIds,
   loadLayout,
   loadOrComputeLayout,
@@ -25,6 +26,7 @@ import type {
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
 import { downloadFile } from '../shared/download';
 import { FileButton } from './FileButton';
+import { useSequenceInteractionEditor } from './useInteractionEditors';
 import '../sequence/editor/editor.css';
 
 export interface SequenceWorkspaceProps {
@@ -47,9 +49,11 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     const [status, setStatus] = useState({ text: '載入循序圖範例中…', isError: false });
     const [savedModalOpen, setSavedModalOpen] = useState(false);
     const [savedIds, setSavedIds] = useState<string[]>([]);
+    const interactions = useSequenceInteractionEditor();
 
     const ensureEditor = useCallback((model: SequenceLayoutModel) => {
       if (editorRef.current) {
+        interactions.close();
         editorRef.current.setModel(model);
         setModelSummary(editorRef.current.getModel());
       } else if (canvasHostRef.current) {
@@ -71,6 +75,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
               }
             } catch (error) { setStatus({text: String(error), isError: true}); }
           },
+          editMessage: interactions.editMessage,
           onScaleChange(nextScale) {
             setZoomPercent(Math.round(nextScale * 100));
           },
@@ -86,7 +91,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
         });
         setModelSummary(editorRef.current.getModel());
       }
-    }, []);
+    }, [interactions.close]);
 
     const openPresetByIndex = useCallback(
       (index: number) => {
@@ -116,6 +121,14 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
       [ensureEditor],
     );
 
+    const applyImportedModel = useCallback((model: SequenceLayoutModel, dirty: boolean) => {
+      currentRawRef.current = null;
+      openedModelRef.current = structuredClone(model);
+      ensureEditor(model);
+      setModelSummary(model);
+      setIsDirty(dirty);
+    }, [ensureEditor]);
+
     const importJsonText = useCallback(
       (text: string, filename: string) => {
         try {
@@ -126,11 +139,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
             navigationContext: view.spec.context, navigationViewKey: view.spec.key,
           } : imported!.model;
           const source = imported?.source ?? 'imported-layout';
-          currentRawRef.current = null;
-          openedModelRef.current = JSON.parse(JSON.stringify(model)) as SequenceLayoutModel;
-          ensureEditor(model);
-          setModelSummary(model);
-          setIsDirty(true);
+          applyImportedModel(model, true);
           const kindMsg =
             source === 'imported-layout'
               ? `已原樣匯入循序圖存檔「${model.diagramId}」（未重新排版）`
@@ -145,7 +154,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           });
         }
       },
-      [ensureEditor],
+      [applyImportedModel],
     );
 
     useEffect(() => {
@@ -162,6 +171,22 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
       ref,
       () => ({
         importJsonText,
+        markProjectSaved() { setIsDirty(false); },
+        exportProjectSnapshot() {
+          if (!editorRef.current) throw new Error('No Sequence diagram is open.');
+          return JSON.parse(serializeLayout(editorRef.current.getModel()));
+        },
+        prepareProjectSnapshot(snapshot) {
+          if (snapshot.format !== 'sequence-diagram' || snapshot.version !== 1 || !isValidLayoutModel(snapshot)) {
+            throw new Error('Invalid Sequence layout snapshot.');
+          }
+          const model = structuredClone(snapshot) as unknown as SequenceLayoutModel;
+          return () => {
+            setSavedModalOpen(false);
+            applyImportedModel(model, false);
+            setStatus({ text: 'Sequence diagram restored from project.', isError: false });
+          };
+        },
         getProcessAlgebra() {
           const model = editorRef.current?.getModel();
           return model && !model.navigationContext ? readProcessAlgebra(model.title || model.diagramId, model.meta) : null;
@@ -170,7 +195,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           editorRef.current?.fitToContainer();
         },
       }),
-      [importJsonText],
+      [applyImportedModel, importJsonText],
     );
 
     const handleSaveBrowser = () => {
@@ -485,6 +510,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
             </div>
           </div>
         )}
+        {interactions.dialog}
       </div>
     );
   },

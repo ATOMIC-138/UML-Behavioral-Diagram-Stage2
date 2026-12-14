@@ -20,3 +20,8 @@ export function moveFragmentDivider(
   dividerIndex: number,
   newY: number,
 ): SequenceLayoutModel;
+
+export function deleteMessage(model: SequenceLayoutModel, messageId: string): SequenceLayoutModel;
+export function deleteLifeline(model: SequenceLayoutModel, lifelineId: string): SequenceLayoutModel;
+
+export function deleteUserFragment(model: SequenceLayoutModel, fragmentId: string): SequenceLayoutModel;

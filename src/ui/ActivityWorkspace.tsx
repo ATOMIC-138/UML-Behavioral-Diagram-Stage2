@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { loadActivityEngine, type ActivityEditorInstance } from '../activity/loadActivityEngine';
 import { readProcessAlgebra } from '../conversion/source';
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
+import { useActivityInteractionEditor } from './useInteractionEditors';
 import './activity.css';
 
 export interface ActivityWorkspaceProps {
@@ -19,6 +20,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
 
     const [loadError, setLoadError] = useState<string | null>(null);
     const [ready, setReady] = useState(false);
+    const interactions = useActivityInteractionEditor();
 
     useEffect(() => {
       let cancelled = false;
@@ -30,6 +32,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
           }
           const instance = window.mountActivityEditor(rootRef.current, {
             isActive: () => isActiveRef.current,
+            editInteraction: interactions.editInteraction,
           });
           instanceRef.current = instance;
           setReady(true);
@@ -67,12 +70,23 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
       ref,
       () => ({
         importJsonText(text: string, filename: string) {
+          interactions.close();
           if (instanceRef.current) {
             instanceRef.current.importJsonText(text, filename);
             requestAnimationFrame(() => instanceRef.current?.fit());
           } else {
             pendingImportRef.current = { text, filename };
           }
+        },
+        markProjectSaved() { instanceRef.current?.markProjectSaved?.(); },
+        exportProjectSnapshot() {
+          if (!instanceRef.current) throw new Error('The Activity editor is still loading or could not start.');
+          return instanceRef.current.exportProjectSnapshot();
+        },
+        prepareProjectSnapshot(snapshot) {
+          interactions.close();
+          if (!instanceRef.current) throw new Error('The Activity editor is still loading or could not start.');
+          return instanceRef.current.prepareProjectSnapshot(snapshot);
         },
         fitToView() {
           instanceRef.current?.fit();
@@ -82,7 +96,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
           return current ? readProcessAlgebra(current.name, current.meta) : null;
         },
       }),
-      [],
+      [interactions.close],
     );
 
     return (
@@ -183,6 +197,12 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
             </button>
             <button type="button" data-action="fit" title="縮放至符合視窗">
               Fit to View
+            </button>
+            <button type="button" data-action="hierarchy-back" disabled>
+              Parent Subactivity
+            </button>
+            <button type="button" data-action="hierarchy-reset-view" disabled>
+              Show All Subactivities
             </button>
           </div>
         </nav>
@@ -285,6 +305,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
         </dialog>
 
         <input type="file" id="file-input" accept=".json,application/json" hidden />
+        {interactions.dialog}
       </div>
     );
   },

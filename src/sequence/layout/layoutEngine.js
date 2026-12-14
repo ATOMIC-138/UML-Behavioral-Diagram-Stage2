@@ -1,8 +1,8 @@
+import { indexSequenceFragments, sequenceFragmentId } from '../../shared/hierarchy/adapters/sequence/model.ts';
 import {
   encloseChildren,
   getNestedTopPadding,
   hasFragmentTopGuard,
-  isDirectOrContainedChild,
 } from "./nesting.js";
 import { DEFAULT_WEIGHTS, evaluateOrderingCost, extractFragmentLifelines } from "./cost.js";
 import { optimizeLifelineOrder } from "./ordering.js";
@@ -90,33 +90,16 @@ function buildFragmentContainmentTree(rawFragments) {
     });
   });
 
-  const entryById = new Map(generatedEntries.map((e) => [e.frag.id, e]));
+  const entryById = new Map(generatedEntries.map(e => [e.frag.id, e]));
   const parentOf = new Map();
-
-  for (const inner of generatedEntries) {
-    if (Object.hasOwn(inner.frag, "parentId")) {
-      const parentEntry = inner.frag.parentId ? entryById.get(inner.frag.parentId) : null;
-      if (parentEntry && parentEntry.idx !== inner.idx) {
-        parentOf.set(inner.idx, parentEntry.idx);
-      }
-      continue;
-    }
-
-    let bestParent = null;
-    let bestSize = Infinity;
-    for (const outer of generatedEntries) {
-      if (outer.idx === inner.idx) continue;
-      if (!isDirectOrContainedChild(outer.frag, inner.frag, outer.msgSet, inner.msgSet)) continue;
-      if (outer.msgSet.size < bestSize) {
-        bestSize = outer.msgSet.size;
-        bestParent = outer.idx;
-      }
-    }
-    if (bestParent !== null) {
-      parentOf.set(inner.idx, bestParent);
+  const result = indexSequenceFragments(generatedEntries.map(e => e.frag));
+  if (result.ok) for (const entry of generatedEntries) {
+    const parent = result.value.parent(sequenceFragmentId(entry.frag.id));
+    if (parent.ok && parent.value !== null) {
+      const outer = entryById.get(result.value.index.nodesById.get(parent.value).nativeId);
+      if (outer) parentOf.set(entry.idx, outer.idx);
     }
   }
-
   return { generatedEntries, parentOf };
 }
 
@@ -400,6 +383,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
       id: frag.id,
       ...(Object.hasOwn(frag, "parentId") ? { parentId: frag.parentId } : Object.hasOwn(frag, "parentFragmentId") ? { parentId: frag.parentFragmentId } : {}),
       ...(Object.hasOwn(frag, "parentFragmentId") ? { parentFragmentId: frag.parentFragmentId } : {}),
+      ...(frag.parentOperandIndex !== undefined ? { parentOperandIndex: frag.parentOperandIndex } : {}),
       type: frag.type,
       origin: frag.origin || "generated",
       x: box.left,
@@ -521,6 +505,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
       label: ref.label || ref.target || ref.targetDiagramId || "InteractionUse",
       ...(ref.targetDiagramId !== undefined ? { targetDiagramId: ref.targetDiagramId } : {}),
       ...(ref.parentFragmentId !== undefined ? { parentFragmentId: ref.parentFragmentId } : {}),
+      ...(ref.parentOperandIndex !== undefined ? { parentOperandIndex: ref.parentOperandIndex } : {}),
       ...(ref.participantBindings !== undefined ? { participantBindings: JSON.parse(JSON.stringify(ref.participantBindings)) } : {}),
       x: Number.isFinite(ref.x) ? ref.x : Math.max(20, minX - config.fragmentPaddingX),
       y,

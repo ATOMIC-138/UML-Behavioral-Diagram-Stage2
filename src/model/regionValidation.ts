@@ -1,3 +1,4 @@
+import { asSmdIndexError, indexSmdHierarchy, smdHierarchyId, smdNativeRegionId } from '../shared/hierarchy/adapters/smd/model';
 import type { StateMachineDocument, TransitionEdge } from '../types/graph';
 import type {
   HierarchyDiagnostic, HierarchyRegion, HierarchyResult, MembershipProposal,
@@ -16,37 +17,11 @@ function fail(
 }
 
 function indexGraph(doc: StateMachineDocument) {
+  const hierarchy = indexSmdHierarchy(doc);
+  if (!hierarchy.ok) return asSmdIndexError(hierarchy.error);
   const regions = new Map(doc.regions.map((region) => [region.id, region]));
   const outgoing = new Map(doc.nodes.map(({ id }) => [id, [] as TransitionEdge[]]));
   const incoming = new Map(doc.nodes.map(({ id }) => [id, [] as TransitionEdge[]]));
-  if (regions.size !== doc.regions.length || outgoing.size !== doc.nodes.length ||
-      doc.nodes.some(({ id }) => regions.has(id))) {
-    return fail('COMPLEX_REGION', 'State and region IDs must be distinct.');
-  }
-
-  const checked = new Set<RegionId>();
-  for (const region of doc.regions) {
-    const path = new Set<RegionId>();
-    let id: RegionId | null = region.id;
-    while (id !== null && !checked.has(id)) {
-      const ancestor = regions.get(id);
-      if (!ancestor) return fail('UNKNOWN_ID', 'Unknown parent region.', { regionIds: [id] });
-      if (path.has(id)) return fail('COMPLEX_REGION', 'The region hierarchy contains a cycle.', {
-        regionIds: [...path],
-      });
-      path.add(id);
-      id = ancestor.parentId;
-    }
-    for (const visited of path) checked.add(visited);
-  }
-
-  for (const { id, regionId } of doc.nodes) {
-    if (regionId !== null && !regions.has(regionId)) {
-      return fail('UNKNOWN_ID', 'A state belongs to an unknown region.', {
-        stateIds: [id], regionIds: [regionId],
-      });
-    }
-  }
   const transitionIds = new Set<string>();
   const compositeTransitions = new Map<RegionId, string[]>();
   for (const edge of doc.edges) {
@@ -71,7 +46,8 @@ function indexGraph(doc: StateMachineDocument) {
     targets?.push(edge);
   }
 
-  return { ok: true as const, value: { regions, incoming, outgoing, compositeTransitions, members: indexRegionMembers(doc) } };
+  const members = indexRegionMembers(doc, hierarchy.value);
+  return { ok: true as const, value: { regions, incoming, outgoing, compositeTransitions, members, hierarchy: hierarchy.value } };
 }
 
 type GraphIndex = Extract<ReturnType<typeof indexGraph>, { ok: true }>['value'];
@@ -368,7 +344,7 @@ export const regionValidation: RegionValidationApi = {
       regions.push({
         id,
         parentId,
-        childRegionIds: doc.regions.filter((child) => child.parentId === id).map((child) => child.id),
+        childRegionIds: (graph.hierarchy.index.childrenById.get(smdHierarchyId(id)) ?? []).map(smdNativeRegionId),
         ...checked.value,
         incomingTransitionIds,
         outgoingTransitionIds,

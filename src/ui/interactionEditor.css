@@ -1,0 +1,190 @@
+/* Shared interaction editor (Task 4). Every rule is scoped to .ie-* so no editor's own styles change. */
+.ie-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.ie-card {
+  width: min(600px, 95vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22);
+}
+
+.ie-header,
+.ie-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.1rem;
+}
+
+.ie-header {
+  justify-content: space-between;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.ie-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.ie-sub {
+  font-weight: normal;
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
+.ie-body {
+  overflow-y: auto;
+  padding: 0.75rem 1.1rem;
+}
+
+.ie-body fieldset {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem 0.25rem;
+}
+
+.ie-body legend {
+  font-weight: 600;
+  padding: 0 0.25rem;
+}
+
+.ie-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-bottom: 0.55rem;
+}
+
+.ie-field > span {
+  color: #334155;
+  font-size: 0.8rem;
+}
+
+.ie-field input,
+.ie-field select,
+.ie-field textarea {
+  font: inherit;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  background: #fff;
+  color: inherit;
+  min-width: 0;
+}
+
+.ie-field input:disabled,
+.ie-field select:disabled {
+  background: #f1f5f9;
+  color: #94a3b8;
+}
+
+.ie-inline {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.ie-inline input {
+  flex: 1;
+}
+
+.ie-grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 0.5rem;
+}
+
+.ie-readonly,
+.ie-note {
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  padding: 0.4rem 0.55rem;
+  margin-bottom: 0.55rem;
+  color: #334155;
+}
+
+.ie-note {
+  border-style: solid;
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.ie-common {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.4rem 0.75rem;
+}
+
+.ie-common > summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+}
+
+.ie-link {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0 0 0.55rem;
+  color: #2563eb;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.ie-link:disabled {
+  color: #94a3b8;
+  cursor: default;
+}
+
+.ie-error {
+  margin: 0 1.1rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 6px;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.ie-footer {
+  border-top: 1px solid #e2e8f0;
+}
+
+.ie-spacer {
+  flex: 1;
+}
+
+.ie-card button:not(.ie-link) {
+  font: inherit;
+  padding: 0.35rem 0.8rem;
+  border-radius: 5px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  cursor: pointer;
+}
+
+.ie-card button.ie-primary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+
+.ie-card button.ie-danger {
+  color: #b91c1c;
+  border-color: #fecaca;
+}

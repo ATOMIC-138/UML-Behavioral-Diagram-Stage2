@@ -1,18 +1,20 @@
+import { indexSmdHierarchy, smdMemberId, smdNativeRegionId } from '../shared/hierarchy/adapters/smd/model';
+import type { IndexedHierarchyQueries } from '../shared/hierarchy/core/queries';
 import type { StateMachineDocument } from '../types/graph';
 import type { HierarchyMetadata, RegionId, StateId } from '../types/hierarchy';
 
-export function indexRegionMembers(doc: StateMachineDocument): Map<RegionId, Set<StateId>> {
-  const regions = new Map(doc.regions.map((region) => [region.id, region]));
+export function indexRegionMembers(doc: StateMachineDocument, queries?: IndexedHierarchyQueries): Map<RegionId, Set<StateId>> {
+  if (!queries) {
+    const indexed = indexSmdHierarchy(doc);
+    if (!indexed.ok) throw new Error(indexed.error.message);
+    queries = indexed.value;
+  }
   const members = new Map(doc.regions.map(({ id }) => [id, new Set<StateId>()]));
-  for (const node of doc.nodes) {
-    let regionId = node.regionId;
-    while (regionId !== null) {
-      const region = regions.get(regionId);
-      const states = members.get(regionId);
-      if (!region || !states || states.has(node.id)) break;
-      states.add(node.id);
-      regionId = region.parentId;
-    }
+  // Preserve document node order in legacy membership lists and PA output.
+  for (const { id } of doc.nodes) {
+    const owners = queries.memberships(smdMemberId(id), 'recursive');
+    if (!owners.ok) throw new Error(owners.error.message);
+    for (const owner of owners.value) members.get(smdNativeRegionId(owner))!.add(id);
   }
   return members;
 }
@@ -34,10 +36,10 @@ export function readHierarchyMetadata(doc: StateMachineDocument): HierarchyMetad
   return { paStatus: data.paStatus, entryByRegionId: entries as Record<RegionId, StateId> };
 }
 
-export function assertHierarchyMetadata(doc: StateMachineDocument): void {
+export function assertHierarchyMetadata(doc: StateMachineDocument, queries?: IndexedHierarchyQueries): void {
   const metadata = readHierarchyMetadata(doc);
   if (!metadata) return;
-  const members = indexRegionMembers(doc);
+  const members = indexRegionMembers(doc, queries);
   for (const [regionId, stateId] of Object.entries(metadata.entryByRegionId)) {
     if (!members.get(regionId)?.has(stateId)) {
       throw new Error(`Entry ${stateId} must belong to region ${regionId}`);

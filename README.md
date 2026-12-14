@@ -38,6 +38,14 @@
 
 ---
 
+## Internal Block Diagram（IBD）
+
+在 **Internal Block Diagram** 頁籤中，先設定 **Block name**。選擇 **Add Part** 並點擊畫布放置部件，接著在屬性面板編輯名稱及型別。
+
+- 選取部件後按 **Add Part Port**，或按 **Add Boundary Port** 在外框上新增埠。可在屬性面板調整埠的位置、名稱及型別。
+- 選擇 **Add Connector**，再點擊兩個部件或埠建立連接。使用 **Fit to View** 查看完整圖面。
+- 使用 **Save JSON** 匯出 `internal-block-diagram` v1。可透過 **Open IBD JSON** 或 **Open File (Smart)** 開啟，也可以使用 **Save Project** 和其他圖表一起儲存。
+
 ## 快速開始（本機啟動）
 
 ### 環境需求
@@ -88,6 +96,7 @@ py scripts/run_checks.py
 | **Sequence** | 本系統匯出 JSON（`format: "sequence-diagram"`）、J&K `LayoutModel` / `RawDiagram` JSON、Pretty Sequence（`algebra` + `model.participants`）JSON |
 | **Activity** | Q&T 存檔 JSON（`format: "activity-diagram-layout"` v1 / v2，可含 Group I&P `hierarchies`）、一般泳道活動圖 JSON（連線 `kind` 或 `type: "objectFlow"`）、PrettyAD Diagram Model JSON |
 | **Block Definition（BDD）** | BDD 工作區匯出的 JSON（`format: "block-definition-diagram"` v1） |
+| **Internal Block（IBD）** | IBD 工作區匯出的 JSON（`format: "internal-block-diagram"` v1） |
 
 ## 跨圖轉換（Groups R&S）
 
@@ -129,6 +138,16 @@ UML-Behavioral-Diagram-Stage2/
 ```
 
 詳細整合架構與尚未涵蓋之未來擴充項目請見 [INTEGRATION_REPORT.md](INTEGRATION_REPORT.md)。
+
+## AFI Task 3 階層管理整合
+
+Task 3 開發紀錄位於 [AFI 共同儲存庫](https://github.com/yyyunx/AFI-Hierarchy-Consolidation)。共同 Base 提供 [架構](docs/task3/ARCHITECTURE.md)、[API 契約](docs/task3/API-CONTRACTS.md)、[九人分工](docs/task3/WORK-ASSIGNMENTS.md)、[開發](docs/task3/DEVELOPMENT-GUIDE.md)、[整合](docs/task3/INTEGRATION-GUIDE.md) 與 [測試紀錄](docs/task3/BASELINE-TESTS.md)。
+
+F1 的共用階層索引、查詢與 SMD 整合已完成。呼叫範例、複雜度及測試紀錄見 [F1 交付](docs/task3/F1-IMPLEMENTATION.md)。
+
+活動圖子活動可收合、聚焦或返回父層。JSON、SVG、PNG 匯出保留完整圖。見 [I3 可見性與橋接](docs/task3/I3-IMPLEMENTATION.md)。
+
+循序圖透過共用階層服務處理標準化、驗證與導覽。見 [Group A 整合紀錄](docs/task3/GROUP-A-MERGE.md)。
 
 ### Sequence — Hierarchical interaction navigation
 

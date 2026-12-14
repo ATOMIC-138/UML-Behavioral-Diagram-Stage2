@@ -11,9 +11,9 @@ interface LabelFormatPopoverProps {
 }
 
 const LINE_BREAK_OPTIONS: { value: LabelLineBreak; label: string }[] = [
-  { value: 'afterCondition', label: '條件之後換行（trigger [guard] / ↵）' },
-  { value: 'afterPre', label: 'Precode 之後換行' },
-  { value: 'afterBehavior', label: 'Behavior 之後換行' },
+  { value: 'afterCondition', label: 'After condition: trigger [guard] / ↵（條件之後換行）' },
+  { value: 'afterPre', label: 'After precode（Precode 之後換行）' },
+  { value: 'afterBehavior', label: 'After behavior（Behavior 之後換行）' },
 ];
 
 export function LabelFormatPopover({ edge, onClose, onChangeStyle, onChangeLineBreaks }: LabelFormatPopoverProps) {
@@ -28,7 +28,7 @@ export function LabelFormatPopover({ edge, onClose, onChangeStyle, onChangeLineB
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Format Transition Label">
       <div className="modal-card compact">
         <div className="modal-header">
-          <h2>標籤外觀格式（{edge.id}）</h2>
+          <h2>Label Format（標籤外觀格式）— {edge.id}</h2>
           <button type="button" onClick={onClose}>✕</button>
         </div>
 
@@ -43,7 +43,7 @@ export function LabelFormatPopover({ edge, onClose, onChangeStyle, onChangeLineB
           </label>
 
           <label>
-            Font Size（字號：{style.fontSize}px）
+            Font Size（字號）: {style.fontSize}px
             <input
               type="range"
               min={10}
@@ -77,7 +77,7 @@ export function LabelFormatPopover({ edge, onClose, onChangeStyle, onChangeLineB
           </label>
 
           <label>
-            Text-box Width（文字框寬度：{style.boxWidth}px，自動換行）
+            Text-box Width, wraps automatically（文字框寬度，自動換行）: {style.boxWidth}px
             <input
               type="range"
               min={90}
@@ -89,14 +89,14 @@ export function LabelFormatPopover({ edge, onClose, onChangeStyle, onChangeLineB
           </label>
           {onChangeLineBreaks && (
             <fieldset>
-              <legend>換行設定（Line Breaks）</legend>
+              <legend>Line Breaks（換行設定）</legend>
               <label className="checkbox-row">
                 <input
                   type="checkbox"
                   checked={edge.labelLineBreaks === undefined}
                   onChange={(e) => onChangeLineBreaks(edge.id, e.target.checked ? undefined : [])}
                 />
-                自動（每個動作各佔一行）
+                Automatic: one action per line（自動，每個動作各佔一行）
               </label>
               {LINE_BREAK_OPTIONS.map((option) => (
                 <label key={option.value} className="checkbox-row">
@@ -120,9 +120,9 @@ export function LabelFormatPopover({ edge, onClose, onChangeStyle, onChangeLineB
 
         <div className="modal-footer">
           <button type="button" onClick={() => onChangeStyle(edge.id, { ...DEFAULT_LABEL_STYLE })}>
-            重設格式
+            Reset Format（重設格式）
           </button>
-          <button type="button" className="primary" onClick={onClose}>完成</button>
+          <button type="button" className="primary" onClick={onClose}>Done（完成）</button>
         </div>
       </div>
     </div>

@@ -1,3 +1,5 @@
+import { indexSmdHierarchy, smdNativeRegionId } from '../shared/hierarchy/adapters/smd/model';
+import type { HierarchyId } from '../shared/hierarchy/contracts/types';
 import { importSmd } from './smdAdapter';
 import { nodeFields, regionFields, edgeFields, point as parsePoint } from './umlFields';
 import type { RegionNode, StateMachineDocument, StateNode, TransitionEdge } from '../types/graph';
@@ -15,19 +17,17 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-function assertNoRegionCycles(regions: RegionNode[]): void {
-  const parentMap = new Map<string, string | null>(regions.map((r) => [r.id, r.parentId]));
-  for (const r of regions) {
-    const seen = new Set<string>([r.id]);
-    let cur = r.parentId;
-    while (cur !== null) {
-      if (seen.has(cur)) {
-        throw new Error(`Cyclic region hierarchy detected involving region: ${r.id}`);
-      }
-      seen.add(cur);
-      cur = parentMap.get(cur) ?? null;
+function assertImportedHierarchy(doc: StateMachineDocument): void {
+  const indexed = indexSmdHierarchy(doc);
+  if (!indexed.ok) {
+    const { error } = indexed;
+    if (error.code === 'CYCLE') {
+      const regionId = smdNativeRegionId(error.ids[0] as HierarchyId);
+      throw new Error(`Cyclic region hierarchy detected involving region: ${regionId}`);
     }
+    throw new Error(error.message);
   }
+  assertHierarchyMetadata(doc, indexed.value);
 }
 
 /**
@@ -128,8 +128,6 @@ export function importExternalGraph(rawJson: unknown): StateMachineDocument {
     };
   });
 
-  assertNoRegionCycles(regions);
-
   const nodes: StateNode[] = parsed.nodes.map((n) => {
     const rec = n as Record<string, unknown>;
     const id = rec.id as string;
@@ -213,7 +211,7 @@ export function importExternalGraph(rawJson: unknown): StateMachineDocument {
     metadata: isRecord(parsed.metadata) ? structuredClone(parsed.metadata) : undefined,
     ...(isRecord(parsed.meta) ? { meta: structuredClone(parsed.meta) as StateMachineDocument['meta'] } : {}),
   };
-  assertHierarchyMetadata(doc);
+  assertImportedHierarchy(doc);
   return doc;
 }
 
@@ -304,8 +302,6 @@ export function loadSavedDocument(rawJson: string | unknown): StateMachineDocume
       throw new Error(`Region ${r.id} references unknown parentId: ${r.parentId}`);
     }
   }
-
-  assertNoRegionCycles(regions);
 
   const nodeIds = new Set<string>();
   const nodes: StateNode[] = parsed.nodes.map((n, idx) => {
@@ -398,6 +394,6 @@ export function loadSavedDocument(rawJson: string | unknown): StateMachineDocume
       if (Object.hasOwn(hierarchy.entryByRegionId, region.id)) region.collapsedRadius ??= DEFAULT_COLLAPSED_RADIUS;
     }
   }
-  assertHierarchyMetadata(doc);
+  assertImportedHierarchy(doc);
   return doc;
 }

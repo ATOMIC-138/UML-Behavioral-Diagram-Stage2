@@ -1,3 +1,6 @@
+import { indexSequenceHierarchy, indexSequenceFragments, sequenceMessageId, sequenceReferenceId } from '../../shared/hierarchy/adapters/sequence/model.ts';
+import { sequenceFragmentPath } from '../../shared/hierarchy/adapters/sequence/view.ts';
+import { hierarchyExpansion } from '../../shared/hierarchy/view/expansion.ts';
 // Display state lives beside, not inside, the interaction definitions.
 import { computeInitialLayout } from '../layout/layoutEngine.js';
 import { isValidLayoutModel } from '../persistence/storage.js';
@@ -48,9 +51,11 @@ export function targetLayout(model, nav, ref) {
 }
 export function effectiveMode(nav, path, level, defaultMode = 'expanded') {
   const manual = own(nav?.frames, frameKey(path));
-  if (MODES.includes(manual)) return manual;
-  if (nav?.depth != null) return level >= nav.depth ? 'collapsed' : 'expanded';
-  return defaultMode;
+  const fallback = () => nav?.depth != null ? level < nav.depth : defaultMode !== 'collapsed';
+  const id = `sequence:hierarchy:${frameKey(path)}`;
+  const expansion = MODES.includes(manual) ? { [id]: manual !== 'collapsed' } : {};
+  if (!hierarchyExpansion.isExpanded({ currentId: null, selectedId: null, expansion }, id, fallback)) return 'collapsed';
+  return MODES.includes(manual) ? manual : nav?.depth != null ? 'expanded' : defaultMode;
 }
 export function changeMode(nav, path, mode) {
   if (!MODES.includes(mode)) return nav;
@@ -80,46 +85,25 @@ export function fragmentMessages(fragment) {
 export function fragmentHierarchy(model) {
   const fragments = model.fragments || [];
   const byId = new Map(fragments.map(f => [f.id, f]));
-  const members = new Map(fragments.map(f => [f.id, fragmentMessages(f)]));
-  const parents = new Map();
-  for (const frag of fragments) {
-    if (Object.hasOwn(frag, 'parentId') || Object.hasOwn(frag, 'parentFragmentId')) {
-      const parent = Object.hasOwn(frag, 'parentId') ? frag.parentId : frag.parentFragmentId;
-      if (byId.has(parent) && parent !== frag.id) parents.set(frag.id, parent);
-      continue;
-    }
-    const ids = members.get(frag.id);
-    const candidates = fragments.filter(f => f.id !== frag.id && ids.size && members.get(f.id).size > ids.size && [...ids].every(id => members.get(f.id).has(id)));
-    candidates.sort((a, b) => members.get(a.id).size - members.get(b.id).size);
-    if (candidates.length) parents.set(frag.id, candidates[0].id);
-  }
-  // Invalid explicit cycles have no meaningful parent chain. Drop only the cycle edges.
-  for (const id of parents.keys()) {
-    const seen = new Map();
-    let current = id;
-    while (parents.has(current)) {
-      if (seen.has(current)) {
-        for (const [node, index] of seen) if (index >= seen.get(current)) parents.delete(node);
-        break;
-      }
-      seen.set(current, seen.size);
-      current = parents.get(current);
-    }
-  }
-  function chain(id) {
-    const result = [], seen = new Set();
-    while (byId.has(id) && !seen.has(id)) {
-      seen.add(id); result.unshift(byId.get(id)); id = parents.get(id);
-    }
-    return result;
-  }
+  const result = Array.isArray(model.messages) ? indexSequenceHierarchy(model) : indexSequenceFragments(fragments);
+  // Invalid imported models stay visible, with no inferred containment. Never silently rewrite them.
+  if (!result.ok) return { chain: id => byId.has(id) ? [byId.get(id)] : [], messageChain: () => [], referenceChain: () => [], diagnostic: result.error };
+  const q = result.value;
+  function chain(id) { return sequenceFragmentPath(id, q).map(key => byId.get(key)).filter(Boolean); }
   function messageChain(id) {
-    const candidates = fragments.filter(f => members.get(f.id).has(id));
-    candidates.sort((a, b) => chain(b.id).length - chain(a.id).length || members.get(a.id).size - members.get(b.id).size);
-    return candidates.length ? chain(candidates[0].id) : [];
+    const owners = q.memberships(sequenceMessageId(id), 'direct');
+    if (!owners.ok) return [];
+    const paths = owners.value.map(key => chain(q.index.nodesById.get(key).nativeId));
+    paths.sort((a,b) => b.length - a.length);
+    return paths[0] || [];
   }
-  return { chain, messageChain };
+  function referenceChain(id) {
+    const ancestors = q.ancestors(sequenceReferenceId(id));
+    return ancestors.ok ? ancestors.value.map(key => byId.get(q.index.nodesById.get(key).nativeId)).filter(Boolean) : [];
+  }
+  return { chain, messageChain, referenceChain, queries: q };
 }
+
 export function frameCommands(mode) {
   if (mode === 'collapsed') return [['Expand', 'expanded'], ['Expand Compactly', 'compact']];
   if (mode === 'hidden' || mode === 'faded') return [['Show Normally', 'expanded'], ['Collapse', 'collapsed']];

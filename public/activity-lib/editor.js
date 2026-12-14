@@ -38,7 +38,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   // Group I&P subactivity hierarchies (pure logic + scoped UI on top of this editor)
   const HL = window.ActivityHierarchy;
   const HU = window.ActivityHierarchyUI.create({
-    rootEl, svg, state, isActive, infoAt, selected, select, render, renderProps, mutate, toast, save,
+    rootEl, svg, state, isActive, infoAt, selected, select, render, renderProps, fit, mutate, toast, save,
   });
 
   // ------------------------------------------------------------ utils --
@@ -191,8 +191,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   const pathOf = pts => 'M' + pts.map(p => `${r1(p.x)} ${r1(p.y)}`).join(' L');
 
-  function hitMarkup(doc) {
-    let s = HU.hitMarkup(doc);
+  function hitMarkup(doc, frames) {
+    let s = HU.hitMarkup(frames);
     for (const r of doc.regions || []) {
       const b = UML.regionBox(doc, r);
       if (!b) continue;
@@ -263,25 +263,54 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     return s;
   }
 
+  function visibleDocument(doc, view) {
+    const visible = new Set(view.nodeIds);
+    const nodes = doc.nodes.filter(node => visible.has(node.id));
+    const projected = { ...doc, nodes };
+    const regions = (doc.regions || []).filter(region => UML.regionBox(projected, region));
+    for (const region of regions) visible.add(region.id);
+    const edges = doc.edges.filter(edge => visible.has(edge.from) && visible.has(edge.to));
+    const notes = (doc.notes || []).filter(note => note.attachTo ? visible.has(note.attachTo) : view.currentId === null);
+    const selection = state.sel;
+    if (!view.selectionVisible || (selection && (
+      (selection.kind === 'edge' && !edges.some(edge => edge.id === selection.id)) ||
+      (selection.kind === 'note' && !notes.some(note => note.id === selection.id)) ||
+      (selection.kind === 'region' && !visible.has(selection.id))
+    ))) select(null);
+    if (!visible.has(state.hover)) state.hover = null;
+    if (!visible.has(state.connectFrom)) state.connectFrom = null;
+    return { ...projected, regions, edges, notes };
+  }
+
   function render() {
     const doc = state.doc;
     if (!doc) return;
     const v = state.view;
+    const view = HU.project(doc);
+    const shown = view ? visibleDocument(doc, view) : doc;
     let drawing = '';
-    try { drawing = UML.drawingMarkup(M.toDrawing(doc)); } catch (err) { console.error(err); drawing = ''; toast('繪圖錯誤：' + err.message, 5000); }
+    try {
+      const model = view ? UML.toPadModel(shown, e => M.edgePoints(shown, e)) : M.toDrawing(doc);
+      drawing = UML.drawingMarkup(model);
+    } catch (err) { console.error(err); drawing = ''; toast('繪圖錯誤：' + err.message, 5000); }
+    const frames = HU.frames(doc, view);
     svg.innerHTML =
       `<g id="vp" transform="translate(${r1(v.x)} ${r1(v.y)}) scale(${v.k})">` +
       `<g class="lanes">${laneMarkup(doc)}</g>` +
       `<g class="drawing" pointer-events="none">${drawing}</g>` +
-      `<g class="hierarchies" pointer-events="none">${HU.frameMarkup(doc, false)}</g>` +
-      `<g class="hits">${hitMarkup(doc)}</g>` +
+      `<g class="hierarchies" pointer-events="none">${HU.frameMarkup(frames, false, view)}</g>` +
+      `<g class="hits">${hitMarkup(shown, frames)}</g>` +
       `<g class="lane-ui">${laneUiMarkup(doc)}</g>` +
-      `<g class="overlay">${overlayMarkup(doc)}</g></g>`;
+      `<g class="overlay">${overlayMarkup(shown)}</g></g>`;
     svg.setAttribute('class', 'mode-' + state.mode + (state.drag && state.drag.type === 'pan' ? ' panning' : ''));
     $('#zoom-label').textContent = Math.round(v.k * 100) + '%';
     $$('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
     $('[data-action=undo]').disabled = !state.undo.length;
     $('[data-action=redo]').disabled = !state.redo.length;
+    const back = $('[data-action=hierarchy-back]');
+    const resetView = $('[data-action=hierarchy-reset-view]');
+    if (back) back.disabled = !view?.currentId;
+    if (resetView) resetView.disabled = !view;
     const src = doc.meta && doc.meta.source && doc.meta.source.processAlgebra;
     $('[data-action=structured-layout]').hidden = !src;
   }
@@ -313,7 +342,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const doc = state.doc;
     const rect = svg.getBoundingClientRect();
     if (!doc || !rect || rect.width < 40 || rect.height < 40) return;
-    const b = drawingBounds(doc);
+    const view = HU.project(doc);
+    const frames = view?.currentId ? HU.frames(doc, view) : [];
+    // In a focused view the outer visible frame encloses the content. Keep the
+    // original diagram-wide fit for normal canvas and collapse-only views.
+    const g = frames.find(h => h.id === view?.currentId)?.geometry;
+    const b = g ? { l: g.x, t: g.y, r: g.x + g.width, b: g.y + g.height } : drawingBounds(doc);
     const W = b.r - b.l, H = b.b - b.t;
     const k = Math.max(0.2, Math.min(1.4, (rect.width - 40) / W, (rect.height - 40) / H));
     state.view = { k, x: Math.max(20, (rect.width - W * k) / 2) - b.l * k, y: 20 - b.t * k };
@@ -324,7 +358,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   function exportJSON() { download(ST.safeName(state.name) + '.json', JSON.stringify(M.serialize(state.doc), null, 2), 'application/json'); }
   function exportSVGText() {
     const text = UML.exportSVG(M.toDrawing(state.doc), state.name);
-    const frames = HU.frameMarkup(state.doc, true);
+    const frames = HU.frameMarkup(HU.frames(state.doc), true);
     return frames ? text.replace(/<\/svg>$/, `<g class="hierarchies">${frames}</g></svg>`) : text;
   }
   function exportSVG() { download(ST.safeName(state.name) + '.svg', exportSVGText(), 'image/svg+xml'); }
@@ -392,6 +426,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   function addNodeAt(p) {
     const lane = M.laneAtX(state.doc, p.x);
     if (!lane) return;
+    const view = HU.project(state.doc);
+    if (view && view.currentId !== null) HU.resetView();
     const node = mutate(() => M.addNode(state.doc, { label: '新活動', type: 'action', lane: lane.id, cx: p.x, cy: Math.max(HEADER + 40, p.y) }));
     select('node', node.id);
     render();
@@ -734,6 +770,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>X / Y</label><div class="pair"><input type="number" data-field="x" value="${r1(n.x)}"><input type="number" data-field="y" value="${r1(n.y)}"></div></div>
         <div class="row"><label>寬 / 高</label><div class="pair"><input type="number" data-field="width" min="4" value="${r1(n.width)}"><input type="number" data-field="height" min="4" value="${r1(n.height)}"></div></div>
         <div class="muted small">進入 ${ins} 條、離開 ${outs} 條連線</div>
+        ${actionLike && typeof opts.editInteraction === 'function' ? `<div class="btn-row"><button data-cmd="edit-interaction" title="Edit in the shared interaction editor; nodes of the same interaction are updated together（以共用互動編輯器編輯，同一互動的節點一起更新）">Edit Interaction（編輯互動）…</button></div>` : ''}
         <div class="btn-row"><button data-cmd="connect-from">從此節點連線</button><button data-cmd="autosize">自動大小</button><button data-cmd="add-note">附加註解</button></div>
         <div class="btn-row"><button data-cmd="new-region" data-kind="interruptible">建立可中斷區域</button><button data-cmd="new-region" data-kind="structured">建立結構化節點</button><button class="danger" data-cmd="delete">刪除節點</button></div>
         <div class="btn-row"><button data-cmd="hierarchy-root" title="以此節點為入口，沿連線計算合法區域">Create Subactivity Rooted Here</button></div>`;
@@ -862,6 +899,18 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const doc = state.doc;
     switch (cmd) {
       case 'delete': deleteSelection(); break;
+      case 'edit-interaction': {
+        // Task 4: the host's shared interaction editor; the edit is one undo step.
+        if (HU.active() || typeof opts.editInteraction !== 'function') break;
+        const before = snapshot();
+        opts.editInteraction({
+          nodeId: s.id,
+          doc,
+          updateNode: (id, props) => M.updateNodeOnly(doc, id, props),
+          commit: () => { if (state.doc === doc) { commit(before); renderProps(); } },
+        });
+        break;
+      }
       case 'connect-from': setMode('connect'); state.connectFrom = s.id; $('#mode-hint').textContent = '點擊終點節點（Esc 取消）'; render(); break;
       case 'autosize': mutate(() => { const n = M.nodeById(doc, s.id); delete n.width; delete n.height; M.updateNode(doc, s.id, { type: n.type }); }); renderProps(); break;
       case 'add-note': {
@@ -922,16 +971,29 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   // --------------------------------------------------- file operations --
+  function prepareInput(data, strict = false) {
+    const result = M.prepare(data, layoutOptions(), strict);
+    if (strict && (result.mode !== 'restored' || result.warnings.length)) {
+      throw new Error('Activity project data has invalid elements or missing layout coordinates.');
+    }
+    const validation = HL.validateDocument(result.doc);
+    if (!validation.ok) throw new Error(strict ? validation.message : '子活動資料不合法：' + validation.message);
+    if (result.doc.hierarchies) HL.refresh(result.doc);
+    return result;
+  }
+
   function loadInput(data, name, quiet, loadOpts) {
     if (HU.active()) { toast('請先 Accept 或 Reject 目前的子活動修改。'); return false; }
     let res;
     try {
-      res = M.prepare(data, layoutOptions());
-      const validation = HL.validateDocument(res.doc);
-      if (!validation.ok) throw new Error('子活動資料不合法：' + validation.message);
-      if (res.doc.hierarchies) HL.refresh(res.doc);
+      res = prepareInput(data);
     } catch (err) { toast('無法載入：' + err.message, 5000); return false; }
+    return applyInput(res, name, quiet, loadOpts);
+  }
+
+  function applyInput(res, name, quiet, loadOpts) {
     HU.reset();
+    HU.resetView();
     state.doc = res.doc;
     state.name = name || (res.doc.meta && res.doc.meta.name) || 'untitled';
     state.undo = []; state.redo = []; state.sel = null; state.mode = 'select';
@@ -1143,6 +1205,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       case 'delete': deleteSelection(); break;
       case 'undo': undo(); break;
       case 'redo': redo(); break;
+      case 'hierarchy-back': HU.run('hierarchy-back'); break;
+      case 'hierarchy-reset-view': HU.run('hierarchy-reset-view'); break;
       case 'save': save(); break;
       case 'open': openDialog(); break;
       case 'import': $('#file-input').click(); break;
@@ -1202,6 +1266,29 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     render,
     fit,
     importJsonText,
+    markProjectSaved() { state.dirty = false; updateStatus(); },
+    exportProjectSnapshot() {
+      if (HU.active()) throw new Error('Accept or reject the current Activity hierarchy edit before saving.');
+      if (!state.doc) throw new Error('No Activity diagram is open.');
+      const snapshot = M.serialize(M.clone(state.doc));
+      snapshot.meta.name = state.name;
+      return snapshot;
+    },
+    prepareProjectSnapshot(snapshot) {
+      if (HU.active()) throw new Error('Accept or reject the current Activity hierarchy edit before opening a project.');
+      if (snapshot.format !== M.FORMAT || snapshot.version !== M.VERSION ||
+          !Array.isArray(snapshot.lanes) || !Array.isArray(snapshot.nodes) || !Array.isArray(snapshot.edges)) {
+        throw new Error('Invalid Activity layout snapshot.');
+      }
+      const prepared = prepareInput(snapshot, true);
+      return () => {
+        const openDlg = $('#open-dialog');
+        if (openDlg && openDlg.open) openDlg.close();
+        applyInput(prepared, prepared.doc.meta.name, true, { clean: true });
+        sampleSel.value = '';
+        lastSampleValue = '';
+      };
+    },
     getProcessAlgebra() { return state.doc ? { name: state.name, meta: state.doc.meta } : null; },
     destroy() {
       destroyed = true;

@@ -602,7 +602,9 @@ export function createElementModal(containerEl) {
               }))
             : parts.length === 1
               ? [{ ...(fragment.operands?.[0]?.messageIds ? { messageIds: fragment.operands[0].messageIds } : {}), guard: parts[0] }]
-              : [];
+              : fragment.operands?.length === 1
+                ? [{ ...(fragment.operands[0].messageIds ? { messageIds: fragment.operands[0].messageIds } : {}), guard: "" }]
+                : [];
 
         onSave({
           type: opSelect.value,
@@ -648,8 +650,12 @@ export function createElementModal(containerEl) {
   });
 
   deleteBtn.addEventListener("click", () => {
-    if (currentDelete) currentDelete();
-    close();
+    try {
+      if (currentDelete) currentDelete();
+      close();
+    } catch (err) {
+      showError(err.message || "Delete failed.");
+    }
   });
 
   closeBtn.addEventListener("click", close);

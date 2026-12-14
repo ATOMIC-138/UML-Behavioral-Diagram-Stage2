@@ -256,6 +256,7 @@
 .activity-workspace .hierarchy-frame { fill: none; stroke: #475569; stroke-width: 2; stroke-dasharray: 3 5; }
 .activity-workspace .hierarchy-frame.selected { stroke: var(--act-select); stroke-width: 2.4; }
 .activity-workspace .hierarchy-frame.draft { stroke: #8b5cf6; stroke-width: 2.6; }
+.activity-workspace .hierarchy-collapsed-label { fill: #475569; font-size: 13px; font-weight: 600; }
 .activity-workspace .hierarchy-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
 .activity-workspace .hierarchy-removable { fill: rgba(245, 158, 11, 0.35); stroke: #b45309; stroke-width: 1.4; }
 .activity-workspace .hierarchy-addable { fill: rgba(34, 197, 94, 0.30); stroke: #15803d; stroke-width: 1.4; }

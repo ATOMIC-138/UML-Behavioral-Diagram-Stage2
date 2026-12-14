@@ -16,7 +16,7 @@ export function prettyToRaw({ diagramId, algebra, model }) {
     throw new Error("Each participant needs a unique string ID.");
   }
   const messages = [], fragments = [], references = [];
-  function visit(node, parentId = null) {
+  function visit(node, parentId = null, parentOperandIndex = undefined) {
     if (node.kind === "terminal") return;
     if (node.kind === "sequence") {
       if (node.connector === "strict" || model.strictDots) {
@@ -27,9 +27,9 @@ export function prettyToRaw({ diagramId, algebra, model }) {
           cursor = cursor.items[1];
         }
         if (cursor.kind !== "terminal") operands.push(cursor);
-        if (operands.length > 1) visit({kind: "fragment", op: "strict", operands}, parentId);
-        else visit(operands[0], parentId);
-      } else node.items.forEach(item => visit(item, parentId));
+        if (operands.length > 1) visit({kind: "fragment", op: "strict", operands}, parentId, parentOperandIndex);
+        else visit(operands[0], parentId, parentOperandIndex);
+      } else node.items.forEach(item => visit(item, parentId, parentOperandIndex));
       return;
     }
     if (node.kind === "message") {
@@ -50,12 +50,12 @@ export function prettyToRaw({ diagramId, algebra, model }) {
       }
       references.push({ id: "ref" + (references.length + 1), label: ref.label ?? node.name,
         lifelineIds: ref.participants, afterMessageId: messages.at(-1)?.id,
-        ...(parentId ? { parentFragmentId: parentId } : {}),
+        ...(parentId ? { parentFragmentId: parentId, parentOperandIndex } : {}),
         ...(typeof ref.targetDiagramId === 'string' ? { targetDiagramId: ref.targetDiagramId, height: Number.isFinite(ref.height) ? ref.height : 56 } : {}),
         ...(ref.participantBindings ? { participantBindings: ref.participantBindings } : {}) });
       return;
     }
-    const frame = { id: "fragment" + (fragments.length + 1), parentId, type: node.op,
+    const frame = { id: "fragment" + (fragments.length + 1), parentId, ...(parentOperandIndex !== undefined ? { parentOperandIndex } : {}), type: node.op,
       interactions: [...(node.filter ?? [])], operands: [], messageIds: [] };
     if (frame.interactions.some(id => !Object.hasOwn(model.interactions ?? {}, id))) {
       throw new Error("Undefined interaction in " + node.op + " list.");
@@ -64,7 +64,7 @@ export function prettyToRaw({ diagramId, algebra, model }) {
     fragments.push(frame);
     for (const [i, operand] of node.operands.entries()) {
       const start = messages.length;
-      visit(operand, frame.id);
+      visit(operand, frame.id, i);
       const messageIds = messages.slice(start).map(m => m.id);
       frame.operands.push({ guard: node.guards?.[i] ?? "", messageIds });
       frame.messageIds.push(...messageIds);

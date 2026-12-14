@@ -294,10 +294,10 @@
    *  - Partially positioned               -> only the missing nodes are placed
    *  - Pure logical data                  -> smart initial layout
    */
-  function prepare(input, layoutOptions) {
+  function prepare(input, layoutOptions, restoreEmpty = false) {
     const { doc, warnings } = normalize(input);
     let mode;
-    if (hasLayout(doc)) {
+    if (hasLayout(doc) || (restoreEmpty && doc.nodes.length === 0)) {
       mode = 'restored';
       doc.nodes.forEach(n => {
         if (!(n.width > 0 && n.height > 0)) Object.assign(n, AL.nodeSize(n, true));
@@ -663,6 +663,7 @@
   function updateNode(doc, id, props) {
     const n = nodeById(doc, id);
     if (!n) return null;
+    const before = Object.assign({}, n);
     const cx = n.x + n.width / 2, cy = n.y + n.height / 2;
     Object.assign(n, props);
     if ('type' in props) n.type = AL.normType(n.type);
@@ -675,7 +676,27 @@
       if (lane) n.x = lane.x + (lane.width - n.width) / 2;
     }
     updateEdgesForNode(doc, id);
+    shareInteraction(doc, id, before);
     return n;
+  }
+  /*
+   * Task 4 (shared interaction model, src/shared/interaction): nodes that reference the same
+   * interaction share its definition. The Stage 2 app installs globalThis.UMLInteraction before
+   * loading these scripts; without it (Node tests, standalone use) nothing changes.
+   */
+  let sharing = false;
+  function shareInteraction(doc, id, before) {
+    const shared = typeof globalThis !== 'undefined' ? globalThis.UMLInteraction : null;
+    if (sharing || !shared || typeof shared.shareActivityNodeEdit !== 'function') return;
+    sharing = true;
+    try { shared.shareActivityNodeEdit(doc, id, before, (nodeId, props) => updateNode(doc, nodeId, props)); }
+    finally { sharing = false; }
+  }
+  /** updateNode without sharing the edit with nodes of the same interaction. */
+  function updateNodeOnly(doc, id, props) {
+    const was = sharing;
+    sharing = true;
+    try { return updateNode(doc, id, props); } finally { sharing = was; }
   }
   function deleteNode(doc, id) { removeNodes(doc, [id]); }
   function addEdge(doc, from, to, props) {
@@ -853,7 +874,7 @@
     addNote, moveNote, updateNote, deleteNote, contentRight, hasLayout, prepare, autoLayout, serialize, syncLanes, sortedLanes,
     contentHeight, laneById, nodeById, laneAtX, edgePoints, routeEdge, updateEdgesForNode,
     moveNode, reorderLanes, moveLane, resizeLane, minLaneWidth, addLane, deleteLane,
-    addNode, updateNode, deleteNode, addEdge, deleteEdge, placeMissing,
+    addNode, updateNode, updateNodeOnly, deleteNode, addEdge, deleteEdge, placeMissing,
     beginSegmentDrag, dragSegment, endSegmentDrag, resetEdge, clone,
   };
 }));

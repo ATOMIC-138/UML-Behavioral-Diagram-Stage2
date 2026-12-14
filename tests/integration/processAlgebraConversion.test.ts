@@ -329,6 +329,13 @@ it('keeps the next pre outside a trailing line comment in the previous post', ()
       .toThrow(/requires exactly two guards/);
   });
 
+  it('surfaces a shared syntax diagnostic when converting State Machine metadata', () => {
+    const source = 'System = i1 .\nDone = i2 . C';
+    const imported = readProcessAlgebra(project.name, { ...sample.meta, source })!;
+    expect(() => convertDiagram(imported, 'state-machine', 'activity'))
+      .toThrow(/PARSE_MISSING_OPERAND: An operand is missing after '\.'/);
+  });
+
   it('refuses incomplete behavior, absent sequence endpoints, stale metadata and object flows', () => {
     expect(() => convertDiagram({ ...project, source: 'System = ref Missing' }, 'state-machine', 'activity')).toThrow(/undefined|missing/i);
     expect(() => convertDiagram({ ...project, context: {} }, 'state-machine', 'sequence')).toThrow(/sender and receiver/);

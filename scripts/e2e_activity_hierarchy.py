@@ -76,7 +76,7 @@ with sync_playwright() as p:
 
     # 4. frame context menu + nested/enclosing
     pg.mouse.click(*frame_top(hid), button='right'); pg.wait_for_timeout(150)
-    check('frame context menu has the four IP commands', menu_items() == ['Create Enclosing Subactivity', 'Create Nested Subactivity', 'Remove Subactivity', 'Modify Subactivity'], str(menu_items()))
+    check('frame context menu has edit and view commands', menu_items() == ['Create Enclosing Subactivity', 'Create Nested Subactivity', 'Remove Subactivity', 'Modify Subactivity', 'Collapse Subactivity', 'Focus Subactivity'], str(menu_items()))
     ws.locator('.hierarchy-menu button', has_text='Create Nested Subactivity').click(); pg.wait_for_timeout(200)
     check('nested subactivity created', frames() == 2, str(frames()))
     pg.keyboard.press('Control+z'); pg.wait_for_timeout(200)

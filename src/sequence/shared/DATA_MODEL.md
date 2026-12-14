@@ -134,3 +134,7 @@ The original `RawDiagram` and `LayoutModel` remain valid. Optional fields:
 The R&S converter supplies reachable named definitions using its existing sequence conversion; unsupported child definitions remain unresolved. Pretty import preserves explicit hierarchy metadata if supplied. Existing converted reference rows retain their original height; larger frames must be supplied by the model or resized explicitly by the user, never by navigation.
 
 See `src/sequence/shared/hierarchy-order.json` and `docs/sequence-navigation/examples/` for working data examples.
+
+### AFI Task 3 hierarchy contract
+
+The native Sequence layout stays authoritative. `src/shared/hierarchy/adapters/sequence/model.ts` projects the existing AFI `HierarchySnapshot` with fragment/reference/message subtype-scoped stable IDs. `parentId` (including null) overrides the fragment legacy `parentFragmentId` alias; missing legacy parents can only be inferred from a unique strict recursive occurrence-set superset. Optional `parentOperandIndex` preserves the zero-based enclosing operand in Pretty AST imports for nested fragments and references. Reference targets remain separate from containment. F1 queries, A1 normalization, A2 validation, I1 ungroup and A3 navigation are shared infrastructure; operator/operand semantics and geometry remain native. See `docs/task3/GROUP-A-MERGE.md`.

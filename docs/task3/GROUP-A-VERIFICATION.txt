@@ -1,0 +1,232 @@
+AFI Group A verification — baseline 3053a529b8528181f4aa581592637b3978c912d0
+
+Node compatibility runner: 17 new A tests + 16 SD regression tests (not full Vitest)
+TAP version 13
+# Subtest: optional hierarchy contract preserves target and supplied participant bindings
+ok 1 - optional hierarchy contract preserves target and supplied participant bindings
+  ---
+  duration_ms: 10.506978
+  type: 'test'
+  ...
+# Subtest: collapse preserves behavior, frame width, operator and saved expanded geometry
+ok 2 - collapse preserves behavior, frame width, operator and saved expanded geometry
+  ---
+  duration_ms: 13.682683
+  type: 'test'
+  ...
+# Subtest: fade and hide preserve geometry; fade only content, hide descendants
+ok 3 - fade and hide preserve geometry; fade only content, hide descendants
+  ---
+  duration_ms: 12.228841
+  type: 'test'
+  ...
+# Subtest: recursive compact expansion uses saved local layout and distinct occurrence paths
+ok 4 - recursive compact expansion uses saved local layout and distinct occurrence paths
+  ---
+  duration_ms: 38.527124
+  type: 'test'
+  ...
+# Subtest: compact fragments transform their contained messages without changing their coordinates
+ok 5 - compact fragments transform their contained messages without changing their coordinates
+  ---
+  duration_ms: 5.061465
+  type: 'test'
+  ...
+# Subtest: depth changes both fragment and reference hierarchy independently of viewport
+ok 6 - depth changes both fragment and reference hierarchy independently of viewport
+  ---
+  duration_ms: 4.508316
+  type: 'test'
+  ...
+# Subtest: cyclic and unresolved references terminate safely
+ok 7 - cyclic and unresolved references terminate safely
+  ---
+  duration_ms: 4.508205
+  type: 'test'
+  ...
+# Subtest: old models still render and explicit parent membership beats inference
+ok 8 - old models still render and explicit parent membership beats inference
+  ---
+  duration_ms: 0.856425
+  type: 'test'
+  ...
+# Subtest: pointer-centered zoom and boundary hit distances
+ok 9 - pointer-centered zoom and boundary hit distances
+  ---
+  duration_ms: 0.926861
+  type: 'test'
+  ...
+# Subtest: root and child window persistence are independent and restore saved layouts
+ok 10 - root and child window persistence are independent and restore saved layouts
+  ---
+  duration_ms: 3.850718
+  type: 'test'
+  ...
+# Subtest: child launch resolves the original definition and retains only genuine external context
+ok 11 - child launch resolves the original definition and retains only genuine external context
+  ---
+  duration_ms: 3.907845
+  type: 'test'
+  ...
+# Subtest: fragment-owned references follow parent visibility and nesting depth
+ok 12 - fragment-owned references follow parent visibility and nesting depth
+  ---
+  duration_ms: 9.251914
+  type: 'test'
+  ...
+# Subtest: a nested reference back to the original root stops safely
+ok 13 - a nested reference back to the original root stops safely
+  ---
+  duration_ms: 2.543276
+  type: 'test'
+  ...
+# Subtest: J&K canonical parentId handles equal-membership AST fragments and null roots
+ok 14 - J&K canonical parentId handles equal-membership AST fragments and null roots
+  ---
+  duration_ms: 0.317777
+  type: 'test'
+  ...
+# Subtest: portable window launch preserves source and uses a separate URL fragment
+ok 15 - portable window launch preserves source and uses a separate URL fragment
+  ---
+  duration_ms: 1.525459
+  type: 'test'
+  ...
+# Subtest: native JSON and all three Pretty fixtures still import and render
+ok 16 - native JSON and all three Pretty fixtures still import and render
+  ---
+  duration_ms: 13.651748
+  type: 'test'
+  ...
+# Subtest: A1 normalizes direct and recursive smd snapshots identically
+ok 17 - A1 normalizes direct and recursive smd snapshots identically
+  ---
+  duration_ms: 3.608456
+  type: 'test'
+  ...
+# Subtest: A1 normalizes direct and recursive activity snapshots identically
+ok 18 - A1 normalizes direct and recursive activity snapshots identically
+  ---
+  duration_ms: 0.545629
+  type: 'test'
+  ...
+# Subtest: A1 normalizes direct and recursive sequence snapshots identically
+ok 19 - A1 normalizes direct and recursive sequence snapshots identically
+  ---
+  duration_ms: 0.496165
+  type: 'test'
+  ...
+# Subtest: A1 preserves explicit null, infers strict legacy parent, and rejects ambiguity
+ok 20 - A1 preserves explicit null, infers strict legacy parent, and rejects ambiguity
+  ---
+  duration_ms: 0.657637
+  type: 'test'
+  ...
+# Subtest: A1 rejects cycles, missing parents, duplicate members and invalid recursive scope
+ok 21 - A1 rejects cycles, missing parents, duplicate members and invalid recursive scope
+  ---
+  duration_ms: 0.354101
+  type: 'test'
+  ...
+# Subtest: A1 maps real SD, AD and SMD models into F1 without replacing native IDs
+ok 22 - A1 maps real SD, AD and SMD models into F1 without replacing native IDs
+  ---
+  duration_ms: 6.006804
+  type: 'test'
+  ...
+# Subtest: A1 retains Pretty operands, refs and message occurrence IDs across JSON round trip
+ok 23 - A1 retains Pretty operands, refs and message occurrence IDs across JSON round trip
+  ---
+  duration_ms: 29.697832
+  type: 'test'
+  ...
+# Subtest: A1/I1/I2 seam retains native AD edit and validation behavior
+ok 24 - A1/I1/I2 seam retains native AD edit and validation behavior
+  ---
+  duration_ms: 1.882545
+  type: 'test'
+  ...
+# Subtest: A2 validates all native presets and preserves behavioral source
+ok 25 - A2 validates all native presets and preserves behavioral source
+  ---
+  duration_ms: 53.202192
+  type: 'test'
+  ...
+# Subtest: A2 rejects operators, dangling endpoints, duplicate occurrences, cyclic nesting and wrong operand
+ok 26 - A2 rejects operators, dangling endpoints, duplicate occurrences, cyclic nesting and wrong operand
+  ---
+  duration_ms: 6.14129
+  type: 'test'
+  ...
+# Subtest: A2 deletion removes operand occurrences and participant references atomically
+ok 27 - A2 deletion removes operand occurrences and participant references atomically
+  ---
+  duration_ms: 1.087963
+  type: 'test'
+  ...
+# Subtest: A2 generic unsupported transaction is diagnosed, never applied
+ok 28 - A2 generic unsupported transaction is diagnosed, never applied
+  ---
+  duration_ms: 0.73289
+  type: 'test'
+  ...
+# Subtest: A2 shared ungroup promotes native child without deleting occurrences
+ok 29 - A2 shared ungroup promotes native child without deleting occurrences
+  ---
+  duration_ms: 1.003576
+  type: 'test'
+  ...
+# Subtest: A3 smd shared locate, path, back and deleted focus recovery
+ok 30 - A3 smd shared locate, path, back and deleted focus recovery
+  ---
+  duration_ms: 1.528204
+  type: 'test'
+  ...
+# Subtest: A3 activity shared locate, path, back and deleted focus recovery
+ok 31 - A3 activity shared locate, path, back and deleted focus recovery
+  ---
+  duration_ms: 0.353371
+  type: 'test'
+  ...
+# Subtest: A3 sequence shared locate, path, back and deleted focus recovery
+ok 32 - A3 sequence shared locate, path, back and deleted focus recovery
+  ---
+  duration_ms: 0.214392
+  type: 'test'
+  ...
+# Subtest: A3 native Sequence view adapter projects real paths without mutating model
+ok 33 - A3 native Sequence view adapter projects real paths without mutating model
+  ---
+  duration_ms: 4.908977
+  type: 'test'
+  ...
+1..33
+# tests 33
+# suites 0
+# pass 33
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1740.913047
+
+Focused TypeScript checks: passed with local Vitest registration declaration and empty external typeRoots.
+
+In-memory Chromium editor harness:
+PASS actual DOM frame menus, all modes and child launch callback
+PASS keyboard depth/zoom, wheel, pan, unchanged behavior and layout
+PASS shared locate, parent return and root selection recovery
+PASS rejected native edit retains original document and correctable dialog
+
+npm ci --offline:
+npm error code ENOTCACHED
+npm error request to https://registry.npmjs.org/yallist/-/yallist-3.1.1.tgz failed: cache mode is 'only-if-cached' but no cached response is available.
+npm error A complete log of this run can be found in: /home/oai/.npm/_logs/2026-12-13T17_35_03_985Z-debug-0.log
+Online install timed out; full npm typecheck/test/build and real popup/reload pending.
+PASS original geometry demo-sequence-1
+PASS original geometry uml-25-showcase
+PASS original geometry login-retry-flow
+PASS original geometry comparison-six-eleven
+PASS original geometry pretty-workflow
+PASS original geometry pretty-messages
+PASS original geometry pretty-fragments

@@ -29,8 +29,11 @@ export function isValidLayoutModel(data) {
   if (!Array.isArray(data.lifelines) || !Array.isArray(data.messages) || !Array.isArray(data.fragments)) {
     return false;
   }
+  if (data.references !== undefined && !Array.isArray(data.references)) return false;
+  if (data.notes !== undefined && !Array.isArray(data.notes)) return false;
+  if (data.activations !== undefined && !Array.isArray(data.activations)) return false;
   const hasValidLifelines = data.lifelines.every(
-    (l) => l && typeof l.id === "string" && typeof l.x === "number"
+    (l) => l && typeof l.id === "string" && Number.isFinite(l.x)
   );
   const hasValidMessages = data.messages.every(
     (m) =>
@@ -39,17 +42,19 @@ export function isValidLayoutModel(data) {
       typeof m.interaction === "string" &&
       typeof m.sender === "string" &&
       typeof m.receiver === "string" &&
-      typeof m.y === "number"
+      Number.isFinite(m.y)
   );
   const hasValidFragments = data.fragments.every(
     (f) =>
       f &&
       typeof f.id === "string" &&
       typeof f.type === "string" &&
-      typeof f.x === "number" &&
-      typeof f.y === "number" &&
-      typeof f.width === "number" &&
-      typeof f.height === "number"
+      Number.isFinite(f.x) &&
+      Number.isFinite(f.y) &&
+      Number.isFinite(f.width) &&
+      f.width >= 0 &&
+      Number.isFinite(f.height) &&
+      f.height >= 0
   );
   return hasValidLifelines && hasValidMessages && hasValidFragments;
 }

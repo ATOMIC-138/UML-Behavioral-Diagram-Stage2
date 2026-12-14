@@ -4,13 +4,15 @@
  * and automatic JSON schema detection for the global Smart Open workflow.
  */
 
-export type DiagramKind = 'state-machine' | 'sequence' | 'activity' | 'block-definition';
+export type DiagramKind = keyof typeof DIAGRAM_FORMATS;
 
 export const DIAGRAM_FORMATS = {
   'state-machine': 'state-machine-diagram',
   sequence: 'sequence-diagram',
   activity: 'activity-diagram-layout',
+  'interaction-overview': 'interaction-overview-diagram',
   'block-definition': 'block-definition-diagram',
+  'internal-block': 'internal-block-diagram',
 } as const;
 
 export interface ProcessAlgebraMeta {
@@ -29,6 +31,9 @@ export interface DiagramProcessAlgebra {
 
 export interface DiagramWorkspaceHandle {
   importJsonText: (text: string, filename: string) => Promise<void> | void;
+  markProjectSaved?: () => void;
+  exportProjectSnapshot?: () => Record<string, unknown>;
+  prepareProjectSnapshot?: (snapshot: Record<string, unknown>) => () => void;
   fitToView: () => void;
   getProcessAlgebra?: () => DiagramProcessAlgebra | null;
 }
@@ -51,7 +56,9 @@ export function detectDiagramKind(parsed: unknown): DiagramKind | null {
   // 1. Explicit unified format header
   if (typeof parsed.format === 'string') {
     const fmt = parsed.format.toLowerCase();
+    if (fmt === DIAGRAM_FORMATS['interaction-overview']) return 'interaction-overview';
     if (fmt === DIAGRAM_FORMATS['block-definition']) return 'block-definition';
+    if (fmt === DIAGRAM_FORMATS['internal-block']) return 'internal-block';
     if (fmt === DIAGRAM_FORMATS['state-machine'] || fmt.includes('state-machine')) {
       return 'state-machine';
     }

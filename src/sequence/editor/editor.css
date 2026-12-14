@@ -362,3 +362,6 @@
 .dsd-menu-heading { font-size: 12px; font-weight: 700; padding: 8px 12px; color: #475569; }
 .dsd-context-menu-item:disabled { opacity: .45; cursor: not-allowed; }
 .dsd-nested-interaction { cursor: default; }
+.dsd-hierarchy-diagnostic { position: absolute; top: 8px; left: 8px; z-index: 5; max-width: 80%; padding: 6px 10px; background: #fff4e5; color: #7a3010; border: 1px solid #d99a5b; border-radius: 4px; }
+.dsd-hierarchy-diagnostic[hidden] { display: none; }
+[data-hierarchy-selected="true"] { stroke: #2563eb !important; stroke-width: 2.5 !important; }
