@@ -19,6 +19,20 @@ export interface DiagramConversion {
   file: string;
 }
 
+// Reject a missing definition even if the target builder returned the rest of the diagram.
+function requireSequenceReferenceDefinitions(document: ReturnType<typeof sequenceDocument>) {
+  const catalog = ('interactionDefinitions' in document ? document.interactionDefinitions : undefined) ?? {};
+  for (const diagram of [document, ...Object.values(catalog)]) {
+    for (const reference of diagram.references ?? []) {
+      const target = reference.targetDiagramId;
+      if (typeof target === 'string' && !Object.hasOwn(catalog, target)) {
+        throw new Error(`Named reference "${target}" cannot be rendered because the Sequence builder did not produce its definition.`);
+      }
+    }
+  }
+  return document;
+}
+
 export function convertDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKind, to: ConvertibleDiagramKind): DiagramConversion {
   const sourceType = types[from];
   const targetType = types[to];
@@ -38,7 +52,7 @@ export function convertDiagram(project: DiagramProcessAlgebra, from: Convertible
     const { name, body, definitions } = readBehavior(result.targetAst);
     const converted = { ...project, name: project.name || name, source: result.output };
     const document = to === 'sequence'
-      ? sequenceDocument(converted, body, definitions)
+      ? requireSequenceReferenceDefinitions(sequenceDocument(converted, body, definitions))
       : flowDocument(converted, body, definitions, to);
     return { kind: to, name: converted.name, file: JSON.stringify({ ...document, format: DIAGRAM_FORMATS[to] }) };
   } catch (error) {

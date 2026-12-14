@@ -1,13 +1,26 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import sample from '../../fixtures/rs-order-conversion.smd.json';
 import { convertDiagram } from '../../src/conversion/convertDiagram';
 import { convertSource } from '../../src/conversion/core/application/workflow';
 import { CAPABILITY_MATRIX } from '../../src/conversion/core/converters/capabilities';
+import * as parser from '../../src/conversion/core/language/parser';
+import * as flow from '../../src/conversion/flowDocuments';
 import { readProcessAlgebra } from '../../src/conversion/source';
 
 const orderPreparation = readProcessAlgebra('Order preparation', sample.meta)!;
 
 describe('Task 7 R shared conversion core', () => {
+  it('parses the original equations once and the generated equations once for output validation', () => {
+    const parse = vi.spyOn(parser, 'parseProgram');
+    try {
+      const output = JSON.parse(convertDiagram(orderPreparation, 'state-machine', 'activity').file);
+      expect(output.meta.source).toContain('fork');
+      expect(parse.mock.calls).toEqual([[orderPreparation.source.trim()], [output.meta.source]]);
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
   it('keeps a named definition and its interaction IDs separate from the caller', () => {
     const project = {
       ...orderPreparation,
@@ -47,6 +60,31 @@ describe('Task 7 R shared conversion core', () => {
     const original = structuredClone(project);
     expect(() => convertDiagram(project, 'activity', 'state-machine'))
       .toThrow(/AD → SMD: Object flows cannot be represented/);
+    expect(project).toEqual(original);
+  });
+
+  it.each([
+    ['direct', 'System = ref System', 'System → System'],
+    ['indirect', 'A = ref B\nB = ref A', 'A → B → A'],
+  ])('rejects %s recursion before building a target', (_kind, source, cycle) => {
+    const project = { ...orderPreparation, source };
+    const original = structuredClone(project);
+    const build = vi.spyOn(flow, 'flowDocument');
+    try {
+      expect(() => convertDiagram(project, 'state-machine', 'activity'))
+        .toThrow(`SMD → AD: Recursive references (${cycle}) cannot be expanded into a finite diagram.`);
+      expect(build).not.toHaveBeenCalled();
+      expect(project).toEqual(original);
+    } finally {
+      build.mockRestore();
+    }
+  });
+
+  it('rejects a partial SD result when a referenced definition contains an unrenderable combined fragment', () => {
+    const source = 'Prepare = i1 . C\nWrap = ((ref Prepare) alt (i2 . C))\nSystem = ref Wrap >> (i3 . C)';
+    const project = { ...orderPreparation, source };
+    const original = structuredClone(project);
+    expect(() => convertDiagram(project, 'state-machine', 'sequence')).toThrow(/SMD → SD: .*Wrap/);
     expect(project).toEqual(original);
   });
 

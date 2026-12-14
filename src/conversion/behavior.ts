@@ -14,7 +14,10 @@ export type Behavior =
 
 export function readBehavior(ast: ProgramNode) {
   const program = analyzeProgram(ast);
-  if (program.recursion.cycles.length) throw new Error('Cross-diagram rendering of recursive processes is unsupported.');
+  if (program.recursion.cycles.length) {
+    const cycles = program.recursion.cycles.map((cycle) => cycle.join(' → ')).join(', ');
+    throw new Error(`Recursive references (${cycles}) cannot be expanded into a finite diagram.`);
+  }
   if (program.completeness !== 'complete' || !program.entryEquation) {
     throw new Error('The converted equations must have a complete entry process.');
   }
