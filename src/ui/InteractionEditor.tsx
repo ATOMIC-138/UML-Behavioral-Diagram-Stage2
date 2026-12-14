@@ -4,8 +4,8 @@
  * listed first; the other common fields (caller, callee, operation, pre / post, behavior references…)
  * can be filled in any diagram and are kept in the document's interaction library.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { FormEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { formatSignature, parseSignature } from '../shared/interaction/signature';
 import type { DiagramKind, InteractionDefinition, InteractionLibrary, MessageSort } from '../shared/interaction/types';
 import { definitionFromDraft, draftFromDefinition, list, MESSAGE_SORT_OPTIONS, opt, validateDefinition, type Draft } from './interactionDraft';
@@ -43,30 +43,45 @@ export function InteractionEditor(props: InteractionEditorProps) {
   const [base, setBase] = useState<InteractionDefinition | null>(definition);
   const [draft, setDraft] = useState<Draft | null>(definition ? draftFromDefinition(definition) : null);
   const [error, setError] = useState<string | null>(null);
+  const datalistId = useId();
   const backdropRef = useRef<HTMLDivElement>(null);
-  const { onClose } = props;
+  const cardRef = useRef<HTMLFormElement>(null);
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+
+  // The dialog is modal for the keyboard: while it is open, no keydown reaches any other listener, so
+  // the editors' window / document shortcuts (Delete / Backspace deletes the selected state,
+  // transition, message or node) never run, wherever focus is: in a field, on a button, on the card or
+  // on <body> after a click on the dialog's background. The listener is on window in the capture phase
+  // (it runs before every editor listener) and does not depend on the dialog element being rendered yet.
+  // Only propagation is stopped, not the default action, so typing, Tab, Enter and Space still work.
+  const open = Boolean(definition);
+  useEffect(() => {
+    if (!open) return;
+    const onWindowKey = (event: KeyboardEvent) => {
+      event.stopImmediatePropagation();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+      }
+    };
+    window.addEventListener('keydown', onWindowKey, true);
+    return () => window.removeEventListener('keydown', onWindowKey, true);
+  }, [open]);
+
+  // Keep focus inside the dialog when its background, labels or text are clicked.
+  const keepFocus = (event: ReactMouseEvent) => {
+    const target = event.target as HTMLElement;
+    if (target.closest('input, select, textarea, button, summary, a, [tabindex]:not([tabindex="-1"])')) return;
+    event.preventDefault();
+    cardRef.current?.focus({ preventScroll: true });
+  };
 
   useEffect(() => {
     setBase(definition);
     setDraft(definition ? draftFromDefinition(definition) : null);
     setError(null);
   }, [definition]);
-
-  useEffect(() => {
-    if (!definition) return;
-    const el = backdropRef.current;
-    if (!el) return;
-    const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      // Stop keyboard events inside the dialog from triggering canvas shortcuts (Delete, 1-3, Ctrl+Z, Esc).
-      e.stopPropagation();
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    el.addEventListener('keydown', onKeyDown);
-    return () => el.removeEventListener('keydown', onKeyDown);
-  }, [definition, onClose]);
 
   const libraryIds = useMemo(() => Object.keys(library).sort(), [library]);
   if (!definition || !draft || !base) return null;
@@ -81,20 +96,16 @@ export function InteractionEditor(props: InteractionEditorProps) {
 
   const loadExisting = () => {
     if (!otherExisting) return;
-    let nextBase = otherExisting;
-    if (diagram === 'smd') {
-      const inheritedGuards = definition.smd?.inheritedGuards;
-      const inheritedSources = definition.smd?.inheritedSources;
-      const { inheritedGuards: _g, inheritedSources: _s, ...otherSmd } = otherExisting.smd ?? {};
-      const nextSmd = {
-        ...otherSmd,
-        ...(inheritedGuards ? { inheritedGuards } : {}),
-        ...(inheritedSources ? { inheritedSources } : {}),
-      };
-      nextBase = { ...otherExisting, smd: Object.keys(nextSmd).length ? nextSmd : undefined };
-    }
-    setBase(nextBase);
-    setDraft(draftFromDefinition(nextBase));
+    // Inherited / enclosing PA guards belong to this transition, not to the definition being loaded.
+    const loaded: InteractionDefinition =
+      diagram === 'smd'
+        ? {
+            ...otherExisting,
+            smd: { ...otherExisting.smd, inheritedGuards: base.smd?.inheritedGuards, inheritedSources: base.smd?.inheritedSources },
+          }
+        : otherExisting;
+    setBase(loaded);
+    setDraft(draftFromDefinition(loaded));
     setError(null);
   };
 
@@ -319,18 +330,8 @@ export function InteractionEditor(props: InteractionEditorProps) {
   }
 
   return (
-    <div ref={backdropRef} className="ie-backdrop" role="dialog" aria-modal="true" aria-label="Edit Interaction">
-      <form
-        className="ie-card"
-        onSubmit={submit}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            props.onClose();
-          }
-        }}
-      >
+    <div className="ie-backdrop" role="dialog" aria-modal="true" aria-label="Edit Interaction" ref={backdropRef} onMouseDown={keepFocus}>
+      <form className="ie-card" onSubmit={submit} ref={cardRef} tabIndex={-1}>
         <div className="ie-header">
           <h2>
             Edit Interaction（編輯互動） <span className="ie-sub">{elementLabel} · {DIAGRAM_NAMES[diagram]}</span>
@@ -344,8 +345,8 @@ export function InteractionEditor(props: InteractionEditorProps) {
           <fieldset>
             <legend>Interaction definition（互動定義）</legend>
             <Field label={idRequired ? 'Interaction ID' : 'Interaction ID — leave empty to edit only this element（留空＝不共用，只改此元素）'}>
-              <input value={draft.id} onChange={(e) => set('id', e.target.value)} list="ie-library-ids" />
-              <datalist id="ie-library-ids">
+              <input value={draft.id} onChange={(e) => set('id', e.target.value)} list={datalistId} />
+              <datalist id={datalistId}>
                 {libraryIds.map((libId) => (
                   <option key={libId} value={libId}>
                     {library[libId].name ?? ''}

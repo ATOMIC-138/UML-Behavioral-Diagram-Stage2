@@ -188,3 +188,7 @@
   color: #b91c1c;
   border-color: #fecaca;
 }
+
+.ie-card:focus {
+  outline: none;
+}

@@ -20,7 +20,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
 
     const [loadError, setLoadError] = useState<string | null>(null);
     const [ready, setReady] = useState(false);
-    const interactions = useActivityInteractionEditor();
+    const interactions = useActivityInteractionEditor(isActive);
 
     useEffect(() => {
       let cancelled = false;

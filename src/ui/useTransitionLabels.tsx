@@ -12,6 +12,7 @@ import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import { drawEdges } from '../editor/geometry';
 import { projectToPolyline } from '../editor/transitionLabelGeometry';
 import type { useDiagramInteraction } from '../editor/useDiagramInteraction';
+import { updateNode } from '../editor/editorActions';
 import { reconcileHierarchyEdit } from '../model/hierarchyMetadata';
 import {
   DEFAULT_LABEL_ANCHOR,
@@ -134,7 +135,8 @@ export function useTransitionLabels({ doc, setDoc, editor, notify, isModifying }
       let next: StateMachineDocument;
       if (definition.id) {
         const linked = prev.edges.map((e) => (e.id === edgeId ? { ...e, sourceInteractionId: definition.id, label } : e));
-        next = applyStateMachineDefinition({ ...prev, edges: linked }, definition);
+        // States of the same interaction are renamed through the editor's own update, so they are resized to fit.
+        next = applyStateMachineDefinition({ ...prev, edges: linked }, definition, (d, id, label) => updateNode(d, id, { label }));
       } else {
         const { sourceInteractionId: _unlinked, ...own } = edge;
         const values = ownedValues(stateMachineTransitionAdapter, definition);

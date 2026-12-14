@@ -78,6 +78,7 @@ function appendScript(src: string): Promise<void> {
 }
 
 export function loadActivityEngine(): Promise<void> {
+  // Task 4: installed on every call (before the early return), so it is present whenever the engine is.
   globalThis.UMLInteraction = { shareActivityNodeEdit };
   if (typeof window !== 'undefined') {
     publishActivityHierarchyBridge(window);

@@ -250,14 +250,16 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     const msg = state.messages.find((m) => m.id === messageId);
     if (!msg) return;
     if (editMessage) {
+      // The dialog edits the model it was opened on: if another model was loaded meanwhile, do nothing.
+      const opened = state;
       editMessage({
         messageId: msg.id,
         model: cloneModel(state),
         commit(nextModel) {
-          commitFromDialog(cloneModel(nextModel));
+          if (state === opened) commitFromDialog(cloneModel(nextModel));
         },
         remove() {
-          commitFromDialog(deleteMessage(state, msg.id));
+          if (state === opened) commitFromDialog(deleteMessage(state, msg.id));
         },
       });
       return;
