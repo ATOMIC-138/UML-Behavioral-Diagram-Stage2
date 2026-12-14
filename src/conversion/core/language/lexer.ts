@@ -29,15 +29,25 @@ const KEYWORDS: Readonly<Record<string, TokenType>> = {
   smd: TOKEN_TYPES.smd,
 };
 
-function isIdentifierStart(character: string): boolean {
-  return /[A-Za-z_]/.test(character);
-}
+export type ParserDialect = "program" | "activity" | "sequence";
 
-function isIdentifierPart(character: string): boolean {
-  return /[A-Za-z0-9_]/.test(character);
-}
+const ASCII_IDENTIFIER = /[A-Za-z_][A-Za-z0-9_]*/y;
+const UNICODE_IDENTIFIER = /[\p{L}_][\p{L}\p{N}_]*/uy;
+const PUNCTUATION: Partial<Record<string, TokenType>> = {
+  "=": TOKEN_TYPES.equals,
+  ".": TOKEN_TYPES.dot,
+  ":": TOKEN_TYPES.colon,
+  ",": TOKEN_TYPES.comma,
+  "(": TOKEN_TYPES.leftParen,
+  ")": TOKEN_TYPES.rightParen,
+  "[": TOKEN_TYPES.leftBracket,
+  "]": TOKEN_TYPES.rightBracket,
+  "{": TOKEN_TYPES.leftBrace,
+  "}": TOKEN_TYPES.rightBrace,
+  ";": TOKEN_TYPES.conditionSymbol,
+};
 
-export function lex(source: string): LexResult {
+export function lex(source: string, dialect: ParserDialect = "program"): LexResult {
   const tokens: Token[] = [];
   const diagnostics: LexResult["diagnostics"] = [];
   let offset = 0;
@@ -60,12 +70,6 @@ export function lex(source: string): LexResult {
   while (offset < source.length) {
     const character = source[offset];
 
-    if (character === " " || character === "\t" || character === "\f") {
-      offset += 1;
-      column += 1;
-      continue;
-    }
-
     if (character === "\r" || character === "\n") {
       const start = position();
       const isCrLf = character === "\r" && source[offset + 1] === "\n";
@@ -73,18 +77,25 @@ export function lex(source: string): LexResult {
       offset += isCrLf ? 2 : 1;
       line += 1;
       column = 1;
-      pushToken(TOKEN_TYPES.newline, lexeme, start);
+      if (dialect === "program") pushToken(TOKEN_TYPES.newline, lexeme, start);
       continue;
     }
 
-    if (isIdentifierStart(character)) {
+    if (character === " " || character === "\t" || character === "\f" ||
+        (dialect !== "program" && /\s/u.test(character))) {
+      offset += 1;
+      column += 1;
+      continue;
+    }
+
+    const identifier = dialect === "sequence" ? UNICODE_IDENTIFIER : ASCII_IDENTIFIER;
+    identifier.lastIndex = offset;
+    const identifierMatch = identifier.exec(source);
+    if (identifierMatch) {
       const start = position();
-      const startOffset = offset;
-      while (offset < source.length && isIdentifierPart(source[offset])) {
-        offset += 1;
-        column += 1;
-      }
-      const lexeme = source.slice(startOffset, offset);
+      const [lexeme] = identifierMatch;
+      offset += lexeme.length;
+      column += lexeme.length;
       const tokenType = Object.hasOwn(KEYWORDS, lexeme)
         ? KEYWORDS[lexeme]
         : TOKEN_TYPES.identifier;
@@ -107,32 +118,60 @@ export function lex(source: string): LexResult {
       continue;
     }
 
-    if (character === '"') {
+    // Activity conditions can contain apostrophes (don't, 'n) or inch marks (5").
+    const previousCharacter = source[offset - 1] ?? "";
+    const startsQuote =
+      (character === '"' &&
+        (dialect !== "activity" || !/[0-9]/.test(previousCharacter))) ||
+      (character === "'" &&
+        (dialect !== "activity" || !/[\p{L}\p{N}_]/u.test(previousCharacter)));
+    if (startsQuote) {
       const start = position();
       const startOffset = offset;
       offset += 1;
       column += 1;
       let escaped = false;
+      let closed = false;
       while (offset < source.length) {
         const current = source[offset];
-        if (current === "\r" || current === "\n") break;
+        if (current === "\r" || current === "\n") {
+          if (dialect === "program") break;
+          offset += current === "\r" && source[offset + 1] === "\n" ? 2 : 1;
+          line += 1;
+          column = 1;
+          escaped = false;
+          continue;
+        }
         offset += 1;
         column += 1;
-        if (current === '"' && !escaped) break;
+        if (current === character && !escaped) {
+          // In Activity conditions an apostrophe followed by a letter or digit closes nothing,
+          // so the two in "rock 'n roll ... pop 'n rock" do not pair up.
+          closed = !(dialect === "activity" && character === "'" && /[\p{L}\p{N}_]/u.test(source[offset] ?? ""));
+          break;
+        }
         escaped = current === "\\" && !escaped;
-        if (current !== "\\") escaped = false;
       }
       const lexeme = source.slice(startOffset, offset);
-      if (!lexeme.endsWith('"') || lexeme.length === 1) {
-        diagnostics.push(
-          syntaxDiagnostic(
-            "LEX_UNTERMINATED_STRING",
-            "Unterminated string literal.",
-            spanFrom(start),
-          ),
-        );
+      if (!closed) {
+        if (dialect === "activity") {
+          // A lone quote inside an activity condition (e.g., join[rock 'n roll] or join[5" pipe])
+          // stays a literal symbol; quoted-name positions like raise["E"] still require stringLiteral.
+          offset = startOffset + 1;
+          line = start.line;
+          column = start.column + 1;
+          pushToken(TOKEN_TYPES.conditionSymbol, character, start);
+        } else {
+          diagnostics.push(
+            syntaxDiagnostic(
+              "LEX_UNTERMINATED_STRING",
+              "Unterminated string literal.",
+              spanFrom(start),
+            ),
+          );
+        }
       } else {
-        pushToken(TOKEN_TYPES.stringLiteral, lexeme, start);
+        pushToken(character === '"' ? TOKEN_TYPES.stringLiteral : TOKEN_TYPES.quotedCondition, lexeme, start);
       }
       continue;
     }
@@ -142,6 +181,17 @@ export function lex(source: string): LexResult {
       offset += 2;
       column += 2;
       pushToken(TOKEN_TYPES.continuationChain, ">>", start);
+      continue;
+    }
+
+    if (dialect === "program" && source.startsWith("==", offset)) {
+      const start = position();
+      const startOffset = offset;
+      while (source[offset] === "=") {
+        offset += 1;
+        column += 1;
+      }
+      pushToken(TOKEN_TYPES.conditionSymbol, source.slice(startOffset, offset), start);
       continue;
     }
 
@@ -157,18 +207,7 @@ export function lex(source: string): LexResult {
       continue;
     }
 
-    const punctuation: Partial<Record<string, TokenType>> = {
-      "=": TOKEN_TYPES.equals,
-      ".": TOKEN_TYPES.dot,
-      ":": TOKEN_TYPES.colon,
-      ",": TOKEN_TYPES.comma,
-      "(": TOKEN_TYPES.leftParen,
-      ")": TOKEN_TYPES.rightParen,
-      "[": TOKEN_TYPES.leftBracket,
-      "]": TOKEN_TYPES.rightBracket,
-      ";": TOKEN_TYPES.conditionSymbol,
-    };
-    const punctuationType = punctuation[character];
+    const punctuationType = PUNCTUATION[character];
     if (punctuationType) {
       const start = position();
       offset += 1;
@@ -177,7 +216,7 @@ export function lex(source: string): LexResult {
       continue;
     }
 
-    if (/^[!<>+\-*/&|%]$/.test(character)) {
+    if (dialect === "program" && /^[!<>+\-*/&|%]$/.test(character)) {
       const start = position();
       const startOffset = offset;
       while (
@@ -196,15 +235,18 @@ export function lex(source: string): LexResult {
     }
 
     const start = position();
-    offset += 1;
-    column += 1;
-    diagnostics.push(
-      syntaxDiagnostic(
+    const symbol = String.fromCodePoint(source.codePointAt(offset)!);
+    offset += symbol.length;
+    column += symbol.length;
+    if (dialect === "program") {
+      diagnostics.push(syntaxDiagnostic(
         "LEX_UNEXPECTED_CHARACTER",
-        `Unexpected character ${JSON.stringify(character)}.`,
+        `Unexpected character ${JSON.stringify(symbol)}.`,
         spanFrom(start),
-      ),
-    );
+      ));
+    } else {
+      pushToken(TOKEN_TYPES.conditionSymbol, symbol, start);
+    }
   }
 
   const eofPosition = position();

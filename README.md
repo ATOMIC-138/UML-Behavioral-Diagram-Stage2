@@ -17,7 +17,7 @@
    - 9 組內建範例（含 Group M 演算法基準、Group N UML 2.5 範例及 R&S 轉換範例）、LR/TB 雙向 Sugiyama 排版。
    - 支援 14 種 UML 元件（含 10 種偽狀態）、複合狀態、正交並行區域、右鍵收合／展開、右側 Inspector 屬性編輯與非阻斷 UML 2.5.1 即時診斷。
 2. **Sequence Diagram（Groups J&K 最新版 `ce23186`）**：
-   - 7 組內建範例（含 Auto-Ordering、UML 2.5.1 Full Showcase、Login & Retry、Six-Lifeline Editing Demo 及 3 組 `Pretty / ...` 範例）。
+   - 8 組內建範例（含 Hierarchical Order Navigation、Auto-Ordering、UML 2.5.1 Full Showcase、Login & Retry、Six-Lifeline Editing Demo 及 3 組 `Pretty / ...` 範例）。
    - 完整 UML 2.5.1 渲染（對齊老師指定 J 組 `29f137e` 實心／開口箭頭與 `25×10` 五角形標籤幾何、8 種訊息箭頭、Actor / 立體型別生命線、Activation、12 種 Combined Fragment、可拖曳 `6 4` 虛線 Operand 分隔線與 Guard、`Ref`、`encloseChildren` 巢狀框自動包覆與寬標題／文字零重疊排版），支援 Pretty Sequence JSON 匯入、直接滑鼠滾輪縮放（含空白處拖曳平移）與 `Fit to View`。
 3. **Activity Diagram（Groups Q&T 最新版 `3813259`）**：
    - 34 組內建範例（4 組圖資料＋30 組程序代數範例）與隨機圖產生器。
@@ -35,6 +35,14 @@
 3. 用 **Save JSON** 下載。用頁籤內的 **Open BDD JSON** 或頂部的 **Open File (Smart)** 重開。切換頁籤會保留目前的畫布。
 
 ---
+
+## Internal Block Diagram（IBD）
+
+在 **Internal Block Diagram** 頁籤中，先設定 **Block name**。選擇 **Add Part** 並點擊畫布放置部件，接著在屬性面板編輯名稱及型別。
+
+- 選取部件後按 **Add Part Port**，或按 **Add Boundary Port** 在外框上新增埠。可在屬性面板調整埠的位置、名稱及型別。
+- 選擇 **Add Connector**，再點擊兩個部件或埠建立連接。使用 **Fit to View** 查看完整圖面。
+- 使用 **Save JSON** 匯出 `internal-block-diagram` v1。可透過 **Open IBD JSON** 或 **Open File (Smart)** 開啟，也可以使用 **Save Project** 和其他圖表一起儲存。
 
 ## 快速開始（本機啟動）
 
@@ -86,6 +94,7 @@ py scripts/run_checks.py
 | **Sequence** | 本系統匯出 JSON（`format: "sequence-diagram"`）、J&K `LayoutModel` / `RawDiagram` JSON、Pretty Sequence（`algebra` + `model.participants`）JSON |
 | **Activity** | Q&T 存檔 JSON（`format: "activity-diagram-layout"` v1 / v2，可含 Group I&P `hierarchies`）、一般泳道活動圖 JSON（連線 `kind` 或 `type: "objectFlow"`）、PrettyAD Diagram Model JSON |
 | **Block Definition（BDD）** | BDD 工作區匯出的 JSON（`format: "block-definition-diagram"` v1） |
+| **Internal Block（IBD）** | IBD 工作區匯出的 JSON（`format: "internal-block-diagram"` v1） |
 
 ## 跨圖轉換（Groups R&S）
 
@@ -127,3 +136,7 @@ UML-Behavioral-Diagram-Stage2/
 ```
 
 詳細整合架構與尚未涵蓋之未來擴充項目請見 [INTEGRATION_REPORT.md](INTEGRATION_REPORT.md)。
+
+### Sequence — Hierarchical interaction navigation
+
+Choose **8. Hierarchical Order Navigation (ref, alt, par)** in Sequence Diagram. Click **Fit to View** to see the complete example. Right-click a frame boundary for Interaction Display (Collapse, Expand, Expand Compactly, Fade Contents, Hide Contents, Show Normally, Open in New Window). Wheel or Ctrl+Plus/Minus zooms; drag empty canvas to pan. Focus the canvas and press 1, 2 or 3 to choose hierarchy depth. Save to Browser / Save JSON / Smart Open preserve navigation settings and original geometry. Child windows support Show External Context. See [integration guide](docs/sequence-navigation/INTEGRATION_GUIDE.md) for verification, limitations and the exact file manifest.

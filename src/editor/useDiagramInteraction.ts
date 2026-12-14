@@ -117,8 +117,9 @@ export function useDiagramInteraction(
 
   const fitToView = useCallback((target: StateMachineDocument) => {
     const rect = svgRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0 || rect.height === 0) return;
+    if (!rect || rect.width === 0 || rect.height === 0) return false;
     setViewport(fitViewport(drawnBoxes(backend.projectVisibleGraph(target)), rect.width, rect.height));
+    return true;
   }, []);
 
   const zoomBy = useCallback((factor: number) => {

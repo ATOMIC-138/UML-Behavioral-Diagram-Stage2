@@ -5,8 +5,8 @@ import { readBehavior } from './behavior';
 import { flowDocument } from './flowDocuments';
 import { sequenceDocument } from './sequenceDocument';
 
-export type ConvertibleDiagramKind = Exclude<DiagramKind, 'block-definition'>;
-const types: Record<ConvertibleDiagramKind, DiagramType> = { 'state-machine': 'SMD', sequence: 'SD', activity: 'AD' };
+const types = { 'state-machine': 'SMD', sequence: 'SD', activity: 'AD' } as const satisfies Partial<Record<DiagramKind, DiagramType>>;
+export type ConvertibleDiagramKind = keyof typeof types;
 
 export function isConvertible(kind: DiagramKind): kind is ConvertibleDiagramKind {
   return Object.hasOwn(types, kind);

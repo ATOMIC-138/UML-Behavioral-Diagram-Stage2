@@ -6,6 +6,7 @@ import * as layoutCore from '../../src/shared/layout/core.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { installActivityParser } from '../../src/activity/processAlgebra';
 
 const LIB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../public/activity-lib');
 const cache = new Map();
@@ -16,7 +17,13 @@ export function loadActivityLib(rel) {
   const module = { exports: {} };
   cache.set(file, module);
   const code = fs.readFileSync(file, 'utf8');
-  const localRequire = id => id.endsWith('/src/shared/layout/core.js') ? layoutCore : loadActivityLib(path.relative(LIB, path.resolve(path.dirname(file), id.endsWith('.js') ? id : id + '.js')));
+  const localRequire = id => {
+    if (id.endsWith('/src/shared/layout/core.js')) return layoutCore;
+    const target = path.resolve(path.dirname(file), id.endsWith('.js') ? id : id + '.js');
+    return loadActivityLib(path.relative(LIB, target));
+  };
+  if (file === path.join(LIB, 'pad/parser.js')) installActivityParser(globalThis);
+  if (file === path.join(LIB, 'pad/layout.js')) globalThis.UMLLayoutCore = layoutCore;
   new Function('module', 'exports', 'require', code).call(module.exports, module, module.exports, localRequire);
   return module.exports;
 }

@@ -16,6 +16,7 @@
   const { textWidth } = AD.text;
   const G = AD.geometry;
   const core = root.UMLLayoutCore;
+  if (!core) throw new Error('PrettyAD requires UMLLayoutCore before loading pad/layout.js');
 
   const GAP = 40;          // vertical distance between consecutive elements
   const COL = 48;          // horizontal distance between branch columns
@@ -464,7 +465,9 @@
   function rankLayout(model) {
     const ids = model.nodes.map((n) => n.id);
     const nodeIds = new Set(ids);
-    const edges = model.edges.filter(e => nodeIds.has(e.source) && nodeIds.has(e.target));
+    const edges = model.edges
+      .filter(e => nodeIds.has(e.source) && nodeIds.has(e.target))
+      .map(({ source, target }, id) => ({ id, source, target }));
     const targets = new Set(edges.map(e => e.target));
     const visitOrder = [...ids.filter(id => !targets.has(id)), ...ids.filter(id => targets.has(id))];
     // Return arrows do not constrain PrettyAD's forward rank; keep their semantic direction.
@@ -477,8 +480,7 @@
       const row = rows.get(r);
       const h = Math.max(...row.map((n) => n.h));
       const widths = row.map(n => nodeExtent(n).l + nodeExtent(n).r);
-      const gaps = row.slice(1).map(() => COL);
-      const starts = core.centeredStarts(widths, gaps, 0, 0);
+      const starts = core.centeredStarts(widths, COL, 0, 0);
       row.forEach((n, i) => { n.x = starts[i] + nodeExtent(n).l; n.y = y + h / 2; });
       y += h + GAP + GUARD_ROOM;
     }

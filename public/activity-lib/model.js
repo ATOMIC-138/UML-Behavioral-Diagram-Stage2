@@ -294,10 +294,10 @@
    *  - Partially positioned               -> only the missing nodes are placed
    *  - Pure logical data                  -> smart initial layout
    */
-  function prepare(input, layoutOptions) {
+  function prepare(input, layoutOptions, restoreEmpty = false) {
     const { doc, warnings } = normalize(input);
     let mode;
-    if (hasLayout(doc)) {
+    if (hasLayout(doc) || (restoreEmpty && doc.nodes.length === 0)) {
       mode = 'restored';
       doc.nodes.forEach(n => {
         if (!(n.width > 0 && n.height > 0)) Object.assign(n, AL.nodeSize(n, true));

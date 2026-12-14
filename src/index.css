@@ -413,6 +413,7 @@ button:disabled {
 
 .diagram-tabs {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
 }
@@ -431,7 +432,7 @@ button:disabled {
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 
-@media (max-width: 1390px) {
+@media (max-width: 1860px) {
   .app-header .diagram-tabs {
     order: 1;
     width: 100%;

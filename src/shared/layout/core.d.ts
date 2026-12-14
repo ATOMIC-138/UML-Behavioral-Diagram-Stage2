@@ -12,8 +12,8 @@ export function visitPermutations<T>(items: readonly T[], visit: (items: readonl
 export function containsInterior(point: Point, box: Rect, padding?: number, epsilon?: number): boolean;
 export function expandRect(box: Rect, padding: number, topPadding?: number): Rect;
 export function unionRect(a: Rect, b: Rect): Rect;
-export function packedSpan(sizes: readonly number[], gaps: readonly number[]): number;
-export function centeredStarts(sizes: readonly number[], gaps: readonly number[], origin: number, available: number): number[];
+export function packedSpan(sizes: readonly number[], gaps: number | readonly number[]): number;
+export function centeredStarts(sizes: readonly number[], gaps: number | readonly number[], origin: number, available: number): number[];
 export function centerDistance(firstSize: number, secondSize: number, gap: number): number;
 export class MinHeap<T> {
   size(): number;

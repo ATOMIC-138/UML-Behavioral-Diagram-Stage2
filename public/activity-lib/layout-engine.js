@@ -723,7 +723,7 @@
               if (!incident[e].length) continue;
               const lo = i ? x[arr[i - 1]] + core.centerDistance(el[arr[i - 1]].w, el[e].w, gapBetween(arr[i - 1], e))
                            : laneLeft[li] + opt.lanePadding + el[e].w / 2;
-              const hi = i < arr.length - 1 ? x[arr[i + 1]] - (el[arr[i + 1]].w + el[e].w) / 2 - gapBetween(e, arr[i + 1])
+              const hi = i < arr.length - 1 ? x[arr[i + 1]] - core.centerDistance(el[arr[i + 1]].w, el[e].w, gapBetween(e, arr[i + 1]))
                            : laneLeft[li] + laneWidth[li] - opt.lanePadding - el[e].w / 2;
               const score = d => {
                 let s = 0;
@@ -750,7 +750,7 @@
       const l = el[e].layer, li = el[e].lane, arr = groups[l][li], i = arr.indexOf(e);
       const lo = i ? x[arr[i - 1]] + core.centerDistance(el[arr[i - 1]].w, el[e].w, gapBetween(arr[i - 1], e))
                    : laneLeft[li] + opt.lanePadding + el[e].w / 2;
-      const hi = i < arr.length - 1 ? x[arr[i + 1]] - (el[arr[i + 1]].w + el[e].w) / 2 - gapBetween(e, arr[i + 1])
+      const hi = i < arr.length - 1 ? x[arr[i + 1]] - core.centerDistance(el[arr[i + 1]].w, el[e].w, gapBetween(e, arr[i + 1]))
                    : laneLeft[li] + laneWidth[li] - opt.lanePadding - el[e].w / 2;
       return [lo, hi];
     };

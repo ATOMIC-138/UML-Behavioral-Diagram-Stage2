@@ -127,13 +127,12 @@ export function layoutLayers(
   const horizontal = settings.direction === 'LR';
   const depth = (item: Vertex) => horizontal ? item.width : item.height;
   const breadth = (item: Vertex) => horizontal ? item.height : item.width;
-  const gapsFor = (layer: Vertex[]) => layer.slice(1).map(() => settings.nodeSpacing);
-  const layerBreadths = layers.map(layer => packedSpan(layer.map(breadth), gapsFor(layer)));
+  const layerBreadths = layers.map(layer => packedSpan(layer.map(breadth), settings.nodeSpacing));
   const widest = layerBreadths.reduce((max, size) => Math.max(max, size), 0);
   let primary = 0;
   layers.forEach(layer => {
     const thickness = layer.reduce((max, item) => Math.max(max, depth(item)), 0);
-    const starts = centeredStarts(layer.map(breadth), gapsFor(layer), 0, widest);
+    const starts = centeredStarts(layer.map(breadth), settings.nodeSpacing, 0, widest);
     for (const [index, item] of layer.entries()) {
       const secondary = starts[index];
       const start = primary + (thickness - depth(item)) / 2;

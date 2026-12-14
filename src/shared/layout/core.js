@@ -24,8 +24,9 @@ export function findFeedbackEdges(nodeIds, edges) {
 }
 
 // IDs are supplied in the caller's preferred topological tie-break order.
-export function rankDag(ids, edges) {
-  const ranks = new Map(ids.map(id => [id, 0]));
+export function rankDag(nodeIds, edges) {
+  const ranks = new Map(nodeIds.map(id => [id, 0]));
+  const ids = [...ranks.keys()];
   const predecessors = new Map(ids.map(id => [id, []]));
   const successors = new Map(ids.map(id => [id, []]));
   for (const {source, target} of edges) {
@@ -48,7 +49,7 @@ export function rankDag(ids, edges) {
 
 // Fenwick inversion count; edges sharing either endpoint never cross.
 export function countLayerCrossings(targetPositionsBySource, lowerSize) {
-  const tree = new Array(lowerSize + 1).fill(0);
+  const tree = new Int32Array(lowerSize + 1);
   let total = 0, seen = 0;
   for (const positions of targetPositionsBySource) {
     for (const p of positions) {
@@ -106,8 +107,12 @@ export function unionRect(a, b) {
 }
 
 // Size-aware one-dimensional placement; caller supplies diagram-specific gaps.
+function gapAt(gaps, i) {
+  return typeof gaps === 'number' ? gaps : (gaps[i] ?? 0);
+}
+
 export function packedSpan(sizes, gaps) {
-  return sizes.reduce((total, size, i) => total + size + (i ? gaps[i - 1] : 0), 0);
+  return sizes.reduce((total, size, i) => total + size + (i ? gapAt(gaps, i - 1) : 0), 0);
 }
 
 export function centeredStarts(sizes, gaps, origin, available) {
@@ -115,7 +120,7 @@ export function centeredStarts(sizes, gaps, origin, available) {
   return sizes.map((size, i) => {
     const start = position;
     position += size;
-    if (i < gaps.length) position += gaps[i];
+    if (i + 1 < sizes.length) position += gapAt(gaps, i);
     return start;
   });
 }

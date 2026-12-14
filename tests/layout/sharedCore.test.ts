@@ -64,3 +64,17 @@ it('handles empty graphs and deep cyclic chains without recursive traversal', ()
   expect(() => rankDag(ids, edges)).toThrow('acyclic');
   expect(rankDag(ids, edges.slice(0, -1)).ranks.get(ids.length - 1)).toBe(ids.length - 1);
 });
+
+it('ranks each node once even if a source ID occurs twice', () => {
+  const result = rankDag(['a', 'a', 'b'], [{ source: 'a', target: 'b' }]);
+  expect(result.order).toEqual(['a', 'b']);
+  expect(result.ranks.get('b')).toBe(1);
+});
+
+it('supports uniform spacing and defaults missing gaps to zero', () => {
+  const sizes = [10, 20, 30];
+  expect(packedSpan(sizes, 5)).toBe(70);
+  expect(centeredStarts(sizes, 5, 0, 70)).toEqual([0, 15, 40]);
+  expect(packedSpan(sizes, [5])).toBe(65);
+  expect(centeredStarts(sizes, [5], 0, 65)).toEqual([0, 15, 35]);
+});

@@ -13,8 +13,8 @@ import sixEleven from '../../src/sequence/shared/six-eleven.json';
 import { detectDiagramKind } from '../../src/shared/diagramContract';
 
 describe('Stage 2 Sequence integration (Groups J&K ce23186)', () => {
-  it('bundles all 7 built-in demos (including 3 Pretty Sequence presets) without runtime fetch', () => {
-    expect(BUILTIN_DEMOS).toHaveLength(7);
+  it('bundles all 8 built-in demos (including 3 Pretty Sequence presets) without runtime fetch', () => {
+    expect(BUILTIN_DEMOS).toHaveLength(8);
     for (const demo of BUILTIN_DEMOS) {
       const laidOut = computeInitialLayout(demo.raw);
       expect(laidOut.lifelines.length).toBeGreaterThan(0);
@@ -38,6 +38,28 @@ describe('Stage 2 Sequence integration (Groups J&K ce23186)', () => {
       expect(parsed.version).toBe(1);
       expect(detectDiagramKind(parsed)).toBe('sequence');
     }
+  });
+
+  it('preserves weak sequencing, a bounded loop and its guard through the Pretty JSON import', () => {
+    const algebra = '(loop(1,*)[retry("a,b")]: i1 seq i1 strict i1 . C)';
+    const model = { ...prettyWorkflow.model, activations: [], strictDots: false };
+    const imported = parseImportedJson(JSON.stringify({ ...prettyWorkflow, algebra, model }), computeInitialLayout);
+    expect(imported.source).toBe('imported-pretty');
+    expect(imported.model.messages.map(({ interaction }) => interaction)).toEqual(['i1', 'i1', 'i1']);
+    expect(imported.model.fragments).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'loop', headerNote: '(1,*)', operands: [
+        expect.objectContaining({ guard: 'retry("a,b")' }),
+      ] }),
+      expect.objectContaining({ type: 'seq' }),
+      expect.objectContaining({ type: 'strict' }),
+    ]));
+    expect(JSON.parse(serializeLayout(imported.model)).meta.source).toBe(algebra);
+  });
+
+  it('returns parser errors to the Pretty JSON import with the original character offset', () => {
+    const input = JSON.stringify({ ...prettyWorkflow, algebra: 'i1 .\n  )' });
+    expect(() => parseImportedJson(input, computeInitialLayout)).toThrow(/after '\.'/);
+    expect(() => parseImportedJson(input, computeInitialLayout)).toThrow(/at character 8$/);
   });
 
   it('preserves endpoints, nested frame enclosure, and JSON round-trip on Six-Lifeline Editing Demo', () => {
@@ -94,7 +116,7 @@ describe('Stage 2 Sequence integration (Groups J&K ce23186)', () => {
     expect(reloaded.model.fragments).toEqual(afterDragMsg.fragments);
   });
 
-  it('prevents text/tab overlaps across all 7 built-in sequence demos (nested tabs, headerNotes, guards, and dividers)', () => {
+  it('prevents text/tab overlaps across all 8 built-in sequence demos (nested tabs, headerNotes, guards, and dividers)', () => {
     for (const demo of BUILTIN_DEMOS) {
       const laidOut = computeInitialLayout(demo.raw);
       const showFrame = laidOut.showFrame !== false;

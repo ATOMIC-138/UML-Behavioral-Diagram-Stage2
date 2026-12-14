@@ -1,0 +1,129 @@
+.ibd-canvas {
+  color: #26374a;
+  touch-action: none;
+}
+
+.ibd-canvas.mode-part,
+.ibd-canvas.mode-connector {
+  cursor: crosshair;
+}
+
+.ibd-frame {
+  fill: #f8fafc;
+}
+
+.ibd-frame,
+.ibd-heading,
+.ibd-outline {
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.ibd-heading {
+  fill: none;
+}
+
+.ibd-title,
+.ibd-part-label,
+.ibd-label {
+  fill: currentColor;
+  pointer-events: none;
+}
+
+.ibd-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ibd-part-label {
+  font-size: 15px;
+}
+
+.ibd-label {
+  font-size: 12px;
+  stroke: #f8fafc;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+}
+
+.ibd-part-box,
+.ibd-port-box {
+  fill: white;
+}
+
+.ibd-connector-hit {
+  stroke: transparent;
+  stroke-width: 14;
+  vector-effect: non-scaling-stroke;
+}
+
+.ibd-port-hit {
+  fill: transparent;
+}
+
+.ibd-canvas.mode-select .ibd-part {
+  cursor: move;
+}
+
+.ibd-canvas.mode-select :is(.ibd-port, .ibd-connector) {
+  cursor: pointer;
+}
+
+.ibd-canvas [role='button']:is([aria-pressed='true'], :focus-visible) .ibd-outline {
+  stroke: #2563eb;
+  stroke-width: 2.5;
+}
+
+.ibd-workspace .toolbar-group {
+  flex-wrap: wrap;
+}
+
+.ibd-inspector {
+  padding: 0.9rem;
+  overflow: auto;
+}
+
+.ibd-inspector h2 {
+  margin: 0 0 0.7rem;
+  font-size: 1rem;
+}
+
+.ibd-inspector h2:not(:first-child) {
+  margin-top: 1.15rem;
+}
+
+.ibd-inspector label {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.ibd-inspector :is(input, select) {
+  min-width: 0;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: white;
+  color: #111827;
+  font: inherit;
+}
+
+.ibd-delete {
+  display: block;
+  margin-top: 0.75rem;
+}
+
+@media (max-width: 660px) {
+  .ibd-workspace .app-main {
+    flex-direction: column;
+  }
+
+  .ibd-workspace .ibd-inspector {
+    width: 100%;
+    max-height: 30vh;
+    border-left: 0;
+    border-top: 1px solid #e5e7eb;
+  }
+}

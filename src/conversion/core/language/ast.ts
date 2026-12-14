@@ -48,9 +48,10 @@ export interface ReferenceNode extends AstNodeBase {
   targetSpan: SourceSpan;
 }
 
-export interface SequenceNode extends AstNodeBase {
+export interface SequenceNode<Node = ExpressionNode> extends AstNodeBase {
   kind: "Sequence";
-  elements: ExpressionNode[];
+  elements: Node[];
+  connectors?: Array<"." | "strict">;
 }
 
 /** SD weak sequencing: ordering is constrained per participating lifeline. */
@@ -59,33 +60,35 @@ export interface WeakSequenceNode extends AstNodeBase {
   interactions: Array<InteractionNode | AugmentedInteractionNode>;
 }
 
-export interface ContinuationChainNode extends AstNodeBase {
+export interface ContinuationChainNode<Node = ExpressionNode> extends AstNodeBase {
   kind: "ContinuationChain";
-  elements: ExpressionNode[];
+  elements: Node[];
 }
 
-export interface AlternativeNode extends AstNodeBase {
+export interface AlternativeNode<Node = ExpressionNode> extends AstNodeBase {
   kind: "Alternative";
-  branches: ExpressionNode[];
+  branches: Node[];
+  guards?: string[];
 }
 
-export interface ParallelNode extends AstNodeBase {
+export interface ParallelNode<Node = ExpressionNode> extends AstNodeBase {
   kind: "Parallel";
-  branches: ExpressionNode[];
+  branches: Node[];
 }
 
-export interface ForkNode extends AstNodeBase {
+export interface ForkNode<Node = ExpressionNode> extends AstNodeBase {
   kind: "Fork";
-  branches: ExpressionNode[];
+  branches: Node[];
 }
 
 export interface JoinNode extends AstNodeBase {
   kind: "Join";
+  condition?: string;
 }
 
-export interface ParenthesizedNode extends AstNodeBase {
+export interface ParenthesizedNode<Node = ExpressionNode> extends AstNodeBase {
   kind: "Parenthesized";
-  expression: ExpressionNode;
+  expression: Node;
 }
 
 export type RegionAttribute =
@@ -116,13 +119,14 @@ export type CombinedFragmentOperator =
   | "consider"
   | "loop";
 
-export interface CombinedFragmentNode extends AstNodeBase {
+export interface CombinedFragmentNode<Node = ExpressionNode> extends AstNodeBase {
   kind: "CombinedFragment";
   operator: CombinedFragmentOperator;
   guard?: string;
   interactions?: string[];
+  bounds?: { min?: string; max: string };
   traceClassification?: "negative" | "asserted";
-  expression: ExpressionNode;
+  expression: Node;
 }
 
 export interface InterruptHandlerNode {
@@ -138,21 +142,34 @@ export interface InterruptRegionNode extends AstNodeBase {
   body: ExpressionNode;
 }
 
-export type ExpressionNode =
+export type AtomicExpressionNode =
   | InteractionNode
-  | AugmentedInteractionNode
   | ContinuationNode
   | TerminalNode
   | ReferenceNode
-  | SequenceNode
   | WeakSequenceNode
+  | JoinNode;
+
+export type CommonExpressionNode<Node> =
+  | AtomicExpressionNode
+  | SequenceNode<Node>
+  | ContinuationChainNode<Node>
+  | AlternativeNode<Node>
+  | ParallelNode<Node>
+  | ForkNode<Node>
+  | CombinedFragmentNode<Node>
+  | ParenthesizedNode<Node>;
+
+export type ExpressionNode =
+  | AtomicExpressionNode
+  | SequenceNode
   | ContinuationChainNode
   | AlternativeNode
   | ParallelNode
   | ForkNode
-  | JoinNode
+  | CombinedFragmentNode
+  | ParenthesizedNode
+  | AugmentedInteractionNode
   | RegionNode
   | PseudostateNode
-  | CombinedFragmentNode
-  | InterruptRegionNode
-  | ParenthesizedNode;
+  | InterruptRegionNode;

@@ -1,5 +1,5 @@
 # Consolidation of Automatic Layout Algorithms
-**KN Group · Task 2 · UML Behavioral Diagram Studio, Stage 2**  
+**KN Group · Task 2 · UML Behavioral Diagram Studio, Stage 2**
 12 December 2026
 
 ## 1. Objective and outcome
@@ -62,7 +62,6 @@ The table reports representative fixtures. Each timing run used five warm-up rou
 
 SD crossing and overlap metrics are not directly comparable because messages intentionally cross lifelines and fragments intentionally contain elements. Its ordering cost remained 24. SMD and AD area values use native metric bounds; SD uses the rendered SVG bounds. These measurements show retained layout quality on the chosen cases, not universal quality or efficiency gains.
 
-Representative screenshots: [SMD before](evidence/smd-before.png) / [after](evidence/smd-after.png); [AD before](evidence/ad-before.png) / [after](evidence/ad-after.png); [SD before](evidence/sd-0-before.png) / [after](evidence/sd-0-after.png). All 18 screenshots are in [evidence/](evidence/).
 
 ## 6. Limitations and integration boundary
 
@@ -70,28 +69,10 @@ The AD representative case took 0.1762 ms longer (approximately 35.7%); the smal
 
 Hierarchy interfaces and existing membership rules were preserved. The 23 hierarchy checks passed, but direct coordination with Task 3 was not performed; cross-group interface compatibility after future changes remains unverified. This is an outstanding element of the assignment requirement, not a completed coordination activity.
 
-## 7. Reproduction and submission
+## 7. Reproduction
 
-Repository: https://github.com/Yeargao/UML-Behavioral-Diagram-Stage2  
-Submission branch: `kn/layout-consolidation`  
-Verification PR: https://github.com/Yeargao/UML-Behavioral-Diagram-Stage2/pull/1 (merged internally)  
-Verified code/evidence commit: `c09ed1686dbc55533874767e3bbcfb4866c4dab8`  
-Verification head: `67cf032bea3c0ec4248d58d1bf36289f88a0e9a8`  
-Internal merge commit: `ce4f72ae9aca5bdfede7e2a7b503ae728b3a71d7` (identical Git tree to verification head)
-
-From a checkout of the submission branch:
-
-```sh
-npm ci
-npm run typecheck
-npm test
-npm run build
-git worktree add --detach ../kn-baseline fb863a23c889b526361fe18676b678b5d6852847
-node scripts/compare_kn_layout.mjs ../kn-baseline --benchmark
-```
-
-For browser comparisons, install baseline dependencies, run candidate Vite on port 5173 and baseline on 5174, and run `python scripts/kn_browser.py` with Python Playwright and system Chromium. See [REPORT.md](REPORT.md) for environment details, additional regression commands, and the chronological development and verification log.
+Run npm ci, npm test and npm run build from the repository root. The measurements above describe the original Task 2 comparison against fb863a2. The current automated suite covers the merged parser and layout code, including cyclic PrettyAD inputs with missing edge IDs.
 
 ## 8. Conclusion
 
-The shared library consolidates genuinely duplicated layout computations while maintaining specialized UML behavior. The tested cases show preserved geometry, semantics and existing editing capabilities. The internal integration is complete and the submission branch is prepared for course delivery. The upstream repository and fork main have not been modified, and no external deployment or submission has been performed.
+The shared library consolidates genuinely duplicated layout computations while maintaining specialized UML behavior. The tested cases show preserved geometry, semantics and existing editing capabilities.

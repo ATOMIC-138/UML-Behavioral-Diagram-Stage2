@@ -29,7 +29,7 @@ export class ReferenceRegistry {
       `smd:reference-registry:${encodeURIComponent(modelId.trim())}`;
   }
 
-  private validateName(name: string): string {
+  private static normalizeName(name: unknown): string {
     if (typeof name !== 'string' || !name.trim()) {
       throw new Error('Reference name must not be empty.');
     }
@@ -37,7 +37,7 @@ export class ReferenceRegistry {
     return name.trim();
   }
 
-  private validateDefinition(processAlgebra: string): string {
+  private static normalizeDefinition(processAlgebra: unknown): string {
     if (
       typeof processAlgebra !== 'string' ||
       !processAlgebra.trim()
@@ -47,6 +47,28 @@ export class ReferenceRegistry {
 
     // Preserve the original expression; parsing belongs to the existing parser.
     return processAlgebra;
+  }
+
+  static validateDefinitions(entries: unknown): ProcessDefinition[] {
+    if (!Array.isArray(entries)) throw new Error('Invalid project reference definitions.');
+    const names = new Set<string>();
+    return entries.map((entry) => {
+      if (!entry || typeof entry !== 'object') throw new Error('Invalid project reference definition.');
+      const candidate = entry as { name?: unknown; processAlgebra?: unknown };
+      const name = ReferenceRegistry.normalizeName(candidate.name);
+      const processAlgebra = ReferenceRegistry.normalizeDefinition(candidate.processAlgebra);
+      if (names.has(name)) throw new Error(`Duplicate reference name "${name}".`);
+      names.add(name);
+      return { name, processAlgebra };
+    });
+  }
+
+  private validateName(name: string): string {
+    return ReferenceRegistry.normalizeName(name);
+  }
+
+  private validateDefinition(processAlgebra: string): string {
+    return ReferenceRegistry.normalizeDefinition(processAlgebra);
   }
 
   private read(): RegistryData {
@@ -129,6 +151,12 @@ export class ReferenceRegistry {
 
   list(): ProcessDefinition[] {
     return this.read().definitions;
+  }
+
+  replaceAll(entries: unknown): ProcessDefinition[] {
+    const definitions = ReferenceRegistry.validateDefinitions(entries);
+    this.write({ schemaVersion: '1.0', definitions });
+    return definitions;
   }
 
   resolve(name: string): ProcessDefinition {

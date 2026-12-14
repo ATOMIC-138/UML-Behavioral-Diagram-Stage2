@@ -95,7 +95,18 @@ export function BlockDefinitionWorkspace({ ref, isActive }: Props) {
     [replaceDocument],
   );
 
-  useImperativeHandle(ref, () => ({ importJsonText, fitToView }), [importJsonText, fitToView]);
+  useImperativeHandle(ref, () => ({
+    importJsonText, fitToView,
+    exportProjectSnapshot: () => structuredClone(doc) as unknown as Record<string, unknown>,
+    prepareProjectSnapshot(snapshot) {
+      const next = readBlockDefinition(JSON.stringify(snapshot));
+      return () => {
+        openRequest.current++;
+        replaceDocument(next);
+        setNotice('BDD restored from project.');
+      };
+    },
+  }), [doc, importJsonText, fitToView, replaceDocument]);
 
   const deleteSelected = useCallback(() => {
     if (!selection || gesture.current) return;
