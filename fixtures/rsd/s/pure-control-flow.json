@@ -1,0 +1,18 @@
+{
+  "name": "FlowBoundary",
+  "source": "FlowBoundary = ((guard[ready], -, behavior[i1]) . C) alt ((guard[retry], -, behavior[i2]) . C) >> fork(i3 . C, i4 . C) >> join >> (i5 . C)",
+  "context": {
+    "participants": [
+      { "id": "Controller", "label": "Controller" },
+      { "id": "WorkerA", "label": "Worker A" },
+      { "id": "WorkerB", "label": "Worker B" }
+    ],
+    "interactions": {
+      "i1": { "label": "Check readiness", "from": "Controller", "to": "WorkerA" },
+      "i2": { "label": "Retry check", "from": "Controller", "to": "WorkerA" },
+      "i3": { "label": "Start A", "from": "Controller", "to": "WorkerA" },
+      "i4": { "label": "Start B", "from": "Controller", "to": "WorkerB" },
+      "i5": { "label": "Finish once", "from": "WorkerA", "to": "Controller" }
+    }
+  }
+}

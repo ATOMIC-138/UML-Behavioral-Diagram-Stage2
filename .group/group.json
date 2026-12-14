@@ -1,0 +1,13 @@
+{
+  "protocol_version": "0.1",
+  "group_id": "RSD",
+  "canonical_branch": "integration",
+  "assignment_file": "TASK7.md",
+  "remote": "origin",
+  "validation_commands": [
+    [
+      "{python}",
+      "scripts/run_checks.py"
+    ]
+  ]
+}

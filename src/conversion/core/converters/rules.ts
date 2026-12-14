@@ -1,11 +1,11 @@
 import type { DiagramType } from "../shared/types";
-import type { CapabilityConstruct } from "./capabilities";
+import type { ProcessNode } from "./conversion-model";
 
 export interface ConversionRule {
   id: string;
   source: DiagramType | "*";
   target: DiagramType | "*";
-  construct: CapabilityConstruct;
+  construct: ProcessNode["kind"];
   action: "preserve" | "transform" | "unsupported";
   description: string;
 }
