@@ -576,7 +576,7 @@ function updateVertex(
   return resized ? settle(backend.moveNode(updated, nodeId, x, y), doc) : updated;
 }
 
-export type EdgePatch = Partial<Pick<TransitionEdge, 'label' | 'triggers' | 'guard' | 'effect' | 'sourceText'>>;
+export type EdgePatch = Partial<Pick<TransitionEdge, 'label' | 'triggers' | 'guard' | 'effect' | 'sourceText' | 'sharedInteractionId'>>;
 
 export function updateEdge(doc: StateMachineDocument, edgeId: string, patch: EdgePatch): StateMachineDocument {
   // Imported wording (`sourceText`) wins over the parts, so editing a part retires it.

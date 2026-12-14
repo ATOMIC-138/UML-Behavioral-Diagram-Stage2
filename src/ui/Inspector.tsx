@@ -1,5 +1,6 @@
 /** Property editor for the selected vertex, transition or region. Edits apply as you type. */
 import { useState } from 'react';
+import { SharedInteractionField } from './SharedInteractionField';
 import { addOrthogonalRegion, updateEdge, updateNode, updateRegion, type ElementKind } from '../editor/editorActions';
 import type { Selection } from '../editor/useDiagramInteraction';
 import type {
@@ -272,6 +273,7 @@ function TransitionForm({
           <p className="hint">匯入時的原文，優先顯示；修改 Triggers、Guard 或 Effect 會取代它。</p>
         </>
       )}
+      <SharedInteractionField key={edge.id} kind="state-machine" element={{ ...edge, interaction: typeof edge.interaction === "string" ? edge.interaction : undefined }} onLink={(sharedInteractionId) => set({ sharedInteractionId })} onApplyName={(label) => set({ label })} />
       <DeleteButton onDelete={onDelete} kind="edge" id={edge.id} label="刪除此轉移" />
     </>
   );

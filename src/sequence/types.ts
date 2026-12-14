@@ -9,6 +9,7 @@ export interface SequenceLifeline {
 
 export interface SequenceMessage {
   id: string;
+  sharedInteractionId?: string;
   interaction: string;
   label?: string;
   sender: string;

@@ -821,6 +821,20 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="btn-row"><button data-cmd="lane-left">◀ 左移</button><button data-cmd="lane-right">右移 ▶</button><button class="danger" data-cmd="delete">刪除泳道</button></div>`;
     }
     box.innerHTML = h;
+    if (s && s.kind === 'node' && opts.mountInteractionEditor) {
+      const node = M.nodeById(doc, s.id);
+      if (node && ['action', 'call', 'accept', 'acceptTime', 'send', 'raise'].includes(node.type)) {
+        opts.mountInteractionEditor(box, { kind: 'activity', element: node, onLink(id) {
+          // Metadata-only change: do not resize nodes or reroute manually edited edges.
+          mutate(() => { if (id) node.sharedInteractionId = id; else delete node.sharedInteractionId; }, { keepState: true });
+        }, onApplyName(name) {
+          // Explicit native label edit uses the existing resize/routing mechanism.
+          mutate(() => M.updateNode(state.doc, node.id, { label: name }));
+          const labelField = $('#props [data-field="label"]');
+          if (labelField) labelField.value = name;
+        }});
+      }
+    }
   }
 
   /** Refresh numeric fields (positions change while dragging) without rebuilding the panel. */

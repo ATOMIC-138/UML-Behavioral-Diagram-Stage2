@@ -51,6 +51,7 @@ function transition(raw: RecordValue): Omit<InternalTransition, 'id'> {
 }
 export function edgeFields(raw: RecordValue): Partial<TransitionEdge> {
   const out: Partial<TransitionEdge> = transition(raw);
+  if (raw.sharedInteractionId !== undefined) out.sharedInteractionId = id(raw.sharedInteractionId, 'sharedInteractionId');
   if (raw.labelOffset !== undefined) out.labelOffset = point(raw.labelOffset, 'labelOffset');
   Object.assign(out, transitionLabelFields(raw));
   return out;

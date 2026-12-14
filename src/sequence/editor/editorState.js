@@ -533,7 +533,7 @@ export function deleteLifeline(model, lifelineId) {
  */
 export function addMessage(
   model,
-  { id, interaction, label, sender = "", receiver = "", type = "synchronous", guard, y }
+  { id, interaction, label, sender = "", receiver = "", type = "synchronous", guard, y, sharedInteractionId }
 ) {
   const next = cloneModel(model);
   const existingIds = new Set(next.messages.map((m) => m.id));
@@ -554,6 +554,7 @@ export function addMessage(
   const message = {
     id: msgId,
     interaction: finalInteraction,
+    ...(sharedInteractionId ? { sharedInteractionId } : {}),
     sender: type === "found" ? "" : sender,
     receiver: type === "lost" ? "" : type === "self" ? sender : receiver,
     y: finalY,
@@ -574,6 +575,10 @@ export function updateMessage(model, messageId, patch = {}) {
   const msg = next.messages.find((m) => m.id === messageId);
   if (!msg) return next;
 
+  if (Object.hasOwn(patch, "sharedInteractionId")) {
+    if (patch.sharedInteractionId) msg.sharedInteractionId = patch.sharedInteractionId;
+    else delete msg.sharedInteractionId;
+  }
   if (patch.type !== undefined) msg.type = patch.type;
   if (patch.interaction !== undefined && String(patch.interaction).trim()) {
     msg.interaction = String(patch.interaction).trim();

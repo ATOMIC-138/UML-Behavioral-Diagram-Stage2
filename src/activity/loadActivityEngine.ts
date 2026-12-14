@@ -9,8 +9,10 @@ import { publishActivityHierarchyBridge } from '../shared/hierarchy/adapters/act
 import { shareActivityNodeEdit } from '../shared/interaction/diagrams';
 import type { ActivityInteractionEditRequest } from '../ui/useInteractionEditors';
 import { installActivityParser } from './processAlgebra';
+import type { mountInteractionEditor } from '../shared/interactionEditor.js';
 
 export interface ActivityEditorOptions {
+  mountInteractionEditor?: typeof mountInteractionEditor;
   isActive?: () => boolean;
   /** Edit a node in the shared interaction editor (Task 4); adds "Edit Interaction" to the node panel. */
   editInteraction?: (request: ActivityInteractionEditRequest) => void;

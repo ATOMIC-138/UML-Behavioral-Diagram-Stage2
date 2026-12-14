@@ -304,6 +304,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
     const positioned = {
       id: msg.id,
       interaction: msg.interaction,
+      ...(msg.sharedInteractionId ? { sharedInteractionId: msg.sharedInteractionId } : {}),
       sender: msg.sender ?? "",
       receiver: msg.receiver ?? "",
       y: curY,

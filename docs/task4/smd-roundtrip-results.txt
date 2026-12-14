@@ -1,0 +1,1 @@
+PASS: SMD link / exact saved round trip / unlink preserve native fields and geometry

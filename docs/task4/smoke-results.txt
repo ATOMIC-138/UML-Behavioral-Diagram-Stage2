@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: single definition, three explicit references, reload from storage
+ok 1 - single definition, three explicit references, reload from storage
+  ---
+  duration_ms: 8.88728
+  type: 'test'
+  ...
+# Subtest: same name does not imply identity; old fields are suggestions only
+ok 2 - same name does not imply identity; old fields are suggestions only
+  ---
+  duration_ms: 0.333877
+  type: 'test'
+  ...
+# Subtest: catalog export/import, conflicting IDs and stale writes rejected
+ok 3 - catalog export/import, conflicting IDs and stale writes rejected
+  ---
+  duration_ms: 0.795112
+  type: 'test'
+  ...
+# Subtest: invalid/corrupt storage never overwritten and failed save leaves store unchanged
+ok 4 - invalid/corrupt storage never overwritten and failed save leaves store unchanged
+  ---
+  duration_ms: 0.765046
+  type: 'test'
+  ...
+# Subtest: SD reference survives layout, editing and saved JSON without relayout
+ok 5 - SD reference survives layout, editing and saved JSON without relayout
+  ---
+  duration_ms: 3.361889
+  type: 'test'
+  ...
+# Subtest: AD actual browser model preserves reference on normalize, automatic layout, serialize and reopen
+ok 6 - AD actual browser model preserves reference on normalize, automatic layout, serialize and reopen
+  ---
+  duration_ms: 31.220674
+  type: 'test'
+  ...
+# Subtest: shared editor is mounted from all three original editing surfaces
+ok 7 - shared editor is mounted from all three original editing surfaces
+  ---
+  duration_ms: 3.137219
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 216.424899

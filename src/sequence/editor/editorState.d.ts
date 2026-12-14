@@ -1,4 +1,4 @@
-import type { SequenceLayoutModel } from '../types';
+import type { SequenceLayoutModel, SequenceMessage } from '../types';
 
 export function cloneModel(model: SequenceLayoutModel): SequenceLayoutModel;
 export function moveLifeline(model: SequenceLayoutModel, lifelineId: string, newX: number): SequenceLayoutModel;
@@ -25,3 +25,5 @@ export function deleteMessage(model: SequenceLayoutModel, messageId: string): Se
 export function deleteLifeline(model: SequenceLayoutModel, lifelineId: string): SequenceLayoutModel;
 
 export function deleteUserFragment(model: SequenceLayoutModel, fragmentId: string): SequenceLayoutModel;
+export function addMessage(model: SequenceLayoutModel, spec: Partial<SequenceMessage>): { model: SequenceLayoutModel; message: SequenceMessage };
+export function updateMessage(model: SequenceLayoutModel, messageId: string, patch: Partial<SequenceMessage>): SequenceLayoutModel;

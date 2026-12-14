@@ -78,6 +78,8 @@ export interface StateNode {
 
 export interface TransitionEdge extends TransitionLabelFields {
   id: string;
+  /** Explicit reference to the Task 4 common interaction catalog. */
+  sharedInteractionId?: string;
   source: string;
   target: string;
   label?: string;
@@ -144,7 +146,7 @@ export interface ExternalNodeInput
   height?: number;
 }
 
-export interface ExternalEdgeInput extends Pick<TransitionEdge, 'triggers' | 'guard' | 'effect' | 'sourceText' | 'sourceInteractionId' | 'labelOffset'>, TransitionLabelFields {
+export interface ExternalEdgeInput extends Pick<TransitionEdge, 'triggers' | 'guard' | 'effect' | 'sourceText' | 'sourceInteractionId' | 'labelOffset' | 'sharedInteractionId'>, TransitionLabelFields {
   id?: string;
   source: string;
   target: string;

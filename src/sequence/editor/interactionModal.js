@@ -7,6 +7,8 @@
  *  - Editing UML interaction references (`ref`)
  */
 
+import { mountInteractionEditor } from "../../shared/interactionEditor.js";
+
 const MESSAGE_TYPE_OPTIONS = [
   { value: "synchronous", label: "Synchronous call (solid + filled arrow)" },
   { value: "asynchronous", label: "Asynchronous call (solid + open arrow)" },
@@ -452,6 +454,7 @@ export function createElementModal(containerEl) {
     let receiverSelect;
     let labelInput;
     let guardInput;
+    let sharedInteractionId = message?.sharedInteractionId;
 
     openForm({
       title: isEdit ? `Edit Message (${message.id})` : "Add UML Message",
@@ -488,6 +491,11 @@ export function createElementModal(containerEl) {
           makeField("Label / interaction", labelInput),
           makeField("Guard condition (optional)", guardInput)
         );
+        mountInteractionEditor(container, {
+          kind: "sequence", element: message || { sender: defaultSender, receiver: defaultReceiver },
+          onLink(id) { sharedInteractionId = id; },
+          onApplyName(name) { labelInput.value = name; },
+        });
         return labelInput;
       },
       onSubmit() {
@@ -511,6 +519,7 @@ export function createElementModal(containerEl) {
           sender,
           receiver,
           interaction: message?.interaction || label || "msg",
+          sharedInteractionId,
           label,
           guard,
         });

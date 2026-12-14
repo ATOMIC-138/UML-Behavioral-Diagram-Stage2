@@ -5,6 +5,7 @@ import { readProcessAlgebra } from '../conversion/source';
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
 import { useActivityInteractionEditor } from './useInteractionEditors';
 import './activity.css';
+import { mountInteractionEditor } from '../shared/interactionEditor.js';
 
 export interface ActivityWorkspaceProps {
   isActive?: boolean;
@@ -33,6 +34,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
           const instance = window.mountActivityEditor(rootRef.current, {
             isActive: () => isActiveRef.current,
             editInteraction: interactions.editInteraction,
+            mountInteractionEditor,
           });
           instanceRef.current = instance;
           setReady(true);

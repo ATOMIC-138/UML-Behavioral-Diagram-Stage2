@@ -1,0 +1,8 @@
+.shared-interaction-editor { border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; margin: 8px 0; font-size: 12px; color: inherit; min-width: 0; }
+.shared-interaction-editor summary { cursor: pointer; font-weight: 600; }
+.shared-interaction-editor p { overflow-wrap: anywhere; margin: 6px 0; }
+.shared-interaction-editor label { display: block; margin: 5px 0; }
+.shared-interaction-editor input, .shared-interaction-editor select { display: block; box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
+.shared-interaction-editor button { margin: 3px 3px 3px 0; }
+
+.dsd-element-modal:has(.shared-interaction-editor[open]) { max-height: 90vh; overflow-y: auto; }
