@@ -4,9 +4,9 @@
 
 本分支負責教授作業 Task 5，原始 Repository 為 [ATOMIC-138/UML-Behavioral-Diagram-Stage2](https://github.com/ATOMIC-138/UML-Behavioral-Diagram-Stage2)。比較結果與逐項驗收見 [docs/implementation-comparison.md](docs/implementation-comparison.md) 及 [docs/acceptance-matrix.md](docs/acceptance-matrix.md)。
 
-SMD 原本的 `useDiagramInteraction`/`geometry` 在 pointer drag lifecycle、世界座標移動與 anchor-preserving zoom 最完整；AD 原本的編輯器具備最廣的快捷鍵、選取與屬性面板/驗證流程；SD 保留 overflow scroll panning、UML Fragment handles 與各元素獨立的 property dialogs。共同基礎採用 SMD 的 anchor zoom/coordinate mechanics，吸收 AD 的 active-editor 與欄位焦點隔離，以及 SD 的獨立渲染/拖曳規則保留策略。
+SMD 原本的 `useDiagramInteraction`/`geometry` 在 pointer drag lifecycle、世界座標移動與 anchor-preserving zoom 最完整；AD 原本的編輯器具備最廣的快捷鍵、選取與屬性面板/驗證流程；SD 保留背景拖曳平移、UML Fragment handles 與各元素獨立的 property dialogs。共同基礎採用 SMD 的 anchor zoom/coordinate mechanics，吸收 AD 的 active-editor 與欄位焦點隔離，以及 SD 的獨立渲染/拖曳規則保留策略。
 
-`src/editor/graphicalEditingServices.ts` 現在提供共同 selection identity、zoom transform、scale clamp、pointer delta、viewport pan、keyboard listener lifecycle，以及由各圖提供 semantic/layout projections 的 `classifyEdit`。SMD 和 SD 直接匯入服務；Activity classic-script engine 由 `src/main.tsx` 暴露同一服務 API。三種 Editor 保留各自的 renderer、Selection 型別、diagram-specific drag targets、hierarchy validation 和 property widgets。三種圖都透過共享的 edit classification 區分圖形調整與行為變更，AD/SD 的 Process Algebra 來源只會在行為改變時標記為過期。
+`src/editor/graphicalEditingServices.ts` 現在提供共同 selection identity、zoom transform、scale clamp、pointer delta、viewport pan、keyboard listener lifecycle，以及由各圖提供 semantic/layout projections 的 `classifyEdit`。SMD 和 SD 直接匯入服務；Activity classic-script engine 由 `src/main.tsx` 暴露同一服務 API。SD 的 `viewport.js` 以 adapter 將 `{ zoom, panX, panY }` 轉成 `{ scale, x, y }`，透過 `zoomViewportAt`、`pointerDelta` 和 `translateViewport` 計算縮放與背景平移；仍保留 SD 專用 0.05–64 zoom limits。三種 Editor 保留各自的 renderer、Selection 型別、diagram-specific drag targets、hierarchy validation 和 property widgets。三種圖都透過共享的 edit classification 區分圖形調整與行為變更，AD/SD 的 Process Algebra 來源只會在行為改變時標記為過期。
 
 這次移除重複的 anchor zoom 計算、scale normalization、keyboard active/focus listener plumbing、pointer delta/viewport translation 和 semantic/layout 判定機制。尚未把三種圖的選取模型或屬性表單強行合併，因為 SMD/AD/SD 的元素識別、階層規則和可編輯 UML 欄位不同；比較與限制詳列於架構文件。如何啟動及測試沿用下方 `npm run dev`、`npm test`、`npm run build` 指令。
 

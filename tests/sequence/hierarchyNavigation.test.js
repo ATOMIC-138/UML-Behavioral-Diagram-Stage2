@@ -1,4 +1,4 @@
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { computeInitialLayout } from '../../src/sequence/layout/layoutEngine.js';
 import { readFileSync } from 'node:fs';
@@ -7,7 +7,8 @@ import { prepareNavigation, framePath, rootPath, frameKey, changeMode, changeDep
   displayBox, fragmentHierarchy, effectiveMode, fitContent } from '../../src/sequence/editor/hierarchyState.js';
 import { renderSequenceModel, renderModelToSvgString } from '../../src/sequence/renderer/sequenceSvgRenderer.js';
 import { createSvgRoot } from '../../src/sequence/renderer/umlPrimitives.js';
-import { zoomAt, boundaryDistance } from '../../src/sequence/editor/viewport.js';
+import { zoomAt, translateByPointer, boundaryDistance } from '../../src/sequence/editor/viewport.js';
+import * as graphicalEditingServices from '../../src/editor/graphicalEditingServices.ts';
 import { saveLayout, loadLayout, saveWindowView, loadWindowView } from '../../src/sequence/persistence/storage.js';
 
 const create = () => prepareNavigation(computeInitialLayout(HIERARCHY_DEMO));
@@ -123,6 +124,33 @@ test('pointer-centered zoom and boundary hit distances', () => {
   assert.equal(boundaryDistance({left:10,right:100,top:20,bottom:90},12,50),2);
   assert.equal(boundaryDistance({left:10,right:100,top:20,bottom:90},8,50),2);
   assert.equal(fitContent({x:0,y:0,width:100,height:100},{x:0,y:0,width:100,height:100},0.5).scale,0.5);
+});
+
+test('SD viewport adapter uses shared anchor and translation math with SD-specific limits', () => {
+  const zoomService = vi.spyOn(graphicalEditingServices, 'zoomViewportAt');
+  const deltaService = vi.spyOn(graphicalEditingServices, 'pointerDelta');
+  const translateService = vi.spyOn(graphicalEditingServices, 'translateViewport');
+  try {
+  const anchor = { x: 137, y: -42 };
+  const initial = { zoom: 2, panX: 13, panY: -27 };
+  const maxed = zoomAt(initial, anchor.x, anchor.y, 1000);
+  assert.equal(maxed.zoom, 64);
+  assert.ok(Math.abs((anchor.x - initial.panX) / initial.zoom - (anchor.x - maxed.panX) / maxed.zoom) < 1e-10);
+  assert.ok(Math.abs((anchor.y - initial.panY) / initial.zoom - (anchor.y - maxed.panY) / maxed.zoom) < 1e-10);
+  const mined = zoomAt(maxed, anchor.x, anchor.y, 0.0001);
+  assert.equal(mined.zoom, 0.05);
+  assert.ok(Math.abs((anchor.x - maxed.panX) / maxed.zoom - (anchor.x - mined.panX) / mined.zoom) < 1e-10);
+  assert.ok(Math.abs((anchor.y - maxed.panY) / maxed.zoom - (anchor.y - mined.panY) / mined.zoom) < 1e-10);
+  assert.deepEqual(translateByPointer(initial, { x: 30, y: 40 }, { x: 5, y: 55 }),
+    { zoom: 2, panX: -12, panY: -12 });
+  assert.deepEqual(zoomAt({ zoom: NaN, panX: Infinity, panY: -Infinity }, 10, 20, 2),
+    { zoom: 2, panX: -10, panY: -20 });
+  assert.deepEqual(zoomService.mock.calls[0], [{ scale: 2, x: 13, y: -27 }, anchor, 1000, { min: 0.05, max: 64 }]);
+  assert.deepEqual(deltaService.mock.calls[0], [{ x: 30, y: 40 }, { x: 5, y: 55 }]);
+  assert.deepEqual(translateService.mock.calls[0], [{ scale: 2, x: 13, y: -27 }, -25, 15]);
+  } finally {
+    vi.restoreAllMocks();
+  }
 });
 
 test('root and child window persistence are independent and restore saved layouts', () => {

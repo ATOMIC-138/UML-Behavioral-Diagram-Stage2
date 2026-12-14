@@ -197,7 +197,31 @@ try {
     assert.deepEqual(await save(), before);
   });
 
-  await scenario('SD draw Escape, editable focus and inactive draw mode', async ({ page, workspace, tab, press, save }) => {
+  await scenario('SD active Escape cancels fragment drawing without changing model', async ({ page, workspace, tab, press, save }) => {
+    await tab('Sequence Diagram');
+    const before = await save();
+    const banner = page.locator('.dsd-draw-banner');
+    await workspace.getByRole('button', { name: '+ Fragment', exact: true }).click();
+    await banner.waitFor();
+    await press('Escape');
+    await banner.waitFor({ state: 'hidden' });
+    assert.deepEqual(await save(), before);
+  });
+
+  await scenario('SD tab switch cancels fragment drawing without Escape', async ({ page, workspace, tab, save }) => {
+    await tab('Sequence Diagram');
+    const before = await save();
+    const banner = page.locator('.dsd-draw-banner');
+    await workspace.getByRole('button', { name: '+ Fragment', exact: true }).click();
+    await banner.waitFor();
+    await tab('Activity Diagram');
+    await banner.waitFor({ state: 'hidden' });
+    await tab('Sequence Diagram');
+    assert.equal(await banner.getAttribute('hidden'), '');
+    assert.deepEqual(await save(), before);
+  });
+
+  await scenario('SD editable focus protects native text and drawing mode', async ({ page, workspace, tab, press, save }) => {
     await tab('Sequence Diagram');
     const before = await save();
     const banner = page.locator('.dsd-draw-banner');
@@ -215,12 +239,6 @@ try {
     for (const key of ['Home', 'Delete', 'End', 'Backspace', 'Escape']) await press(key);
     assert.equal(await field.textContent(), 'BCD');
     assert.equal(await banner.getAttribute('hidden'), null);
-    await tab('Activity Diagram');
-    await press('Escape');
-    assert.equal(await banner.getAttribute('hidden'), null);
-    await tab('Sequence Diagram');
-    await press('Escape');
-    await banner.waitFor({ state: 'hidden' });
     assert.deepEqual(await save(), before);
   });
 

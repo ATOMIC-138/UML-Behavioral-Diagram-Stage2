@@ -36,7 +36,7 @@ import {
 import { SVG_NS, createSvgElement } from "../renderer/umlPrimitives.js";
 import { classifyEdit, registerEditorKeyboard } from "../../editor/graphicalEditingServices.ts";
 import { prepareNavigation, changeMode, changeDepth, frameCommands } from './hierarchyState.js';
-import { boundaryDistance, viewportTransform, zoomAt } from './viewport.js';
+import { boundaryDistance, translateByPointer, viewportTransform, zoomAt } from './viewport.js';
 
 /**
  * Mounts the integrated interactive UML 2.5.1 Sequence Diagram editor inside `containerEl`.
@@ -517,7 +517,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     if (!dragAction) return;
     if (dragAction.kind === 'pan') {
       const view = dragAction.view;
-      setViewport({ ...view, panX: view.panX + e.clientX - dragAction.x, panY: view.panY + e.clientY - dragAction.y });
+      setViewport(translateByPointer(view, { x: dragAction.x, y: dragAction.y }, { x: e.clientX, y: e.clientY }));
       return;
     }
     const pt = getSvgPoint(e.clientX, e.clientY, dragAction.inverse);
