@@ -1,0 +1,368 @@
+/**
+ * Shared interaction editor (Task 4): one dialog the State Machine, Sequence and Activity editors use
+ * to edit an interaction definition (src/shared/interaction). The fields the current diagram shows are
+ * listed first; the other common fields (caller, callee, operation, pre / post, behavior references…)
+ * can be filled in any diagram and are kept in the document's interaction library.
+ */
+import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import { formatSignature, parseSignature } from '../shared/interaction/signature';
+import type { DiagramKind, InteractionDefinition, InteractionLibrary, MessageSort } from '../shared/interaction/types';
+import { definitionFromDraft, draftFromDefinition, list, MESSAGE_SORT_OPTIONS, opt, validateDefinition, type Draft } from './interactionDraft';
+import './interactionEditor.css';
+
+export interface InteractionParticipant {
+  id: string;
+  label?: string;
+}
+
+export interface InteractionEditorProps {
+  diagram: DiagramKind;
+  /** What is being edited, e.g. "Transition e1". */
+  elementLabel: string;
+  /** The definition the element refers to (library entry overlaid with the element's own fields). */
+  definition: InteractionDefinition | null;
+  /** The document's interaction library (ids offered for linking). */
+  library: InteractionLibrary;
+  /** How many elements of this document use each interaction id. */
+  usages: ReadonlyMap<string, number>;
+  /** SD lifelines (caller / callee are chosen from them). */
+  participants?: InteractionParticipant[];
+  /** An element may stay unlinked (SMD transitions, AD nodes); SD messages always have an id. */
+  idRequired?: boolean;
+  onSave(definition: InteractionDefinition): void;
+  onClose(): void;
+  onDelete?(): void;
+  onOpenProcessAlgebra?(target: string): void;
+}
+
+const DIAGRAM_NAMES: Record<DiagramKind, string> = { smd: 'State Machine（狀態機圖）', sd: 'Sequence（循序圖）', ad: 'Activity（活動圖）' };
+
+export function InteractionEditor(props: InteractionEditorProps) {
+  const { diagram, elementLabel, definition, library, usages, participants, idRequired = false } = props;
+  const [base, setBase] = useState<InteractionDefinition | null>(definition);
+  const [draft, setDraft] = useState<Draft | null>(definition ? draftFromDefinition(definition) : null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setBase(definition);
+    setDraft(definition ? draftFromDefinition(definition) : null);
+    setError(null);
+  }, [definition]);
+
+  const libraryIds = useMemo(() => Object.keys(library).sort(), [library]);
+  if (!definition || !draft || !base) return null;
+
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
+  const id = draft.id.trim();
+  const otherExisting = id && id !== definition.id && library[id] ? library[id] : null;
+  const uses = id ? (usages.get(id) ?? 0) : 0;
+  const sharedWith = id === definition.id ? Math.max(0, uses - 1) : uses;
+  const inherited = base.smd?.inheritedGuards ?? [];
+  const paTarget = draft.expression.trim() || draft.reference.trim();
+
+  const loadExisting = () => {
+    if (!otherExisting) return;
+    setBase(otherExisting);
+    setDraft(draftFromDefinition(otherExisting));
+    setError(null);
+  };
+
+  const fillFromSignature = () => {
+    const sig = parseSignature(draft.signature);
+    if (!sig) return setError('Unrecognized operation signature, e.g. Order.process(item, qty): bool（操作簽章格式無法辨識）');
+    setError(null);
+    setDraft({ ...draft, operation: sig.operation, args: sig.arguments.join(', '), returnValue: sig.returnValue ?? '' });
+  };
+
+  const signatureFromParts = () => {
+    if (!draft.operation.trim()) return;
+    set(
+      'signature',
+      formatSignature({ owner: draft.callee.trim() || undefined, operation: draft.operation.trim(), arguments: list(draft.args), returnValue: opt(draft.returnValue) }),
+    );
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const next = definitionFromDraft(base, draft, diagram);
+    const problem = validateDefinition(next, diagram, idRequired);
+    if (problem) return setError(problem);
+    props.onSave(next);
+    props.onClose();
+  };
+
+  const participantSelect = (key: 'caller' | 'callee', disabled: boolean) =>
+    participants ? (
+      <select value={draft[key]} disabled={disabled} onChange={(e) => set(key, e.target.value)}>
+        <option value="">(none)（無）</option>
+        {participants.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.label && p.label !== p.id ? `${p.label} (${p.id})` : p.id}
+          </option>
+        ))}
+        {draft[key] && !participants.some((p) => p.id === draft[key]) && <option value={draft[key]}>{draft[key]}</option>}
+      </select>
+    ) : (
+      <input value={draft[key]} disabled={disabled} onChange={(e) => set(key, e.target.value)} />
+    );
+
+  const sort = draft.messageSort;
+  const callerField = (
+    <Field label="Caller / Sender（呼叫者）">{participantSelect('caller', diagram === 'sd' && sort === 'found')}</Field>
+  );
+  const calleeField = (
+    <Field label="Callee / Receiver（被呼叫者）">
+      {participantSelect('callee', diagram === 'sd' && (sort === 'lost' || sort === 'self'))}
+    </Field>
+  );
+  const nameField = (
+    <Field label={diagram === 'sd' ? 'Name / Message label（名稱）' : diagram === 'ad' ? 'Name / Action label（名稱）' : 'Interaction Name / Effect（名稱）'}>
+      <input value={draft.name} onChange={(e) => set('name', e.target.value)} autoFocus />
+    </Field>
+  );
+  const guardField = (
+    <Field label="Guard（守衛條件）">
+      <input value={draft.guard} onChange={(e) => set('guard', e.target.value)} placeholder="e.g. ready && i < 3" />
+    </Field>
+  );
+  const prePost = (
+    <>
+      <Field label="Precode（前置程式碼）">
+        <input value={draft.pre} onChange={(e) => set('pre', e.target.value)} placeholder="e.g. i = 0" />
+      </Field>
+      <Field label="Postcode（後置程式碼）">
+        <input value={draft.post} onChange={(e) => set('post', e.target.value)} placeholder="e.g. i++" />
+      </Field>
+    </>
+  );
+  const operation = (
+    <>
+      <Field label="Operation Signature（操作簽章）">
+        <div className="ie-inline">
+          <input
+            value={draft.signature}
+            onChange={(e) => set('signature', e.target.value)}
+            placeholder="e.g. Order.process(In: order; Out: result): bool"
+          />
+          <button type="button" onClick={fillFromSignature} title="Fill operation / arguments / return from the signature（由簽章填入）">
+            Split ↓（拆解）
+          </button>
+        </div>
+      </Field>
+      <div className="ie-grid3">
+        <Field label="Operation">
+          <input value={draft.operation} onChange={(e) => set('operation', e.target.value)} />
+        </Field>
+        <Field label="Arguments, comma-separated（參數，逗號分隔）">
+          <input value={draft.args} onChange={(e) => set('args', e.target.value)} />
+        </Field>
+        <Field label="Return value">
+          <input value={draft.returnValue} onChange={(e) => set('returnValue', e.target.value)} />
+        </Field>
+      </div>
+      <button type="button" className="ie-link" onClick={signatureFromParts} disabled={!draft.operation.trim()}>
+        ↑ Build signature from operation / arguments / return（產生簽章）
+      </button>
+    </>
+  );
+  const behavior = (
+    <>
+      <Field label="Behavior Reference（PA 參照）">
+        <div className="ie-inline">
+          <input value={draft.reference} onChange={(e) => set('reference', e.target.value)} placeholder="e.g. ref ProcessOrder" />
+          {paTarget && props.onOpenProcessAlgebra && (
+            <button type="button" onClick={() => props.onOpenProcessAlgebra!(paTarget)}>
+              Open PA（開啟 PA）
+            </button>
+          )}
+        </div>
+      </Field>
+      <Field label="Behavior Expression（行內 PA 運算式）">
+        <textarea rows={2} value={draft.expression} onChange={(e) => set('expression', e.target.value)} />
+      </Field>
+      <Field label="Behavior Specification（行為說明）">
+        <textarea rows={2} value={draft.specification} onChange={(e) => set('specification', e.target.value)} />
+      </Field>
+    </>
+  );
+
+  // The fields this diagram displays, then the rest of the common definition.
+  let own: ReactNode;
+  let common: ReactNode;
+  if (diagram === 'smd') {
+    own = (
+      <>
+        <Field label="Triggers, comma-separated（觸發事件，逗號分隔）">
+          <input value={draft.triggers} onChange={(e) => set('triggers', e.target.value)} placeholder="e.g. signal[start], after[5s]" />
+        </Field>
+        {guardField}
+        {inherited.length > 0 && (
+          <div className="ie-readonly">
+            <strong>Inherited / Enclosing PA Guards — read-only（唯讀保留）:</strong>
+            <div>{inherited.join(' && ')}</div>
+            {(base.smd?.inheritedSources ?? []).length > 0 && <small>Sources（來源）: {base.smd!.inheritedSources!.join(', ')}</small>}
+          </div>
+        )}
+        {nameField}
+        <Field label="SMD-specific Name（狀態機優先顯示名稱）">
+          <input value={draft.smdName} onChange={(e) => set('smdName', e.target.value)} />
+        </Field>
+        {prePost}
+        {operation}
+        {behavior}
+        <Field label="Transition Kind / Attribute">
+          <input value={draft.transitionKind} onChange={(e) => set('transitionKind', e.target.value)} placeholder="e.g. external / local" />
+        </Field>
+      </>
+    );
+    common = (
+      <>
+        {callerField}
+        {calleeField}
+      </>
+    );
+  } else if (diagram === 'sd') {
+    own = (
+      <>
+        <Field label="UML Message Sort（訊息種類）">
+          <select value={sort} onChange={(e) => set('messageSort', e.target.value as MessageSort)}>
+            {MESSAGE_SORT_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {callerField}
+        {calleeField}
+        {nameField}
+        {guardField}
+      </>
+    );
+    common = (
+      <>
+        {operation}
+        {prePost}
+        {behavior}
+        <Field label="State machine triggers（狀態機觸發事件）">
+          <input value={draft.triggers} onChange={(e) => set('triggers', e.target.value)} />
+        </Field>
+      </>
+    );
+  } else {
+    own = (
+      <>
+        {nameField}
+        {base.ad?.kind && (
+          <div className="ie-readonly">
+            <strong>Node kind（節點種類）:</strong> {base.ad.kind}
+          </div>
+        )}
+        <div className="ie-grid3">
+          <Field label="Object type（物件型別）">
+            <input value={draft.adType} onChange={(e) => set('adType', e.target.value)} />
+          </Field>
+          <Field label="Object state（物件狀態）">
+            <input value={draft.adState} onChange={(e) => set('adState', e.target.value)} />
+          </Field>
+          <Field label="Keyword（關鍵字）">
+            <input value={draft.adKeyword} onChange={(e) => set('adKeyword', e.target.value)} />
+          </Field>
+        </div>
+      </>
+    );
+    common = (
+      <>
+        {callerField}
+        {calleeField}
+        {operation}
+        {guardField}
+        {prePost}
+        {behavior}
+      </>
+    );
+  }
+
+  return (
+    <div className="ie-backdrop" role="dialog" aria-modal="true" aria-label="Edit Interaction">
+      <form className="ie-card" onSubmit={submit} onKeyDown={(e) => e.key === 'Escape' && props.onClose()}>
+        <div className="ie-header">
+          <h2>
+            Edit Interaction（編輯互動） <span className="ie-sub">{elementLabel} · {DIAGRAM_NAMES[diagram]}</span>
+          </h2>
+          <button type="button" onClick={props.onClose} aria-label="Close">
+            ✕
+          </button>
+        </div>
+
+        <div className="ie-body">
+          <fieldset>
+            <legend>Interaction definition（互動定義）</legend>
+            <Field label={idRequired ? 'Interaction ID' : 'Interaction ID — leave empty to edit only this element（留空＝不共用，只改此元素）'}>
+              <input value={draft.id} onChange={(e) => set('id', e.target.value)} list="ie-library-ids" />
+              <datalist id="ie-library-ids">
+                {libraryIds.map((libId) => (
+                  <option key={libId} value={libId}>
+                    {library[libId].name ?? ''}
+                  </option>
+                ))}
+              </datalist>
+            </Field>
+            {otherExisting ? (
+              <div className="ie-note">
+                "{id}" is an existing shared interaction used by {usages.get(id) ?? 0} element(s); saving overwrites its definition with this form.
+                （「{id}」已是共用互動，儲存會以此表單覆寫它的定義）
+                <button type="button" className="ie-link" onClick={loadExisting}>
+                  Load the existing definition of "{id}"（載入現有定義）
+                </button>
+              </div>
+            ) : (
+              id &&
+              sharedWith > 0 && <div className="ie-note">Shared with {sharedWith} other element(s); they are updated when you save.（另有 {sharedWith} 個元素共用，儲存後會一起更新）</div>
+            )}
+          </fieldset>
+
+          <fieldset>
+            <legend>Fields shown in this diagram（此圖顯示的欄位）— {DIAGRAM_NAMES[diagram]}</legend>
+            {own}
+          </fieldset>
+
+          <details className="ie-common">
+            <summary>Common fields used by other diagrams（其他圖使用的共用欄位）</summary>
+            {common}
+          </details>
+        </div>
+
+        {error && (
+          <div className="ie-error" role="alert">
+            {error}
+          </div>
+        )}
+        <div className="ie-footer">
+          {props.onDelete && (
+            <button type="button" className="ie-danger" onClick={() => (props.onDelete!(), props.onClose())}>
+              Delete element（刪除元素）
+            </button>
+          )}
+          <span className="ie-spacer" />
+          <button type="button" onClick={props.onClose}>
+            Cancel（取消）
+          </button>
+          <button type="submit" className="ie-primary">
+            Save interaction（儲存互動）
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="ie-field">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}

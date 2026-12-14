@@ -770,6 +770,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>X / Y</label><div class="pair"><input type="number" data-field="x" value="${r1(n.x)}"><input type="number" data-field="y" value="${r1(n.y)}"></div></div>
         <div class="row"><label>寬 / 高</label><div class="pair"><input type="number" data-field="width" min="4" value="${r1(n.width)}"><input type="number" data-field="height" min="4" value="${r1(n.height)}"></div></div>
         <div class="muted small">進入 ${ins} 條、離開 ${outs} 條連線</div>
+        ${actionLike && typeof opts.editInteraction === 'function' ? `<div class="btn-row"><button data-cmd="edit-interaction" title="Edit in the shared interaction editor; nodes of the same interaction are updated together（以共用互動編輯器編輯，同一互動的節點一起更新）">Edit Interaction（編輯互動）…</button></div>` : ''}
         <div class="btn-row"><button data-cmd="connect-from">從此節點連線</button><button data-cmd="autosize">自動大小</button><button data-cmd="add-note">附加註解</button></div>
         <div class="btn-row"><button data-cmd="new-region" data-kind="interruptible">建立可中斷區域</button><button data-cmd="new-region" data-kind="structured">建立結構化節點</button><button class="danger" data-cmd="delete">刪除節點</button></div>
         <div class="btn-row"><button data-cmd="hierarchy-root" title="以此節點為入口，沿連線計算合法區域">Create Subactivity Rooted Here</button></div>`;
@@ -898,6 +899,18 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const doc = state.doc;
     switch (cmd) {
       case 'delete': deleteSelection(); break;
+      case 'edit-interaction': {
+        // Task 4: the host's shared interaction editor; the edit is one undo step.
+        if (HU.active() || typeof opts.editInteraction !== 'function') break;
+        const before = snapshot();
+        opts.editInteraction({
+          nodeId: s.id,
+          doc,
+          updateNode: (id, props) => M.updateNodeOnly(doc, id, props),
+          commit: () => { if (state.doc === doc) { commit(before); renderProps(); } },
+        });
+        break;
+      }
       case 'connect-from': setMode('connect'); state.connectFrom = s.id; $('#mode-hint').textContent = '點擊終點節點（Esc 取消）'; render(); break;
       case 'autosize': mutate(() => { const n = M.nodeById(doc, s.id); delete n.width; delete n.height; M.updateNode(doc, s.id, { type: n.type }); }); renderProps(); break;
       case 'add-note': {

@@ -4,10 +4,14 @@
  */
 
 import { publishActivityHierarchyBridge } from '../shared/hierarchy/adapters/activity/bridge';
+import { shareActivityNodeEdit } from '../shared/interaction/diagrams';
+import type { ActivityInteractionEditRequest } from '../ui/useInteractionEditors';
 import { installActivityParser } from './processAlgebra';
 
 export interface ActivityEditorOptions {
   isActive?: () => boolean;
+  /** Edit a node in the shared interaction editor (Task 4); adds "Edit Interaction" to the node panel. */
+  editInteraction?: (request: ActivityInteractionEditRequest) => void;
 }
 
 export interface ActivityEditorInstance {
@@ -22,6 +26,8 @@ export interface ActivityEditorInstance {
 }
 
 declare global {
+  // Task 4: lets public/activity-lib/model.js share node edits through the common interaction model.
+  var UMLInteraction: { shareActivityNodeEdit: typeof shareActivityNodeEdit } | undefined;
   interface Window {
     mountActivityEditor?: (rootEl: HTMLElement, options?: ActivityEditorOptions) => ActivityEditorInstance;
     PrettyAD?: Parameters<typeof installActivityParser>[0]['PrettyAD'];
@@ -72,6 +78,7 @@ function appendScript(src: string): Promise<void> {
 }
 
 export function loadActivityEngine(): Promise<void> {
+  globalThis.UMLInteraction = { shareActivityNodeEdit };
   if (typeof window !== 'undefined') {
     publishActivityHierarchyBridge(window);
     if (typeof window.mountActivityEditor === 'function') return Promise.resolve();

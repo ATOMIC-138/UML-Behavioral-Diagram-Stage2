@@ -3,6 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { loadActivityEngine, type ActivityEditorInstance } from '../activity/loadActivityEngine';
 import { readProcessAlgebra } from '../conversion/source';
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
+import { useActivityInteractionEditor } from './useInteractionEditors';
 import './activity.css';
 
 export interface ActivityWorkspaceProps {
@@ -19,6 +20,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
 
     const [loadError, setLoadError] = useState<string | null>(null);
     const [ready, setReady] = useState(false);
+    const interactions = useActivityInteractionEditor();
 
     useEffect(() => {
       let cancelled = false;
@@ -30,6 +32,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
           }
           const instance = window.mountActivityEditor(rootRef.current, {
             isActive: () => isActiveRef.current,
+            editInteraction: interactions.editInteraction,
           });
           instanceRef.current = instance;
           setReady(true);
@@ -300,6 +303,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
         </dialog>
 
         <input type="file" id="file-input" accept=".json,application/json" hidden />
+        {interactions.dialog}
       </div>
     );
   },
