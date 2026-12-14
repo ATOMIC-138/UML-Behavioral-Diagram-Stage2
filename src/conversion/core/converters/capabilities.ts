@@ -1,5 +1,6 @@
 import { DIAGRAM_TYPES, type DiagramType } from "../shared/types";
 import type { ProcessNode } from "./conversion-model";
+import { findConversionRule } from "./rules";
 
 export type CapabilityConstruct = ProcessNode["kind"];
 
@@ -34,25 +35,11 @@ function capabilityFor(
   target: DiagramType,
   construct: CapabilityConstruct,
 ): Capability {
-  if (construct === "extension") {
-    return { supported: false, preserves: false };
-  }
-  if (construct === "parallel") {
-    return {
-      supported: true,
-      preserves: target !== "AD" || source === "AD",
-    };
-  }
-  if (construct === "fork" || construct === "join") {
-    if (source === "AD" && target === "AD") {
-      return { supported: true, preserves: true };
-    }
-    if (source === "AD" && (target === "SMD" || target === "SD")) {
-      return { supported: true, preserves: false };
-    }
-    return { supported: false, preserves: false };
-  }
-  return { supported: true, preserves: true };
+  const action = findConversionRule(source, target, construct)?.action;
+  return {
+    supported: action === "preserve" || action === "transform",
+    preserves: action === "preserve",
+  };
 }
 
 export const CAPABILITY_MATRIX: CapabilityMatrix = Object.fromEntries(

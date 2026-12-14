@@ -1,0 +1,99 @@
+import { describe, expect, it, vi } from 'vitest';
+import sample from '../../fixtures/rs-order-conversion.smd.json';
+import { convertDiagram } from '../../src/conversion/convertDiagram';
+import { convertSource } from '../../src/conversion/core/application/workflow';
+import { CAPABILITY_MATRIX } from '../../src/conversion/core/converters/capabilities';
+import * as parser from '../../src/conversion/core/language/parser';
+import * as flow from '../../src/conversion/flowDocuments';
+import { readProcessAlgebra } from '../../src/conversion/source';
+
+const orderPreparation = readProcessAlgebra('Order preparation', sample.meta)!;
+
+describe('Task 7 R shared conversion core', () => {
+  it('parses the original equations once and the generated equations once for output validation', () => {
+    const parse = vi.spyOn(parser, 'parseProgram');
+    try {
+      const output = JSON.parse(convertDiagram(orderPreparation, 'state-machine', 'activity').file);
+      expect(output.meta.source).toContain('fork');
+      expect(parse.mock.calls).toEqual([[orderPreparation.source.trim()], [output.meta.source]]);
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  it('keeps a named definition and its interaction IDs separate from the caller', () => {
+    const project = {
+      ...orderPreparation,
+      source: 'Prepare = i1 . C\nOrderPreparation = ref Prepare >> (i3 . C)',
+    };
+    const original = structuredClone(project);
+    const conversion = convertDiagram(project, 'state-machine', 'sequence');
+    const document = JSON.parse(conversion.file);
+
+    expect(conversion).toMatchObject({ kind: 'sequence', name: project.name });
+    expect(document.references).toEqual([expect.objectContaining({ targetDiagramId: 'Prepare' })]);
+    expect(document.interactionDefinitions.Prepare.messages).toEqual([expect.objectContaining({
+      interaction: 'i1',
+      sender: 'OrderService',
+      receiver: 'Billing',
+    })]);
+    expect(document.messages).toEqual([expect.objectContaining({ interaction: 'i3' })]);
+    expect(project).toEqual(original);
+  });
+
+  it('reports a recognized extension without an equivalent target rule', () => {
+    const project = { ...orderPreparation, source: 'System = i1 seq i2 . C' };
+    const original = structuredClone(project);
+    expect(() => convertDiagram(project, 'sequence', 'activity'))
+      .toThrow(/SD → AD: CONVERSION_UNSUPPORTED_CONSTRUCT.*weak_sequence.*no conversion rule/);
+    expect(project).toEqual(original);
+  });
+
+  it('rejects activity object flows before constructing a target and preserves the original project', () => {
+    const project = {
+      ...orderPreparation,
+      context: {
+        ...orderPreparation.context,
+        objectFlows: [{ from: 'i1', to: 'i3', object: 'Order' }],
+      },
+    };
+    const original = structuredClone(project);
+    expect(() => convertDiagram(project, 'activity', 'state-machine'))
+      .toThrow(/AD → SMD: Object flows cannot be represented/);
+    expect(project).toEqual(original);
+  });
+
+  it.each([
+    ['direct', 'System = ref System', 'System → System'],
+    ['indirect', 'A = ref B\nB = ref A', 'A → B → A'],
+  ])('rejects %s recursion before building a target', (_kind, source, cycle) => {
+    const project = { ...orderPreparation, source };
+    const original = structuredClone(project);
+    const build = vi.spyOn(flow, 'flowDocument');
+    try {
+      expect(() => convertDiagram(project, 'state-machine', 'activity'))
+        .toThrow(`SMD → AD: Recursive references (${cycle}) cannot be expanded into a finite diagram.`);
+      expect(build).not.toHaveBeenCalled();
+      expect(project).toEqual(original);
+    } finally {
+      build.mockRestore();
+    }
+  });
+
+  it('rejects a partial SD result when a referenced definition contains an unrenderable combined fragment', () => {
+    const source = 'Prepare = i1 . C\nWrap = ((ref Prepare) alt (i2 . C))\nSystem = ref Wrap >> (i3 . C)';
+    const project = { ...orderPreparation, source };
+    const original = structuredClone(project);
+    expect(() => convertDiagram(project, 'state-machine', 'sequence')).toThrow(/SMD → SD: .*Wrap/);
+    expect(project).toEqual(original);
+  });
+
+  it('uses the structural rules for capability lookup and validated target equations', () => {
+    expect(CAPABILITY_MATRIX.SMD.AD.parallel).toEqual({ supported: true, preserves: false });
+    expect(CAPABILITY_MATRIX.SMD.AD.extension).toEqual({ supported: false, preserves: false });
+    const result = convertSource('System = (i1 . C) par (i2 . C)', 'SMD', 'AD');
+    expect(result.status).toBe('success');
+    expect(result.output).toContain('fork');
+    expect(result.targetAst?.equations.map(({ name }) => name)).toEqual(['System']);
+  });
+});
