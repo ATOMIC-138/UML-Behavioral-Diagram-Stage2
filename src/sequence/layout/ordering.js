@@ -1,35 +1,19 @@
+import { visitPermutations } from "../../shared/layout/core.js";
 import { DEFAULT_WEIGHTS, evaluateOrderingCost } from "./cost.js";
 
 /**
  * Exhaustive search over all permutations using Heap's algorithm.
  */
 function findBestOrderExhaustive(lifelineIds, messages, fragments, weights) {
-  const arr = [...lifelineIds];
-  const n = arr.length;
-  const c = new Array(n).fill(0);
-
-  let bestOrder = [...arr];
-  let bestCost = evaluateOrderingCost(bestOrder, messages, fragments, weights);
-
-  let i = 0;
-  while (i < n) {
-    if (c[i] < i) {
-      const swapIdx = i % 2 === 0 ? 0 : c[i];
-      [arr[swapIdx], arr[i]] = [arr[i], arr[swapIdx]];
-
-      const candidateCost = evaluateOrderingCost(arr, messages, fragments, weights);
-      if (candidateCost.total < bestCost.total) {
-        bestCost = candidateCost;
-        bestOrder = [...arr];
-      }
-
-      c[i] += 1;
-      i = 0;
-    } else {
-      c[i] = 0;
-      i += 1;
+  // visitPermutations emits the input order first, including ties.
+  let bestOrder, bestCost;
+  visitPermutations(lifelineIds, arr => {
+    const candidateCost = evaluateOrderingCost(arr, messages, fragments, weights);
+    if (!bestCost || candidateCost.total < bestCost.total) {
+      bestCost = candidateCost;
+      bestOrder = [...arr];
     }
-  }
+  });
 
   return { order: bestOrder, cost: bestCost, method: "exhaustive" };
 }

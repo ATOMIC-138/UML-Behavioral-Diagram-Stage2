@@ -1,3 +1,5 @@
+import * as layoutCore from '../shared/layout/core.js';
+
 /**
  * Sequential singleton script loader for Groups Q&T's Activity Diagram engine
  * (PrettyAD renderer + Sugiyama swimlane layout + scoped mountActivityEditor).
@@ -29,6 +31,7 @@ declare global {
   // Task 4: lets public/activity-lib/model.js share node edits through the common interaction model.
   var UMLInteraction: { shareActivityNodeEdit: typeof shareActivityNodeEdit } | undefined;
   interface Window {
+    UMLLayoutCore?: typeof layoutCore;
     mountActivityEditor?: (rootEl: HTMLElement, options?: ActivityEditorOptions) => ActivityEditorInstance;
     PrettyAD?: Parameters<typeof installActivityParser>[0]['PrettyAD'];
   }
@@ -81,11 +84,12 @@ export function loadActivityEngine(): Promise<void> {
   // Task 4: installed on every call (before the early return), so it is present whenever the engine is.
   globalThis.UMLInteraction = { shareActivityNodeEdit };
   if (typeof window !== 'undefined') {
+    window.UMLLayoutCore = layoutCore;
+    installActivityParser(window);
     publishActivityHierarchyBridge(window);
     if (typeof window.mountActivityEditor === 'function') return Promise.resolve();
   }
   if (!loadPromise) {
-    installActivityParser(window);
     const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
     loadPromise = SCRIPT_ORDER.reduce<Promise<void>>(
       (chain, relPath) => chain.then(() => appendScript(`${base}${relPath}`)),

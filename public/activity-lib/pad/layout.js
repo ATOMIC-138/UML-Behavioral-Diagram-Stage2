@@ -15,6 +15,8 @@
   const { measureNode, nodeExtent, measureNote } = AD.symbols;
   const { textWidth } = AD.text;
   const G = AD.geometry;
+  const core = root.UMLLayoutCore;
+  if (!core) throw new Error('PrettyAD requires UMLLayoutCore before loading pad/layout.js');
 
   const GAP = 40;          // vertical distance between consecutive elements
   const COL = 48;          // horizontal distance between branch columns
@@ -392,7 +394,8 @@
       }
       if (!Number.isFinite(l)) continue;
       const keyword = r.kind === 'structured' ? KEYWORD_ROOM : 0;
-      r.x = l - REGION_PAD; r.y = t - REGION_PAD - keyword; r.w = rr - l + 2 * REGION_PAD; r.h = b - t + 2 * REGION_PAD + keyword;
+      const box = core.expandRect({x: l, y: t, width: rr - l, height: b - t}, REGION_PAD, REGION_PAD + keyword);
+      r.x = box.x; r.y = box.y; r.w = box.width; r.h = box.height;
       for (const p of r.pins || []) if (p.offset === 'top' || p.topAligned) { p.topAligned = true; p.offset = -r.h / 2 + 44; }
     }
   }
@@ -461,34 +464,24 @@
   // ---------------- fallback for models without a layout tree ----------------
   function rankLayout(model) {
     const ids = model.nodes.map((n) => n.id);
-    const incoming = new Map(ids.map((id) => [id, 0]));
-    const out = new Map(ids.map((id) => [id, []]));
-    for (const e of model.edges) if (out.has(e.source) && incoming.has(e.target)) { out.get(e.source).push(e.target); }
-    const rank = new Map();
-    const visiting = new Set();
-    const visit = (id, r) => {
-      if (visiting.has(id)) return; // ignore back edges
-      if ((rank.get(id) ?? -1) >= r) return;
-      rank.set(id, r);
-      visiting.add(id);
-      for (const t of out.get(id)) visit(t, r + 1);
-      visiting.delete(id);
-    };
-    for (const e of model.edges) if (incoming.has(e.target)) incoming.set(e.target, incoming.get(e.target) + 1);
-    const starts = ids.filter((id) => incoming.get(id) === 0);
-    (starts.length ? starts : ids.slice(0, 1)).forEach((id) => visit(id, 0));
-    ids.forEach((id) => { if (!rank.has(id)) visit(id, 0); });
+    const nodeIds = new Set(ids);
+    const edges = model.edges
+      .filter(e => nodeIds.has(e.source) && nodeIds.has(e.target))
+      .map(({ source, target }, id) => ({ id, source, target }));
+    const targets = new Set(edges.map(e => e.target));
+    const visitOrder = [...ids.filter(id => !targets.has(id)), ...ids.filter(id => targets.has(id))];
+    // Return arrows do not constrain PrettyAD's forward rank; keep their semantic direction.
+    const feedback = core.findFeedbackEdges(visitOrder, edges);
+    const { ranks: rank } = core.rankDag(visitOrder, edges.filter(e => !feedback.has(e.id)));
     const rows = new Map();
     for (const n of model.nodes) { const r = rank.get(n.id); if (!rows.has(r)) rows.set(r, []); rows.get(r).push(n); }
     let y = 0;
     for (const r of [...rows.keys()].sort((a, b) => a - b)) {
       const row = rows.get(r);
       const h = Math.max(...row.map((n) => n.h));
-      let x = 0;
-      const widths = row.map((n) => nodeExtent(n).l + nodeExtent(n).r);
-      const total = widths.reduce((s, w) => s + w, 0) + COL * (row.length - 1);
-      x = -total / 2;
-      row.forEach((n, i) => { n.x = x + nodeExtent(n).l; n.y = y + h / 2; x += widths[i] + COL; });
+      const widths = row.map(n => nodeExtent(n).l + nodeExtent(n).r);
+      const starts = core.centeredStarts(widths, COL, 0, 0);
+      row.forEach((n, i) => { n.x = starts[i] + nodeExtent(n).l; n.y = y + h / 2; });
       y += h + GAP + GUARD_ROOM;
     }
   }
