@@ -88,6 +88,15 @@ export interface EditorKeyboardOptions {
   ignoreEditable?: boolean;
 }
 
+/** Protect native form controls and inherited editable regions. */
+export function isEditableKeyboardTarget(target: EventTarget | null): boolean {
+  if (typeof Element === 'undefined' || !(target instanceof Element)) return false;
+  if (target.closest('input, textarea, select')) return true;
+  const editable = target.closest('[contenteditable]');
+  const value = editable?.getAttribute('contenteditable')?.toLowerCase();
+  return value === '' || value === 'true' || value === 'plaintext-only';
+}
+
 /** Register an editor-scoped keyboard handler with consistent focus isolation. */
 export function registerEditorKeyboard({
   isActive,
@@ -97,10 +106,8 @@ export function registerEditorKeyboard({
 }: EditorKeyboardOptions): () => void {
   const listener = (event: KeyboardEvent) => {
     if (!isActive()) return;
-    if (ignoreEditable) {
-      const element = event.target instanceof Element ? event.target : null;
-      if (element?.closest('input, textarea, select, [contenteditable="true"]')) return;
-    }
+    if (event.defaultPrevented || event.isComposing) return;
+    if (ignoreEditable && isEditableKeyboardTarget(event.target)) return;
     handler(event);
   };
   target.addEventListener('keydown', listener as EventListener);

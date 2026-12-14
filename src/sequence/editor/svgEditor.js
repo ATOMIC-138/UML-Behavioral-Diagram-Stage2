@@ -111,8 +111,12 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function sequenceBehavior(model) {
+    // The model lists lifelines from left to right. Compare participants by identity.
+    const lifelinesById = model.lifelines
+      .map(({ x, headerWidth, ...line }) => line)
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     return JSON.stringify([
-      model.lifelines.map(({ x, headerWidth, ...line }) => line),
+      lifelinesById,
       model.messages.map(({ y, ...message }) => message),
       model.fragments.map(({ x, y, width, height, dividers, operands, ...fragment }) => ({
         ...fragment, operands: operands?.map(({ dividerY, ...operand }) => operand),
@@ -123,7 +127,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
 
   function sequenceLayout(model) {
     return [
-      model.lifelines.map(({ x, headerWidth }) => [x, headerWidth]),
+      model.lifelines.map(({ id, x, headerWidth }) => [id, x, headerWidth]),
       model.messages.map(({ y }) => y),
       model.fragments.map(({ x, y, width, height, dividers, operands }) => [x, y, width, height, dividers, operands?.map(({ dividerY }) => dividerY)]),
       (model.references || []).map(({ x, y, width, height }) => [x, y, width, height]),
@@ -476,7 +480,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     if (!dragAction) return;
     if (dragAction.kind === "pan") {
       const delta = pointerDelta({ x: dragAction.startClientX, y: dragAction.startClientY }, { x: e.clientX, y: e.clientY });
-      const offset = translateViewport({ x: -dragAction.startScrollLeft, y: -dragAction.startScrollTop, scale: 1 }, -delta.x, -delta.y);
+      const offset = translateViewport({ x: -dragAction.startScrollLeft, y: -dragAction.startScrollTop, scale: 1 }, delta.x, delta.y);
       scrollHost.scrollLeft = Math.max(0, -offset.x);
       scrollHost.scrollTop = Math.max(0, -offset.y);
       return;
