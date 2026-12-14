@@ -26,7 +26,7 @@ const optional = 'System = (((guard[ok], -, behavior[i1]) . C) alt C) >> (i3 . C
 const namedReference = 'Prepare = i1 . C\nSystem = ref Prepare >> (i3 . C)';
 const hierarchy = 'System = (["Review"]: (["Check"]: i1 . C)) >> (i3 . C)';
 
-function reopenSource(conversion: DiagramConversion) {
+function reopenDocument(conversion: DiagramConversion) {
   let saved;
   if (conversion.kind === 'state-machine') {
     saved = JSON.parse(backend.exportDocument(backend.loadSavedDocument(conversion.file)));
@@ -37,12 +37,56 @@ function reopenSource(conversion: DiagramConversion) {
     const activity = loadActivityLib('model.js');
     saved = activity.serialize(activity.prepare(JSON.parse(conversion.file)).doc);
   }
-  const source = readProcessAlgebra(conversion.name, saved.meta);
+  return saved;
+}
+
+function reopenSource(conversion: DiagramConversion) {
+  const source = readProcessAlgebra(conversion.name, reopenDocument(conversion).meta);
   expect(source).not.toBeNull();
   return source!;
 }
 
 describe('Process Algebra in the unified workspace', () => {
+  it.each(directions)('reopens native parallel elements from %s to %s exactly once', (from, to) => {
+    const conversion = convertDiagram(sourceFor(from), from, to);
+    const saved = reopenDocument(conversion);
+    expect(interactions(saved, to)).toEqual(['i1', 'i2', 'i3']);
+    if (to === 'sequence') {
+      const [a, b] = saved.messages;
+      expect(saved.fragments).toContainEqual(expect.objectContaining({
+        type: 'par', messageIds: [a.id, b.id],
+        operands: [expect.objectContaining({ messageIds: [a.id] }), expect.objectContaining({ messageIds: [b.id] })],
+      }));
+    } else if (to === 'state-machine') {
+      const regions = saved.regions.filter((r: { role: string }) => r.role === 'orthogonal-region');
+      expect(regions).toHaveLength(2);
+      const branchIds = ['i1', 'i2'].map(key =>
+        saved.nodes.find((n: { interaction?: string }) => n.interaction === key).regionId);
+      expect(new Set(branchIds)).toEqual(new Set(regions.map((r: { id: string }) => r.id)));
+      expect(backend.validateUmlDocument(saved)).toEqual([]);
+    } else {
+      const nodes: { id: string; type: string; interaction?: string }[] = saved.nodes;
+      const edges: { from: string; to: string }[] = saved.edges;
+      const fork = nodes.filter(n => n.type === 'fork');
+      const join = nodes.filter(n => n.type === 'join');
+      expect(fork).toHaveLength(1);
+      expect(join).toHaveLength(1);
+      const targets = (id: string) => edges.filter(e => e.from === id).map(e => e.to);
+      const [a, b, tail] = ['i1', 'i2', 'i3'].map(key => nodes.find(n => n.interaction === key)!.id);
+      expect(targets(fork[0].id).sort()).toEqual([a, b].sort());
+      expect(targets(a)).toEqual([join[0].id]);
+      expect(targets(b)).toEqual([join[0].id]);
+      expect(targets(join[0].id)).toEqual([tail]);
+    }
+  });
+
+  it.each(directions)('rejects an unresolved reference from %s to %s atomically', (from, to) => {
+    const input = structuredClone({ ...project, source: 'System = ref Missing' });
+    const before = structuredClone(input);
+    expect(() => convertDiagram(input, from, to)).toThrow(/undefined|missing/i);
+    expect(input).toEqual(before);
+  });
+
   it.each(directions)('renders strict order, choices, references, hierarchy and termination from %s to %s', (from, to) => {
     const render = (source: string) => JSON.parse(convertDiagram({ ...project, source }, from, to).file);
     const strict = render('System = i1 strict i2 strict i3 . C');
