@@ -26,7 +26,7 @@ standalone page `transition_label_subsystem.js`).
 | `src/editor/transitionLabelGeometry.ts` | Label placement, drag projection onto the routed polyline |
 | `src/editor/TransitionLabelShape.tsx` | SVG rendering of styled labels and label pointer events |
 | `src/ui/useTransitionLabels.tsx` | Toolbar, label right-click menu, drag, dialogs (uses only the public editor API) |
-| `src/ui/TransitionLabelModal.tsx`, `src/ui/LabelFormatPopover.tsx` | Group L dialogs |
+| `src/ui/InteractionEditor.tsx` (shared with SD / AD, Task 4), `src/ui/LabelFormatPopover.tsx` | Group L dialogs |
 | `src/ui/transitionLabels.css` | Styles, scoped to the label UI |
 | `tests/transitionLabel*.test.ts` | 19 tests |
 

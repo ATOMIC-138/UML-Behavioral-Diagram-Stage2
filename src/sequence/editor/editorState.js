@@ -1,5 +1,6 @@
 import { encloseChildren, hasFragmentTopGuard } from "../layout/nesting.js";
 import { extractFragmentLifelines } from "../layout/cost.js";
+import { shareSequenceMessageEdit } from "../../shared/interaction/diagrams";
 
 /**
  * Pure, DOM-free state transformations for the interactive sequence diagram editor.
@@ -565,7 +566,8 @@ export function updateMessage(model, messageId, patch = {}) {
   if (msg.type === "lost") msg.receiver = "";
   if (msg.type === "self" && msg.sender) msg.receiver = msg.sender;
 
-  return next;
+  // Messages of the same interaction share the edited fields (Task 4, src/shared/interaction).
+  return shareSequenceMessageEdit(model, next, messageId);
 }
 
 /**

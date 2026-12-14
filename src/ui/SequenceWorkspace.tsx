@@ -25,6 +25,7 @@ import type {
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
 import { downloadFile } from '../shared/download';
 import { FileButton } from './FileButton';
+import { useSequenceInteractionEditor } from './useInteractionEditors';
 import '../sequence/editor/editor.css';
 
 export interface SequenceWorkspaceProps {
@@ -47,6 +48,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     const [status, setStatus] = useState({ text: '載入循序圖範例中…', isError: false });
     const [savedModalOpen, setSavedModalOpen] = useState(false);
     const [savedIds, setSavedIds] = useState<string[]>([]);
+    const interactions = useSequenceInteractionEditor();
 
     const ensureEditor = useCallback((model: SequenceLayoutModel) => {
       if (editorRef.current) {
@@ -71,6 +73,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
               }
             } catch (error) { setStatus({text: String(error), isError: true}); }
           },
+          editMessage: interactions.editMessage,
           onScaleChange(nextScale) {
             setZoomPercent(Math.round(nextScale * 100));
           },
@@ -485,6 +488,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
             </div>
           </div>
         )}
+        {interactions.dialog}
       </div>
     );
   },

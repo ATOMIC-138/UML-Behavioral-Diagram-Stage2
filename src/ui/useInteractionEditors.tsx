@@ -1,0 +1,120 @@
+/**
+ * Task 4 — the shared interaction editor for the Sequence and Activity workspaces.
+ * Each hook gives the option the editor engine takes (`editMessage` / `editInteraction`) and the
+ * dialog to render, so the workspaces only add a few lines.
+ */
+import { useCallback, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import type { SequenceMessageEditRequest } from '../sequence/editor/svgEditor.js';
+import {
+  activityLibrary,
+  activityNodeDefinition,
+  countUsages,
+  saveActivityNodeDefinition,
+  saveSequenceMessageDefinition,
+  sequenceLibrary,
+  sequenceMessageDefinition,
+  type ActivityDocLike,
+  type ActivityNodeLike,
+} from '../shared/interaction/diagrams';
+import { InteractionEditor } from './InteractionEditor';
+
+// ---------------------------------------------------------------------------------------------
+// Sequence Diagram
+// ---------------------------------------------------------------------------------------------
+
+export function useSequenceInteractionEditor(): {
+  editMessage: (request: SequenceMessageEditRequest) => void;
+  dialog: ReactNode;
+} {
+  const [request, setRequest] = useState<SequenceMessageEditRequest | null>(null);
+  const editMessage = useCallback((next: SequenceMessageEditRequest) => setRequest(next), []);
+
+  const view = useMemo(() => {
+    if (!request) return null;
+    const { model } = request;
+    const message = model.messages.find((m) => m.id === request.messageId);
+    if (!message) return null;
+    return {
+      message,
+      definition: sequenceMessageDefinition(model, message),
+      library: sequenceLibrary(model),
+      usages: countUsages(model.messages.map((m) => m.interaction)),
+      participants: model.lifelines.map((l) => ({ id: l.id, label: l.label })),
+    };
+  }, [request]);
+
+  const dialog =
+    request && view ? (
+      <InteractionEditor
+        diagram="sd"
+        idRequired
+        elementLabel={`Message ${view.message.id}`}
+        definition={view.definition}
+        library={view.library}
+        usages={view.usages}
+        participants={view.participants}
+        onClose={() => setRequest(null)}
+        onDelete={request.remove}
+        onSave={(definition) => request.commit(saveSequenceMessageDefinition(request.model, view.message.id, definition))}
+      />
+    ) : null;
+
+  return { editMessage, dialog };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Activity Diagram
+// ---------------------------------------------------------------------------------------------
+
+/** What the AD editor (public/activity-lib/editor.js) passes to `options.editInteraction`. */
+export interface ActivityInteractionEditRequest {
+  nodeId: string;
+  /** The live document (the AD model is mutable). */
+  doc: ActivityDocLike;
+  /** The editor's own node update (`ActivityModel.updateNode`) — keeps sizes and layout right. */
+  updateNode(id: string, props: Partial<ActivityNodeLike>): void;
+  /** Re-render and report the change after the edit. */
+  commit(): void;
+}
+
+export function useActivityInteractionEditor(): {
+  editInteraction: (request: ActivityInteractionEditRequest) => void;
+  dialog: ReactNode;
+} {
+  const [request, setRequest] = useState<ActivityInteractionEditRequest | null>(null);
+  const editInteraction = useCallback((next: ActivityInteractionEditRequest) => setRequest(next), []);
+
+  const view = useMemo(() => {
+    if (!request) return null;
+    const node = request.doc.nodes.find((n) => n.id === request.nodeId);
+    if (!node) return null;
+    const definition = activityNodeDefinition(request.doc, node);
+    return {
+      node,
+      // An unlinked node opens with an empty id: saving it then edits only this node.
+      definition: node.interaction ? definition : { ...definition, id: '' },
+      library: activityLibrary(request.doc),
+      usages: countUsages(request.doc.nodes.map((n) => n.interaction)),
+    };
+  }, [request]);
+
+  const dialog =
+    request && view ? (
+      <InteractionEditor
+        diagram="ad"
+        elementLabel={`${typeof view.node.kind === 'string' ? view.node.kind : 'Node'} ${view.node.id}`}
+        definition={view.definition}
+        library={view.library}
+        usages={view.usages}
+        onClose={() => setRequest(null)}
+        onSave={(definition) => {
+          saveActivityNodeDefinition(request.doc, request.nodeId, definition, request.updateNode);
+          request.commit();
+        }}
+      />
+    ) : null;
+  // The Activity editor's root is managed by its own script: keep the dialog outside it.
+  return { editInteraction, dialog: dialog && typeof document !== 'undefined' ? createPortal(dialog, document.body) : null };
+}

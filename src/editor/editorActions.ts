@@ -8,6 +8,7 @@ import type {
   StateNode,
   TransitionEdge,
 } from '../types/graph';
+import { shareStateMachineEdit, shareStateNameEdit } from '../shared/interaction/diagrams';
 import { backend } from './backend';
 import { bentMidpoint, boxCenter, boxContains, selfLoopWaypoints, type Box } from './geometry';
 import {
@@ -529,12 +530,26 @@ export type NodePatch = Partial<
   >
 >;
 
-/** Edit a vertex. It resizes around its own centre to fit; nothing else is laid out. */
+/**
+ * Edit a vertex. It resizes around its own centre to fit; nothing else is laid out.
+ * A renamed state shares its name with states of the same interaction (Task 4, src/shared/interaction).
+ */
 export function updateNode(
   doc: StateMachineDocument,
   nodeId: string,
   patch: NodePatch,
   direction: LayoutDirection = 'LR',
+): StateMachineDocument {
+  const next = updateVertex(doc, nodeId, patch, direction);
+  if (!('label' in patch)) return next;
+  return shareStateNameEdit(doc, next, nodeId, (d, id, label) => updateVertex(d, id, { label }, direction));
+}
+
+function updateVertex(
+  doc: StateMachineDocument,
+  nodeId: string,
+  patch: NodePatch,
+  direction: LayoutDirection,
 ): StateMachineDocument {
   const node = doc.nodes.find((item) => item.id === nodeId);
   if (!node) return doc;
@@ -567,10 +582,12 @@ export function updateEdge(doc: StateMachineDocument, edgeId: string, patch: Edg
   // Imported wording (`sourceText`) wins over the parts, so editing a part retires it.
   const parts = 'triggers' in patch || 'guard' in patch || 'effect' in patch;
   const changes: EdgePatch = parts && !('sourceText' in patch) ? { ...patch, sourceText: undefined } : patch;
-  return {
+  const next = {
     ...doc,
     edges: doc.edges.map((edge) => (edge.id === edgeId ? patched<TransitionEdge>(edge, changes) : edge)),
   };
+  // Transitions of the same interaction share the edited parts (Task 4, src/shared/interaction).
+  return shareStateMachineEdit(doc, next, { kind: 'edge', id: edgeId });
 }
 
 export type RegionPatch = Partial<

@@ -3,8 +3,13 @@
  * (PrettyAD renderer + Sugiyama swimlane layout + scoped mountActivityEditor).
  */
 
+import { shareActivityNodeEdit } from '../shared/interaction/diagrams';
+import type { ActivityInteractionEditRequest } from '../ui/useInteractionEditors';
+
 export interface ActivityEditorOptions {
   isActive?: () => boolean;
+  /** Edit a node in the shared interaction editor (Task 4); adds "Edit Interaction" to the node panel. */
+  editInteraction?: (request: ActivityInteractionEditRequest) => void;
 }
 
 export interface ActivityEditorInstance {
@@ -16,6 +21,8 @@ export interface ActivityEditorInstance {
 }
 
 declare global {
+  // Task 4: lets public/activity-lib/model.js share node edits through the common interaction model.
+  var UMLInteraction: { shareActivityNodeEdit: typeof shareActivityNodeEdit } | undefined;
   interface Window {
     mountActivityEditor?: (rootEl: HTMLElement, options?: ActivityEditorOptions) => ActivityEditorInstance;
   }
@@ -68,6 +75,7 @@ export function loadActivityEngine(): Promise<void> {
   if (typeof window !== 'undefined' && typeof window.mountActivityEditor === 'function') {
     return Promise.resolve();
   }
+  globalThis.UMLInteraction = { shareActivityNodeEdit };
   if (!loadPromise) {
     const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
     loadPromise = SCRIPT_ORDER.reduce<Promise<void>>(

@@ -49,12 +49,15 @@ import { boundaryDistance, viewportTransform, zoomAt } from './viewport.js';
  * @param {object} initialModel - LayoutModel matching web/shared/DATA_MODEL.md
  * @param {object} [options]
  * @param {(model: object) => void} [options.onChange]
+ * @param {(request: object) => void} [options.editMessage] - when given, editing a message opens the
+ *   host's shared interaction editor (Task 4) instead of the built-in message dialog.
  */
 export function mountEditor(containerEl, initialModel, options = {}) {
   const onChange = typeof options.onChange === "function" ? options.onChange : () => {};
   const onViewChange = options.onViewChange || (() => onChange(cloneModel(state)));
   const isActive = options.isActive || (() => true);
   const onScaleChange = options.onScaleChange || (() => {});
+  const editMessage = typeof options.editMessage === "function" ? options.editMessage : null;
   const navigationOnly = () => Boolean(state.navigationContext);
   let canvasSize = {width: 960, height: 540};
   let state = prepareNavigation(cloneModel(initialModel));
@@ -221,6 +224,19 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     if (navigationOnly()) return;
     const msg = state.messages.find((m) => m.id === messageId);
     if (!msg) return;
+    if (editMessage) {
+      editMessage({
+        messageId: msg.id,
+        model: cloneModel(state),
+        commit(nextModel) {
+          updateState(cloneModel(nextModel));
+        },
+        remove() {
+          updateState(deleteMessage(state, msg.id));
+        },
+      });
+      return;
+    }
     elementModal.openMessageDialog({
       message: msg,
       lifelines: state.lifelines,
