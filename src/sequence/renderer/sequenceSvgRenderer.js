@@ -404,7 +404,7 @@ export function renderSequenceModel(svg, model, options = {}) {
         if (msg) { participants.add(msg.sender); participants.add(msg.receiver); }
       }
       for (const ref of references) {
-        if (hierarchy.chain(ref.parentFragmentId).some(f => f.id === frag.id)) {
+        if (hierarchy.referenceChain(ref.id).some(f => f.id === frag.id)) {
           for (const id of ref.lifelineIds || []) participants.add(id);
         }
       }
@@ -424,7 +424,7 @@ export function renderSequenceModel(svg, model, options = {}) {
   // 4. Interaction References (`ref` boxes mask lifelines behind)
   const refLayer = createSvgElement(doc, "g", { class: "dsd-layer-references" });
   for (const ref of references) {
-    const chain = hierarchy.chain(ref.parentFragmentId);
+    const chain = hierarchy.referenceChain(ref.id);
     const view = presentation(chain);
     if (!view) continue;
     const keyPath = framePath(fragmentPath(chain), 'ref', ref.id);

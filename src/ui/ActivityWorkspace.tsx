@@ -193,6 +193,12 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
             <button type="button" data-action="fit" title="縮放至符合視窗">
               Fit to View
             </button>
+            <button type="button" data-action="hierarchy-back" disabled>
+              Parent Subactivity
+            </button>
+            <button type="button" data-action="hierarchy-reset-view" disabled>
+              Show All Subactivities
+            </button>
           </div>
         </nav>
 

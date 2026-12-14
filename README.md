@@ -137,6 +137,16 @@ UML-Behavioral-Diagram-Stage2/
 
 詳細整合架構與尚未涵蓋之未來擴充項目請見 [INTEGRATION_REPORT.md](INTEGRATION_REPORT.md)。
 
+## AFI Task 3 階層管理整合
+
+Task 3 開發紀錄位於 [AFI 共同儲存庫](https://github.com/yyyunx/AFI-Hierarchy-Consolidation)。共同 Base 提供 [架構](docs/task3/ARCHITECTURE.md)、[API 契約](docs/task3/API-CONTRACTS.md)、[九人分工](docs/task3/WORK-ASSIGNMENTS.md)、[開發](docs/task3/DEVELOPMENT-GUIDE.md)、[整合](docs/task3/INTEGRATION-GUIDE.md) 與 [測試紀錄](docs/task3/BASELINE-TESTS.md)。
+
+F1 的共用階層索引、查詢與 SMD 整合已完成。呼叫範例、複雜度及測試紀錄見 [F1 交付](docs/task3/F1-IMPLEMENTATION.md)。
+
+活動圖子活動可收合、聚焦或返回父層。JSON、SVG、PNG 匯出保留完整圖。見 [I3 可見性與橋接](docs/task3/I3-IMPLEMENTATION.md)。
+
+循序圖透過共用階層服務處理標準化、驗證與導覽。見 [Group A 整合紀錄](docs/task3/GROUP-A-MERGE.md)。
+
 ### Sequence — Hierarchical interaction navigation
 
 Choose **8. Hierarchical Order Navigation (ref, alt, par)** in Sequence Diagram. Click **Fit to View** to see the complete example. Right-click a frame boundary for Interaction Display (Collapse, Expand, Expand Compactly, Fade Contents, Hide Contents, Show Normally, Open in New Window). Wheel or Ctrl+Plus/Minus zooms; drag empty canvas to pan. Focus the canvas and press 1, 2 or 3 to choose hierarchy depth. Save to Browser / Save JSON / Smart Open preserve navigation settings and original geometry. Child windows support Show External Context. See [integration guide](docs/sequence-navigation/INTEGRATION_GUIDE.md) for verification, limitations and the exact file manifest.

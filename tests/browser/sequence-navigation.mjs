@@ -48,6 +48,19 @@ try {
     assert.equal(await frame.getAttribute('data-operator'),operator);
     await command(frame,'Expand');
   }
+  // Task 3 A3 uses the shared focus/navigation service; A2 rejects invalid edits atomically.
+  await command(par,'Locate in Hierarchy');
+  assert.equal(await par.locator('[data-frame-key]').first().getAttribute('data-hierarchy-selected'),'true');
+  await svg.focus(); await page.keyboard.press('Backspace');
+  assert.equal(await alt.locator('[data-frame-key]').first().getAttribute('data-hierarchy-selected'),'true');
+  await page.keyboard.press('Backspace');
+  assert.equal(await workspace.locator('[data-hierarchy-selected="true"]').count(),0);
+  await button('Fit to View').click();
+  await alt.locator('.dsd-fragment-tag').first().click();
+  await page.getByText('UML operator',{exact:true}).locator('..').locator('select').selectOption('loop');
+  await page.getByRole('button',{name:'Update Fragment',exact:true}).click();
+  assert.match(await workspace.locator('.dsd-hierarchy-diagnostic').textContent(),/INVALID_OPERAND/);
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();
   const transform=await viewport.getAttribute('transform');
   await svg.focus(); await page.keyboard.press('1'); await mode(ref,'collapsed');
   await page.keyboard.press('2'); await mode(ref,'expanded');

@@ -28,6 +28,7 @@ export interface SequenceFragment {
   id: string;
   parentId?: string | null;
   parentFragmentId?: string | null;
+  parentOperandIndex?: number;
   type: string;
   origin?: string;
   label?: string;

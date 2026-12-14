@@ -5,6 +5,7 @@ import * as layoutCore from '../shared/layout/core.js';
  * (PrettyAD renderer + Sugiyama swimlane layout + scoped mountActivityEditor).
  */
 
+import { publishActivityHierarchyBridge } from '../shared/hierarchy/adapters/activity/bridge';
 import { installActivityParser } from './processAlgebra';
 
 export interface ActivityEditorOptions {
@@ -77,6 +78,7 @@ export function loadActivityEngine(): Promise<void> {
   if (typeof window !== 'undefined') {
     window.UMLLayoutCore = layoutCore;
     installActivityParser(window);
+    publishActivityHierarchyBridge(window);
     if (typeof window.mountActivityEditor === 'function') return Promise.resolve();
   }
   if (!loadPromise) {

@@ -1,4 +1,4 @@
-import { commonRegion, endpointRegionChain } from './regionHierarchy';
+import { indexEndpointRegions } from './regionHierarchy';
 import type { StateMachineDocument, TransitionEdge, UmlDiagnostic } from '../types/graph';
 
 // Mirrors the rules represented by Group N's src/model/uml.py. A diagnostic
@@ -15,7 +15,7 @@ export function validateUmlDocument(doc: StateMachineDocument): UmlDiagnostic[] 
   }
   const nodes = new Map(doc.nodes.map((n) => [n.id, n]));
   const regions = new Map(doc.regions.map((r) => [r.id, r]));
-  const chain = endpointRegionChain(doc);
+  const { chain, common: commonScope } = indexEndpointRegions(doc);
   const orthogonal = (id: string) => regions.get(id)?.role === 'orthogonal-region';
   function separateBranches(a: string, b: string) {
     const left = chain(a),
@@ -54,7 +54,7 @@ export function validateUmlDocument(doc: StateMachineDocument): UmlDiagnostic[] 
       report(e.id, 'join-source', '匯流必須來自狀態。');
     const a = chain(e.source),
       b = chain(e.target);
-    const common = commonRegion(a, b);
+    const common = commonScope(e.source, e.target);
     if (a[0] !== b[0] && (orthogonal(a[0]) || orthogonal(b[0])))
       report(e.id, 'cross-root-region', '請確認跨頂層區域的連線歸屬。', 'warning');
     else if (

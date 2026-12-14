@@ -1,3 +1,5 @@
+import { sequenceSnapshot, sequenceFragmentId, sequenceReferenceId } from '../../shared/hierarchy/adapters/sequence/model.ts';
+import { mutations } from '../../shared/hierarchy/core/mutations.ts';
 import { encloseChildren, hasFragmentTopGuard } from "../layout/nesting.js";
 import { extractFragmentLifelines } from "../layout/cost.js";
 
@@ -281,9 +283,30 @@ export function removeFragmentInteraction(model, fragmentId, interactionName) {
  */
 export function deleteUserFragment(model, fragmentId) {
   const next = cloneModel(model);
-  next.fragments = next.fragments.filter(
-    (f) => !(f.id === fragmentId && f.origin === "user")
-  );
+  const removed = next.fragments.find(f => f.id === fragmentId && f.origin === 'user');
+  if (!removed) return next;
+  const snapshot = sequenceSnapshot(next);
+  if (!snapshot.ok) return next;
+  const proposal = mutations.propose({ base: snapshot.value, operations: [{ kind: 'ungroup', id: sequenceFragmentId(fragmentId) }] });
+  if (!proposal.ok) return next;
+  const oldNodes = new Map(snapshot.value.nodes.map(n => [n.id, n]));
+  const nodes = new Map(proposal.value.nodes.map(n => [n.id, n]));
+  const removedId = sequenceFragmentId(fragmentId);
+  next.fragments = next.fragments.filter(f => f !== removed);
+  function writeParent(native, id, isReference) {
+    if (oldNodes.get(id)?.parentId !== removedId) return;
+    const parentId = nodes.get(id).parentId;
+    const parent = parentId === null ? null : nodes.get(parentId).nativeId;
+    if (isReference) native.parentFragmentId = parent;
+    else {
+      native.parentId = parent;
+      if (Object.hasOwn(native, 'parentFragmentId')) native.parentFragmentId = parent;
+    }
+    if (removed.parentOperandIndex !== undefined && parent !== null) native.parentOperandIndex = removed.parentOperandIndex;
+    else delete native.parentOperandIndex;
+  }
+  for (const f of next.fragments) writeParent(f, sequenceFragmentId(f.id), false);
+  for (const ref of next.references || []) writeParent(ref, sequenceReferenceId(ref.id), true);
   return next;
 }
 
@@ -489,12 +512,17 @@ export function deleteLifeline(model, lifelineId) {
     if (Array.isArray(frag.messageIds)) {
       frag.messageIds = frag.messageIds.filter((id) => !removedMsgIds.has(id));
     }
+    for (const op of frag.operands || []) if (Array.isArray(op.messageIds)) op.messageIds = op.messageIds.filter(id => !removedMsgIds.has(id));
     if (Array.isArray(frag.lifelineIds)) {
       frag.lifelineIds = frag.lifelineIds.filter((id) => id !== lifelineId);
     }
   }
+  for (const ref of next.references || []) {
+    if (Array.isArray(ref.lifelineIds)) ref.lifelineIds = ref.lifelineIds.filter(id => id !== lifelineId);
+    if (ref.participantBindings) for (const [key, value] of Object.entries(ref.participantBindings)) if (value === lifelineId) delete ref.participantBindings[key];
+  }
   if (Array.isArray(next.activations)) {
-    next.activations = next.activations.filter((a) => a.lifeline !== lifelineId);
+    next.activations = next.activations.filter((a) => a.lifeline !== lifelineId && !removedMsgIds.has(a.startMessageId) && !removedMsgIds.has(a.endMessageId));
   }
   return next;
 }
@@ -578,6 +606,7 @@ export function deleteMessage(model, messageId) {
     if (Array.isArray(frag.messageIds)) {
       frag.messageIds = frag.messageIds.filter((id) => id !== messageId);
     }
+    for (const op of frag.operands || []) if (Array.isArray(op.messageIds)) op.messageIds = op.messageIds.filter(id => id !== messageId);
   }
   if (Array.isArray(next.activations)) {
     next.activations = next.activations.filter(

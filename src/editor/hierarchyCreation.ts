@@ -1,3 +1,4 @@
+import { commitSmdHierarchyChange } from '../shared/hierarchy/adapters/smd/rules';
 import type { CreateHierarchyRequest, HierarchyModelApi, HierarchyResult, HierarchyChange } from '../types/hierarchy';
 import type { StateMachineDocument } from '../types/graph';
 
@@ -17,7 +18,10 @@ export function createHierarchyFromMenu(
     };
   }
   try {
-    return model.create(doc, request);
+    const proposed = model.create(structuredClone(doc), request);
+    if (!proposed.ok) return proposed;
+    const committed = commitSmdHierarchyChange(doc, proposed.value);
+    return committed.ok ? { ...committed, diagnostics: proposed.diagnostics } : committed;
   } catch (error) {
     return {
       ok: false,

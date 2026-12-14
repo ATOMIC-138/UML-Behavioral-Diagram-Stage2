@@ -1,3 +1,5 @@
+import { asSmdIndexError, indexSmdHierarchy, smdHierarchyId, smdMemberId, smdNativeRegionId } from '../shared/hierarchy/adapters/smd/model';
+import type { MemberId } from '../shared/hierarchy/contracts/types';
 import type { RegionNode, StateMachineDocument } from '../types/graph';
 import type {
   CreateHierarchyRequest,
@@ -36,6 +38,11 @@ function storage<T>(operation: () => T): HierarchyResult<T> {
 
 function missingRegion<T>(id: RegionId): HierarchyResult<T> {
   return fail('UNKNOWN_ID', `Unknown submachine: ${id}`, { regionIds: [id] });
+}
+
+function orderedStateIds(doc: StateMachineDocument, memberIds: readonly MemberId[]): Set<StateId> {
+  const ids = new Set(memberIds);
+  return new Set(doc.nodes.flatMap(({ id }) => ids.has(smdMemberId(id)) ? [id] : []));
 }
 
 function nextRegionId(doc: StateMachineDocument): RegionId {
@@ -116,7 +123,9 @@ function placeRegion(
     return fail('INVALID_MEMBERSHIP', 'A submachine needs distinct members and an entry among them.');
   }
 
-  const previousMembers = indexRegionMembers(doc);
+  const previous = indexSmdHierarchy(doc);
+  if (!previous.ok) return asSmdIndexError(previous.error);
+  const previousMembers = indexRegionMembers(doc, previous.value);
   const originalRegions = doc.regions.filter(({ id }) => id !== region.id);
   const regions = originalRegions.map((other) => {
     let { parentId } = other;
@@ -152,7 +161,11 @@ function placeRegion(
     return node;
   });
   const next = { ...doc, nodes, regions };
-  const placed = indexRegionMembers(next).get(region.id)!;
+  const indexed = indexSmdHierarchy(next);
+  if (!indexed.ok) return asSmdIndexError(indexed.error);
+  const placedIds = indexed.value.memberIds(smdHierarchyId(region.id), 'recursive');
+  if (!placedIds.ok) return asSmdIndexError(placedIds.error);
+  const placed = orderedStateIds(next, placedIds.value);
   if (placed.size !== wanted.size || [...wanted].some((id) => !placed.has(id))) {
     return fail('INVALID_MEMBERSHIP', 'The selected states cannot be placed without splitting a region or leaving its parent.');
   }
@@ -171,10 +184,16 @@ function placeRegion(
 
 export function createHierarchyModel(validator: RegionValidator): HierarchyModelApi {
   function get(doc: StateMachineDocument, regionId: RegionId): HierarchyResult<HierarchyRegion> {
-    const region = doc.regions.find(({ id }) => id === regionId);
-    if (!region) return missingRegion(regionId);
-
-    const members = indexRegionMembers(doc).get(regionId)!;
+    const indexed = indexSmdHierarchy(doc);
+    if (!indexed.ok) return asSmdIndexError(indexed.error);
+    const id = smdHierarchyId(regionId);
+    const region = indexed.value.getHierarchy(id);
+    if (!region.ok) return missingRegion(regionId);
+    const parentId = region.value.parentId === null ? null : smdNativeRegionId(region.value.parentId);
+    const childRegionIds = (indexed.value.index.childrenById.get(id) ?? []).map(smdNativeRegionId);
+    const ids = indexed.value.memberIds(id, 'recursive');
+    if (!ids.ok) return asSmdIndexError(ids.error);
+    const members = orderedStateIds(doc, ids.value);
     const memberStateIds = [...members];
     const metadata = storage(() => readHierarchyMetadata(doc));
     if (!metadata.ok) return metadata;
@@ -188,7 +207,7 @@ export function createHierarchyModel(validator: RegionValidator): HierarchyModel
         return fail('STORAGE_ERROR', `Entry ${entryStateId} must belong to region ${regionId}`);
       }
     } else {
-      const scope = { parentId: region.parentId, regionId };
+      const scope = { parentId, regionId };
       const { entryCandidates, result } = validator.validate(doc, scope, { entryStateId: null, memberStateIds });
       if (!result.ok) return result;
       if (entryCandidates.length !== 1 || !members.has(entryCandidates[0])) {
@@ -210,9 +229,9 @@ export function createHierarchyModel(validator: RegionValidator): HierarchyModel
     return {
       ok: true,
       value: {
-        id: region.id,
-        parentId: region.parentId,
-        childRegionIds: doc.regions.filter(({ parentId }) => parentId === regionId).map(({ id }) => id),
+        id: regionId,
+        parentId,
+        childRegionIds,
         entryStateId,
         memberStateIds,
         incomingTransitionIds,

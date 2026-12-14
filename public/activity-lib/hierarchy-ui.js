@@ -9,9 +9,13 @@ window.ActivityHierarchyUI = {
   create(api) {
     const H = window.ActivityHierarchy;
     const { rootEl, svg, state } = api;
+    const bridge = window.AFIActivityHierarchy;
+    const viewService = bridge?.protocolVersion === 1 && bridge.status === 'ready' ? bridge.projectView : null;
     let draft = null;   // { id, ids: string[], entryNode }
     let menu = null;
     let locked = [];
+    let viewState = null;
+    let projection = null;
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const r1 = v => Math.round(v * 10) / 10;
 
@@ -29,28 +33,67 @@ window.ActivityHierarchyUI = {
     }
     function reset() { setDraft(null); closeMenu(); }
 
+    function resetView() {
+      viewState = null;
+      projection = null;
+    }
+
+    function viewSelection() {
+      const selection = state.sel;
+      return selection && (selection.kind === 'hierarchy' || selection.kind === 'node') ? selection : null;
+    }
+
+    function changeView(action) {
+      if (!viewService || draft || state.drag) return;
+      const result = viewService(state.doc, viewState, viewSelection(), action);
+      if (!result.ok) throw Error(result.error.message);
+      viewState = result.value.state;
+      if (action.kind === 'toggle') api.render();
+      else api.fit();
+      api.renderProps();
+    }
+
+    function project(doc) {
+      if (!viewState || !viewService || draft) return null;
+      const result = viewService(doc, viewState, viewSelection());
+      if (!result.ok) { resetView(); return null; }
+      projection = result.value;
+      viewState = projection.state;
+      if (projection.currentId === null && !Object.values(viewState.expansion).includes(false)) {
+        const keepSelection = projection.selectionVisible;
+        resetView();
+        if (!keepSelection) api.select(null);
+        return null;
+      }
+      return projection;
+    }
+
     /** Frames sorted outermost first so inner frames are drawn (and hit) on top. */
-    function frames(doc) {
+    function frames(doc, view = null) {
       if (!doc.hierarchies || !doc.hierarchies.length) return [];
       if (!draft) H.refresh(doc);
-      return doc.hierarchies.filter(h => h.geometry)
+      const shown = view && new Set(view.hierarchyIds);
+      return doc.hierarchies.filter(h => h.geometry && (!shown || shown.has(h.id)))
         .sort((a, b) => b.geometry.width * b.geometry.height - a.geometry.width * a.geometry.height);
     }
     const rectAttrs = g => `x="${r1(g.x)}" y="${r1(g.y)}" width="${r1(g.width)}" height="${r1(g.height)}" rx="8"`;
 
     /** The dashed subactivity boundaries; `clean` is the export variant (no selection colours). */
-    function frameMarkup(doc, clean) {
-      return frames(doc).map(h => {
+    function frameMarkup(frames, clean, view = null) {
+      const collapsed = new Set(view?.collapsedIds);
+      return frames.map(h => {
         let cls = 'hierarchy-frame';
         if (!clean && draft && draft.id === h.id) cls += ' draft';
         else if (!clean && api.selected('hierarchy', h.id)) cls += ' selected';
         const style = clean ? ' fill="none" stroke="#475569" stroke-width="2" stroke-dasharray="3 5"' : '';
-        return `<rect class="${cls}" data-hierarchy="${esc(h.id)}" ${rectAttrs(h.geometry)}${style}/>`;
+        const frame = `<rect class="${cls}" data-hierarchy="${esc(h.id)}" ${rectAttrs(h.geometry)}${style}/>`;
+        if (clean || !collapsed.has(h.id)) return frame;
+        return frame + `<text class="hierarchy-collapsed-label" x="${r1(h.geometry.x + 10)}" y="${r1(h.geometry.y + 19)}">▸ ${esc(h.name || 'Subactivity')}</text>`;
       }).join('');
     }
     /** Stroke-only hit targets, in the editor's own data-kind hit layer. */
-    function hitMarkup(doc) {
-      return frames(doc).map(h => `<rect class="hierarchy-hit" data-kind="hierarchy" data-id="${esc(h.id)}" ${rectAttrs(h.geometry)}><title>${esc(h.name || 'Subactivity')}（點選邊框，右鍵開啟選單）</title></rect>`).join('');
+    function hitMarkup(frames) {
+      return frames.map(h => `<rect class="hierarchy-hit" data-kind="hierarchy" data-id="${esc(h.id)}" ${rectAttrs(h.geometry)}><title>${esc(h.name || 'Subactivity')}（點選邊框，右鍵開啟選單）</title></rect>`).join('');
     }
     /** Member boxes for the selected subactivity, coloured candidates while modifying one. */
     function overlayMarkup(doc) {
@@ -109,6 +152,10 @@ window.ActivityHierarchyUI = {
       'hierarchy-modify': id => modify(id),
       'hierarchy-accept': () => accept(),
       'hierarchy-reject': () => reject(),
+      'hierarchy-toggle': id => changeView({ kind: 'toggle', id }),
+      'hierarchy-locate': id => changeView({ kind: 'locate', id }),
+      'hierarchy-back': () => changeView({ kind: 'back' }),
+      'hierarchy-reset-view': () => changeView({ kind: 'reset' }),
     };
     /** Runs a hierarchy command from the props panel or context menu; false if `cmd` is not one. */
     function run(cmd, id) {
@@ -132,6 +179,7 @@ window.ActivityHierarchyUI = {
       const name = n => { const x = doc.nodes.find(y => y.id === n); return x ? (x.label || x.id) : n; };
       const parent = h.parentId ? H.get(doc, h.parentId) : null;
       const sync = doc.meta && doc.meta.processAlgebraSynchronized;
+      const viewButtons = viewService ? `<div class="btn-row"><button data-cmd="hierarchy-toggle">${toggleLabel(id)}</button><button data-cmd="hierarchy-locate">Focus Subactivity</button></div>` : '';
       return `<h2>子活動 ${esc(h.name || 'Subactivity')}</h2>
         <div class="row"><label>入口</label><span>${esc(name(h.entryNode))}</span></div>
         <div class="row"><label>成員</label><span>${h.memberNodes.map(n => esc(name(n))).join('、')}</span></div>
@@ -139,7 +187,12 @@ window.ActivityHierarchyUI = {
         <div class="row"><label>介面</label><span>輸入 ${(h.interface && h.interface.inputs || []).length}、輸出 ${(h.interface && h.interface.outputs || []).length} 條跨界連線</span></div>
         <p class="muted small" style="overflow-wrap:anywhere">${esc(h.id)}${sync === false ? ' · 程序代數需重新同步' : ''}</p>
         <div class="btn-row"><button data-cmd="hierarchy-enclosing">Create Enclosing Subactivity</button><button data-cmd="hierarchy-nested">Create Nested Subactivity</button></div>
-        <div class="btn-row"><button data-cmd="hierarchy-modify">Modify Subactivity</button><button class="danger" data-cmd="hierarchy-remove">Remove Subactivity（保留節點）</button></div>`;
+        <div class="btn-row"><button data-cmd="hierarchy-modify">Modify Subactivity</button><button class="danger" data-cmd="hierarchy-remove">Remove Subactivity（保留節點）</button></div>
+        ${viewButtons}`;
+    }
+
+    function toggleLabel(id) {
+      return projection?.collapsedIds.includes(id) ? 'Expand Subactivity' : 'Collapse Subactivity';
     }
 
     // ---------------------------------------------------- canvas input --
@@ -193,6 +246,7 @@ window.ActivityHierarchyUI = {
         ['Create Nested Subactivity', 'hierarchy-nested', t.id],
         ['Remove Subactivity', 'hierarchy-remove', t.id],
         ['Modify Subactivity', 'hierarchy-modify', t.id],
+        ...(viewService ? [[toggleLabel(t.id), 'hierarchy-toggle', t.id], ['Focus Subactivity', 'hierarchy-locate', t.id]] : []),
       ]);
     };
     const onDocPointerDown = e => { if (menu && !menu.contains(e.target)) closeMenu(); };
@@ -210,7 +264,8 @@ window.ActivityHierarchyUI = {
     }
 
     return {
-      frameMarkup, hitMarkup, overlayMarkup, propsMarkup, pointerDown, keyDown, run, reset,
+      frames, frameMarkup, hitMarkup, overlayMarkup, propsMarkup, pointerDown, keyDown, run, reset,
+      resetView, project,
       active: () => !!draft,
       destroy() {
         reset();

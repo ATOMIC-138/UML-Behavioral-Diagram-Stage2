@@ -1,3 +1,7 @@
+import { rootPath, framePath } from "./hierarchyState.js";
+import { validateSequenceEdit } from '../../shared/hierarchy/adapters/sequence/rules.ts';
+import { indexSequenceHierarchy, sequenceFragmentId, sequenceReferenceId } from '../../shared/hierarchy/adapters/sequence/model.ts';
+import { createSequenceViewAdapter } from '../../shared/hierarchy/adapters/sequence/view.ts';
 import {
   addFragmentInteraction,
   addLifeline,
@@ -58,6 +62,10 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   const navigationOnly = () => Boolean(state.navigationContext);
   let canvasSize = {width: 960, height: 540};
   let state = prepareNavigation(cloneModel(initialModel));
+  let focus = { currentId: null, selectedId: null, expansion: {} };
+  const adapter = createSequenceViewAdapter(projection => { focus = projection.state; });
+  const navigation = adapter.navigation;
+  let beforeFocusViewport = null;
   let viewportGroup;
   let visibleFrames = [];
   let drawModeType = null; // null | UML fragment operator | "ref"
@@ -70,6 +78,12 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   banner.className = "dsd-draw-banner";
   banner.hidden = true;
   containerEl.appendChild(banner);
+  const diagnostic = document.createElement('div');
+  diagnostic.className = 'dsd-hierarchy-diagnostic';
+  diagnostic.setAttribute('role', 'alert');
+  diagnostic.hidden = true;
+  containerEl.appendChild(diagnostic);
+  function report(message) { diagnostic.textContent = message || ''; diagnostic.hidden = !message; }
 
   const svg = createSvgElement(document, "svg", { class: "dsd-svg-canvas", tabindex: 0, "aria-label": "Sequence diagram. Wheel to zoom; drag background to pan; 1–3 to set depth." });
   containerEl.appendChild(svg);
@@ -119,12 +133,18 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function updateState(nextState, emit = true) {
+    if (emit && sequenceBehavior(state) !== sequenceBehavior(nextState)) {
+      const check = validateSequenceEdit(state, nextState);
+      if (!check.ok) { report(`${check.error.code}: ${check.error.message}`); return false; }
+    }
+    report('');
     if (emit && nextState.meta?.source && !nextState.meta.sourceStale && sequenceBehavior(state) !== sequenceBehavior(nextState)) {
       nextState = { ...nextState, meta: { ...nextState.meta, sourceStale: true } };
     }
     state = nextState;
     render();
     if (emit) onChange(cloneModel(state));
+    return true;
   }
 
   function sequenceBehavior(model) {
@@ -136,6 +156,11 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       })),
       (model.references || []).map(({ x, y, width, height, ...reference }) => reference),
     ]);
+  }
+
+  function commitFromDialog(next) {
+    if (updateState(next)) return true;
+    throw new Error(diagnostic.textContent || 'Hierarchy edit rejected.'); // caught by the existing form handler
   }
 
   function getAvailableInteractions() {
@@ -168,10 +193,10 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       elementModal.openFragmentDialog({
         fragment: frag,
         onSave(patch) {
-          updateState(updateFragment(state, frag.id, patch));
+          commitFromDialog(updateFragment(state, frag.id, patch));
         },
         onDelete(fId) {
-          updateState(deleteUserFragment(state, fId));
+          commitFromDialog(deleteUserFragment(state, fId));
         },
       });
     }
@@ -184,7 +209,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       lifeline: null,
       onSave(spec) {
         const { model: next } = addLifeline(state, spec);
-        updateState(next);
+        commitFromDialog(next);
       },
     });
   }
@@ -196,10 +221,10 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     elementModal.openLifelineDialog({
       lifeline: ll,
       onSave(patch) {
-        updateState(updateLifeline(state, ll.id, patch));
+        commitFromDialog(updateLifeline(state, ll.id, patch));
       },
       onDelete(id) {
-        updateState(deleteLifeline(state, id));
+        commitFromDialog(deleteLifeline(state, id));
       },
     });
   }
@@ -212,7 +237,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       lifelines: state.lifelines,
       onSave(spec) {
         const { model: next } = addMessage(state, spec);
-        updateState(next);
+        commitFromDialog(next);
       },
     });
   }
@@ -225,10 +250,10 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       message: msg,
       lifelines: state.lifelines,
       onSave(patch) {
-        updateState(updateMessage(state, msg.id, patch));
+        commitFromDialog(updateMessage(state, msg.id, patch));
       },
       onDelete(id) {
-        updateState(deleteMessage(state, id));
+        commitFromDialog(deleteMessage(state, id));
       },
     });
   }
@@ -240,10 +265,10 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     elementModal.openReferenceDialog({
       reference: ref,
       onSave(patch) {
-        updateState(updateReference(state, ref.id, patch));
+        commitFromDialog(updateReference(state, ref.id, patch));
       },
       onDelete(id) {
-        updateState(deleteReference(state, id));
+        commitFromDialog(deleteReference(state, id));
       },
     });
   }
@@ -251,6 +276,25 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   function render() {
     const rendered = renderSequenceModel(svg, state, { interactive: true });
     visibleFrames = rendered.frameHandles;
+    const indexed = indexSequenceHierarchy(state);
+    if (!indexed.ok) report(`${indexed.error.code}: ${indexed.error.message}`);
+    else {
+      adapter.apply(state, focus, indexed.value);
+      const selected = focus.selectedId;
+      for (const h of visibleFrames) if (h.model === state) {
+        const id = h.kind === 'ref' ? sequenceReferenceId(h.frame.id) : sequenceFragmentId(h.frame.id);
+        if (id === selected) h.border.setAttribute('data-hierarchy-selected', 'true');
+        h.border.addEventListener('click', e => {
+          if (drawModeType || !isActive()) return;
+          const picked = navigation.select(focus, id, indexed.value);
+          if (!picked.ok) return;
+          focus = picked.value;
+          for (const frame of visibleFrames) frame.border.removeAttribute('data-hierarchy-selected');
+          h.border.setAttribute('data-hierarchy-selected', 'true');
+          e.stopPropagation();
+        });
+      }
+    }
     canvasSize = rendered.canvas;
     onScaleChange(state.navigation.viewport.zoom);
     // A single transform moves the complete drawing. The model coordinates never change.
@@ -434,6 +478,43 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     }
   }
 
+  function locateFrame(id, back = false) {
+    const indexed = indexSequenceHierarchy(state);
+    if (!indexed.ok) { report(indexed.error.message); return; }
+    const q = indexed.value;
+    if (!back && focus.currentId === null) beforeFocusViewport = { ...state.navigation.viewport };
+    const result = back ? navigation.back(focus, q) : navigation.locate(focus, id, q);
+    if (!result.ok) { report(result.error.message); return; }
+    focus = result.value;
+    const path = navigation.path(focus, q);
+    if (!path.ok) { report(path.error.message); return; }
+    let nav = state.navigation;
+    let occurrence = rootPath(state);
+    for (const key of path.value) {
+      const node = q.index.nodesById.get(key);
+      occurrence = framePath(occurrence, node.kind === 'ref' ? 'ref' : 'fragment', node.nativeId);
+      nav = changeMode(nav, occurrence, 'expanded');
+    }
+    updateState({ ...state, navigation: nav });
+    if (focus.currentId === null && beforeFocusViewport) {
+      setViewport(beforeFocusViewport);
+      beforeFocusViewport = null;
+    }
+    const target = visibleFrames.find(h => h.model === state && JSON.stringify(h.path) === JSON.stringify(occurrence));
+    if (target) {
+      const bounds = target.border.getBoundingClientRect(), rect = svg.getBoundingClientRect();
+      const ctm = svg.getScreenCTM();
+      if (bounds.width && bounds.height && ctm) {
+        const inv = ctm.inverse();
+        const center = new DOMPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2).matrixTransform(inv);
+        const viewportCenter = new DOMPoint(rect.left + rect.width / 2, rect.top + rect.height / 2).matrixTransform(inv);
+        const v = state.navigation.viewport;
+        setViewport({ ...v, panX: v.panX + viewportCenter.x - center.x, panY: v.panY + viewportCenter.y - center.y });
+      }
+    }
+    svg.focus({ preventScroll: true });
+  }
+
   // Canvas interactions: right-click context menu & draw-mode rectangle
   const onContextMenu = (e) => {
     if (!isActive()) return;
@@ -454,7 +535,12 @@ export function mountEditor(containerEl, initialModel, options = {}) {
         svg.focus({ preventScroll: true });
       }
     }));
-    commands.push({ label: 'Open in New Window', disabled: !options.onOpenFrame || (selected.kind === 'ref' && !selected.target),
+    if (selected.model === state) {
+      const id = selected.kind === 'ref' ? sequenceReferenceId(selected.frame.id) : sequenceFragmentId(selected.frame.id);
+      commands.push({ label: 'Locate in Hierarchy', run: () => locateFrame(id) });
+    }
+    if (focus.currentId !== null) commands.push({ label: 'Back to Parent', run: () => locateFrame(null, true) });
+    commands.push({ label: 'Open in New Window' , disabled: !options.onOpenFrame || (selected.kind === 'ref' && !selected.target),
       run() { options.onOpenFrame(selected, cloneModel(state)); } });
     contextMenu.show(e.clientX, e.clientY, commands);
   };
@@ -596,7 +682,8 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       dragAction = null;
     }
     if (document.activeElement !== svg) return;
-    if (!e.ctrlKey && !e.metaKey && !e.altKey && ['1', '2', '3'].includes(e.key)) {
+    if (e.key === 'Backspace' && focus.currentId !== null) { e.preventDefault(); locateFrame(null, true); }
+    else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['1', '2', '3'].includes(e.key)) {
       e.preventDefault();
       updateState({ ...state, navigation: changeDepth(state.navigation, Number(e.key)) });
     } else if (e.ctrlKey && ['+', '=', '-', '_', 'Add', 'Subtract'].includes(e.key)) {
@@ -649,6 +736,8 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       contextMenu.hide();
       interactionModal.close();
       elementModal.close();
+      focus = { currentId: null, selectedId: null, expansion: {} };
+      beforeFocusViewport = null;
       updateState(prepareNavigation(cloneModel(nextModel)), false);
     },
     setExternalContext(visible) {
