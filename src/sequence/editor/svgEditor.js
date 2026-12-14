@@ -130,8 +130,12 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function sequenceBehavior(model) {
+    // The model lists lifelines from left to right. Compare participants by identity.
+    const lifelinesById = model.lifelines
+      .map(({ x, headerWidth, ...line }) => line)
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     return JSON.stringify([
-      model.lifelines.map(({ x, headerWidth, ...line }) => line),
+      lifelinesById,
       model.messages.map(({ y, ...message }) => message),
       model.fragments.map(({ x, y, width, height, dividers, operands, ...fragment }) => ({
         ...fragment, operands: operands?.map(({ dividerY, ...operand }) => operand),
@@ -142,7 +146,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
 
   function sequenceLayout(model) {
     return [
-      model.lifelines.map(({ x, headerWidth }) => [x, headerWidth]),
+      model.lifelines.map(({ id, x, headerWidth }) => [id, x, headerWidth]),
       model.messages.map(({ y }) => y),
       model.fragments.map(({ x, y, width, height, dividers, operands }) => [x, y, width, height, dividers, operands?.map(({ dividerY }) => dividerY)]),
       (model.references || []).map(({ x, y, width, height }) => [x, y, width, height]),

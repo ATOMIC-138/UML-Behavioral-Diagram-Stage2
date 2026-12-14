@@ -241,9 +241,6 @@ export function useDiagramInteraction(
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      // Keys typed into a form belong to the form.
-      const target = event.target;
-      if (target instanceof HTMLSelectElement || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
       if (event.key === 'Escape') {
         if (isModifying && !menu) modification?.reject();
         reset();
@@ -258,7 +255,7 @@ export function useDiagramInteraction(
         }
       }
     };
-    return registerEditorKeyboard({ isActive: () => isActive, handler: onKeyDown, ignoreEditable: false });
+    return registerEditorKeyboard({ isActive: () => isActive, handler: onKeyDown });
   }, [doc, mode, selection, deleteWaypoint, remove, reset, isActive, isModifying, menu, modification]);
 
   // React registers wheel listeners as passive, which cannot stop page scroll/zoom.

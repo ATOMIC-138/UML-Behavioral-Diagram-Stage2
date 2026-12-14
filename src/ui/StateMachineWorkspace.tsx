@@ -94,7 +94,7 @@ const DEFAULT_PRESET_INDEX = Math.max(
 function semanticShape(doc: StateMachineDocument) {
   return [
     doc.nodes.map(({ x, y, width, height, ...node }) => node),
-    doc.edges.map(({ waypoints, labelOffset, ...edge }) => edge),
+    doc.edges.map(({ waypoints, labelOffset, labelAnchor, labelStyle, labelLineBreaks, labelDisplayMode, ...edge }) => edge),
     doc.regions.map(({ x, y, width, height, collapsed, collapsedPosition, collapsedRadius, separatorSegments, ...region }) => region),
   ];
 }
@@ -102,7 +102,8 @@ function semanticShape(doc: StateMachineDocument) {
 function layoutShape(doc: StateMachineDocument) {
   return [
     doc.nodes.map(({ id, x, y, width, height }) => [id, x, y, width, height]),
-    doc.edges.map(({ id, waypoints, labelOffset }) => [id, waypoints, labelOffset]),
+    doc.edges.map(({ id, waypoints, labelOffset, labelAnchor, labelStyle, labelLineBreaks, labelDisplayMode }) =>
+      [id, waypoints, labelOffset, labelAnchor, labelStyle, labelLineBreaks, labelDisplayMode]),
     doc.regions.map(({ id, x, y, width, height, collapsed, collapsedPosition, collapsedRadius, separatorSegments }) =>
       [id, x, y, width, height, collapsed, collapsedPosition, collapsedRadius, separatorSegments]),
   ];
