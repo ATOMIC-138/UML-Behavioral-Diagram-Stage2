@@ -476,7 +476,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     if (!dragAction) return;
     if (dragAction.kind === "pan") {
       const delta = pointerDelta({ x: dragAction.startClientX, y: dragAction.startClientY }, { x: e.clientX, y: e.clientY });
-      const offset = translateViewport({ x: -dragAction.startScrollLeft, y: -dragAction.startScrollTop, scale: 1 }, -delta.x, -delta.y);
+      const offset = translateViewport({ x: -dragAction.startScrollLeft, y: -dragAction.startScrollTop, scale: 1 }, delta.x, delta.y);
       scrollHost.scrollLeft = Math.max(0, -offset.x);
       scrollHost.scrollTop = Math.max(0, -offset.y);
       return;
