@@ -3,7 +3,7 @@
  * Each hook gives the option the editor engine takes (`editMessage` / `editInteraction`) and the
  * dialog to render, so the workspaces only add a few lines.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { SequenceMessageEditRequest } from '../sequence/editor/svgEditor.js';
@@ -24,7 +24,8 @@ import { InteractionEditor } from './InteractionEditor';
 // Sequence Diagram
 // ---------------------------------------------------------------------------------------------
 
-export function useSequenceInteractionEditor(): {
+/** `active`: the workspace is the visible one; the dialog closes when it is not. */
+export function useSequenceInteractionEditor(active = true): {
   editMessage: (request: SequenceMessageEditRequest) => void;
   close: () => void;
   dialog: ReactNode;
@@ -32,6 +33,9 @@ export function useSequenceInteractionEditor(): {
   const [request, setRequest] = useState<SequenceMessageEditRequest | null>(null);
   const editMessage = useCallback((next: SequenceMessageEditRequest) => setRequest(next), []);
   const close = useCallback(() => setRequest(null), []);
+  useEffect(() => {
+    if (!active) setRequest(null);
+  }, [active]);
 
   const view = useMemo(() => {
     if (!request) return null;
@@ -79,9 +83,12 @@ export interface ActivityInteractionEditRequest {
   updateNode(id: string, props: Partial<ActivityNodeLike>): void;
   /** Re-render and report the change after the edit. */
   commit(): void;
+  /** False once another diagram was loaded (or the editor was destroyed) after the dialog opened. */
+  isCurrent(): boolean;
 }
 
-export function useActivityInteractionEditor(): {
+/** `active`: the workspace is the visible one; the dialog closes when it is not. */
+export function useActivityInteractionEditor(active = true): {
   editInteraction: (request: ActivityInteractionEditRequest) => void;
   close: () => void;
   dialog: ReactNode;
@@ -89,6 +96,9 @@ export function useActivityInteractionEditor(): {
   const [request, setRequest] = useState<ActivityInteractionEditRequest | null>(null);
   const editInteraction = useCallback((next: ActivityInteractionEditRequest) => setRequest(next), []);
   const close = useCallback(() => setRequest(null), []);
+  useEffect(() => {
+    if (!active) setRequest(null);
+  }, [active]);
 
   const view = useMemo(() => {
     if (!request) return null;
@@ -108,18 +118,14 @@ export function useActivityInteractionEditor(): {
     request && view ? (
       <InteractionEditor
         diagram="ad"
-        elementLabel={`${
-          typeof view.node.type === 'string'
-            ? view.node.type
-            : typeof view.node.kind === 'string'
-              ? view.node.kind
-              : 'Node'
-        } ${view.node.id}`}
+        elementLabel={`${typeof view.node.type === 'string' ? view.node.type : 'node'} ${view.node.id}`}
         definition={view.definition}
         library={view.library}
         usages={view.usages}
         onClose={() => setRequest(null)}
         onSave={(definition) => {
+          // A dialog opened on a diagram that has since been replaced must not write into it.
+          if (!request.isCurrent()) return;
           saveActivityNodeDefinition(request.doc, request.nodeId, definition, request.updateNode);
           request.commit();
         }}

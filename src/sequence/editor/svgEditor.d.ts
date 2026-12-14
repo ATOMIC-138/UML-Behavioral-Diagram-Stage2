@@ -14,7 +14,7 @@ export interface SequenceMessageEditRequest {
   messageId: string;
   /** A copy of the current model. */
   model: SequenceLayoutModel;
-  /** Replace the editor's model (reported through onChange like any other edit). */
+  /** Replace the editor's model (reported through onChange like any other edit); ignored if another model was loaded since. */
   commit(nextModel: SequenceLayoutModel): void;
   /** Delete the message. */
   remove(): void;

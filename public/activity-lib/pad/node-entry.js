@@ -5,6 +5,7 @@
  * browser workspace loader does before loading the classic scripts.
  */
 'use strict';
+globalThis.UMLLayoutCore = require('../../../src/shared/layout/core.js');
 const FILES = ['text', 'parser', 'symbols', 'model', 'geometry', 'builder', 'layout', 'renderer', 'api', 'examples'];
 for (const f of FILES) require(`./${f}.js`);
 module.exports = globalThis.PrettyAD;

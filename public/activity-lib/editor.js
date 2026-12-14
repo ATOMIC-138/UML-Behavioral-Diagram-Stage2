@@ -907,7 +907,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           nodeId: s.id,
           doc,
           updateNode: (id, props) => M.updateNodeOnly(doc, id, props),
-          commit: () => { if (state.doc === doc) { commit(before); renderProps(); } },
+          commit: () => { if (state.doc === doc && !destroyed) { commit(before); renderProps(); } },
+          isCurrent: () => state.doc === doc && !destroyed,
         });
         break;
       }

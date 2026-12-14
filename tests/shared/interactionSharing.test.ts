@@ -9,6 +9,7 @@ import {
   applySequenceDefinition,
   applyStateMachineDefinition,
   newInteractionId,
+  readDefinition,
   sequenceLibrary,
   sequenceMessageDefinition,
   shareActivityNodeEdit,
@@ -126,18 +127,6 @@ describe('AD — nodes sharing an interaction (in-place model)', () => {
     expect(bare.nodes.slice(0, 2).map((n) => [n.label, n.keyword])).toEqual([['Pack', 'parallel'], ['Pack', 'parallel']]);
     expect(activityLibrary(bare).i1).toMatchObject({ name: 'Pack' });
   });
-
-  it('writes to context.interactions when a non-shorthand context only has reserved keys like options', () => {
-    const doc = adDoc();
-    doc.meta!.source!.context = { options: { layout: 'smart' } };
-    const was = { ...doc.nodes[0] };
-    doc.nodes[0].label = 'Take Order';
-    shareActivityNodeEdit(doc, 'a1', was, adUpdate(doc));
-    expect(doc.meta!.source!.context).toEqual({
-      options: { layout: 'smart' },
-      interactions: { i1: 'Take Order' },
-    });
-  });
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -195,47 +184,6 @@ describe('SMD — transitions and states sharing an interaction', () => {
     expect(after.nodes.map((n) => n.label)).toEqual(['Waiting', 'Waiting']);
     expect(stateMachineLibrary(after).p).toMatchObject({ name: 'Waiting' });
   });
-
-  it('keeps each transition’s own inheritedGuards / inheritedSources without leaking through shared library', () => {
-    const doc: StateMachineDocument = {
-      ...smdDoc(),
-      edges: [
-        edge('e1', {
-          sourceInteractionId: 't',
-          triggers: ['go'],
-          guard: 'ready',
-          effect: 'run',
-          interaction: {
-            condition: { triggers: ['go'], localGuard: 'ready', inheritedGuards: ['outerA'], inheritedSources: ['alt1'] },
-            wrapper: {},
-            behavior: { name: 'run' },
-          },
-        }),
-        edge('e2', {
-          sourceInteractionId: 't',
-          triggers: ['go'],
-          guard: 'ready',
-          effect: 'run',
-          interaction: {
-            condition: { triggers: ['go'], localGuard: 'ready', inheritedGuards: ['outerB'], inheritedSources: ['opt2'] },
-            wrapper: {},
-            behavior: { name: 'run' },
-          },
-        }),
-      ],
-    };
-    const defE1 = transitionDefinition(doc, doc.edges[0]);
-    const saved = applyStateMachineDefinition(doc, { ...defE1, name: 'execute', guard: 'armed' });
-    expect(saved.edges[0].interaction?.condition.inheritedGuards).toEqual(['outerA']);
-    expect(saved.edges[0].interaction?.condition.inheritedSources).toEqual(['alt1']);
-    expect(saved.edges[1].interaction?.condition.inheritedGuards).toEqual(['outerB']);
-    expect(saved.edges[1].interaction?.condition.inheritedSources).toEqual(['opt2']);
-    const libEntry = (saved.meta!.context as { interactions: Record<string, Record<string, unknown>> }).interactions.t;
-    expect(libEntry.inheritedGuards).toBeUndefined();
-    expect(libEntry.inheritedSources).toBeUndefined();
-    expect(transitionDefinition(saved, saved.edges[0]).smd?.inheritedGuards).toEqual(['outerA']);
-    expect(transitionDefinition(saved, saved.edges[1]).smd?.inheritedGuards).toEqual(['outerB']);
-  });
 });
 
 describe('ids', () => {
@@ -250,5 +198,44 @@ describe('diverged copies', () => {
     // m1 and m4 share "login" but m4 already points at DB; moving m1's receiver must not move m4.
     const after = shareSequenceMessageEdit(before, editMessage(before, 'm1', { receiver: 'Cache' }), 'm1');
     expect(after.messages.map((m) => m.receiver)).toEqual(['Cache', 'Cache', 'S', 'DB']);
+  });
+});
+
+describe('review fixes (PR #12)', () => {
+  it('keeps inherited / enclosing PA guards per transition when a shared definition is saved', () => {
+    const doc = smdDoc();
+    doc.edges = doc.edges.map((e, i) =>
+      i < 2 ? { ...e, interaction: { condition: { triggers: ['go'], guard: 'ready', inheritedGuards: [`outer${i}`], inheritedSources: [`S${i}`] }, wrapper: {}, behavior: { name: 'run' } } } : e,
+    );
+    const def = transitionDefinition(doc, doc.edges[0]);
+    expect(def.smd?.inheritedGuards).toEqual(['outer0']);
+    const saved = applyStateMachineDefinition(doc, { ...def, guard: 'armed' });
+    expect(saved.edges[0].interaction?.condition.inheritedGuards).toEqual(['outer0']);
+    expect(saved.edges[1].interaction?.condition.inheritedGuards).toEqual(['outer1']);
+    expect(saved.edges[1].guard).toBe('armed');
+    // The library keeps the shared definition only.
+    expect(stateMachineLibrary(saved).t.smd?.inheritedGuards).toBeUndefined();
+  });
+
+  it('updates the label of every transition sharing the id', () => {
+    const doc = smdDoc();
+    doc.edges = doc.edges.map((e) => ({ ...e, label: 'run' }));
+    const saved = applyStateMachineDefinition(doc, { ...transitionDefinition(doc, doc.edges[0]), name: 'start' });
+    expect(saved.edges.slice(0, 2).map((e) => [e.label, e.effect])).toEqual([['start', 'start'], ['start', 'start']]);
+    expect(saved.edges[2].label).toBe('run');
+  });
+
+  it('writes AD definitions under `interactions` when the context holds only settings', () => {
+    for (const settings of [{ options: { lanes: true } }, { notes: ['n'] }]) {
+      const doc = adDoc();
+      doc.meta!.source!.context = { ...settings };
+      applyActivityDefinition(doc, { id: 'i1', name: 'Take Order' }, adUpdate(doc));
+      expect(doc.meta!.source!.context).toEqual({ ...settings, interactions: { i1: 'Take Order' } });
+    }
+  });
+
+  it('reads a string shorthand definition like an object one', () => {
+    expect(readDefinition('i1', 'onExportClick()')).toEqual(readDefinition('i1', { label: 'onExportClick()' }));
+    expect(readDefinition('i1', 'onExportClick()').operation).toBe('onExportClick');
   });
 });

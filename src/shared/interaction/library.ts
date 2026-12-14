@@ -14,10 +14,9 @@ const AD_RESERVED = new Set(['interactions', 'objectFlows', 'notes', 'options'])
 /** Keys of an SD pretty context that are not interaction definitions. */
 const SD_RESERVED = new Set(['participants', 'references', 'title', 'lifelines']);
 
-/** True when `context` stores definitions at the top level rather than inside `interactions`. */
-export function isShorthandInteractionContext(context: unknown): boolean {
-  if (!isRecord(context) || isRecord(context.interactions)) return false;
-  return Object.keys(context).some((k) => !AD_RESERVED.has(k) && !SD_RESERVED.has(k));
+/** Whether a top-level context key is a setting (participants, options, notes…) rather than a definition. */
+export function isReservedContextKey(key: string): boolean {
+  return AD_RESERVED.has(key) || SD_RESERVED.has(key);
 }
 
 /**
@@ -29,7 +28,7 @@ export function readInteractionLibrary(context: unknown): InteractionLibrary {
   if (!isRecord(context)) return {};
   const source = isRecord(context.interactions)
     ? context.interactions
-    : Object.fromEntries(Object.entries(context).filter(([k]) => !AD_RESERVED.has(k) && !SD_RESERVED.has(k)));
+    : Object.fromEntries(Object.entries(context).filter(([k]) => !isReservedContextKey(k)));
   const library: InteractionLibrary = {};
   for (const [id, raw] of Object.entries(source)) library[id] = readDefinition(id, raw);
   return library;

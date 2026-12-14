@@ -64,7 +64,7 @@ Each element kind has an `ElementAdapter` naming the definition fields it **owns
 | :--- | :--- |
 | SD message | name (label), caller / callee (sender / receiver), guard, `sd.messageSort` (type) |
 | AD node | name (label), `ad.type` (objectType), `ad.state`, `ad.keyword` |
-| SMD transition | name, guard, pre, post, signature, behavior reference / expression, `smd.triggers`, inherited guards / sources, `smd.smdName`, transition-kind attribute |
+| SMD transition | name, guard, pre, post, signature, behavior reference / expression, `smd.triggers`, `smd.smdName`, transition-kind attribute (the edge label follows the name) |
 | SMD state | name (label) |
 
 - **Editing an element** (any of the editors' normal edit paths) writes the fields that changed to
@@ -73,6 +73,9 @@ Each element kind has an `ElementAdapter` naming the definition fields it **owns
   the edit. Copies that already differ (legacy data, or SD messages whose default id is their label
   and so share it by accident) are never overwritten. Nothing is rewritten on load.
 - Fields a diagram does not own (e.g. caller / callee for an SMD transition) stay in the definition.
+- **Inherited / enclosing PA guards and their sources stay per transition**: they come from where each
+  transition sits in the process algebra, so they are never shared, never stored in the library, and
+  "Load the existing definition" keeps the current transition's own.
 - **Saving from the shared interaction editor** is the explicit "this is the definition" action: the
   whole definition is applied to every element that uses it. Changing the id there links the element
   to another (existing or new) interaction; an empty id (SMD, AD) edits that element alone.
@@ -90,6 +93,9 @@ panel). It shows:
   AD: name, object type / state, keyword);
 - the other common fields under *其他圖使用的共用欄位*, kept in the definition;
 - SD validation identical to the old dialog (found / lost / self rules); signature ↔ operation parts.
+- Keys pressed in the dialog never reach the editors' shortcuts (Delete / Backspace cannot delete the
+  element behind it); the SD / AD dialog closes when its workspace is hidden, and a dialog opened on a
+  diagram that was replaced meanwhile does not write into the new one.
 
 Form logic is in `src/ui/interactionDraft.ts` (testable without React); the SD / AD wiring is in
 `src/ui/useInteractionEditors.tsx`; SMD wiring is in Group L's `src/ui/useTransitionLabels.tsx`.
@@ -127,7 +133,7 @@ behave exactly as before.
 
 - `tests/shared/interaction.test.ts` (20) — every Pretty SD / PrettyAD sample and the parser metadata
   round-trip; SMD labels identical through the model; SMD fields in a context entry.
-- `tests/shared/interactionSharing.test.ts` (11) — propagation rules for SD, AD, SMD (edited fields
+- `tests/shared/interactionSharing.test.ts` (15) — propagation rules for SD, AD, SMD (edited fields
   only, diverged copies kept, relinking, library stored in each document's context).
 - `tests/shared/interactionEditors.test.ts` (10) — through the editors' own functions:
   `updateMessage`, `ActivityModel.updateNode` (with and without the app), `editorActions.updateEdge /

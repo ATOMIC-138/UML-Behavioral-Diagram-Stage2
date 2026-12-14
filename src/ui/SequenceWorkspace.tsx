@@ -49,7 +49,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     const [status, setStatus] = useState({ text: '載入循序圖範例中…', isError: false });
     const [savedModalOpen, setSavedModalOpen] = useState(false);
     const [savedIds, setSavedIds] = useState<string[]>([]);
-    const interactions = useSequenceInteractionEditor();
+    const interactions = useSequenceInteractionEditor(isActive);
 
     const ensureEditor = useCallback((model: SequenceLayoutModel) => {
       if (editorRef.current) {

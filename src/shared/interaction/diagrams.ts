@@ -11,7 +11,7 @@
 import { syncInteractionWithUml } from '../../model/interactionLabel';
 import type { StateMachineDocument, StateNode, TransitionEdge } from '../../types/graph';
 import { compactDefinition, fromSmdTransition, MESSAGE_SORT_ALIASES, toSmdTransition, writeDefinition, type DefinitionDialect } from './adapters';
-import { isShorthandInteractionContext, readInteractionLibrary } from './library';
+import { isReservedContextKey, readInteractionLibrary } from './library';
 import {
   applyDefinition,
   applyUpdates,
@@ -201,8 +201,9 @@ function storeActivityLibrary(doc: ActivityDocLike, before: InteractionLibrary, 
   const ids = changedIds(before, library);
   if (!ids.length) return;
   const context = activityContext(doc, true)!;
-  // PrettyAD also accepts definitions at the top level of the context; keep that style when used.
-  const shorthand = isShorthandInteractionContext(context);
+  // PrettyAD also accepts definitions at the top level of the context; keep that style only when the
+  // context already holds such a definition (a context of settings like `options` / `notes` is not one).
+  const shorthand = !isRecord(context.interactions) && Object.keys(context).some((key) => !isReservedContextKey(key));
   for (const id of ids) {
     const entry = writeDefinition(library[id], 'ad');
     if (shorthand) context[id] = entry;
@@ -284,19 +285,26 @@ export const stateMachineStateAdapter: ElementAdapter<StateNode> = {
   },
 };
 
+/**
+ * Inherited / enclosing PA guards and their sources are NOT shared: they come from where each transition
+ * sits in the process algebra, so two transitions of the same interaction can have different ones.
+ */
 const TRANSITION_FIELDS: readonly FieldPath[] = [
   'name', 'guard', 'pre', 'post', 'signature', 'behavior.reference', 'behavior.expression',
   'smd.triggers', 'smd.smdName', 'extra.attributes',
 ];
+const TRANSITION_LOCAL_FIELDS: readonly FieldPath[] = ['smd.inheritedGuards', 'smd.inheritedSources'];
+
+/** A definition without the per-transition parts (what the library keeps). */
+export function withoutTransitionLocals(def: InteractionDefinition): InteractionDefinition {
+  let out = def;
+  for (const field of TRANSITION_LOCAL_FIELDS) out = setField(out, field, undefined);
+  return out;
+}
 /** Definition parts a plain Stage 2 transition (`triggers [guard] / effect`) can show without Group L fields. */
 const PLAIN_TRANSITION_FIELDS = new Set<FieldPath>(['name', 'guard', 'smd.triggers']);
-
-/** Enclosing PA guards belong to a specific transition position in the statechart, not to the shared definition. */
-function stripInheritedGuards(def: InteractionDefinition): InteractionDefinition {
-  if (!def.smd) return def;
-  const { inheritedGuards: _g, inheritedSources: _s, ...smd } = def.smd;
-  return compactDefinition({ ...def, smd: Object.keys(smd).length ? smd : undefined });
-}
+/** Group L fields that make a transition keep an augmented interaction. */
+const GROUP_L_FIELDS: readonly FieldPath[] = [...TRANSITION_FIELDS.filter((f) => !PLAIN_TRANSITION_FIELDS.has(f)), ...TRANSITION_LOCAL_FIELDS];
 
 export const stateMachineTransitionAdapter: ElementAdapter<TransitionEdge> = {
   diagram: 'smd',
@@ -309,10 +317,14 @@ export const stateMachineTransitionAdapter: ElementAdapter<TransitionEdge> = {
     for (const [field, value] of Object.entries(values) as Array<[FieldPath, unknown]>) def = setField(def, field, value);
     const smd = toSmdTransition(def);
     // A plain Stage 2 transition stays plain (`triggers [guard] / effect`) unless it needs Group L fields.
-    const needsGroupL = e.interaction !== undefined || TRANSITION_FIELDS.some((f) => !PLAIN_TRANSITION_FIELDS.has(f) && hasValue(getField(def, f)));
-    const { triggers: _t, guard: _g, effect: _e, sourceText: _s, interaction: _i, ...rest } = e;
+    const needsGroupL = e.interaction !== undefined || GROUP_L_FIELDS.some((f) => hasValue(getField(def, f)));
+    const { triggers: _t, guard: _g, effect: _e, sourceText: _s, interaction: _i, label: oldLabel, ...rest } = e;
+    // The edge label follows the shared name, as the transition dialog always did for the edited edge.
+    const named = 'name' in values || 'smd.smdName' in values;
+    const label = named ? (def.smd?.smdName || def.name || oldLabel) : oldLabel;
     return {
       ...rest,
+      ...(label !== undefined ? { label } : {}),
       ...(smd.triggers ? { triggers: smd.triggers } : {}),
       ...(smd.guard ? { guard: smd.guard } : {}),
       ...(smd.effect ? { effect: smd.effect } : {}),
@@ -327,9 +339,10 @@ export const stateMachineLibrary = (doc: Pick<StateMachineDocument, 'meta'>): In
   readInteractionLibrary(doc.meta?.context ?? {});
 
 function withStateMachineLibrary(doc: StateMachineDocument, before: InteractionLibrary, library: InteractionLibrary): StateMachineDocument {
-  const ids = changedIds(before, library);
+  const stored = Object.fromEntries(Object.entries(library).map(([id, def]) => [id, withoutTransitionLocals(def)]));
+  const ids = changedIds(before, stored);
   if (!ids.length) return doc;
-  return { ...doc, meta: { ...(doc.meta ?? {}), context: withEntries(doc.meta?.context, library, ids, 'smd') } };
+  return { ...doc, meta: { ...(doc.meta ?? {}), context: withEntries(doc.meta?.context, stored, ids, 'smd') } };
 }
 
 /** Edit hook for the SMD editor: shares an edited transition (`kind: 'edge'`) or state (`kind: 'node'`). */
@@ -383,9 +396,8 @@ export function applyStateMachineDefinition(
   rename: RenameState = renameStateInPlace,
 ): StateMachineDocument {
   const library = stateMachineLibrary(doc);
-  const sharedDef = stripInheritedGuards(definition);
-  const onEdges = applyDefinition(stateMachineTransitionAdapter, doc.edges, library, sharedDef);
-  const onNodes = applyDefinition(stateMachineStateAdapter, doc.nodes, onEdges.library, sharedDef);
+  const onEdges = applyDefinition(stateMachineTransitionAdapter, doc.edges, library, definition);
+  const onNodes = applyDefinition(stateMachineStateAdapter, doc.nodes, onEdges.library, definition);
   let next: StateMachineDocument = { ...doc, edges: applyUpdates(stateMachineTransitionAdapter, doc.edges, onEdges.updates) };
   for (const { element, values } of onNodes.updates) {
     if (element.label !== text(values.name)) next = rename(next, element.id, text(values.name));
@@ -397,17 +409,7 @@ export function applyStateMachineDefinition(
 export function transitionDefinition(doc: Pick<StateMachineDocument, 'meta'>, edge: TransitionEdge): InteractionDefinition {
   const id = stateMachineTransitionAdapter.idOf(edge) ?? edge.id;
   const own = stateMachineTransitionAdapter.read(edge);
-  const base = stateMachineLibrary(doc)[id];
-  const merged = mergeFields(base ? stripInheritedGuards(base) : { id }, own, TRANSITION_FIELDS);
-  if (!own.smd?.inheritedGuards && !own.smd?.inheritedSources) return merged;
-  return compactDefinition({
-    ...merged,
-    smd: {
-      ...merged.smd,
-      ...(own.smd.inheritedGuards ? { inheritedGuards: own.smd.inheritedGuards } : {}),
-      ...(own.smd.inheritedSources ? { inheritedSources: own.smd.inheritedSources } : {}),
-    },
-  });
+  return mergeFields(stateMachineLibrary(doc)[id] ?? { id }, own, [...TRANSITION_FIELDS, ...TRANSITION_LOCAL_FIELDS]);
 }
 
 /** How many elements of a document use each interaction id (for "used by N elements"). */

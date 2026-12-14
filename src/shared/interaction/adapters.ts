@@ -99,7 +99,7 @@ export type DefinitionDialect = 'sd' | 'ad' | 'smd' | 'generic';
  * AD short form (`"i1": "Receive Order"`).
  */
 export function readDefinition(id: string, raw: unknown): InteractionDefinition {
-  if (typeof raw === 'string') return { id, name: raw };
+  if (typeof raw === 'string') return compactDefinition(withParsedSignature({ id, name: raw }));
   if (!isRecord(raw)) return { id };
   const def: InteractionDefinition = { id, name: str(raw.label) };
   // `null` is meaningful for SD: a found message has no sender, a lost one no receiver.
