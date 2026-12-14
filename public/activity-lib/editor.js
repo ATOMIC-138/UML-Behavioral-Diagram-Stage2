@@ -673,9 +673,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }, { passive: false });
 
   const onKeyDown = e => {
-    if (!isActive() || destroyed) return;
+    if (!isActive() || destroyed || e.defaultPrevented || e.isComposing) return;
     if (HU.keyDown(e)) return;
-    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
+    const target = e.target instanceof Element ? e.target : null;
+    const typing = target?.closest('input, textarea, select') || target?.isContentEditable;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); exportJSON(); return; }
     if (typing) return;
@@ -692,7 +693,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       mutate(() => M.moveNode(state.doc, n.id, n.x + dx, n.y + dy));
     }
   };
-  const unregisterKeyboard = window.umlGraphicalEditing?.registerEditorKeyboard({ isActive, handler: onKeyDown, ignoreEditable: false })
+  const unregisterKeyboard = window.umlGraphicalEditing?.registerEditorKeyboard({ isActive, handler: onKeyDown })
     ?? (() => window.removeEventListener('keydown', onKeyDown));
   if (!window.umlGraphicalEditing?.registerEditorKeyboard) window.addEventListener('keydown', onKeyDown);
 
