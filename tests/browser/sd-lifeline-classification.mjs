@@ -16,8 +16,8 @@ try {
     version: 1,
     diagramId: 'o3-lifeline-classification',
     lifelines: [
-      { id: 'A', label: 'Sender', role: 'participant', x: 160 },
-      { id: 'B', label: 'Receiver', role: 'participant', x: 390 },
+      { id: 'A', label: 'Sender', x: 160 },
+      { id: 'B', label: 'Receiver', x: 390 },
     ],
     messages: [
       { id: 'm1', interaction: 'send', label: 'Send', sender: 'A', receiver: 'B', type: 'sync', y: 160 },
@@ -29,15 +29,18 @@ try {
       context: { interactions: { send: { from: 'A', to: 'B' } } },
     },
   };
-  const [smartOpen] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: 'Open File (Smart)' }).click(),
-  ]);
-  await smartOpen.setFiles({
-    name: 'o3-lifeline-classification.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(diagram)),
-  });
+  const openDiagram = async () => {
+    const [smartOpen] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: 'Open File (Smart)' }).click(),
+    ]);
+    await smartOpen.setFiles({
+      name: 'o3-lifeline-classification.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(diagram)),
+    });
+  };
+  await openDiagram();
 
   const workspace = page.locator('.workspace-slot:not([hidden])');
   const header = (id) => workspace.locator(`[data-lifeline-id="${id}"] .dsd-lifeline-header`);
@@ -63,6 +66,7 @@ try {
 
   const afterDrag = await save();
   assert.deepEqual(afterDrag.lifelines.map(({ id }) => id), ['B', 'A']);
+  assert.ok(afterDrag.lifelines[1].x > afterDrag.lifelines[0].x);
   assert.deepEqual(afterDrag.messages, before.messages);
   assert.equal(afterDrag.meta.source, before.meta.source);
   assert.notEqual(afterDrag.meta.sourceStale, true, 'Crossing another lifeline must keep the PA source usable.');
@@ -74,8 +78,30 @@ try {
   await editor.getByRole('button', { name: 'Update Lifeline' }).click();
   const afterEdit = await save();
   assert.equal(afterEdit.lifelines.find(({ id }) => id === 'A').label, 'Updated sender');
+  const positions = ({ lifelines }) => lifelines.map(({ id, x }) => [id, x]);
+  assert.deepEqual(positions(afterEdit), positions(afterDrag));
+  assert.deepEqual(afterEdit.messages, afterDrag.messages);
   assert.equal(afterEdit.meta.sourceStale, true, 'Editing a lifeline label must mark the PA source stale.');
   console.log('SD lifeline property editing marks the PA source stale.');
+
+  await page.reload();
+  await openDiagram();
+  await header('A').waitFor();
+  const beforeAdd = await save();
+  assert.notEqual(beforeAdd.meta.sourceStale, true);
+
+  await workspace.getByRole('button', { name: '+ Lifeline', exact: true }).click();
+  await editor.getByLabel('Lifeline ID').fill('C');
+  await editor.getByLabel('Display label').fill('Observer');
+  await editor.getByRole('button', { name: 'Add Lifeline', exact: true }).click();
+  const afterAdd = await save();
+  assert.deepEqual(afterAdd.lifelines.map(({ id }) => id), ['A', 'B', 'C']);
+  const added = afterAdd.lifelines[2];
+  assert.equal(added.label, 'Observer');
+  assert.ok(added.x > Math.max(...beforeAdd.lifelines.map(({ x }) => x)));
+  assert.deepEqual(afterAdd.messages, beforeAdd.messages);
+  assert.equal(afterAdd.meta.sourceStale, true, 'Adding a lifeline changes both participants and layout.');
+  console.log('SD lifeline creation changes behavior and layout and marks the PA source stale.');
 } finally {
   try { await browser?.close(); }
   finally { await new Promise((resolve) => server.httpServer.close(resolve)); }
