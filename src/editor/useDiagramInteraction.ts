@@ -28,6 +28,7 @@ import {
 } from './editorActions';
 import { drawEdges, fitViewport, nearestSegmentIndex, screenToWorld, zoomAt, type Box, type Viewport } from './geometry';
 import { drawnBoxes } from './UmlShapes';
+import { pointerDelta, registerEditorKeyboard, selectionIdentity, translateViewport } from './graphicalEditingServices';
 
 export type Mode = 'select' | 'add-state' | 'add-transition';
 
@@ -69,10 +70,11 @@ export function showBox(view: Viewport, box: Box, width: number, height: number)
 
 /** Where on the diagram a selection is drawn. */
 function selectionBox(graph: VisibleGraph, selection: Selection): Box | undefined {
-  if (selection.type !== 'edge') {
-    return [...graph.nodes, ...graph.regions].find((item) => item.id === selection.id);
+  const identity = selectionIdentity(selection);
+  if (identity?.kind !== 'edge') {
+    return [...graph.nodes, ...graph.regions].find((item) => item.id === identity?.id);
   }
-  const points = drawEdges(graph).find((item) => item.edge.id === selection.id)?.points;
+  const points = drawEdges(graph).find((item) => item.edge.id === identity.id)?.points;
   if (!points) return undefined;
   const xs = points.map((point) => point.x);
   const ys = points.map((point) => point.y);
@@ -251,12 +253,11 @@ export function useDiagramInteraction(
     const apply = (event: PointerEvent) => {
       const current = drag.current;
       if (!current) return;
-      const dx = event.clientX - current.start.x;
-      const dy = event.clientY - current.start.y;
+      const { x: dx, y: dy } = pointerDelta(current.start, { x: event.clientX, y: event.clientY });
       if (!current.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
       current.moved = true;
       if (current.kind === 'pan') {
-        setViewport({ ...current.view, x: current.view.x + dx, y: current.view.y + dy });
+        setViewport(translateViewport(current.view, dx, dy));
         return;
       }
       if (!draggingDocRef.current) {
@@ -309,16 +310,6 @@ export function useDiagramInteraction(
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isActive) return;
-      // Keys typed into a form belong to the form.
-      const target = event.target;
-      if (
-        target instanceof HTMLSelectElement ||
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement
-      ) {
-        return;
-      }
       if (event.key === 'Escape') {
         if (isModifying && !menu) modification?.reject();
         reset();
@@ -333,8 +324,7 @@ export function useDiagramInteraction(
         }
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return registerEditorKeyboard({ isActive: () => isActive, handler: onKeyDown });
   }, [doc, mode, selection, deleteWaypoint, remove, reset, isActive, isModifying, menu, modification]);
 
   // React registers wheel listeners as passive, which cannot stop page scroll/zoom.

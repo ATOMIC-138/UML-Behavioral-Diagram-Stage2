@@ -150,3 +150,9 @@ F1 的共用階層索引、查詢與 SMD 整合已完成。呼叫範例、複雜
 ### Sequence — Hierarchical interaction navigation
 
 Choose **8. Hierarchical Order Navigation (ref, alt, par)** in Sequence Diagram. Click **Fit to View** to see the complete example. Right-click a frame boundary for Interaction Display (Collapse, Expand, Expand Compactly, Fade Contents, Hide Contents, Show Normally, Open in New Window). Wheel or Ctrl+Plus/Minus zooms; drag empty canvas to pan. Focus the canvas and press 1, 2 or 3 to choose hierarchy depth. Save to Browser / Save JSON / Smart Open preserve navigation settings and original geometry. Child windows support Show External Context. See [integration guide](docs/sequence-navigation/INTEGRATION_GUIDE.md) for verification, limitations and the exact file manifest.
+
+## Group EOT Task 5 圖形編輯基礎設施整合
+
+- 比較結果與逐項驗收見 [docs/implementation-comparison.md](docs/implementation-comparison.md) 及 [docs/acceptance-matrix.md](docs/acceptance-matrix.md)。
+- `src/editor/graphicalEditingServices.ts` 提供共同的 `selectionIdentity`、`zoomViewportAt`、`clampEditorScale`、`pointerDelta`、`translateViewport`、`registerEditorKeyboard` 與 `classifyEdit`。SMD 與 SD 直接匯入該模組；Activity 經典腳本透過 `src/main.tsx` 暴露的 `window.umlGraphicalEditing` 呼叫同一套實作。
+- SD 的 `src/sequence/editor/viewport.js` 將 `{ zoom, panX, panY }` 適配至共用視口數學並保留 0.05–64 縮放上下限；三種圖皆維持各自的元素選取語意、渲染器、拖曳策略、階層驗證與屬性介面，並透過 `classifyEdit` 區分純版面調整與行為修改以避免 `meta.sourceStale` 誤標。

@@ -38,8 +38,9 @@ import {
   renderSequenceModel,
 } from "../renderer/sequenceSvgRenderer.js";
 import { SVG_NS, createSvgElement } from "../renderer/umlPrimitives.js";
+import { classifyEdit, registerEditorKeyboard } from "../../editor/graphicalEditingServices.ts";
 import { prepareNavigation, changeMode, changeDepth, frameCommands } from './hierarchyState.js';
-import { boundaryDistance, viewportTransform, zoomAt } from './viewport.js';
+import { boundaryDistance, translateByPointer, viewportTransform, zoomAt } from './viewport.js';
 
 /**
  * Mounts the integrated interactive UML 2.5.1 Sequence Diagram editor inside `containerEl`.
@@ -136,12 +137,15 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function updateState(nextState, emit = true) {
-    if (emit && sequenceBehavior(state) !== sequenceBehavior(nextState)) {
+    const isBehaviorChange = emit && ["behavior", "mixed"].includes(
+      classifyEdit(state, nextState, sequenceBehavior, sequenceLayout),
+    );
+    if (isBehaviorChange) {
       const check = validateSequenceEdit(state, nextState);
       if (!check.ok) { report(`${check.error.code}: ${check.error.message}`); return false; }
     }
     report('');
-    if (emit && nextState.meta?.source && !nextState.meta.sourceStale && sequenceBehavior(state) !== sequenceBehavior(nextState)) {
+    if (isBehaviorChange && nextState.meta?.source && !nextState.meta.sourceStale) {
       nextState = { ...nextState, meta: { ...nextState.meta, sourceStale: true } };
     }
     state = nextState;
@@ -151,14 +155,27 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function sequenceBehavior(model) {
+    // The model lists lifelines from left to right. Compare participants by identity.
+    const lifelinesById = model.lifelines
+      .map(({ x, headerWidth, ...line }) => line)
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     return JSON.stringify([
-      model.lifelines.map(({ x, headerWidth, ...line }) => line),
+      lifelinesById,
       model.messages.map(({ y, ...message }) => message),
       model.fragments.map(({ x, y, width, height, dividers, operands, ...fragment }) => ({
         ...fragment, operands: operands?.map(({ dividerY, ...operand }) => operand),
       })),
       (model.references || []).map(({ x, y, width, height, ...reference }) => reference),
     ]);
+  }
+
+  function sequenceLayout(model) {
+    return [
+      model.lifelines.map(({ id, x, headerWidth }) => [id, x, headerWidth]),
+      model.messages.map(({ y }) => y),
+      model.fragments.map(({ x, y, width, height, dividers, operands }) => [x, y, width, height, dividers, operands?.map(({ dividerY }) => dividerY)]),
+      (model.references || []).map(({ x, y, width, height }) => [x, y, width, height]),
+    ];
   }
 
   function commitFromDialog(next) {
@@ -606,7 +623,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     if (!dragAction) return;
     if (dragAction.kind === 'pan') {
       const view = dragAction.view;
-      setViewport({ ...view, panX: view.panX + e.clientX - dragAction.x, panY: view.panY + e.clientY - dragAction.y });
+      setViewport(translateByPointer(view, { x: dragAction.x, y: dragAction.y }, { x: e.clientX, y: e.clientY }));
       return;
     }
     const pt = getSvgPoint(e.clientX, e.clientY, dragAction.inverse);
@@ -693,7 +710,6 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   };
 
   const onKeyDown = (e) => {
-    if (!isActive()) return;
     if (e.key === "Escape" && drawModeType) {
       dragAction?.preview?.remove();
       cancelDrawMode();
@@ -718,7 +734,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   svg.addEventListener("mousedown", onSvgMouseDown);
   window.addEventListener("mousemove", onWindowMouseMove);
   window.addEventListener("mouseup", onWindowMouseUp);
-  document.addEventListener("keydown", onKeyDown);
+  const unregisterKeyboard = registerEditorKeyboard({ isActive, handler: onKeyDown, target: document });
 
   render();
 
@@ -775,7 +791,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       svg.removeEventListener("mousedown", onSvgMouseDown);
       window.removeEventListener("mousemove", onWindowMouseMove);
       window.removeEventListener("mouseup", onWindowMouseUp);
-      document.removeEventListener("keydown", onKeyDown);
+      unregisterKeyboard();
       contextMenu.destroy();
       interactionModal.destroy();
       elementModal.destroy();
