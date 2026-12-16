@@ -1,6 +1,10 @@
+import type { SequenceLayoutModel } from '../sequence/types';
+import { isValidLayoutModel } from '../sequence/persistence/storage.js';
 import { DIAGRAM_FORMATS } from './diagramContract';
 export const sizes = {
   Initial: [12, 12],
+  'Flow Final': [14, 14],
+  'Inline Interaction': [192, 116],
   Final: [14, 14],
   'Interaction Use': [76, 32],
   'Decision / Merge': [26, 22],
@@ -13,9 +17,31 @@ export type Node = {
   x: number;
   y: number;
   label: string;
+  target?: string;
+  bindings?: string;
+  expanded?: boolean;
+  width?: number;
+  height?: number;
+  inline?: SequenceLayoutModel;
 };
-export type Flow = { id: string; from: string; to: string; label: string };
-export type Drawing = { nodes: Node[]; flows: Flow[] };
+export type Point = { x: number; y: number };
+export type Flow = {
+  id: string;
+  from: string;
+  to: string;
+  label: string;
+  via?: Point[];
+  sequence?: string;
+};
+export type Drawing = {
+  nodes: Node[];
+  flows: Flow[];
+  name?: string;
+  definitions?: Record<string, SequenceLayoutModel>;
+  source?: string;
+  context?: string;
+  stale?: boolean;
+};
 
 export const format = DIAGRAM_FORMATS['interaction-overview'];
 export function parseDrawing(text: string): Drawing {
@@ -43,10 +69,54 @@ export function parseDrawing(text: string): Drawing {
       typeof n.label !== 'string'
     )
       throw Error('Invalid IOD node');
+  for (const key of ['name', 'source', 'context'])
+    if (data[key] !== undefined && typeof data[key] !== 'string')
+      throw Error('Invalid IOD ' + key);
+  if (data.version !== undefined && data.version !== 1)
+    throw Error('Unsupported IOD version');
+  if (
+    data.definitions !== undefined &&
+    (!data.definitions ||
+      typeof data.definitions !== 'object' ||
+      Array.isArray(data.definitions) ||
+      !Object.values(data.definitions).every(isValidLayoutModel))
+  )
+    throw Error('Invalid interaction definitions');
+  if (data.stale !== undefined && typeof data.stale !== 'boolean')
+    throw Error('Invalid source status');
+  for (const n of data.nodes) {
+    if (n.expanded !== undefined && typeof n.expanded !== 'boolean')
+      throw Error('Invalid expansion state');
+    if (n.inline !== undefined && n.kind !== 'Inline Interaction')
+      throw Error('Unexpected inline SD');
+    if (
+      [n.width, n.height].some(
+        (value) =>
+          value !== undefined && (!Number.isFinite(value) || value <= 0),
+      )
+    )
+      throw Error('Invalid frame size');
+    if (n.kind === 'Inline Interaction' && !isValidLayoutModel(n.inline))
+      throw Error('Invalid inline SD');
+    if (
+      n.target !== undefined &&
+      (typeof n.target !== 'string' ||
+        !Object.hasOwn(data.definitions ?? {}, n.target))
+    )
+      throw Error('Unresolved interaction reference: ' + n.target);
+    if (n.bindings !== undefined && typeof n.bindings !== 'string')
+      throw Error('Invalid bindings');
+  }
   const endpoints = new Set(ids);
   for (const f of data.flows)
     if (
       !f ||
+      (f.via !== undefined &&
+        (!Array.isArray(f.via) ||
+          !f.via.every(
+            (p: Point) => p && Number.isFinite(p.x) && Number.isFinite(p.y),
+          ))) ||
+      (f.sequence !== undefined && typeof f.sequence !== 'string') ||
       !unique(f.id) ||
       f.from === f.to ||
       !endpoints.has(f.from) ||
@@ -55,5 +125,6 @@ export function parseDrawing(text: string): Drawing {
     )
       throw Error('Invalid control flow');
 
-  return { nodes: data.nodes, flows: data.flows };
+  const { nodes, flows, name, definitions, source, context, stale } = data;
+  return { nodes, flows, name, definitions, source, context, stale };
 }

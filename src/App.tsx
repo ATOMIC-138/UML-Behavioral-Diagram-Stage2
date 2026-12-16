@@ -277,7 +277,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       <div className="workspace-slot" hidden={activeTab !== 'activity'}>
         <ActivityWorkspace ref={actRef} isActive={activeTab === 'activity'} />
       </div>
-      <div className="workspace-slot" hidden={activeTab !== 'interaction-overview'}><InteractionOverviewWorkspace ref={iodRef} isActive={activeTab === 'interaction-overview'} /></div>
+      <div className="workspace-slot" hidden={activeTab !== 'interaction-overview'}><InteractionOverviewWorkspace currentSequence={()=>seqRef.current?.exportProjectSnapshot?.()} ref={iodRef} isActive={activeTab === 'interaction-overview'} /></div>
       <div className="workspace-slot" hidden={activeTab !== 'block-definition'}>
         <BlockDefinitionWorkspace ref={bddRef} isActive={activeTab === 'block-definition'} />
       </div>

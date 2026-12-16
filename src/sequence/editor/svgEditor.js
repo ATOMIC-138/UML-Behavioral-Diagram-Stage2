@@ -154,21 +154,6 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     return true;
   }
 
-  function sequenceBehavior(model) {
-    // The model lists lifelines from left to right. Compare participants by identity.
-    const lifelinesById = model.lifelines
-      .map(({ x, headerWidth, ...line }) => line)
-      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    return JSON.stringify([
-      lifelinesById,
-      model.messages.map(({ y, ...message }) => message),
-      model.fragments.map(({ x, y, width, height, dividers, operands, ...fragment }) => ({
-        ...fragment, operands: operands?.map(({ dividerY, ...operand }) => operand),
-      })),
-      (model.references || []).map(({ x, y, width, height, ...reference }) => reference),
-    ]);
-  }
-
   function sequenceLayout(model) {
     return [
       model.lifelines.map(({ id, x, headerWidth }) => [id, x, headerWidth]),
@@ -801,3 +786,18 @@ export function mountEditor(containerEl, initialModel, options = {}) {
 }
 
 export { SVG_NS };
+
+export function sequenceBehavior(model) {
+  // The model lists lifelines from left to right. Compare participants by identity.
+  const lifelinesById = model.lifelines
+    .map(({ x, headerWidth, ...line }) => line)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return JSON.stringify([
+    lifelinesById,
+    model.messages.map(({ y, ...message }) => message),
+    model.fragments.map(({ x, y, width, height, dividers, operands, ...fragment }) => ({
+      ...fragment, operands: operands?.map(({ dividerY, ...operand }) => operand),
+    })),
+    (model.references || []).map(({ x, y, width, height, ...reference }) => reference),
+  ]);
+}
