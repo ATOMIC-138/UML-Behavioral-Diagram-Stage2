@@ -1,0 +1,72 @@
+import { checkProcess, type CheckOptions, type ProcessCheck, type ProcessTarget, type ProcessDefinition } from './processCompatibility';
+import type { SourcePosition, SourceSpan } from './core/shared/types';
+import type { ProcessNode } from './processLanguage';
+import type { DiagramProcessAlgebra } from '../shared/diagramContract';
+
+function position(source: string, offset: number): SourcePosition {
+  const lines = source.slice(0, offset).split(/\r\n|\r|\n/);
+  return { offset, line: lines.length, column: lines[lines.length - 1].length + 1 };
+}
+function shiftSpan(source: string, original: SourceSpan, offset: number): SourceSpan {
+  return { start: position(source, original.start.offset + offset), end: position(source, original.end.offset + offset) };
+}
+function shiftNode(source: string, node: ProcessNode, offset: number): ProcessNode {
+  const located = <T extends { span: SourceSpan }>(item: T): T => ({ ...item, span: shiftSpan(source, item.span, offset) });
+  return {
+    ...located(node), operator: located(node.operator),
+    children: node.children.map(n => shiftNode(source, n, offset)),
+    ...(node.operators ? { operators: node.operators.map(located) } : {}),
+    ...(node.guards ? { guards: node.guards.map(located) } : {}),
+    ...(node.details ? { details: node.details.map(located) } : {}),
+    ...(node.reference ? { reference: located(node.reference) } : {}),
+    ...(node.attributes ? { attributes: node.attributes.map(a => ({
+      ...located(a), values: a.values.map(located), bodies: a.bodies.map(n => shiftNode(source, n, offset)),
+    })) } : {}),
+  };
+}
+/** Accept both a bare expression and the application's named equation documents.
+ * The final equation is the entry point, matching the conversion workflow.
+ */
+export function checkProcessDocument(source: string, target: ProcessTarget, options: CheckOptions = {}): ProcessCheck {
+  const headers = [...source.matchAll(/^[ \t]*([A-Za-z_][A-Za-z_0-9]*)[ \t]*=(?!=)[ \t]*/gm)];
+  if (!headers.length) return checkProcess(source, target, options);
+  const definitions: Record<string, ProcessDefinition> = Object.assign(Object.create(null), options.definitions);
+  let root = '', offset = 0;
+  headers.forEach((header, i) => {
+    const start = header.index! + header[0].length;
+    const end = headers[i + 1]?.index ?? source.length;
+    const body = source.slice(start, end).trimEnd();
+    definitions[header[1]] = { kind: target === 'IOD' ? 'SD' : target, source: body };
+    if (i === headers.length - 1) { root = body; offset = start; }
+  });
+  const maps = options.sourceMap?.map(m => ({ ...m, start: m.start - offset, end: m.end - offset }));
+  const inlineInteractions = options.inlineInteractions?.map(b => ({ start: b.start - offset, end: b.end - offset }));
+  const result = checkProcess(root, target, { ...options, definitions, sourceMap: maps, inlineInteractions });
+  return { ...result, source, ast: result.ast ? shiftNode(source, result.ast, offset) : null,
+    diagnostics: result.diagnostics.map(d => d.path?.length ? d : {
+    ...d, source, span: shiftSpan(source, d.span, offset),
+  }) };
+}
+
+/** Adapt the optional catalog and source mapping supplied by a diagram model. */
+export function diagramCheckOptions(project: DiagramProcessAlgebra): CheckOptions {
+  const context = project.context;
+  const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  const definitions: Record<string, ProcessDefinition> = Object.create(null);
+  if (object(context.definitions)) {
+    for (const [name, value] of Object.entries(context.definitions)) {
+      if (object(value) && typeof value.source === 'string' &&
+          ['interaction','SD','SMD','AD','IOD'].includes(String(value.kind))) {
+        definitions[name] = { kind: value.kind as ProcessDefinition['kind'], source: value.source,
+          ...(typeof value.origin === 'string' ? { origin: value.origin } : {}) };
+      }
+    }
+  }
+  const sourceMap = Array.isArray(context.sourceMap) ? context.sourceMap.filter(
+    (v): v is { start: number; end: number; elementId: string } =>
+      object(v) && Number.isInteger(v.start) && Number.isInteger(v.end) &&
+      Number(v.start) >= 0 && Number(v.end) >= Number(v.start) && typeof v.elementId === 'string',
+  ) : undefined;
+  return { definitions, sourceMap, ...(object(context.interactions) ? { interactions: context.interactions } : {}) };
+}
+
