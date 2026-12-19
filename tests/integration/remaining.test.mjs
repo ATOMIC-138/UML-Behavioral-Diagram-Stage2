@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import * as B from '../../src/bdd/integration.mjs';
+const fresh=()=>B.read(readFileSync(new URL('../../fixtures/integration/station.json',import.meta.url),'utf8'));
+const source={workspace:'sequence',interactionId:'i1',operation:'read',arguments:['7'],returnValue:'sample',guard:'temperature > 0',behavior:{reference:'Acquire'}};
+let p=B.bindInteraction(fresh(),source,{id:'external-use',receiverTypeId:'B2',roleId:'R1',operationId:'O1'});
+p=B.editFeature(p,{type:'update',id:'O2',patch:{name:'other'}});
+p=B.read(B.write(p));assert.equal(p.uses.find(u=>u.id==='external-use').operationId,'O1');assert.deepEqual(p.uses.find(u=>u.id==='external-use').arguments,['7']);assert.equal(p.uses.find(u=>u.id==='external-use').source.guard,'temperature > 0');assert.ok(!p.features.some(f=>f.name==='temperature'));assert.ok(p.features.some(f=>f.id==='O3'));
+assert.throws(()=>B.bindInteraction(p,source,{id:'bad',receiverTypeId:'B3',operationId:'O1'}));
+p=B.proposeOperation(p,{...source,operation:'calibrate'},{id:'proposed',ownerId:'B2',name:'calibrate'});assert.throws(()=>B.bindInteraction(p,source,{id:'bad',receiverTypeId:'B2',operationId:'proposed'}));assert.equal(p.features.find(f=>f.id==='proposed').state,'proposed');
+p=B.removeInteractionBinding(p,'external-use');assert.ok(!p.uses.some(u=>u.id==='external-use'));console.log('PASS explicit interaction binding, overload identity, proposals and source evidence');
+let l=B.read(JSON.stringify({format:'block-definition-diagram',version:1,blocks:[{id:'b',name:'Legacy',values:'mass: Real\nunknown ? <x>\nmass: Real',x:17,y:33},{id:'t',name:'Real',values:'',x:300,y:33}],relationships:[]}));
+l=B.bindLegacyValue(l,{ownerId:'b',line:0,featureId:'mass',name:'mass',typeId:'t'});l=B.read(B.write(l));assert.equal(l.definitions[0].legacyText,'mass: Real\nunknown ? <x>\nmass: Real');assert.deepEqual(B.unresolvedLegacyLines(l,'b').map(r=>r.line),[1,2]);assert.deepEqual(l.views[0].geometry.b,{x:17,y:33});assert.equal(l.features[0].typeId,'t');assert.throws(()=>B.bindLegacyValue(l,{ownerId:'b',line:0,featureId:'duplicate',name:'mass',typeId:'t'}));l=B.transact(l,[{op:'update',collection:'definitions',id:'t',patch:{name:'Decimal'}}]);assert.ok(B.svg(l,l.views[0].id).includes('mass: Decimal'));assert.ok(B.svg(l,l.views[0].id).includes('&lt;x&gt;'));l=B.unbindLegacyValue(l,'b',0);assert.equal(B.unresolvedLegacyLines(l,'b').length,3);console.log('PASS explicit V1 line binding, duplicate line identity, rename, unbind and roundtrip');

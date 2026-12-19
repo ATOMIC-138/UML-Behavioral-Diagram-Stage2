@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S group BDD relationship editor</title><link rel="stylesheet" href="../../src/bdd/s/relationship-editor.css">
+<main id="app"><p>Loading Station fixture…</p></main>
+<script type="module">
+import { mountRelationshipEditor } from '../../src/bdd/s/relationship-editor.mjs';
+const response=await fetch('./station-multibranch.json');
+if(!response.ok)throw Error('Cannot load fixture');
+mountRelationshipEditor(document.querySelector('#app'),await response.json());
+</script></html>

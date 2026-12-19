@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>M BDD model development harness</title>
+<style>body{font:15px system-ui;margin:24px;max-width:1200px}main{display:grid;grid-template-columns:minmax(260px,1fr) minmax(260px,1fr);gap:24px}form,section{border:1px solid #aaa;padding:12px;margin:10px 0}label{margin:6px 0}input,select,textarea,button{font:inherit;max-width:100%;margin:3px}textarea{vertical-align:middle}pre{white-space:pre-wrap;overflow-wrap:anywhere} [role=alert]{color:#b22}@media(max-width:700px){main{display:block}}</style>
+<h1>M group — Library-first BDD development harness</h1><p>Model and classifier controls only. Unified React workspace and SysML renderer are separate integration tasks.</p>
+<button id="station">Load Station fixture</button><button id="save">Save V2</button><label>Open V1/V2 <input type="file" id="open" accept=".json"></label><button id="undo">Undo</button><button id="redo">Redo</button><p id="status" role="alert"></p><main><div id="inspector"></div><div><h2 id="frame"></h2><pre id="output"></pre></div></main>
+<script type="module">
+import {readLibrary,writeLibrary,generateBDD,newHistory,apply,undo,redo} from "../src/bdd/structureModel.mjs";
+import {mountClassifierInspector} from "../src/bdd/classifierInspector.mjs";
+const $=id=>document.getElementById(id);
+let history,selected,viewId;
+function render(){const p=history.present;viewId=p.views.some(v=>v.id===viewId)?viewId:p.views[0]?.id;mountClassifierInspector($("inspector"),{getLibrary:()=>history.present,definitionId:selected,viewId,onSelect:id=>{selected=id;render()},onChange:(_,edits)=>{history=apply(history,edits);render()}});const drawing=viewId?generateBDD(p,viewId):null;$("frame").textContent=drawing?.frame??"No view";$("output").textContent=JSON.stringify(drawing,null,2);$("undo").disabled=!history.past.length;$("redo").disabled=!history.future.length;}
+function load(text){history=newHistory(readLibrary(text));selected=history.present.definitions[0]?.id;viewId=history.present.views[0]?.id;render();}
+function guarded(fn){return async()=>{try{$("status").textContent="";await fn()}catch(e){$("status").textContent=String(e)}}}
+$("station").onclick=guarded(async()=>{const res=await fetch("../fixtures/m/station.json");if(!res.ok)throw Error("Fixture fetch failed");load(await res.text())});
+$("open").onchange=guarded(async()=>{const f=$("open").files[0];if(f)load(await f.text())});
+$("save").onclick=guarded(()=>{const url=URL.createObjectURL(new Blob([writeLibrary(history.present)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="bdd-v2.json";a.click();URL.revokeObjectURL(url)});
+$("undo").onclick=guarded(()=>{history=undo(history);render()});$("redo").onclick=guarded(()=>{history=redo(history);render()});$("station").click();
+</script></html>

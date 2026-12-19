@@ -12,6 +12,7 @@ interface ProjectDocument {
   version: 1;
   activeDiagram: ProjectKind;
   diagrams: Partial<Record<ProjectKind, DiagramSnapshot>>;
+  sharedLibraries?: Record<string, unknown>;
 }
 
 function isRecord(value: unknown): value is DiagramSnapshot {
@@ -46,25 +47,44 @@ export function readProject(value: unknown): ProjectDocument {
     }
   }
   if (!diagrams[value.activeDiagram]) throw new Error('Active diagram is missing from project.');
+  let sharedLibraries: Record<string, unknown> | undefined;
+  if (Object.hasOwn(value, 'sharedLibraries') && value.sharedLibraries !== undefined) {
+    if (!isRecord(value.sharedLibraries)) throw new Error('Invalid sharedLibraries section.');
+    sharedLibraries = value.sharedLibraries;
+  }
   return {
     format: PROJECT_FORMAT,
     version: 1,
     activeDiagram: value.activeDiagram,
     diagrams,
+    ...(sharedLibraries ? { sharedLibraries } : {}),
   };
 }
 
-export function serializeProject(workspaces: ProjectWorkspaces, activeDiagram: ProjectKind): string {
+export function serializeProject(
+  workspaces: ProjectWorkspaces,
+  activeDiagram: ProjectKind,
+  sharedLibraries?: Record<string, unknown> | null,
+): string {
   const diagrams = Object.fromEntries(PROJECT_KINDS.map((kind) => {
     const workspace = workspaces[kind];
     if (!workspace.exportProjectSnapshot) throw new Error(`${kind}: workspace cannot save project data.`);
     return [kind, workspace.exportProjectSnapshot()];
   }));
-  return JSON.stringify(readProject({ format: PROJECT_FORMAT, version: 1, activeDiagram, diagrams }), null, 2);
+  const payload: Record<string, unknown> = { format: PROJECT_FORMAT, version: 1, activeDiagram, diagrams };
+  if (sharedLibraries && Object.keys(sharedLibraries).length) {
+    payload.sharedLibraries = sharedLibraries;
+  }
+  return JSON.stringify(readProject(payload), null, 2);
 }
 
-export function prepareProject(value: unknown, workspaces: ProjectWorkspaces) {
+export function prepareProject(
+  value: unknown,
+  workspaces: ProjectWorkspaces,
+  prepareSharedLibraries?: (sharedLibraries: Record<string, unknown> | undefined) => () => void,
+) {
   const project = readProject(value);
+  const restoreShared = prepareSharedLibraries ? prepareSharedLibraries(project.sharedLibraries) : null;
   const apply = PROJECT_KINDS.flatMap((kind) => {
     const snapshot = project.diagrams[kind];
     if (!snapshot) return [];
@@ -79,6 +99,9 @@ export function prepareProject(value: unknown, workspaces: ProjectWorkspaces) {
   // State Machine applies its reference registry first, before any diagram is replaced.
   return {
     activeDiagram: project.activeDiagram,
-    restore: () => apply.forEach((restore) => restore()),
+    restore: () => {
+      restoreShared?.();
+      apply.forEach((restore) => restore());
+    },
   };
 }

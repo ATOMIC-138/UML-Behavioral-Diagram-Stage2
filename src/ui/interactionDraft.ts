@@ -23,6 +23,10 @@ export interface Draft {
   callee: string;
   signature: string;
   operation: string;
+  operationRefId: string;
+  signalRefId: string;
+  receiverTypeId: string;
+  receiverRoleId: string;
   args: string;
   returnValue: string;
   guard: string;
@@ -60,6 +64,10 @@ export function draftFromDefinition(def: InteractionDefinition): Draft {
     callee: def.callee ?? '',
     signature: def.signature ?? '',
     operation: def.operation ?? '',
+    operationRefId: def.operationRefId ?? '',
+    signalRefId: def.signalRefId ?? '',
+    receiverTypeId: def.receiverTypeId ?? '',
+    receiverRoleId: def.receiverRoleId ?? '',
     args: (def.arguments ?? []).join(', '),
     returnValue: def.returnValue ?? '',
     guard: def.guard ?? '',
@@ -99,6 +107,10 @@ export function definitionFromDraft(base: InteractionDefinition, d: Draft, diagr
     callee: callee === undefined && base.callee === null && diagram !== 'sd' ? null : callee,
     signature: opt(d.signature),
     operation: opt(d.operation),
+    operationRefId: opt(d.operationRefId),
+    signalRefId: opt(d.signalRefId),
+    receiverTypeId: opt(d.receiverTypeId),
+    receiverRoleId: opt(d.receiverRoleId),
     arguments: args.length ? args : undefined,
     returnValue: opt(d.returnValue),
     guard: opt(d.guard),

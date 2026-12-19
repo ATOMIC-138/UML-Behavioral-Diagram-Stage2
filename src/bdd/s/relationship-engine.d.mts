@@ -1,0 +1,20 @@
+export type Point = { x:number; y:number };
+export type Box = Point & { width:number; height:number };
+export type RelationshipKind = 'association'|'composition'|'aggregation'|'generalization'|'dependency'|'containment'|'realization'|'required-interface'|'provided-interface';
+export type DefinitionProjection = { id:string; name:string; kind?:string; lines?:string[]; legacyValues?:string };
+export type RelationshipEnd = { id:string; classifierId:string; role:string; lower:number; upper:number|'*'; ownerId:string|null; propertyId:string|null; navigability:'navigable'|'non-navigable'|'unspecified' };
+export type ItemFlow = { id:string; sourceEndId:string; targetEndId:string; conveyedTypeIds:string[] };
+export type RelationshipRecord = { id:string; kind:RelationshipKind; name:string; stereotype:string; ends:[RelationshipEnd,RelationshipEnd]; associationBlockId?:string|null; participantPropertyIds?:string[]; connectorPropertyIds?:string[]; itemFlows?:ItemFlow[] };
+export type GeneralizationSet = { id:string; name:string; disjoint:boolean; complete:boolean; relationshipIds:string[] };
+export type RelationshipView = { boxes:Record<string,Box>; links:Record<string,{bends?:Point[];labelOffsets?:Record<string,Point>}>; hidden:string[]; branches?:{id:string;relationshipIds:string[];hub?:Point}[] };
+export type Snapshot = { definitions:DefinitionProjection[]; records:RelationshipRecord[]; sets:GeneralizationSet[]; view:RelationshipView };
+export type RenderOptions = { prefix?:string; sets?:GeneralizationSet[]; compactInterfaces?:boolean; interactive?:boolean };
+export const engine: {
+ kinds:RelationshipKind[];
+ readSnapshot(value:unknown):Snapshot;
+ freshView(definitions:DefinitionProjection[],old?:Partial<RelationshipView>):RelationshipView;
+ renderRelationships(records:RelationshipRecord[],definitions:DefinitionProjection[],view:RelationshipView,options?:RenderOptions):string;
+ renderSvg(records:RelationshipRecord[],definitions:DefinitionProjection[],view:RelationshipView,options?:RenderOptions):string;
+ exportSvg(records:RelationshipRecord[],definitions:DefinitionProjection[],view:RelationshipView,options?:RenderOptions):string;
+ migrateV1(doc:unknown):Snapshot;
+};

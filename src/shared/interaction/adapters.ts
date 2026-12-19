@@ -88,6 +88,7 @@ const SMD_KEYS = [...SMD_LIST_KEYS, 'smdName', 'displayMode'] as const;
 const DISPLAY_MODES = new Set(['name', 'signature', 'paRef', 'paExpression']);
 const KNOWN_KEYS = new Set<string>([
   'label', 'from', 'to', 'sender', 'receiver', 'type', 'guard', 'pre', 'post', 'signature', 'operation',
+  'operationRefId', 'signalRefId', 'receiverTypeId', 'receiverRoleId',
   'arguments', 'returnValue', 'reference', 'expression', 'behavior', 'inputs', 'outputs', ...AD_KEYS, ...SMD_KEYS,
 ]);
 
@@ -126,6 +127,10 @@ export function readDefinition(id: string, raw: unknown): InteractionDefinition 
   def.post = str(raw.post);
   def.signature = str(raw.signature);
   def.operation = str(raw.operation);
+  def.operationRefId = str(raw.operationRefId);
+  def.signalRefId = str(raw.signalRefId);
+  def.receiverTypeId = str(raw.receiverTypeId);
+  def.receiverRoleId = str(raw.receiverRoleId);
   def.arguments = strList(raw.arguments);
   def.returnValue = str(raw.returnValue);
   def.behavior = behaviorPart({ specification: str(raw.behavior), reference: str(raw.reference), expression: str(raw.expression) });
@@ -154,6 +159,10 @@ export function writeDefinition(def: InteractionDefinition, target: DefinitionDi
   if (def.pre !== undefined) out.pre = def.pre;
   if (def.post !== undefined) out.post = def.post;
   if (def.signature !== undefined) out.signature = def.signature;
+  if (def.operationRefId !== undefined) out.operationRefId = def.operationRefId;
+  if (def.signalRefId !== undefined) out.signalRefId = def.signalRefId;
+  if (def.receiverTypeId !== undefined) out.receiverTypeId = def.receiverTypeId;
+  if (def.receiverRoleId !== undefined) out.receiverRoleId = def.receiverRoleId;
   // Only write operation parts that are not already implied by the signature / call-text name.
   const sig = impliedCall(def);
   if (def.operation !== undefined && def.operation !== sig?.operation) out.operation = def.operation;
@@ -182,8 +191,19 @@ type SmdEdgeLike = Pick<TransitionEdge, 'label' | 'triggers' | 'guard' | 'effect
 export function fromSmdTransition(edge: SmdEdgeLike, id = edge.sourceInteractionId ?? edge.label ?? 'interaction'): InteractionDefinition {
   const inter = resolveInteraction(edge);
   const { condition: c, wrapper: w, behavior: b } = inter;
+  const rawAttrs = isRecord(b.attributes) ? { ...b.attributes } : undefined;
+  const operationRefId = rawAttrs ? str(rawAttrs.operationRefId) : undefined;
+  const signalRefId = rawAttrs ? str(rawAttrs.signalRefId) : undefined;
+  const receiverTypeId = rawAttrs ? str(rawAttrs.receiverTypeId) : undefined;
+  const receiverRoleId = rawAttrs ? str(rawAttrs.receiverRoleId) : undefined;
+  if (rawAttrs) {
+    delete rawAttrs.operationRefId;
+    delete rawAttrs.signalRefId;
+    delete rawAttrs.receiverTypeId;
+    delete rawAttrs.receiverRoleId;
+  }
   const extra: Raw = {};
-  if (b.attributes) extra.attributes = b.attributes;
+  if (rawAttrs && Object.keys(rawAttrs).length) extra.attributes = rawAttrs;
   return compactDefinition(
     withParsedSignature({
       id,
@@ -192,6 +212,10 @@ export function fromSmdTransition(edge: SmdEdgeLike, id = edge.sourceInteraction
       pre: str(w.precode),
       post: str(w.postcode),
       signature: str(b.signature),
+      operationRefId,
+      signalRefId,
+      receiverTypeId,
+      receiverRoleId,
       behavior: behaviorPart({ reference: str(b.paRef), expression: str(b.paExpression) }),
       smd: {
         triggers: c.triggers.length ? [...c.triggers] : undefined,
@@ -210,6 +234,11 @@ export function toSmdTransition(def: InteractionDefinition): Pick<TransitionEdge
   interaction: AugmentedInteraction;
   labelDisplayMode?: BehaviorRepresentationKind;
 } {
+  const attrs: Raw = isRecord(def.extra?.attributes) ? { ...def.extra.attributes } : {};
+  if (def.operationRefId) attrs.operationRefId = def.operationRefId;
+  if (def.signalRefId) attrs.signalRefId = def.signalRefId;
+  if (def.receiverTypeId) attrs.receiverTypeId = def.receiverTypeId;
+  if (def.receiverRoleId) attrs.receiverRoleId = def.receiverRoleId;
   const interaction: AugmentedInteraction = {
     condition: {
       triggers: def.smd?.triggers ? [...def.smd.triggers] : [],
@@ -224,7 +253,7 @@ export function toSmdTransition(def: InteractionDefinition): Pick<TransitionEdge
       ...(def.signature ? { signature: def.signature } : {}),
       ...(def.behavior?.reference ? { paRef: def.behavior.reference } : {}),
       ...(def.behavior?.expression ? { paExpression: def.behavior.expression } : {}),
-      ...(isRecord(def.extra?.attributes) ? { attributes: { ...def.extra.attributes } } : {}),
+      ...(Object.keys(attrs).length ? { attributes: attrs } : {}),
     },
   };
   return {
