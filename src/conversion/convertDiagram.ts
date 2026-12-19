@@ -5,6 +5,8 @@ import { readBehavior } from './behavior';
 import { flowDocument } from './flowDocuments';
 import { sequenceDocument } from './sequenceDocument';
 import { validateConversionContext } from './source';
+import { checkProcessDocument, diagramCheckOptions } from './processDocument';
+import { formatProcessDiagnostic } from './processCompatibility';
 
 const types = { 'state-machine': 'SMD', sequence: 'SD', activity: 'AD' } as const satisfies Partial<Record<DiagramKind, DiagramType>>;
 export type ConvertibleDiagramKind = keyof typeof types;
@@ -33,11 +35,16 @@ function requireSequenceReferenceDefinitions(document: ReturnType<typeof sequenc
   return document;
 }
 
-export function convertDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKind, to: ConvertibleDiagramKind): DiagramConversion {
+function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKind, to: ConvertibleDiagramKind, allowSame: boolean): DiagramConversion {
   const sourceType = types[from];
   const targetType = types[to];
   try {
-    if (from === to) throw new Error('Choose a different target diagram type.');
+    if (from === to && !allowSame) throw new Error('Choose a different target diagram type.');
+    const checked = checkProcessDocument(project.source, targetType, diagramCheckOptions(project));
+    // Recorded documents may use the earlier program grammar, whose operator
+    // precedence predates the revised language. Its converter validates that
+    // grammar and its target rules before building any output.
+    if (allowSame && !checked.compatible) throw new Error(checked.diagnostics.map(formatProcessDiagnostic).join(' '));
     validateConversionContext(project);
     // The native Pretty editors allow one bare expression. The shared converter expects named equations.
     const source = project.source.trim();
@@ -60,3 +67,8 @@ export function convertDiagram(project: DiagramProcessAlgebra, from: Convertible
     throw new Error(`${sourceType} → ${targetType}: ${message}`, { cause: error });
   }
 }
+
+export function convertDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKind, to: ConvertibleDiagramKind): DiagramConversion { return buildDiagram(project, from, to, false); }
+
+export function generateProcessDiagram(project: DiagramProcessAlgebra, target: ConvertibleDiagramKind): DiagramConversion { return buildDiagram(project, target, target, true); }
+

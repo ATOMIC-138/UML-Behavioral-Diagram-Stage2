@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { convertDiagram, isConvertible, type ConvertibleDiagramKind, type DiagramConversion } from './conversion/convertDiagram';
+import { ProcessInspector } from './ui/ProcessInspector';
+import type { ProcessTarget } from './conversion/processCompatibility';
 import { openConversionPreview } from './conversion/preview';
 import {
   detectDiagramKind,
@@ -17,6 +19,8 @@ import { collectBehaviorEvidence } from './ui/mns/behaviorEvidence';
 import { FileButton } from './ui/FileButton';
 import { SequenceWorkspace } from './ui/SequenceWorkspace';
 import { StateMachineWorkspace, type StateMachineWorkspaceHandle } from './ui/StateMachineWorkspace';
+
+const processTargets: Partial<Record<DiagramKind, ProcessTarget>> = { 'state-machine': 'SMD', sequence: 'SD', activity: 'AD', 'interaction-overview': 'IOD' };
 
 const TABS: Array<{ id: DiagramKind; label: string; subtitle: string }> = [
   { id: 'state-machine', label: 'State Machine Diagram', subtitle: '狀態機圖' },
@@ -276,6 +280,15 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         </div>
       )}
 
+      {processTargets[activeTab] && <ProcessInspector
+        initialTarget={processTargets[activeTab]!}
+        loadCurrent={() => workspaces[activeTab].current?.getProcessAlgebra?.()}
+        onGenerated={result => {
+          const fallback = openConversionPreview(result);
+          setPreviewLink(fallback);
+          if (!fallback) showNotice('Opened the generated diagram preview.');
+        }}
+      />}
       <StructureProvider
         structureRef={structureRef}
         onNavigateDiagram={(kind: DiagramKind) => {
@@ -306,3 +319,4 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     </div>
   );
 }
+
