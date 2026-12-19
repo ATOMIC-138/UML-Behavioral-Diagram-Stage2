@@ -77,6 +77,11 @@ export interface InteractionDefinition {
   callee?: string | null;
   /** Operation invoked on the callee, parsed from a signature when one is given. */
   operation?: string;
+  /** Optional stable Structure Library references (when bound to BDD declarations). */
+  operationRefId?: string;
+  signalRefId?: string;
+  receiverTypeId?: string;
+  receiverRoleId?: string;
   arguments?: string[];
   returnValue?: string;
   /** Operation signature text as written (`Order.process(id: int) : bool`). */

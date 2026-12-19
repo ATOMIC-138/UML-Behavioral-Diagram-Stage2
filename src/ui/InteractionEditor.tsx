@@ -8,7 +8,9 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { formatSignature, parseSignature } from '../shared/interaction/signature';
 import type { DiagramKind, InteractionDefinition, InteractionLibrary, MessageSort } from '../shared/interaction/types';
+import * as B from '../bdd/integration.mjs';
 import { definitionFromDraft, draftFromDefinition, list, MESSAGE_SORT_OPTIONS, opt, validateDefinition, type Draft } from './interactionDraft';
+import { listDeclaredOperations, listDeclaredSignals, useOptionalStructure } from './mns/structureContext';
 import './interactionEditor.css';
 
 export interface InteractionParticipant {
@@ -83,6 +85,9 @@ export function InteractionEditor(props: InteractionEditorProps) {
     setError(null);
   }, [definition]);
 
+  const structure = useOptionalStructure();
+  const declaredOps = useMemo(() => listDeclaredOperations(structure?.lib ?? null), [structure?.lib]);
+  const declaredSignals = useMemo(() => listDeclaredSignals(structure?.lib ?? null), [structure?.lib]);
   const libraryIds = useMemo(() => Object.keys(library).sort(), [library]);
   if (!definition || !draft || !base) return null;
 
@@ -131,6 +136,37 @@ export function InteractionEditor(props: InteractionEditorProps) {
     if (problem) return setError(problem);
     try {
       props.onSave(next);
+      if (next.operationRefId && structure?.current?.()) {
+        const opItem = declaredOps.find((o) => o.id === next.operationRefId);
+        if (opItem) {
+          const ws = diagram === 'smd' ? 'state-machine' : diagram === 'sd' ? 'sequence' : 'activity';
+          const interId = next.id || elementLabel;
+          const useId = `use-${ws}-${interId}`.replace(/[^A-Za-z0-9_-]/g, '_');
+          try {
+            structure.update((lib) =>
+              B.bindInteraction(
+                lib,
+                {
+                  workspace: ws,
+                  interactionId: interId,
+                  operation: next.operation ?? opItem.name,
+                  arguments: next.arguments ?? [],
+                  ...(next.returnValue !== undefined ? { returnValue: next.returnValue } : {}),
+                  ...(next.guard ? { guard: next.guard } : {}),
+                },
+                {
+                  id: useId,
+                  receiverTypeId: next.receiverTypeId || opItem.ownerId,
+                  roleId: next.receiverRoleId || '',
+                  operationId: opItem.id,
+                },
+              ),
+            );
+          } catch {
+            // Leave local interaction edit intact if shared binding constraints reject this receiver/role.
+          }
+        }
+      }
       props.onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -181,8 +217,76 @@ export function InteractionEditor(props: InteractionEditorProps) {
       </Field>
     </>
   );
+  const selectStructureBinding = (encoded: string) => {
+    if (!encoded) {
+      setDraft((prev) => (prev ? { ...prev, operationRefId: '', signalRefId: '', receiverTypeId: '', receiverRoleId: '' } : prev));
+      return;
+    }
+    if (encoded.startsWith('op:')) {
+      const opId = encoded.slice(3);
+      const opItem = declaredOps.find((o) => o.id === opId);
+      if (!opItem) return;
+      setDraft((prev) =>
+        prev
+          ? {
+              ...prev,
+              operationRefId: opItem.id,
+              signalRefId: '',
+              receiverTypeId: opItem.ownerId,
+              operation: opItem.name,
+              signature: opItem.signature,
+            }
+          : prev,
+      );
+      return;
+    }
+    if (encoded.startsWith('sig:')) {
+      const sigId = encoded.slice(4);
+      const sigItem = declaredSignals.find((s) => s.id === sigId);
+      if (!sigItem) return;
+      setDraft((prev) =>
+        prev
+          ? {
+              ...prev,
+              signalRefId: sigItem.id,
+              operationRefId: '',
+              receiverTypeId: sigItem.ownerId ?? '',
+              operation: prev.operation || sigItem.name,
+              triggers: diagram === 'smd' && !prev.triggers.trim() ? sigItem.name : prev.triggers,
+            }
+          : prev,
+      );
+    }
+  };
+  const selectedStructureBinding = draft.operationRefId
+    ? `op:${draft.operationRefId}`
+    : draft.signalRefId
+      ? `sig:${draft.signalRefId}`
+      : '';
   const operation = (
     <>
+      {(declaredOps.length > 0 || declaredSignals.length > 0) && (
+        <Field label="BDD Structure Declaration（綁定結構庫 Operation / Signal）">
+          <select value={selectedStructureBinding} onChange={(e) => selectStructureBinding(e.target.value)}>
+            <option value="">(unlinked — custom text / 自行輸入)</option>
+            {declaredOps.map((opItem) => (
+              <option key={`op:${opItem.id}`} value={`op:${opItem.id}`}>
+                Operation: {opItem.signature} ({opItem.id})
+              </option>
+            ))}
+            {declaredSignals.map((sigItem) => (
+              <option key={`sig:${sigItem.id}`} value={`sig:${sigItem.id}`}>
+                «signal» {sigItem.name} ({sigItem.id})
+              </option>
+            ))}
+          </select>
+          {(draft.operationRefId || draft.signalRefId) && (
+            <div className="ie-note">
+              已綁定 BDD 宣告 ID（{draft.operationRefId || draft.signalRefId}）；下方的實參與回傳值僅屬於此呼叫點，不會修改 BDD 宣告。
+            </div>
+          )}
+        </Field>
+      )}
       <Field label="Operation Signature（操作簽章）">
         <div className="ie-inline">
           <input

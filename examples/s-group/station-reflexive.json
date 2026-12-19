@@ -1,0 +1,144 @@
+{
+  "definitions": [
+    {
+      "id": "B1",
+      "name": "Station"
+    },
+    {
+      "id": "B2",
+      "name": "Sensor",
+      "lines": [
+        "sampleRate: Frequency"
+      ]
+    },
+    {
+      "id": "B3",
+      "name": "Controller"
+    },
+    {
+      "id": "I1",
+      "name": "SampleLink",
+      "kind": "interface"
+    },
+    {
+      "id": "T1",
+      "name": "Sample",
+      "kind": "signal"
+    }
+  ],
+  "records": [
+    {
+      "id": "R1",
+      "kind": "composition",
+      "name": "",
+      "stereotype": "",
+      "ends": [
+        {
+          "id": "R1:source",
+          "classifierId": "B1",
+          "role": "",
+          "lower": 1,
+          "upper": 1,
+          "ownerId": null,
+          "propertyId": null,
+          "navigability": "unspecified"
+        },
+        {
+          "id": "R1:target",
+          "classifierId": "B2",
+          "role": "left",
+          "lower": 1,
+          "upper": 1,
+          "ownerId": null,
+          "propertyId": "P-left",
+          "navigability": "unspecified"
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "kind": "composition",
+      "name": "",
+      "stereotype": "",
+      "ends": [
+        {
+          "id": "R2:source",
+          "classifierId": "B1",
+          "role": "",
+          "lower": 1,
+          "upper": 1,
+          "ownerId": null,
+          "propertyId": null,
+          "navigability": "unspecified"
+        },
+        {
+          "id": "R2:target",
+          "classifierId": "B2",
+          "role": "right",
+          "lower": 1,
+          "upper": 1,
+          "ownerId": null,
+          "propertyId": "P-right",
+          "navigability": "unspecified"
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "kind": "composition",
+      "name": "",
+      "stereotype": "",
+      "ends": [
+        {
+          "id": "R3:source",
+          "classifierId": "B1",
+          "role": "",
+          "lower": 1,
+          "upper": 1,
+          "ownerId": null,
+          "propertyId": null,
+          "navigability": "unspecified"
+        },
+        {
+          "id": "R3:target",
+          "classifierId": "B3",
+          "role": "control",
+          "lower": 1,
+          "upper": 1,
+          "ownerId": null,
+          "propertyId": "P-control",
+          "navigability": "unspecified"
+        }
+      ]
+    },
+    {
+      "id": "SELF",
+      "kind": "association",
+      "name": "",
+      "stereotype": "",
+      "ends": [
+        {
+          "id": "SELF:source",
+          "classifierId": "B2",
+          "role": "parent",
+          "lower": 0,
+          "upper": 1,
+          "ownerId": null,
+          "propertyId": null,
+          "navigability": "navigable"
+        },
+        {
+          "id": "SELF:target",
+          "classifierId": "B2",
+          "role": "children",
+          "lower": 0,
+          "upper": "*",
+          "ownerId": null,
+          "propertyId": null,
+          "navigability": "non-navigable"
+        }
+      ]
+    }
+  ],
+  "sets": []
+}

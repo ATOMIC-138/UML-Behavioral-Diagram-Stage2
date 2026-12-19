@@ -1,0 +1,646 @@
+{
+  "format": "block-definition-diagram",
+  "version": 2,
+  "packages": [
+    {
+      "id": "pkg",
+      "name": "System"
+    },
+    {
+      "id": "pkg2",
+      "name": "Other"
+    }
+  ],
+  "definitions": [
+    {
+      "id": "B1",
+      "name": "Station",
+      "kind": "block",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "B2",
+      "name": "Sensor",
+      "kind": "block",
+      "ownerId": "pkg",
+      "abstract": true,
+      "stereotypes": [
+        "device"
+      ],
+      "tags": {
+        "rated": 5
+      }
+    },
+    {
+      "id": "B3",
+      "name": "Controller",
+      "kind": "block",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "Q1",
+      "name": "FrequencyQuantity",
+      "kind": "quantityKind"
+    },
+    {
+      "id": "U1",
+      "name": "Hertz",
+      "kind": "unit",
+      "symbol": "Hz",
+      "quantityKindId": "Q1"
+    },
+    {
+      "id": "V1",
+      "name": "Frequency",
+      "kind": "valueType",
+      "unitId": "U1",
+      "quantityKindId": "Q1"
+    },
+    {
+      "id": "T1",
+      "name": "Sample",
+      "kind": "dataType"
+    },
+    {
+      "id": "T2",
+      "name": "Reset",
+      "kind": "signal"
+    },
+    {
+      "id": "I1",
+      "name": "SampleLink",
+      "kind": "interfaceBlock"
+    },
+    {
+      "id": "Integer",
+      "kind": "primitiveType",
+      "name": "Integer"
+    },
+    {
+      "id": "B4",
+      "kind": "block",
+      "name": "SpecializedSensor",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "B5",
+      "kind": "block",
+      "name": "Sensor",
+      "ownerId": "pkg2"
+    },
+    {
+      "id": "B6",
+      "kind": "block",
+      "name": "OtherSpecialized",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "Nested",
+      "kind": "block",
+      "name": "Nested",
+      "ownerId": "B2"
+    },
+    {
+      "id": "Mode",
+      "kind": "enumeration",
+      "name": "Mode",
+      "literalIds": [
+        "On",
+        "Off"
+      ]
+    },
+    {
+      "id": "Limit",
+      "kind": "constraintBlock",
+      "name": "Limit",
+      "parameterIds": [
+        "CP"
+      ],
+      "expressions": [
+        "rate > 0"
+      ]
+    },
+    {
+      "id": "Link",
+      "kind": "associationBlock",
+      "name": "Link",
+      "participantIds": [
+        "AP"
+      ],
+      "connectorPropertyIds": [
+        "AC"
+      ]
+    },
+    {
+      "id": "Instance",
+      "kind": "instanceSpecification",
+      "name": "Probe1",
+      "classifierId": "B2",
+      "slotIds": [
+        "Slot"
+      ]
+    },
+    {
+      "id": "Iface",
+      "kind": "interface",
+      "name": "Readable"
+    }
+  ],
+  "features": [
+    {
+      "id": "R1",
+      "ownerId": "B1",
+      "name": "left",
+      "kind": "part",
+      "typeId": "B2",
+      "lower": 1,
+      "upper": 1,
+      "localTypeId": "B4"
+    },
+    {
+      "id": "R2",
+      "ownerId": "B1",
+      "name": "right",
+      "kind": "part",
+      "typeId": "B2",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "R3",
+      "ownerId": "B1",
+      "name": "control",
+      "kind": "part",
+      "typeId": "B3",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "F1",
+      "ownerId": "B2",
+      "name": "sampleRate",
+      "kind": "value",
+      "typeId": "V1"
+    },
+    {
+      "id": "P1",
+      "ownerId": "B2",
+      "name": "data",
+      "kind": "proxyPort",
+      "typeId": "I1"
+    },
+    {
+      "id": "P2",
+      "ownerId": "B3",
+      "name": "leftIn",
+      "kind": "proxyPort",
+      "typeId": "I1",
+      "conjugated": true
+    },
+    {
+      "id": "P3",
+      "ownerId": "B3",
+      "name": "rightIn",
+      "kind": "proxyPort",
+      "typeId": "I1",
+      "conjugated": true
+    },
+    {
+      "id": "IF1",
+      "ownerId": "I1",
+      "name": "reading",
+      "kind": "flow",
+      "typeId": "T1",
+      "direction": "out"
+    },
+    {
+      "id": "IF2",
+      "ownerId": "I1",
+      "name": "reset",
+      "kind": "flow",
+      "typeId": "T2",
+      "direction": "in"
+    },
+    {
+      "id": "O1",
+      "ownerId": "B2",
+      "kind": "operation",
+      "name": "read"
+    },
+    {
+      "id": "A1",
+      "ownerId": "O1",
+      "kind": "parameter",
+      "name": "channel",
+      "typeId": "Integer",
+      "direction": "in",
+      "order": 0,
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "A2",
+      "ownerId": "O1",
+      "kind": "parameter",
+      "name": "result",
+      "typeId": "T1",
+      "direction": "return",
+      "order": 1,
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "O2",
+      "ownerId": "B2",
+      "kind": "operation",
+      "name": "read"
+    },
+    {
+      "id": "O3",
+      "ownerId": "B2",
+      "kind": "operation",
+      "name": "unused"
+    },
+    {
+      "id": "On",
+      "kind": "literal",
+      "ownerId": "Mode",
+      "name": "On"
+    },
+    {
+      "id": "Off",
+      "kind": "literal",
+      "ownerId": "Mode",
+      "name": "Off"
+    },
+    {
+      "id": "ModeVal",
+      "kind": "value",
+      "ownerId": "B2",
+      "name": "mode",
+      "typeId": "Mode",
+      "defaultLiteralId": "On"
+    },
+    {
+      "id": "Payload",
+      "kind": "payload",
+      "ownerId": "T2",
+      "name": "payload",
+      "typeId": "T1"
+    },
+    {
+      "id": "Field",
+      "kind": "value",
+      "ownerId": "T1",
+      "name": "count",
+      "typeId": "Integer"
+    },
+    {
+      "id": "CP",
+      "kind": "parameter",
+      "ownerId": "Limit",
+      "name": "rate",
+      "typeId": "V1"
+    },
+    {
+      "id": "AP",
+      "kind": "participant",
+      "ownerId": "Link",
+      "name": "participant",
+      "typeId": "B2"
+    },
+    {
+      "id": "AC",
+      "kind": "connectorProperty",
+      "ownerId": "Link",
+      "name": "wire",
+      "typeId": "B3",
+      "ibdContextId": "IBD1",
+      "connectorId": "wire1"
+    },
+    {
+      "id": "Slot",
+      "kind": "slot",
+      "ownerId": "Instance",
+      "name": "sampleRate",
+      "definingFeatureId": "F1",
+      "defaultValue": 50
+    },
+    {
+      "id": "Reference",
+      "kind": "reference",
+      "ownerId": "B1",
+      "name": "reference",
+      "typeId": "B2"
+    },
+    {
+      "id": "Bound",
+      "kind": "boundReference",
+      "ownerId": "B1",
+      "name": "bound",
+      "typeId": "B2",
+      "path": [
+        "R1"
+      ],
+      "pathBounds": {
+        "lower": 1,
+        "upper": 1
+      }
+    },
+    {
+      "id": "Local",
+      "kind": "value",
+      "ownerId": "B4",
+      "name": "localRate",
+      "typeId": "V1",
+      "redefinesId": "F1",
+      "modifiers": [
+        "derived",
+        "readOnly",
+        "ordered",
+        "unique",
+        "union"
+      ]
+    },
+    {
+      "id": "Reception",
+      "kind": "reception",
+      "ownerId": "B2",
+      "name": "receive",
+      "signalId": "T2"
+    },
+    {
+      "id": "Constraint",
+      "kind": "constraint",
+      "ownerId": "B2",
+      "name": "limit",
+      "typeId": "Limit",
+      "expression": "rate > 0",
+      "note": "check rate"
+    },
+    {
+      "id": "Behavior",
+      "kind": "behavior",
+      "ownerId": "B2",
+      "name": "acquire",
+      "behaviorId": "B3",
+      "behaviorRole": "owned"
+    },
+    {
+      "id": "Ord",
+      "kind": "port",
+      "ownerId": "B2",
+      "name": "ordinary",
+      "typeId": "B3",
+      "portKind": "ordinary"
+    },
+    {
+      "id": "Full",
+      "kind": "port",
+      "ownerId": "B2",
+      "name": "full",
+      "typeId": "B3",
+      "portKind": "full"
+    },
+    {
+      "id": "Sub",
+      "kind": "port",
+      "ownerId": "Full",
+      "name": "nestedPort",
+      "typeId": "I1",
+      "portKind": "proxy"
+    },
+    {
+      "id": "Flow",
+      "kind": "flow",
+      "ownerId": "Full",
+      "name": "flow",
+      "typeId": "T1",
+      "direction": "inout"
+    },
+    {
+      "id": "IOp",
+      "kind": "operation",
+      "ownerId": "Iface",
+      "name": "read",
+      "featureDirection": "provided"
+    }
+  ],
+  "relationships": [
+    {
+      "id": "C1",
+      "kind": "composition",
+      "sourceId": "B1",
+      "targetId": "B2",
+      "ends": [
+        {
+          "id": "E1",
+          "propertyId": "R1",
+          "typeId": "B2"
+        }
+      ]
+    },
+    {
+      "id": "C2",
+      "kind": "composition",
+      "sourceId": "B1",
+      "targetId": "B2",
+      "ends": [
+        {
+          "id": "E2",
+          "propertyId": "R2",
+          "typeId": "B2"
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "kind": "composition",
+      "sourceId": "B1",
+      "targetId": "B3",
+      "ends": [
+        {
+          "id": "E3",
+          "propertyId": "R3",
+          "typeId": "B3"
+        }
+      ]
+    },
+    {
+      "id": "G1",
+      "kind": "generalization",
+      "sourceId": "B4",
+      "targetId": "B2"
+    },
+    {
+      "id": "G2",
+      "kind": "generalization",
+      "sourceId": "B6",
+      "targetId": "B2"
+    },
+    {
+      "id": "A",
+      "kind": "association",
+      "sourceId": "B2",
+      "targetId": "B2",
+      "name": "self",
+      "ends": [
+        {
+          "id": "AS",
+          "typeId": "B2",
+          "role": "parent",
+          "lower": 0,
+          "upper": 1,
+          "navigability": "non-navigable",
+          "ownerId": "B2"
+        },
+        {
+          "id": "AT",
+          "typeId": "B2",
+          "role": "children",
+          "lower": 0,
+          "upper": "*",
+          "navigability": "navigable"
+        }
+      ],
+      "associationBlockId": "Link",
+      "participantPropertyIds": [
+        "AP"
+      ],
+      "connectorPropertyIds": [
+        "AC"
+      ],
+      "itemFlows": [
+        {
+          "id": "item",
+          "sourceEndId": "AS",
+          "targetEndId": "AT",
+          "conveyedTypeIds": [
+            "T1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Agg",
+      "kind": "aggregation",
+      "sourceId": "B1",
+      "targetId": "B2"
+    },
+    {
+      "id": "Dep",
+      "kind": "dependency",
+      "sourceId": "B3",
+      "targetId": "B2",
+      "stereotype": "use"
+    },
+    {
+      "id": "Contain",
+      "kind": "containment",
+      "sourceId": "B2",
+      "targetId": "Nested"
+    },
+    {
+      "id": "Realize",
+      "kind": "realization",
+      "sourceId": "B2",
+      "targetId": "Iface"
+    },
+    {
+      "id": "Required",
+      "kind": "required-interface",
+      "sourceId": "B3",
+      "targetId": "Iface"
+    },
+    {
+      "id": "Provided",
+      "kind": "provided-interface",
+      "sourceId": "B2",
+      "targetId": "Iface"
+    }
+  ],
+  "views": [
+    {
+      "id": "view",
+      "name": "Station BDD",
+      "scope": {
+        "kind": "all"
+      },
+      "geometry": {},
+      "sRelationshipView": {
+        "branches": [
+          {
+            "id": "branch",
+            "relationshipIds": [
+              "C1",
+              "C2",
+              "C3"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "uses": [
+    {
+      "id": "USE1",
+      "receiverTypeId": "B2",
+      "roleId": "R1",
+      "operationId": "O1",
+      "arguments": [
+        "7"
+      ]
+    }
+  ],
+  "ibdContexts": [
+    {
+      "id": "IBD1",
+      "subjectId": "B1",
+      "connectors": [
+        {
+          "id": "wire1",
+          "source": {
+            "roleId": "R1",
+            "portPath": [
+              "P1"
+            ]
+          },
+          "target": {
+            "roleId": "R3",
+            "portPath": [
+              "P2"
+            ]
+          }
+        },
+        {
+          "id": "wire2",
+          "source": {
+            "roleId": "R2",
+            "portPath": [
+              "P1"
+            ]
+          },
+          "target": {
+            "roleId": "R3",
+            "portPath": [
+              "P3"
+            ]
+          }
+        }
+      ],
+      "portSides": {}
+    }
+  ],
+  "generalizationSets": [
+    {
+      "id": "GS",
+      "name": "Variants",
+      "disjoint": true,
+      "complete": false,
+      "relationshipIds": [
+        "G1",
+        "G2"
+      ]
+    }
+  ]
+}

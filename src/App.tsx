@@ -10,8 +10,10 @@ import { downloadFile } from './shared/download';
 import { isProjectFile, isProjectKind, prepareProject, serializeProject } from './shared/projectDocument';
 import { InteractionOverviewWorkspace } from './ui/InteractionOverviewWorkspace';
 import { ActivityWorkspace } from './ui/ActivityWorkspace';
-import { BlockDefinitionWorkspace } from './ui/BlockDefinitionWorkspace';
-import { InternalBlockWorkspace } from './ui/InternalBlockWorkspace';
+import { StructureProvider, SharedBlockDefinitionWorkspace, SharedInternalBlockWorkspace } from './ui/mns/SharedWorkspaces.jsx';
+import type { StructureHandle } from './ui/mns/structureContext';
+import { collectBehaviorEvidence } from './ui/mns/behaviorEvidence';
+
 import { FileButton } from './ui/FileButton';
 import { SequenceWorkspace } from './ui/SequenceWorkspace';
 import { StateMachineWorkspace, type StateMachineWorkspaceHandle } from './ui/StateMachineWorkspace';
@@ -51,6 +53,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const iodRef = useRef<DiagramWorkspaceHandle>(null);
   const bddRef = useRef<DiagramWorkspaceHandle>(null);
   const ibdRef = useRef<DiagramWorkspaceHandle>(null);
+  const structureRef = useRef<StructureHandle | null>(null);
   const workspaces = { 'state-machine': smRef, sequence: seqRef, activity: actRef, 'interaction-overview': iodRef, 'block-definition': bddRef, 'internal-block': ibdRef };
 
   useEffect(() => {
@@ -112,7 +115,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     try {
       const activeDiagram = isProjectKind(activeTab) ? activeTab : 'state-machine';
       const editors = getProjectWorkspaces();
-      const project = serializeProject(editors, activeDiagram);
+      const sharedStructure = structureRef.current?.exportStructureSnapshot?.();
+      const project = serializeProject(editors, activeDiagram, sharedStructure ? { structure: sharedStructure } : undefined);
       downloadFile(projectFilename, project, 'application/json');
       Object.values(editors).forEach(editor => editor.markProjectSaved?.());
       showNotice(`Saved project "${projectFilename}".`);
@@ -135,7 +139,11 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       }
 
       if (isProjectFile(parsed)) {
-        const prepared = prepareProject(parsed, getProjectWorkspaces());
+        const prepared = prepareProject(
+          parsed,
+          getProjectWorkspaces(),
+          (sharedLibs) => structureRef.current?.prepareStructureSnapshot?.(sharedLibs?.structure) ?? (() => {}),
+        );
         if (!window.confirm('Open this project and replace the current diagrams included in the project?')) return;
         prepared.restore();
         setActiveTab(prepared.activeDiagram);
@@ -268,22 +276,33 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         </div>
       )}
 
-      <div className="workspace-slot" hidden={activeTab !== 'state-machine'}>
-        <StateMachineWorkspace ref={smRef} isActive={activeTab === 'state-machine'} />
-      </div>
-      <div className="workspace-slot" hidden={activeTab !== 'sequence'}>
-        <SequenceWorkspace ref={seqRef} isActive={activeTab === 'sequence'} />
-      </div>
-      <div className="workspace-slot" hidden={activeTab !== 'activity'}>
-        <ActivityWorkspace ref={actRef} isActive={activeTab === 'activity'} />
-      </div>
-      <div className="workspace-slot" hidden={activeTab !== 'interaction-overview'}><InteractionOverviewWorkspace ref={iodRef} isActive={activeTab === 'interaction-overview'} /></div>
-      <div className="workspace-slot" hidden={activeTab !== 'block-definition'}>
-        <BlockDefinitionWorkspace ref={bddRef} isActive={activeTab === 'block-definition'} />
-      </div>
-      <div className="workspace-slot" hidden={activeTab !== 'internal-block'}>
-        <InternalBlockWorkspace ref={ibdRef} isActive={activeTab === 'internal-block'} />
-      </div>
+      <StructureProvider
+        structureRef={structureRef}
+        onNavigateDiagram={(kind: DiagramKind) => {
+          setActiveTab(kind);
+          setConversionTarget('');
+          setConversionError(null);
+          setPreviewLink(null);
+        }}
+        readEvidence={() => collectBehaviorEvidence({'state-machine': smRef.current, sequence: seqRef.current, activity: actRef.current})}
+      >
+        <div className="workspace-slot" hidden={activeTab !== 'state-machine'}>
+          <StateMachineWorkspace ref={smRef} isActive={activeTab === 'state-machine'} />
+        </div>
+        <div className="workspace-slot" hidden={activeTab !== 'sequence'}>
+          <SequenceWorkspace ref={seqRef} isActive={activeTab === 'sequence'} />
+        </div>
+        <div className="workspace-slot" hidden={activeTab !== 'activity'}>
+          <ActivityWorkspace ref={actRef} isActive={activeTab === 'activity'} />
+        </div>
+        <div className="workspace-slot" hidden={activeTab !== 'interaction-overview'}><InteractionOverviewWorkspace ref={iodRef} isActive={activeTab === 'interaction-overview'} /></div>
+        <div className="workspace-slot" hidden={activeTab !== 'block-definition'}>
+          <SharedBlockDefinitionWorkspace ref={bddRef} isActive={activeTab === 'block-definition'} />
+        </div>
+        <div className="workspace-slot" hidden={activeTab !== 'internal-block'}>
+          <SharedInternalBlockWorkspace ref={ibdRef} isActive={activeTab === 'internal-block'} />
+        </div>
+      </StructureProvider>
     </div>
   );
 }

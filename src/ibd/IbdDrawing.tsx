@@ -126,7 +126,7 @@ export function IbdDrawing({ doc, layout, view, selected, source, onElement }: P
         const dy = port.side === 'top' ? -15 * direction : port.side === 'bottom' ? 15 * direction : 0;
         return (
           <g key={port.id} className="ibd-port" {...itemProps(port.id, `${boundary ? 'Boundary port' : 'Port'} ${label}`)}>
-            <rect className="ibd-port-hit" x={point.x - 11} y={point.y - 11} width={22} height={22} />
+            <rect className="ibd-port-hit" pointerEvents="all" x={point.x - 11} y={point.y - 11} width={22} height={22} />
             <rect className="ibd-port-box ibd-outline" x={point.x - 5} y={point.y - 5} width={10} height={10} />
             <text className="ibd-label" textAnchor={dx < 0 ? 'end' : dx > 0 ? 'start' : 'middle'} dominantBaseline="central" x={point.x + dx} y={point.y + dy}>{label}</text>
           </g>

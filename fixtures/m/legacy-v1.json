@@ -1,0 +1,29 @@
+{
+  "format": "block-definition-diagram",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "b",
+      "name": "Old",
+      "values": "mass: Real\nunparsed ? <x>",
+      "x": 17,
+      "y": -3
+    },
+    {
+      "id": "c",
+      "name": "Other",
+      "values": "",
+      "x": 300,
+      "y": 45
+    }
+  ],
+  "relationships": [
+    {
+      "id": "r",
+      "kind": "composition",
+      "source": "b",
+      "target": "c",
+      "label": "old role"
+    }
+  ]
+}

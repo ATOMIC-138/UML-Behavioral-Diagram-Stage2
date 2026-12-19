@@ -127,3 +127,7 @@
     border-top: 1px solid #e5e7eb;
   }
 }
+
+/* A port's label and its actual square must win hit testing over connector lines. */
+.ibd-port .ibd-label { pointer-events: auto; cursor: pointer; }
+.ibd-port-hit { pointer-events: all; cursor: pointer; }

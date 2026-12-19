@@ -1,0 +1,215 @@
+{
+  "format": "block-definition-diagram",
+  "version": 2,
+  "packages": [
+    {
+      "id": "pkg",
+      "name": "System"
+    }
+  ],
+  "definitions": [
+    {
+      "id": "B1",
+      "name": "Station",
+      "kind": "block",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "B2",
+      "name": "Sensor",
+      "kind": "block",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "B3",
+      "name": "Controller",
+      "kind": "block",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "Q1",
+      "name": "FrequencyQuantity",
+      "kind": "quantityKind"
+    },
+    {
+      "id": "U1",
+      "name": "Hertz",
+      "kind": "unit",
+      "symbol": "Hz",
+      "quantityKindId": "Q1"
+    },
+    {
+      "id": "V1",
+      "name": "Frequency",
+      "kind": "valueType",
+      "unitId": "U1",
+      "quantityKindId": "Q1"
+    },
+    {
+      "id": "T1",
+      "name": "Sample",
+      "kind": "dataType"
+    },
+    {
+      "id": "T2",
+      "name": "Reset",
+      "kind": "signal"
+    },
+    {
+      "id": "I1",
+      "name": "SampleLink",
+      "kind": "interfaceBlock"
+    },
+    {
+      "id": "B4",
+      "name": "Specialized",
+      "kind": "block",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "B5",
+      "name": "Other",
+      "kind": "block",
+      "ownerId": "pkg"
+    }
+  ],
+  "features": [
+    {
+      "id": "R1",
+      "ownerId": "B1",
+      "name": "left",
+      "kind": "part",
+      "typeId": "B2",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "R2",
+      "ownerId": "B1",
+      "name": "right",
+      "kind": "part",
+      "typeId": "B2",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "R3",
+      "ownerId": "B1",
+      "name": "control",
+      "kind": "part",
+      "typeId": "B3",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "F1",
+      "ownerId": "B2",
+      "name": "sampleRate",
+      "kind": "value",
+      "typeId": "V1"
+    },
+    {
+      "id": "P1",
+      "ownerId": "B2",
+      "name": "data",
+      "kind": "proxyPort",
+      "typeId": "I1"
+    },
+    {
+      "id": "P2",
+      "ownerId": "B3",
+      "name": "leftIn",
+      "kind": "proxyPort",
+      "typeId": "I1",
+      "conjugated": true
+    },
+    {
+      "id": "P3",
+      "ownerId": "B3",
+      "name": "rightIn",
+      "kind": "proxyPort",
+      "typeId": "I1",
+      "conjugated": true
+    },
+    {
+      "id": "IF1",
+      "ownerId": "I1",
+      "name": "reading",
+      "kind": "flow",
+      "typeId": "T1",
+      "direction": "out"
+    },
+    {
+      "id": "IF2",
+      "ownerId": "I1",
+      "name": "reset",
+      "kind": "flow",
+      "typeId": "T2",
+      "direction": "in"
+    }
+  ],
+  "relationships": [
+    {
+      "id": "C1",
+      "kind": "composition",
+      "sourceId": "B1",
+      "targetId": "B2",
+      "ends": [
+        {
+          "id": "E1",
+          "propertyId": "R1",
+          "typeId": "B2"
+        }
+      ]
+    },
+    {
+      "id": "C2",
+      "kind": "composition",
+      "sourceId": "B1",
+      "targetId": "B2",
+      "ends": [
+        {
+          "id": "E2",
+          "propertyId": "R2",
+          "typeId": "B2"
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "kind": "composition",
+      "sourceId": "B1",
+      "targetId": "B3",
+      "ends": [
+        {
+          "id": "E3",
+          "propertyId": "R3",
+          "typeId": "B3"
+        }
+      ]
+    },
+    {
+      "id": "G1",
+      "kind": "generalization",
+      "sourceId": "B4",
+      "targetId": "B2"
+    },
+    {
+      "id": "G2",
+      "kind": "generalization",
+      "sourceId": "B5",
+      "targetId": "B2"
+    }
+  ],
+  "views": [
+    {
+      "id": "view",
+      "name": "Station BDD",
+      "scope": {
+        "kind": "package",
+        "id": "pkg"
+      },
+      "geometry": {}
+    }
+  ]
+}

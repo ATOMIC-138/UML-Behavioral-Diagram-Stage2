@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M/S authoritative BDD integration harness</title><link rel="stylesheet" href="../../src/bdd/s/relationship-editor.css">
+<main id="app"><p>Loading authoritative M Station model…</p></main>
+<script type="module">
+import { mountRelationshipEditor } from '../../src/bdd/s/relationship-editor.mjs';
+import { mAdapter } from '../../src/bdd/s/m-model-adapter.mjs';
+const canonical='../../src/bdd/structureModel.mjs';
+const local=await fetch(canonical,{method:'HEAD'});
+const model=await import(local.ok?canonical:'../../.m-baseline/src/bdd/structureModel.mjs');
+const response=await fetch(local.ok?'../../fixtures/m/station.json':'../../.m-baseline/fixtures/m/station.json');
+if(!response.ok)throw Error('Cannot load M fixture');
+let history=model.newHistory(model.readLibrary(await response.text())),viewId=history.present.views[0].id;
+const projection=()=>mAdapter.projectM(model,history.present,viewId);
+const api=mountRelationshipEditor(document.querySelector('#app'),projection(),{
+ onCommand(command){
+  const next=mAdapter.applyM(model,history.present,viewId,command);
+  history={present:next,past:[...history.past,history.present],future:[]};
+  return projection();
+ },
+ onUndo(){history=model.undo(history);return projection()},
+ onRedo(){history=model.redo(history);return projection()},
+ canUndo:()=>history.past.length>0,canRedo:()=>history.future.length>0,
+ onSerialize:()=>model.writeLibrary(history.present),
+ onRead(text){const next=model.readLibrary(text);const nextView=next.views[0]?.id;if(!nextView)throw Error('Project has no BDD view');const projected=mAdapter.projectM(model,next,nextView);history=model.newHistory(next);viewId=nextView;return projected;}
+});
+document.querySelector('#app').setAttribute('data-authority','M');
+</script></html>
