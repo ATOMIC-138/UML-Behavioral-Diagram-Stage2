@@ -40,11 +40,13 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
   const targetType = types[to];
   try {
     if (from === to && !allowSame) throw new Error('Choose a different target diagram type.');
-    const checked = checkProcessDocument(project.source, targetType, diagramCheckOptions(project));
-    // Recorded documents may use the earlier program grammar, whose operator
-    // precedence predates the revised language. Its converter validates that
-    // grammar and its target rules before building any output.
-    if (allowSame && !checked.compatible) throw new Error(checked.diagnostics.map(formatProcessDiagnostic).join(' '));
+    if (allowSame) {
+      const checked = checkProcessDocument(project.source, targetType, diagramCheckOptions(project));
+      // Recorded documents may use the earlier program grammar, whose operator
+      // precedence predates the revised language. Its converter validates that
+      // grammar and its target rules before building any output.
+      if (!checked.compatible) throw new Error(checked.diagnostics.map(formatProcessDiagnostic).join(' '));
+    }
     validateConversionContext(project);
     // The native Pretty editors allow one bare expression. The shared converter expects named equations.
     const source = project.source.trim();
@@ -52,8 +54,12 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
       ? source : `Process = ${source}`;
     const result = convertSource(equations, sourceType, targetType);
     if (result.status !== 'success' || !result.targetAst || result.output === null) {
-      const messages = result.diagnostics.filter((diagnostic) => diagnostic.severity !== 'information')
+      const errors = result.diagnostics.filter((diagnostic) => diagnostic.severity !== 'information');
+      const messages = errors
         .map(({ code, message, equationName }) => `${code}${equationName ? ` (${equationName})` : ''}: ${message}`);
+      if (allowSame && errors.some((diagnostic) => diagnostic.code.startsWith('PARSE_'))) {
+        throw new Error(`Revised process algebra check passed, but the current preview converter does not support this syntax yet. ${messages.join(' ')}`);
+      }
       throw new Error(messages.join(' ') || 'The selected conversion is unsupported.');
     }
     const { name, body, definitions } = readBehavior(result.targetAst);

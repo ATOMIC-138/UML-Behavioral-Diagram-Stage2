@@ -13,7 +13,7 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated }: {
   loadCurrent: () => DiagramProcessAlgebra | null | undefined;
   onGenerated: (result: DiagramConversion) => void;
 }) {
-  const [source, setSource] = useState('i1 alt[g1,g2] i2 alt[g3] i3 alt[-] i4');
+  const [source, setSource] = useState('i1 alt[g1,g2] i2');
   const [target, setTarget] = useState<ProcessTarget>(initialTarget);
   const [result, setResult] = useState<ProcessCheck | null>(null);
   const [project, setProject] = useState<DiagramProcessAlgebra | null>(null);
@@ -72,13 +72,15 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated }: {
     <div className="process-inspector-body">
       <label>Process expression
         <textarea ref={input} value={source} rows={4} spellCheck={false}
+          placeholder="e.g. i1 alt[g1,g2] i2 or i1 alt[g1,g2] i2 alt[g3] i3 alt[-] i4"
           onChange={e => { setSource(e.target.value); setResult(null); setDefinition(''); setNotice(''); }} />
       </label>
       <div className="process-inspector-actions">
         <button type="button" onClick={load}>Load current diagram</button>
-        <label>Target <select value={target} onChange={e => { setTarget(e.target.value as ProcessTarget); setResult(null); setDefinition(''); }}>
+        <label htmlFor="process-target-select">Target</label>
+        <select id="process-target-select" value={target} onChange={e => { setTarget(e.target.value as ProcessTarget); setResult(null); setDefinition(''); }}>
           {(['SD','SMD','AD','IOD'] as const).map(t => <option key={t}>{t}</option>)}
-        </select></label>
+        </select>
         <button type="button" onClick={check}>Check</button>
         <button type="button" disabled={target === 'IOD'} onClick={generate}>Generate preview</button>
       </div>

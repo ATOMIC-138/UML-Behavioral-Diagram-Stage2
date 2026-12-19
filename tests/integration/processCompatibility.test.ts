@@ -100,5 +100,41 @@ describe('revised process language', () => {
     expect(formatProcessDiagnostic(result.diagnostics[0])).toContain('Line 2, column 10');
     expect(result.source).toBe(source);
   });
+
+  it('supports default preview expression and clearly reports unsupported revised syntax in legacy converter', () => {
+    const project = { name: 'Default', source: 'i1 alt[g1,g2] i2', context: {} };
+    expect(generateProcessDiagram(project, 'state-machine').kind).toBe('state-machine');
+    expect(generateProcessDiagram(project, 'activity').kind).toBe('activity');
+    expect(generateProcessDiagram({
+      ...project,
+      context: { interactions: { i1: { from: 'A', to: 'B' }, i2: { from: 'B', to: 'A' } } },
+    }, 'sequence').kind).toBe('sequence');
+    expect(() => generateProcessDiagram({ ...project, source: 'i1 alt[g1,g2] i2 alt[g3] i3 alt[-] i4' }, 'state-machine'))
+      .toThrow(/preview converter does not support this syntax yet/i);
+  });
+
+  it('checks attribute bodies in the enclosing role for IOD', () => {
+    const result = checkProcess('([interrupt[e: raise["Fail"]]]: i1)', 'IOD');
+    expect(result.compatible).toBe(false);
+    expect(result.diagnostics.map(d => d.text)).toEqual(['interrupt[e: raise["Fail"]]', 'raise']);
+  });
+
+  it('ignores equation-like lines inside brackets and preserves caller definition kinds', () => {
+    const multiline = 'i1 alt[a,\nb = 1] i2';
+    expect(checkProcessDocument(multiline, 'SD')).toMatchObject({ validSyntax: true, compatible: true });
+    const typed = checkProcessDocument(
+      'RejectPayment = i2\nMain = ref RejectPayment',
+      'IOD',
+      { definitions: { RejectPayment: { kind: 'AD', source: 'i2' } } },
+    );
+    expect(typed.diagnostics).toMatchObject([{ code: 'PROCESS_REFERENCE_TYPE', text: 'RejectPayment' }]);
+  });
+
+  it('validates legacy augmented behavior[ref ...] targets and suggests SD/AD alternatives', () => {
+    const missing = checkProcess('(-,-,name[i1],behavior[ref MissingProc])', 'SD');
+    expect(missing.diagnostics).toMatchObject([{ code: 'PROCESS_UNDEFINED_REFERENCE', text: 'MissingProc' }]);
+    expect(formatProcessDiagnostic(checkProcess('i1 seq i2', 'AD').diagnostics[0])).toContain('Sequence Diagram');
+    expect(formatProcessDiagnostic(checkProcess('raise["Fail"]', 'SD').diagnostics[0])).toContain('Activity Diagram');
+  });
 });
 

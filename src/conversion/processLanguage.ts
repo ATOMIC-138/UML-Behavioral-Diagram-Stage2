@@ -188,7 +188,8 @@ class Parser {
       this.expect('('); const first = this.expression(); this.expect(':'); const body = this.expression();
       return this.node(s, op, [first, body], this.expect(')').span);
     }
-    if (s === '(' && (this.is('guard') || this.is('-'))) {
+    const nextLex = this.tokens[this.index + 1]?.lexeme;
+    if (s === '(' && ((this.is('guard') && nextLex === '[') || (this.is('-') && nextLex === ','))) {
       const start = this.peek();
       // Legacy augmented interactions use three comma-separated fields.
       const details: LocatedText[] = [];
@@ -211,17 +212,24 @@ class Parser {
       if (!['identifier','stringLiteral'].includes(identity.type)) this.fail('Expected an interaction name.', identity);
       details.push(located(identity));
       if (field.lexeme === 'name' && this.eat(',')) {
-        this.expect('smd'); this.expect(':'); details.push(located(this.take()));
+        this.expect('smd'); this.expect(':');
+        const smdTarget = this.peek();
+        if (!['identifier','stringLiteral'].includes(smdTarget.type)) this.fail('Expected an SMD target name.', smdTarget);
+        details.push(located(this.take()));
       }
       this.expect(']');
+      let behaviorRef: LocatedText | undefined;
       if (field.lexeme === 'name' && this.eat(',')) {
         this.expect('behavior'); this.expect('[');
-        if (this.eat('ref')) details.push(this.name());
-        else details.push(this.name());
+        if (this.eat('ref')) {
+          behaviorRef = this.name();
+          details.push(behaviorRef);
+        } else details.push(this.name());
         this.expect(']');
       }
       const end = this.expect(')');
-      return { ...this.node('interaction', located(identity), [], end.span), span: span(t.span, end.span), details: [located(start), ...details] };
+      const children = behaviorRef ? [{ ...this.node('ref', behaviorRef, [], behaviorRef.span), reference: behaviorRef }] : [];
+      return { ...this.node('interaction', located(identity), children, end.span), span: span(t.span, end.span), details: [located(start), ...details] };
     }    if (s === '(') {
       if (this.eat('[')) {
         const attributes: ProcessAttribute[] = [];

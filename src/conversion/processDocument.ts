@@ -24,19 +24,54 @@ function shiftNode(source: string, node: ProcessNode, offset: number): ProcessNo
     })) } : {}),
   };
 }
+function findEquationHeaders(source: string): Array<{ name: string; index: number; end: number }> {
+  const headers: Array<{ name: string; index: number; end: number }> = [];
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let lineStart = true;
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      if (ch === '\n' || ch === '\r') lineStart = true;
+      continue;
+    }
+    if (lineStart && depth === 0) {
+      const m = /^[ \t]*([A-Za-z_][A-Za-z_0-9]*)[ \t]*=(?!=)[ \t]*/.exec(source.slice(i));
+      if (m) {
+        headers.push({ name: m[1], index: i, end: i + m[0].length });
+        i += m[0].length - 1;
+        lineStart = false;
+        continue;
+      }
+    }
+    if (ch === '"') { inString = true; lineStart = false; }
+    else if (ch === '(' || ch === '[' || ch === '{') { depth++; lineStart = false; }
+    else if (ch === ')' || ch === ']' || ch === '}') { if (depth > 0) depth--; lineStart = false; }
+    else if (ch === '\n' || ch === '\r') lineStart = true;
+    else lineStart = false;
+  }
+  return headers;
+}
 /** Accept both a bare expression and the application's named equation documents.
  * The final equation is the entry point, matching the conversion workflow.
  */
 export function checkProcessDocument(source: string, target: ProcessTarget, options: CheckOptions = {}): ProcessCheck {
-  const headers = [...source.matchAll(/^[ \t]*([A-Za-z_][A-Za-z_0-9]*)[ \t]*=(?!=)[ \t]*/gm)];
+  const headers = findEquationHeaders(source);
   if (!headers.length) return checkProcess(source, target, options);
   const definitions: Record<string, ProcessDefinition> = Object.assign(Object.create(null), options.definitions);
   let root = '', offset = 0;
   headers.forEach((header, i) => {
-    const start = header.index! + header[0].length;
+    const start = header.end;
     const end = headers[i + 1]?.index ?? source.length;
     const body = source.slice(start, end).trimEnd();
-    definitions[header[1]] = { kind: target === 'IOD' ? 'SD' : target, source: body };
+    const existing = options.definitions && Object.hasOwn(options.definitions, header.name) ? options.definitions[header.name] : undefined;
+    definitions[header.name] = existing
+      ? { ...existing, source: body }
+      : { kind: target === 'IOD' ? 'SD' : target, source: body };
     if (i === headers.length - 1) { root = body; offset = start; }
   });
   const maps = options.sourceMap?.map(m => ({ ...m, start: m.start - offset, end: m.end - offset }));

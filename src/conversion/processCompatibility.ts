@@ -42,6 +42,15 @@ export const conversionAvailability: Partial<Record<string, Partial<Record<Proce
   exit: { SD: 'SMD', AD: 'SMD', IOD: 'SMD' },
   do: { SD: 'SMD', AD: 'SMD', IOD: 'SMD' },
   pseudo: { SD: 'SMD', AD: 'SMD', IOD: 'SMD' },
+  seq: { SMD: 'SD', AD: 'SD', IOD: 'SD' },
+  neg: { SMD: 'SD', AD: 'SD', IOD: 'SD' },
+  critical: { SMD: 'SD', AD: 'SD', IOD: 'SD' },
+  opt: { SMD: 'SD', AD: 'SD', IOD: 'SD' },
+  break: { SMD: 'SD', AD: 'SD', IOD: 'SD' },
+  assert: { SMD: 'SD', AD: 'SD', IOD: 'SD' },
+  ignore: { SMD: 'SD', AD: 'SD', IOD: 'SD' },
+  consider: { SMD: 'SD', AD: 'SD', IOD: 'SD' },
+  raise: { SD: 'AD', SMD: 'AD', IOD: 'AD' },
 };
 const labels: Record<ProcessTarget, string> = {
   SD: 'Sequence Diagram', SMD: 'State Machine Diagram',
@@ -101,7 +110,7 @@ export function checkProcess(source: string, target: ProcessTarget, options: Che
       if (!compatibilityRules[name].includes(role)) {
         report('PROCESS_UNSUPPORTED_ATTRIBUTE', `${attr.text} cannot be displayed as a ${labels[role]}.`, attr, text, path, origin);
       }
-      for (const child of attr.bodies) visit(child, role === 'IOD' ? 'AD' : role, text, path, origin);
+      for (const child of attr.bodies) visit(child, role, text, path, origin);
     }
     // An unreferenced interaction in an IOD is an inline interaction. Outer
     // control flow stays in IOD until an inline SD or reference boundary.
