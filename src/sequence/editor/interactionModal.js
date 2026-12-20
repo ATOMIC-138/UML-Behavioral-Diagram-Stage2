@@ -1,3 +1,5 @@
+import { editableOperandGuards, readLoopBounds, normalizeLoopBounds, referenceParticipants } from "../shared/fragmentProperties.js";
+
 /**
  * Floating HTML context menu (right-click) and interactive modals for:
  *  - `ignore` / `consider` interaction-list editing
@@ -557,11 +559,10 @@ export function createElementModal(containerEl) {
   function openFragmentDialog({ fragment, onSave, onDelete }) {
     let opSelect;
     let labelInput;
-    let guardsInput;
-
-    const existingGuards = Array.isArray(fragment.operands) && fragment.operands.length > 0
-      ? fragment.operands.map((o) => o.guard || "").join(" | ")
-      : fragment.guard || "";
+    let guardInputs = [];
+    let minInput;
+    let maxInput;
+    const existingGuards = editableOperandGuards(fragment);
 
     openForm({
       title: `Edit Fragment (${fragment.id})`,
@@ -573,51 +574,66 @@ export function createElementModal(containerEl) {
       buildFields(container) {
         opSelect = makeSelect(FRAGMENT_OPERATOR_OPTIONS, fragment.type || "opt");
         labelInput = makeInput(fragment.label || "", "Optional custom tab label, e.g. loop(1, 3)");
-        guardsInput = makeInput(
-          existingGuards,
-          "Separate operands with | (e.g. ok | not ok)"
-        );
+        guardInputs = existingGuards.map(g => makeInput(g, "Optional guard"));
+        const bounds = readLoopBounds(fragment);
+        minInput = makeInput(bounds.min ?? "", "Omitted");
+        maxInput = makeInput(bounds.max ?? "", "Omitted or *");
+        const minField = makeField("Loop minimum", minInput);
+        const maxField = makeField("Loop maximum", maxInput);
+        const toggleLoop = () => {
+          minField.hidden = maxField.hidden = opSelect.value !== "loop";
+        };
+        opSelect.addEventListener("change", toggleLoop);
+        toggleLoop();
 
         container.append(
           makeField("UML operator", opSelect),
           makeField("Operator tab label (optional)", labelInput),
-          makeField("Operand guard(s) (use | for multiple operands)", guardsInput)
+          ...guardInputs.map((input, i) => makeField(
+            fragment.operands?.length ? `Operand ${i + 1} guard (optional)` : "Fragment guard (optional)", input)),
+          minField,
+          maxField
         );
         return labelInput;
       },
       onSubmit() {
-        const rawGuards = guardsInput.value;
-        const parts = rawGuards.includes("|")
-          ? rawGuards.split("|").map((s) => s.trim())
-          : rawGuards.trim()
-            ? [rawGuards.trim()]
-            : [];
-        const operands =
-          parts.length > 1
-            ? parts.map((g, i) => ({
-                ...(fragment.operands?.[i]?.messageIds
-                  ? { messageIds: fragment.operands[i].messageIds }
-                  : {}),
-                guard: g,
-              }))
-            : parts.length === 1
-              ? [{ ...(fragment.operands?.[0]?.messageIds ? { messageIds: fragment.operands[0].messageIds } : {}), guard: parts[0] }]
-              : fragment.operands?.length === 1
-                ? [{ ...(fragment.operands[0].messageIds ? { messageIds: fragment.operands[0].messageIds } : {}), guard: "" }]
-                : [];
-
         onSave({
           type: opSelect.value,
           label: labelInput.value.trim(),
-          guard: parts.length === 1 ? parts[0] : "",
-          operands,
+          operandGuards: guardInputs.map(input => input.value),
+          ...(opSelect.value === "loop"
+            ? { loopBounds: normalizeLoopBounds(minInput.value, maxInput.value) } : {}),
         });
       },
     });
   }
 
-  function openReferenceDialog({ reference, onSave, onDelete }) {
+  function openReferenceDialog({ reference, definitions = {}, lifelines = [], onSave, onDelete }) {
     let labelInput;
+    let targetSelect;
+    let mappingInputs = [];
+    let bindingPanel;
+    const initialTarget = reference.targetDiagramId || "";
+    const options = [{ value: "", label: "Unlinked reference" },
+      ...Object.entries(definitions).filter(([id, def]) => def?.diagramId === id)
+        .map(([id, def]) => ({ value: id, label: `${def.title || id} (${id})` }))];
+    if (initialTarget && !options.some(option => option.value === initialTarget)) {
+      options.push({ value: initialTarget, label: `Unavailable definition (${initialTarget})` });
+    }
+    function refreshBindings() {
+      bindingPanel.replaceChildren();
+      const target = targetSelect.value;
+      const definition = Object.hasOwn(definitions, target) ? definitions[target] : null;
+      mappingInputs = referenceParticipants(definition).map(child => {
+        const parentOptions = [{ value: "", label: "Not bound" }, ...lifelines.map(line => ({
+          value: line.id, label: line.label || line.id,
+        }))];
+        const value = target === initialTarget ? reference.participantBindings?.[child.id] || "" : "";
+        const select = makeSelect(parentOptions, value);
+        bindingPanel.append(makeField(`Bind ${child.label} (${child.id})`, select));
+        return { id: child.id, select };
+      });
+    }
     openForm({
       title: `Edit Interaction Reference (${reference.id})`,
       submitLabel: "Update Ref",
@@ -627,13 +643,26 @@ export function createElementModal(containerEl) {
       },
       buildFields(container) {
         labelInput = makeInput(reference.label || "", "e.g. SessionStart");
-        container.append(makeField("Referenced interaction name", labelInput));
+        targetSelect = makeSelect(options, initialTarget);
+        bindingPanel = document.createElement("div");
+        targetSelect.addEventListener("change", refreshBindings);
+        refreshBindings();
+        container.append(makeField("Reference display name", labelInput),
+          makeField("Target interaction definition", targetSelect), bindingPanel);
         return labelInput;
       },
       onSubmit() {
         const lbl = labelInput.value.trim();
         if (!lbl) throw new Error("Reference name cannot be empty.");
-        onSave({ label: lbl });
+        const target = targetSelect.value;
+        const patch = { label: lbl };
+        if (target !== initialTarget) patch.targetDiagramId = target || null;
+        if (target && Object.hasOwn(definitions, target)) {
+          patch.participantBindings = Object.fromEntries(mappingInputs
+            .filter(({ select }) => select.value)
+            .map(({ id, select }) => [id, select.value]));
+        }
+        onSave(patch);
       },
     });
   }

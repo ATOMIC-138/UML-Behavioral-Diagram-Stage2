@@ -138,3 +138,38 @@ See `src/sequence/shared/hierarchy-order.json` and `docs/sequence-navigation/exa
 ### AFI Task 3 hierarchy contract
 
 The native Sequence layout stays authoritative. `src/shared/hierarchy/adapters/sequence/model.ts` projects the existing AFI `HierarchySnapshot` with fragment/reference/message subtype-scoped stable IDs. `parentId` (including null) overrides the fragment legacy `parentFragmentId` alias; missing legacy parents can only be inferred from a unique strict recursive occurrence-set superset. Optional `parentOperandIndex` preserves the zero-based enclosing operand in Pretty AST imports for nested fragments and references. Reference targets remain separate from containment. F1 queries, A1 normalization, A2 validation, I1 ungroup and A3 navigation are shared infrastructure; operator/operand semantics and geometry remain native. See `docs/task3/GROUP-A-MERGE.md`.
+
+## AFO initial compatibility additions
+
+These optional fields extend the existing native Pretty contract; older files
+do not need migration before opening.
+
+- `fragments[].loopBounds?: { min?: string, max?: string }` stores independent
+  loop bounds. A blank/omitted value is not an explicit zero; `max: "*"` means
+  unlimited. `headerNote` remains the derived compatibility display. An old
+  recognizable `(min,max)` header note may be migrated on edit; an old
+  displayed zero does not prove whether it was specified in PA.
+- `fragments[].operands[].members?: Array<{ kind: "message" | "fragment" | "ref", id: string }>`
+  preserves direct ordered children from the existing native parser projection.
+  The existing `messageIds` remains the recursive message-only compatibility
+  view used by the prior layout and hierarchy infrastructure. Property updates,
+  divider movement and deletion of direct messages/refs preserve the list or
+  remove the deleted entry. Older imports without members retain their
+  original meaning; geometry does not infer mixed ordering.
+- The existing `targetDiagramId` and `participantBindings` map (child lifeline
+  ID to parent lifeline ID) are editable per reference use. Selecting a
+  different definition clears old bindings before applying the newly
+  selected mappings. Editing a use does not mutate other uses or definitions.
+- Native projection carries participant `role` and individual message
+  `guard` through layout and persistence, not as inferred operand guards.
+- Reference-only root alternatives can allocate their frame/divider geometry
+  from explicit ref members even when no message rows exist.
+
+Limitations of this initial slice: existing parser and shared conversion
+behavior are unchanged. The native importer still generates positional IDs,
+has no revised IUT use-site identity, and cannot project distinct initial
+bindings for two uses of the same definition without that contract.
+Annotations are not yet part of ordered membership, and mixed/nested
+reference layout with messages is not complete. Editing semantic properties
+is saved in the layout model; fresh regeneration from the shared PA/model
+after structural edits is not yet implemented.

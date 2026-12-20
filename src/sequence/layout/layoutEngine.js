@@ -1,3 +1,4 @@
+import { loopBoundsLabel } from "../shared/fragmentProperties.js";
 import { centerDistance } from "../../shared/layout/core.js";
 import { indexSequenceFragments, sequenceFragmentId } from '../../shared/hierarchy/adapters/sequence/model.ts';
 import {
@@ -378,6 +379,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
           ...(op.id !== undefined ? { id: op.id } : {}),
           ...(op.guard !== undefined ? { guard: op.guard } : {}),
           ...(Array.isArray(op.messageIds) ? { messageIds: [...op.messageIds] } : {}),
+          ...(Array.isArray(op.members) ? { members: op.members.map(member => ({ ...member })) } : {}),
           ...(Number.isFinite(op.dividerY) ? { dividerY: op.dividerY } : {}),
         }))
       : undefined;
@@ -402,7 +404,9 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
         : {}),
       ...(frag.label !== undefined ? { label: frag.label } : {}),
       ...(frag.guard !== undefined ? { guard: frag.guard } : {}),
-      ...(frag.headerNote !== undefined ? { headerNote: frag.headerNote } : {}),
+      ...(frag.loopBounds !== undefined
+        ? { loopBounds: { ...frag.loopBounds }, ...(loopBoundsLabel(frag.loopBounds) ? { headerNote: loopBoundsLabel(frag.loopBounds) } : {}) }
+        : frag.headerNote !== undefined ? { headerNote: frag.headerNote } : {}),
       ...(operands ? { operands } : {}),
       ...(dividers ? { dividers } : {}),
     };
@@ -523,6 +527,49 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
       ...(Array.isArray(ref.lifelineIds) ? { lifelineIds: [...ref.lifelineIds] } : {}),
     };
   });
+
+  // An equation consisting exclusively of root-level ref-only operands has
+  // no message rows to drive frame sizing or divider placement. Allocate rows
+  // from its explicit operand content instead. Mixed/nested ref placement is
+  // intentionally left to the regular layout path until its ordering contract
+  // covers all member kinds.
+  if (!messages.length && fragments.length && fragments.every(f =>
+    !f.parentId && f.operands?.length && f.operands.every(op =>
+      Array.isArray(op.members) && op.members.every(m => m.kind === "ref")))) {
+    const refsById = new Map(references.map(ref => [ref.id, ref]));
+    const ownedIds = new Set(fragments.flatMap(f => f.operands.flatMap(op => op.members.map(m => m.id))));
+    // Do not repack diagrams with unrelated references or missing targets.
+    if (ownedIds.size === references.length && references.every(ref => ownedIds.has(ref.id))) {
+      let top = Math.max(config.startY, headerBottom + 18);
+      for (const frame of fragments) {
+        const frameRefs = frame.operands.flatMap(op => op.members.map(m => refsById.get(m.id)));
+        if (frameRefs.some(ref => !ref)) continue;
+        if (frameRefs.length) {
+          const left = Math.min(...frameRefs.map(ref => ref.x));
+          const right = Math.max(...frameRefs.map(ref => ref.x + ref.width));
+          frame.x = Math.max(10, left - 12);
+          frame.width = right + 12 - frame.x;
+        }
+        frame.y = top;
+        let cursor = top + (hasFragmentTopGuard(frame) ? 64 : 50);
+        frame.dividers = [];
+        for (const [i, operand] of frame.operands.entries()) {
+          if (i > 0) {
+            frame.dividers.push(cursor);
+            cursor += operand.guard ? 38 : 14;
+          }
+          for (const member of operand.members) {
+            const ref = refsById.get(member.id);
+            ref.y = cursor;
+            cursor += ref.height + 16;
+          }
+          if (!operand.members.length) cursor += 36; // legal empty branch
+        }
+        frame.height = cursor + 10 - top;
+        top += frame.height + 32;
+      }
+    }
+  }
 
   // 7. Optional explicit Activations & Notes
   const activations = Array.isArray(rawDiagram?.activations)
