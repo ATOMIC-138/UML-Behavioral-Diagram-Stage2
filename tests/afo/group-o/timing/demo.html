@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>O2 · Time and duration</title>
+<style>
+body { font: 15px system-ui; margin: 20px; color: #183047 }
+form { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin: 16px 0 }
+input, select, button { display: block; padding: 6px; margin-top: 4px }
+main { height: 650px; position: relative; overflow: hidden }
+</style>
+<h2>Time and duration</h2>
+<section></section>
+<button id="regenerate">Regenerate</button>
+<main></main>
+<script type="module">
+import { nativeInput, records } from "/fixtures/afo/timing/input.js";
+import { install } from "/src/sequence/features/timing/index.js";
+import { mountTimingPanel } from "/src/sequence/features/timing/panel.js";
+import { project } from "/src/sequence/contracts/foundation.js";
+import { mountEditor } from "/src/sequence/editor/svgEditor.js";
+import { computeInitialLayout as layout } from "/src/sequence/layout/layoutEngine.js";
+import { saveLayout, loadLayout } from "/src/sequence/persistence/storage.js";
+import { renderModelToSvgString } from "/src/sequence/renderer/sequenceSvgRenderer.js";
+
+install();
+const raw = nativeInput();
+const diagram = document.querySelector("main");
+const initial = layout(project(raw, { timing: records(raw.messages[0].id, raw.messages[2].id) }));
+const saved = loadLayout(raw.diagramId, localStorage);
+const editor = mountEditor(diagram, saved ?? initial, {
+  onChange: model => saveLayout(model, localStorage)
+});
+mountTimingPanel(document.querySelector("section"), diagram, editor);
+window.exportTiming = () => renderModelToSvgString(editor.getModel());
+document.querySelector("#regenerate").onclick = () => {
+  const updated = project(raw, {}, editor.getModel().meta.afo.records);
+  saveLayout(layout(updated), localStorage);
+  location.reload();
+};
+</script>
