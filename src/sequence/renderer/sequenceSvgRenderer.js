@@ -142,7 +142,7 @@ export function resolveFragmentOperandsGeometry(frag, messageById) {
  * @param {object} [options]
  * @param {boolean} [options.interactive=false]
  */
-import { renderFeatures } from "../contracts/foundation.js";
+import { geometryKey, renderFeatures } from "../contracts/foundation.js";
 
 export function renderSequenceModel(svg, model, options = {}) {
   const interactive = Boolean(options.interactive);
@@ -176,9 +176,11 @@ export function renderSequenceModel(svg, model, options = {}) {
       const mode = fragmentMode(chain, i);
       if (mode === 'hidden' || mode === 'collapsed') return null;
       if (mode === 'faded') opacity *= 0.25;
-      if (mode === 'compact') transforms.push(transformString(compactTransform(chain[i])));
+      if (mode === 'compact') transforms.push(compactTransform(chain[i]));
     }
-    return { opacity, transform: transforms.join(' ') };
+    const mapPoint = point => transforms.reduceRight(({ x, y }, t) =>
+      ({ x: t.x + x * t.scale, y: t.y + y * t.scale }), point);
+    return { opacity, transform: transforms.map(transformString).join(' '), mapPoint };
   }
   function applyPresentation(node, view) {
     if (view.opacity !== 1) node.setAttribute('opacity', view.opacity);
@@ -279,6 +281,8 @@ export function renderSequenceModel(svg, model, options = {}) {
   const defaultLifelineEndY = maxY - 24;
 
   const elements = {
+    boundaries: new Map(),
+    executionEnds: new Map(),
     lifelines: new Map(),
     fragments: new Map(),
     references: new Map(),
@@ -287,6 +291,15 @@ export function renderSequenceModel(svg, model, options = {}) {
     canvas: { width: maxX, height: maxY },
     frameHandles,
   };
+
+  function rememberBoundary(kind, id, box, view, mode) {
+    if (mode === 'hidden') return;
+    const origin = view.mapPoint(box);
+    const corner = view.mapPoint({ x: box.x + box.width, y: box.y + box.height });
+    elements.boundaries.set(geometryKey({ kind, id }), {
+      ...origin, width: corner.x - origin.x, height: corner.y - origin.y
+    });
+  }
 
   // 1. Lifelines (behind activations, fragments, references, and messages)
   const lifelineLayer = createSvgElement(doc, "g", { class: "dsd-layer-lifelines" });
@@ -348,6 +361,12 @@ export function renderSequenceModel(svg, model, options = {}) {
       a.startMessageId && a.endMessageId ? hierarchy.messageChain(a.startMessageId)
         .filter(f => hierarchy.messageChain(a.endMessageId).some(g => g.id === f.id)) : [];
     const view = presentation(chain);
+    if (view && a.id) {
+      const x = item.x + item.level * 6;
+      for (const [end, y] of [["start", item.startY], ["finish", item.endY]]) {
+        elements.executionEnds.set(geometryKey({ kind: "execution", id: a.id, end }), view.mapPoint({ x, y }));
+      }
+    }
     if (view) applyPresentation(drawActivation(view.transform ? compactActivationLayer : activationLayer, a, item), view);
   }
   svg.appendChild(activationLayer);
@@ -363,6 +382,7 @@ export function renderSequenceModel(svg, model, options = {}) {
     if (!view) continue;
     const mode = fragmentMode(chain, chain.length - 1);
     const box = displayBox(frag, mode);
+    rememberBoundary("frame", frag.id, box, view, mode);
     const operator = SUPPORTED_FRAGMENT_OPERATORS.has(frag.type) ? frag.type : "opt";
     const isFilterFrag = operator === "ignore" || operator === "consider";
     const interactions = Array.isArray(frag.interactions) ? frag.interactions : [];
@@ -433,6 +453,7 @@ export function renderSequenceModel(svg, model, options = {}) {
     const target = targetLayout(rootModel, nav, ref);
     const mode = effectiveMode(nav, keyPath, level + chain.length, ref.targetDiagramId && !target ? 'collapsed' : 'expanded');
     const box = displayBox(ref, mode);
+    rememberBoundary("ref", ref.id, box, view, mode);
     const rendered = drawReference(refLayer, ref, box, { interactive: interactive && mode === 'expanded' && !view.transform });
     applyPresentation(rendered.group, view);
     // The reference body contains a border, tab, keyword and label, in that order.
