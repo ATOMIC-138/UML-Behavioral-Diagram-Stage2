@@ -2,6 +2,7 @@ import { sequenceSnapshot, sequenceFragmentId, sequenceReferenceId } from '../..
 import { mutations } from '../../shared/hierarchy/core/mutations.ts';
 import { encloseChildren, hasFragmentTopGuard } from "../layout/nesting.js";
 import { extractFragmentLifelines } from "../layout/cost.js";
+import { applyOperandGuards, loopBoundsLabel, normalizeLoopBounds, referenceParticipants } from "../shared/fragmentProperties.js";
 import { shareSequenceMessageEdit } from "../../shared/interaction/diagrams";
 
 /**
@@ -418,8 +419,19 @@ export function updateFragment(model, fragmentId, patch = {}) {
   if (!frag) return next;
 
   if (patch.type && VALID_COMBINED_OPERATORS.has(patch.type)) {
+    if (frag.type === "loop" && patch.type !== "loop") {
+      delete frag.loopBounds;
+      delete frag.headerNote;
+    }
     frag.type = patch.type;
   }
+  if (frag.type === "loop" && patch.loopBounds !== undefined) {
+    frag.loopBounds = normalizeLoopBounds(patch.loopBounds.min, patch.loopBounds.max);
+    const note = loopBoundsLabel(frag.loopBounds);
+    if (note) frag.headerNote = note;
+    else delete frag.headerNote;
+  }
+  if (patch.operandGuards !== undefined) applyOperandGuards(frag, patch.operandGuards);
   if (patch.label !== undefined) {
     const trimmed = String(patch.label).trim();
     if (trimmed) frag.label = trimmed;
@@ -513,7 +525,10 @@ export function deleteLifeline(model, lifelineId) {
     if (Array.isArray(frag.messageIds)) {
       frag.messageIds = frag.messageIds.filter((id) => !removedMsgIds.has(id));
     }
-    for (const op of frag.operands || []) if (Array.isArray(op.messageIds)) op.messageIds = op.messageIds.filter(id => !removedMsgIds.has(id));
+    for (const op of frag.operands || []) {
+      if (Array.isArray(op.messageIds)) op.messageIds = op.messageIds.filter(id => !removedMsgIds.has(id));
+      if (Array.isArray(op.members)) op.members = op.members.filter(member => member.kind !== "message" || !removedMsgIds.has(member.id));
+    }
     if (Array.isArray(frag.lifelineIds)) {
       frag.lifelineIds = frag.lifelineIds.filter((id) => id !== lifelineId);
     }
@@ -608,7 +623,10 @@ export function deleteMessage(model, messageId) {
     if (Array.isArray(frag.messageIds)) {
       frag.messageIds = frag.messageIds.filter((id) => id !== messageId);
     }
-    for (const op of frag.operands || []) if (Array.isArray(op.messageIds)) op.messageIds = op.messageIds.filter(id => id !== messageId);
+    for (const op of frag.operands || []) {
+      if (Array.isArray(op.messageIds)) op.messageIds = op.messageIds.filter(id => id !== messageId);
+      if (Array.isArray(op.members)) op.members = op.members.filter(member => member.kind !== "message" || member.id !== messageId);
+    }
   }
   if (Array.isArray(next.activations)) {
     next.activations = next.activations.filter(
@@ -675,6 +693,33 @@ export function updateReference(model, refId, patch = {}) {
   if (patch.label !== undefined && String(patch.label).trim()) {
     ref.label = String(patch.label).trim();
   }
+  const hasTargetPatch = Object.hasOwn(patch, "targetDiagramId");
+  const hasBindingPatch = Object.hasOwn(patch, "participantBindings");
+  if (hasTargetPatch) {
+    const id = patch.targetDiagramId;
+    if (id == null || id === "") {
+      delete ref.targetDiagramId;
+      delete ref.participantBindings;
+    } else {
+      const definitions = next.interactionDefinitions || {};
+      if (id !== ref.targetDiagramId && (!Object.hasOwn(definitions, id) || definitions[id]?.diagramId !== id)) {
+        throw new Error("Select an existing interaction definition.");
+      }
+      if (id !== ref.targetDiagramId) delete ref.participantBindings;
+      ref.targetDiagramId = id;
+    }
+  }
+  if (hasBindingPatch && ref.targetDiagramId) {
+    const definition = ref.targetDiagramId === next.diagramId ? next : next.interactionDefinitions?.[ref.targetDiagramId];
+    if (!definition) throw new Error("Cannot edit bindings for an unavailable definition.");
+    const children = new Set(referenceParticipants(definition).map(line => line.id));
+    const parents = new Set(next.lifelines.map(line => line.id));
+    const mapping = Object.entries(patch.participantBindings || {});
+    if (mapping.some(([child, parent]) => !children.has(child) || !parents.has(parent))) {
+      throw new Error("Reference bindings must map known child participants to known parent lifelines.");
+    }
+    ref.participantBindings = Object.fromEntries(mapping);
+  }
   return next;
 }
 
@@ -682,6 +727,11 @@ export function deleteReference(model, refId) {
   const next = cloneModel(model);
   if (!Array.isArray(next.references)) return next;
   next.references = next.references.filter((r) => r.id !== refId);
+  for (const fragment of next.fragments) {
+    for (const operand of fragment.operands || []) {
+      if (Array.isArray(operand.members)) operand.members = operand.members.filter(member => member.kind !== "ref" || member.id !== refId);
+    }
+  }
   return next;
 }
 

@@ -1,3 +1,4 @@
+import { availableInteractionIds } from "../shared/fragmentProperties.js";
 import { rootPath, framePath } from "./hierarchyState.js";
 import { validateSequenceEdit } from '../../shared/hierarchy/adapters/sequence/rules.ts';
 import { indexSequenceHierarchy, sequenceFragmentId, sequenceReferenceId } from '../../shared/hierarchy/adapters/sequence/model.ts';
@@ -184,11 +185,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function getAvailableInteractions() {
-    const set = new Set();
-    for (const msg of state.messages) {
-      if (msg.interaction) set.add(msg.interaction);
-    }
-    return [...set];
+    return availableInteractionIds(state);
   }
 
   function openFragmentEditor(fragmentId) {
@@ -299,6 +296,8 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     if (!ref) return;
     elementModal.openReferenceDialog({
       reference: ref,
+      definitions: state.interactionDefinitions || {},
+      lifelines: state.lifelines,
       onSave(patch) {
         commitFromDialog(updateReference(state, ref.id, patch));
       },
