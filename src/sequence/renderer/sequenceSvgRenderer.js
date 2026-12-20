@@ -50,10 +50,7 @@ export function resolveMessageType(msg) {
  */
 export function formatMessageLabel(msg) {
   const base = (msg?.label && String(msg.label).trim()) || msg?.interaction || "";
-  const guard = msg?.guard && String(msg.guard).trim();
-  if (!guard) return base;
-  const bracketed = guard.startsWith("[") && guard.endsWith("]") ? guard : `[${guard}]`;
-  return base ? `${bracketed} ${base}` : bracketed;
+  return withMessageGuard(base, msg?.guard);
 }
 
 /**
@@ -142,7 +139,8 @@ export function resolveFragmentOperandsGeometry(frag, messageById) {
  * @param {object} [options]
  * @param {boolean} [options.interactive=false]
  */
-import { renderFeatures } from "../contracts/foundation.js";
+import { interactionFrameLabel, interactionMessageLabels, storedInteractionDefinition, withMessageGuard } from "../features/interaction/model";
+import { markTarget, renderFeatures } from "../contracts/foundation.js";
 
 export function renderSequenceModel(svg, model, options = {}) {
   const interactive = Boolean(options.interactive);
@@ -155,7 +153,8 @@ export function renderSequenceModel(svg, model, options = {}) {
   const activations = Array.isArray(model?.activations) ? model.activations : [];
   const notes = Array.isArray(model?.notes) ? model.notes : [];
   const showFrame = model?.showFrame !== false;
-  const title = model?.title || model?.diagramId || "SequenceDiagram";
+  const title = interactionFrameLabel(model);
+  const messageLabel = interactionMessageLabels(model);
   const nav = options.navigation || model.navigation || (model.interactionDefinitions ? prepareNavigation(model).navigation : undefined);
   const rootModel = options.rootModel || model;
   const path = options.path || rootPath(model);
@@ -227,6 +226,7 @@ export function renderSequenceModel(svg, model, options = {}) {
   const maxX = Math.max(
     960,
     extraRightX,
+    showFrame ? estimateTextWidth(`sd ${title}`, 13, true) + 58 : 0,
     ...lifelines.map((l) => l.x + headerWidths.get(l.id) / 2 + 80),
     ...fragments.map((f) => f.x + f.width + 60),
     ...references.map((r) => r.x + r.width + 60),
@@ -264,14 +264,19 @@ export function renderSequenceModel(svg, model, options = {}) {
   );
 
   // 0. Outer UML sequence diagram frame (`sd <title>`)
+  let frameTitle;
   if (showFrame) {
     const frameLayer = createSvgElement(doc, "g", { class: "dsd-layer-frame" });
-    drawDiagramFrame(frameLayer, title, {
+    const frame = drawDiagramFrame(frameLayer, title, {
       x: 10,
       y: 8,
       width: maxX - 20,
       height: maxY - 18,
     });
+    frameTitle = frame.lastChild ?? frame.children[frame.children.length - 1];
+    if (interactive && storedInteractionDefinition(model)) {
+      markTarget(frameTitle, model, { kind: 'interactionDefinition', id: model.diagramId });
+    }
     svg.appendChild(frameLayer);
   }
 
@@ -286,6 +291,7 @@ export function renderSequenceModel(svg, model, options = {}) {
     notes: new Map(),
     canvas: { width: maxX, height: maxY },
     frameHandles,
+    frameTitle,
   };
 
   // 1. Lifelines (behind activations, fragments, references, and messages)
@@ -517,7 +523,7 @@ export function renderSequenceModel(svg, model, options = {}) {
       fromX,
       toX,
       y: msg.y,
-      label: formatMessageLabel(msg),
+      label: messageLabel(msg),
       side: msg.side === "left" ? "left" : "right",
       targetHeaderWidth,
       interactive,

@@ -57,7 +57,7 @@ import { boundaryDistance, translateByPointer, viewportTransform, zoomAt } from 
  * @param {(request: object) => void} [options.editMessage] - when given, editing a message opens the
  *   host's shared interaction editor (Task 4) instead of the built-in message dialog.
  */
-import { edit, validate } from "../contracts/foundation.js";
+import { edit, newId, validate } from "../contracts/foundation.js";
 
 export function mountEditor(containerEl, initialModel, options = {}) {
   const onChange = typeof options.onChange === "function" ? options.onChange : () => {};
@@ -164,6 +164,8 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       .map(({ x, headerWidth, ...line }) => line)
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     return JSON.stringify([
+      model.title,
+      model.meta?.context?.interactions,
       model.meta?.afo,
       lifelinesById,
       model.messages.map(({ y, ...message }) => message),
@@ -257,6 +259,21 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   function openAddMessage() {
     if (navigationOnly()) return;
     cancelDrawMode();
+    if (editMessage) {
+      const opened = state;
+      const [first, second] = state.lifelines;
+      const { model, message } = addMessage(state, {
+        interaction: newId('interaction'), sender: first?.id, receiver: second?.id,
+        type: first && !second ? 'self' : 'synchronous',
+      });
+      editMessage({
+        messageId: message.id, model, creating: true,
+        commit(nextModel) {
+          if (state === opened) commitFromDialog(cloneModel(nextModel));
+        },
+      });
+      return;
+    }
     elementModal.openMessageDialog({
       message: null,
       lifelines: state.lifelines,
@@ -345,6 +362,14 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     svg.setAttribute('width', '100%');
     svg.setAttribute('height', '100%');
     applyViewport();
+
+    if (options.onEditInteraction && !navigationOnly()) {
+      rendered.frameTitle?.addEventListener('dblclick', event => {
+        if (drawModeType || !isActive()) return;
+        event.stopPropagation();
+        options.onEditInteraction();
+      });
+    }
 
     // 1. Wire Lifeline interactions (horizontal drag + double-click to edit role/label)
     for (const ll of state.lifelines) {
