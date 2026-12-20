@@ -1,5 +1,18 @@
 import type { ProcessAlgebraMeta } from '../shared/diagramContract';
 
+export type SequenceTarget = { kind: string; id: string; end?: 'send' | 'receive' | 'start' | 'finish' };
+export interface SequenceExtensionRecord {
+  kind: string;
+  id: string;
+  scope?: SequenceTarget;
+  targets?: SequenceTarget[];
+  frameId?: string;
+  contents?: SequenceTarget[];
+  guard?: string;
+  [property: string]: unknown;
+}
+type SequenceMeta = ProcessAlgebraMeta & { afo?: { version: 1; revision?: string; records: SequenceExtensionRecord[] } };
+
 export interface SequenceLifeline {
   id: string;
   label?: string;
@@ -19,6 +32,7 @@ export interface SequenceMessage {
 }
 
 export interface SequenceFragmentOperand {
+  id?: string;
   guard?: string;
   messageIds?: string[];
   dividerY?: number;
@@ -76,7 +90,7 @@ export interface SequenceLayoutModel {
   showFrame?: boolean;
   savedAt?: string;
   imported?: boolean;
-  meta?: ProcessAlgebraMeta;
+  meta?: SequenceMeta;
   lifelines: SequenceLifeline[];
   messages: SequenceMessage[];
   fragments: SequenceFragment[];
@@ -93,7 +107,7 @@ export interface SequenceRawDiagram {
   interactionDefinitions?: Record<string, SequenceRawDiagram | SequenceLayoutModel>;
   diagramId: string;
   title?: string;
-  meta?: ProcessAlgebraMeta;
+  meta?: SequenceMeta;
   lifelines: Array<string | { id: string; label?: string; role?: string }>;
   messages: Array<Record<string, unknown>>;
   fragments?: Array<Record<string, unknown>>;
@@ -109,6 +123,7 @@ export interface SequenceDemoPreset {
 }
 
 export interface SequenceEditorHandle {
+  editFeature?: (change: (draft: SequenceLayoutModel) => void) => boolean;
   setExternalContext: (visible: boolean) => void;
   getModel: () => SequenceLayoutModel;
   setModel: (nextModel: SequenceLayoutModel) => void;

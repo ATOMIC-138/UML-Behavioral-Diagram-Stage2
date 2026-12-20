@@ -112,7 +112,10 @@ function buildFragmentContainmentTree(rawFragments) {
  * @param {object} [userConfig]
  * @returns {object} LayoutModel
  */
+import { validate } from "../contracts/foundation.js";
+
 export function computeInitialLayout(rawDiagram, userConfig = {}) {
+  validate(rawDiagram);
   const config = {
     ...DEFAULT_LAYOUT_CONFIG,
     ...userConfig,
@@ -372,6 +375,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
     const height = box.bottom - box.top;
     const operands = Array.isArray(frag.operands)
       ? frag.operands.map((op) => ({
+          ...(op.id !== undefined ? { id: op.id } : {}),
           ...(op.guard !== undefined ? { guard: op.guard } : {}),
           ...(Array.isArray(op.messageIds) ? { messageIds: [...op.messageIds] } : {}),
           ...(Number.isFinite(op.dividerY) ? { dividerY: op.dividerY } : {}),
@@ -503,6 +507,8 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
         : lastMsgY + 34 + idx * 70;
     return {
       id: ref.id || `ref_${idx + 1}`,
+      ...(ref.arguments !== undefined ? { arguments: structuredClone(ref.arguments) } : {}),
+      ...(ref.returns !== undefined ? { returns: structuredClone(ref.returns) } : {}),
       label: ref.label || ref.target || ref.targetDiagramId || "InteractionUse",
       ...(ref.targetDiagramId !== undefined ? { targetDiagramId: ref.targetDiagramId } : {}),
       ...(ref.parentFragmentId !== undefined ? { parentFragmentId: ref.parentFragmentId } : {}),
@@ -523,6 +529,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
     ? rawDiagram.activations.map((a, idx) => ({
         id: a.id || `act_${idx + 1}`,
         lifeline: a.lifeline,
+        ...(a.id !== undefined ? { id: a.id } : {}),
         ...(a.parentFragmentId !== undefined ? { parentFragmentId: a.parentFragmentId } : {}),
         ...(a.startMessageId !== undefined ? { startMessageId: a.startMessageId } : {}),
         ...(a.endMessageId !== undefined ? { endMessageId: a.endMessageId } : {}),
@@ -560,7 +567,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
   return {
     diagramId: rawDiagram?.diagramId || "untitled",
     ...(rawDiagram?.interactionDefinitions ? { interactionDefinitions: JSON.parse(JSON.stringify(rawDiagram.interactionDefinitions)) } : {}),
-    ...(rawDiagram?.meta !== undefined ? { meta: rawDiagram.meta } : {}),
+    ...(rawDiagram?.meta !== undefined ? { meta: rawDiagram.meta?.afo ? structuredClone(rawDiagram.meta) : rawDiagram.meta } : {}),
     ...(rawDiagram?.title !== undefined ? { title: rawDiagram.title } : {}),
     ...(rawDiagram?.showFrame !== undefined ? { showFrame: rawDiagram.showFrame } : {}),
     lifelines,

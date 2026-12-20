@@ -142,6 +142,8 @@ export function resolveFragmentOperandsGeometry(frag, messageById) {
  * @param {object} [options]
  * @param {boolean} [options.interactive=false]
  */
+import { renderFeatures } from "../contracts/foundation.js";
+
 export function renderSequenceModel(svg, model, options = {}) {
   const interactive = Boolean(options.interactive);
   const doc = svg?.ownerDocument || null;
@@ -540,6 +542,7 @@ export function renderSequenceModel(svg, model, options = {}) {
     if (!view.transform) elements.notes.set(note.id, group);
   }
   svg.appendChild(noteLayer);
+  renderFeatures(model, { svg, doc, elements, interactive, hierarchy, presentation, createSvgElement });
 
   return elements;
 }

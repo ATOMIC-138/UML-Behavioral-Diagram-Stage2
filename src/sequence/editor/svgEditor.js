@@ -57,6 +57,8 @@ import { boundaryDistance, translateByPointer, viewportTransform, zoomAt } from 
  * @param {(request: object) => void} [options.editMessage] - when given, editing a message opens the
  *   host's shared interaction editor (Task 4) instead of the built-in message dialog.
  */
+import { edit, validate } from "../contracts/foundation.js";
+
 export function mountEditor(containerEl, initialModel, options = {}) {
   const onChange = typeof options.onChange === "function" ? options.onChange : () => {};
   const onViewChange = options.onViewChange || (() => onChange(cloneModel(state)));
@@ -137,6 +139,8 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function updateState(nextState, emit = true) {
+    try { validate(nextState); }
+    catch (error) { report(error.message); return false; }
     const isBehaviorChange = emit && ["behavior", "mixed"].includes(
       classifyEdit(state, nextState, sequenceBehavior, sequenceLayout),
     );
@@ -160,6 +164,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       .map(({ x, headerWidth, ...line }) => line)
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     return JSON.stringify([
+      model.meta?.afo,
       lifelinesById,
       model.messages.map(({ y, ...message }) => message),
       model.fragments.map(({ x, y, width, height, dividers, operands, ...fragment }) => ({
@@ -739,6 +744,13 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   render();
 
   return {
+    editFeature(change) {
+      if (navigationOnly()) return false;
+      let next;
+      try { next = edit(state, change); }
+      catch (error) { report(error.message); return false; }
+      return updateState(next);
+    },
     deactivate() {
       dragAction?.preview?.remove();
       dragAction = null;

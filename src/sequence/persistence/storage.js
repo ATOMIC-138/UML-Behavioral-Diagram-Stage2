@@ -1,4 +1,5 @@
 import { prettyToRaw } from "../pretty/adapter.js";
+import { validate } from "../contracts/foundation.js";
 
 /**
  * Persistence manager for saving, restoring, exporting, and importing
@@ -78,6 +79,7 @@ export function isRawDiagram(data) {
  * @returns {object}
  */
 export function saveLayout(model, storage) {
+  validate(model);
   if (!isValidLayoutModel(model)) {
     throw new Error("Cannot save invalid LayoutModel.");
   }
@@ -103,7 +105,7 @@ export function loadLayout(diagramId, storage) {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
-    return isValidLayoutModel(parsed) ? parsed : null;
+    return isValidLayoutModel(parsed) ? validate(parsed) : null;
   } catch {
     return null;
   }
@@ -148,7 +150,8 @@ export function listSavedDiagramIds(storage) {
  */
 export function loadOrComputeLayout(rawDiagram, computeFn, storage) {
   const saved = loadLayout(rawDiagram?.diagramId, storage);
-  if (saved) {
+  const revision = rawDiagram?.meta?.afo?.revision;
+  if (saved && (revision === undefined || revision === saved.meta?.afo?.revision)) {
     return { model: saved, source: "saved" };
   }
   const computed = computeFn(rawDiagram);
@@ -161,6 +164,7 @@ export function loadOrComputeLayout(rawDiagram, computeFn, storage) {
  * @returns {string}
  */
 export function serializeLayout(model) {
+  validate(model);
   return JSON.stringify(
     {
       format: "sequence-diagram",
@@ -189,7 +193,7 @@ export function parseImportedJson(jsonText, computeFn) {
   }
 
   if (isValidLayoutModel(parsed)) {
-    return { model: parsed, source: "imported-layout" };
+    return { model: validate(parsed), source: "imported-layout" };
   }
 
   if (typeof parsed?.algebra === "string" && parsed.model) {
