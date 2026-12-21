@@ -24,6 +24,7 @@ export interface InspectorProps {
   onToggleCollapse: (regionId: string, collapsed: boolean) => void;
   /** Absent where elements cannot be removed. */
   onDelete?: (kind: ElementKind, id: string) => void;
+  onOpenSubmachine?: (id: string) => void;
 }
 
 function TextField(props: { label: string; value: string | undefined; onChange: (value: string | undefined) => void }) {
@@ -188,6 +189,12 @@ function BehaviorFields(props: {
         />
       ))}
       <TextField label="invariant" value={props.value?.invariant} onChange={(invariant) => set({ invariant })} />
+      <details>
+        <summary>Process definition references</summary>
+        {(['entry', 'do', 'exit'] as const).map(phase =>
+          <ListField key={phase} label={phase + ' process IDs'} separator={'\n'} value={props.value?.processReferences?.[phase]}
+            onChange={items => set({ processReferences: { ...props.value?.processReferences, [phase]: items ?? [] } })} />)}
+      </details>
     </fieldset>
   );
 }
@@ -252,6 +259,7 @@ function VertexForm({
   direction,
   onChange,
   onDelete,
+  onOpenSubmachine,
 }: InspectorProps & { doc: StateMachineDocument; node: StateNode }) {
   const set = (patch: Parameters<typeof updateNode>[2]) => onChange(updateNode(doc, node.id, patch, direction));
   const choice = vertexChoiceOf(node);
@@ -290,6 +298,9 @@ function VertexForm({
             value={node.submachine?.id}
             onChange={(id) => set({ submachine: { ...node.submachine, id: id ?? `${node.id}-ref` } })}
           />
+          {onOpenSubmachine && node.submachine?.id && (
+            <button type="button" onClick={() => onOpenSubmachine(node.submachine!.id)}>Open submachine definition</button>
+          )}
           <ConnectionPointBindings
             label="Entry point bindings"
             value={node.submachine?.entryPointBindings}

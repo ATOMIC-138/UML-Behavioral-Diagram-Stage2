@@ -2,13 +2,18 @@ import { openExternalGraph } from '../editor/session';
 import type { DiagramProcessAlgebra } from '../shared/diagramContract';
 import { readInteractionLibrary } from '../shared/interaction/library';
 import type { ExternalEdgeInput, ExternalNodeInput, ExternalRegionInput, StateMachineDocument, TransitionEdge } from '../types/graph';
-import { behaviorExpression, type Behavior } from './behavior';
+import { behaviorExpression, readBehavior, type Behavior } from './behavior';
+import { analyzeSource } from './core/application/workflow';
+import { checkProcessDocument, diagramCheckOptions } from './processDocument';
 import { record } from './source';
 
-type StateRecord = Pick<ExternalNodeInput, 'label' | 'umlKind' | 'pseudostateKind' | 'behaviors' | 'submachine' | 'internalTransitions' | 'anonymous'> & { compositeRegion?: string };
-type TransitionRecord = Pick<TransitionEdge, 'label' | 'triggers' | 'triggerEvents' | 'guard' | 'effect' | 'sourceText' | 'sourceInteractionId' | 'interaction' | 'protocolContract' | 'transitionKind'>;
-interface UsageRecord {
+export type StateRecord = Pick<ExternalNodeInput, 'label' | 'umlKind' | 'pseudostateKind' | 'behaviors' | 'submachine' | 'internalTransitions' | 'anonymous' | 'interaction'> & { compositeRegion?: string; elementId?: string; owner?: string; regionRole?: ExternalRegionInput['role'] };
+export type TransitionRecord = Pick<TransitionEdge, 'label' | 'triggers' | 'triggerEvents' | 'guard' | 'effect' | 'sourceText' | 'sourceInteractionId' | 'interaction' | 'protocolContract' | 'transitionKind'>;
+export interface UsageRecord {
   state: string;
+  /** Stable identity of an editor-authored transition occurrence. */
+  elementId?: string;
+  unbound?: boolean;
   interaction?: string;
   condition?: string;
   kind?: 'external' | 'local' | 'internal' | 'state';
@@ -17,8 +22,11 @@ interface UsageRecord {
   overrideTransition?: boolean;
   clearedTransitionFields?: (keyof TransitionRecord)[];
 }
-interface SmdRecords {
+export interface SmdRecords {
   version: 1;
+  /** In this mode the PA is an explicit set of paths, not an inferred execution sequence. */
+  mode?: 'authoredPaths';
+  original?: { source: string; records: unknown };
   states: Record<string, StateRecord>;
   usages: Record<string, UsageRecord>;
   conditions?: Record<string, { guard?: string }>;
@@ -43,12 +51,23 @@ function readRecords(context: Record<string, unknown>): SmdRecords | undefined {
   return r as unknown as SmdRecords;
 }
 
-const stateFields = ['label', 'umlKind', 'pseudostateKind', 'behaviors', 'submachine', 'internalTransitions', 'anonymous'] as const;
+const stateFields = ['label', 'umlKind', 'pseudostateKind', 'behaviors', 'submachine', 'internalTransitions', 'anonymous', 'interaction'] as const;
 const edgeFields = ['label', 'triggers', 'triggerEvents', 'guard', 'effect', 'sourceText', 'sourceInteractionId', 'interaction', 'protocolContract', 'transitionKind'] as const;
 const regionFields = ['label', 'behaviors', 'internalTransitions', 'anonymous', 'role'] as const;
 
 function pick<T extends object, K extends keyof T>(value: T, keys: readonly K[]): Pick<T, K> {
   return Object.fromEntries(keys.map((key) => [key, value[key]])) as Pick<T, K>;
+}
+
+function behaviorReferences(node: Behavior): string[] {
+  switch (node.kind) {
+    case 'reference': return [node.target];
+    case 'sequence': case 'alternative': case 'parallel': return node.items.flatMap(behaviorReferences);
+    case 'pseudostate': return node.branches.flatMap(behaviorReferences);
+    case 'region': return behaviorReferences(node.body);
+    case 'stateContent': return behaviorReferences(node.expression);
+    default: return [];
+  }
 }
 
 /**
@@ -60,6 +79,29 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
   const records = readRecords(project.context);
   if (!records) return undefined;
   const library = readInteractionLibrary(project.context);
+  const authored = records.mode === 'authoredPaths';
+  const structure = record(project.context.structureLibrary);
+  const lookupStructure = (id: string | undefined, kind: 'operation' | 'signal') => {
+    if (!id || structure.version !== 2) return undefined;
+    const items = kind === 'operation' ? structure.features : structure.definitions;
+    if (!Array.isArray(items)) throw new Error('Invalid Structure Library catalog.');
+    const declaration = items.map(record).find(item => item.id === id && item.kind === kind);
+    if (!declaration) throw new Error(`Unknown ${kind} definition ${id}.`);
+    return typeof declaration.name === 'string' ? declaration.name : undefined;
+  };
+  const resolveBindings = (fields: TransitionRecord) => {
+    if (fields.triggerEvents) fields.triggerEvents = fields.triggerEvents.map(event => {
+      const name = event.kind === 'call' ? lookupStructure(event.operationRefId, 'operation')
+        : event.kind === 'signal' ? lookupStructure(event.signalRefId, 'signal') : undefined;
+      return name && !event.name ? { ...event, name } : event;
+    });
+    if (fields.protocolContract?.operationRefId) {
+      const name = lookupStructure(fields.protocolContract.operationRefId, 'operation');
+      if (name && !fields.protocolContract.operation) fields.protocolContract = { ...fields.protocolContract, operation: name };
+    }
+    return fields;
+  };
+  const resolving = new Set<string>();
   const nodes = new Map<string, ExternalNodeInput>();
   const edges: ExternalEdgeInput[] = [];
   const regions: ExternalRegionInput[] = [];
@@ -76,6 +118,25 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
   function state(key: string, scope: string | null): string {
     const fields = own(records!.states, key);
     if (!fields) throw new Error(`Missing SMD state record ${key}.`);
+    if (authored) {
+      const id = fields.elementId;
+      if (!id) throw new Error(`Authored state ${key} needs a stable identity.`);
+      if (resolving.has(key)) throw new Error('Cyclic state containment.');
+      if (bindings.states[id] && bindings.states[id] !== key) throw new Error(`Duplicate authored state ID ${id}.`);
+      if (bindings.states[id]) return id;
+      resolving.add(key);
+      const parent = fields.owner ? state(fields.owner, null) : null;
+      resolving.delete(key);
+      if (parent && !regions.some(region => region.id === parent)) throw new Error(`Owner of ${key} must be a composite or region.`);
+      if (fields.regionRole) {
+        regions.push({ id, parentId: parent, role: fields.regionRole, ...pick(fields, ['label', 'anonymous', 'behaviors', 'internalTransitions'] as const) });
+        bindings.regions[id] = key;
+      } else {
+        vertex(id, parent, { ...pick(fields, stateFields), umlKind: fields.umlKind ?? 'state' });
+      }
+      bindings.states[id] = key;
+      return id;
+    }
     if (fields.compositeRegion) {
       const id = 'region:' + fields.compositeRegion;
       const region = regions.find((item) => item.id === id);
@@ -109,9 +170,20 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
     if (!usage) throw new Error(`Missing SMD usage for ${key} at ${path}.`);
     const id = state(usage.state, scope);
     if (usage.kind === 'state') {
-      if (node.kind === 'reference' && !nodes.get(id)?.submachine)
-        throw new Error(`Reference ${key} lacks a submachine binding.`);
+      if (node.kind === 'reference' && nodes.get(id)?.submachine?.id !== node.target)
+        throw new Error(`Reference ${key} lacks a matching submachine definition binding.`);
       if (next.length && nodes.get(id)?.umlKind !== 'final') connect(id, entry(next, path, scope), 'link:' + path);
+      return [id];
+    }
+    // Each authored transition's source comes from its usage, and its destination
+    // must be resolved by the parsed PA continuation. No target is stored in the record.
+    if (authored) {
+      if (usage.kind === 'internal') throw new Error('Authored internal transitions belong to their state definitions.');
+      if (!usage.elementId || next.length !== 1) throw new Error(`Authored transition at ${path} must have exactly one destination.`);
+      if (edges.some(edge => edge.id === usage.elementId)) throw new Error(`Duplicate transition usage ${usage.elementId}.`);
+      if (!usage.unbound && !own(library, usage.interaction ?? key)) throw new Error(`Missing interaction definition ${usage.interaction ?? key}.`);
+      connect(id, next[0], usage.elementId, resolveBindings({ ...usage.transition, sourceInteractionId: usage.unbound ? undefined : usage.interaction ?? key }));
+      bindings.edges[usage.elementId] = { path, usage: key };
       return [id];
     }
     const interactionId = usage.interaction ?? key;
@@ -128,8 +200,8 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
       triggers,
       effect: [node.metadata?.wrapper?.pre ?? def.pre, def.behavior?.specification, node.metadata?.wrapper?.post ?? def.post].filter(Boolean).join('; ') || undefined,
       ...((def.operationRefId || def.signalRefId) ? { triggerEvents: [
-        ...(def.operationRefId ? [{ kind: 'call' as const, name: def.operation ?? def.name, operationRefId: def.operationRefId, arguments: def.arguments }] : []),
-        ...(def.signalRefId ? [{ kind: 'signal' as const, name: def.operation ?? def.name, signalRefId: def.signalRefId, arguments: def.arguments }] : []),
+        ...(def.operationRefId ? [{ kind: 'call' as const, name: def.operation ?? lookupStructure(def.operationRefId, 'operation') ?? def.name, operationRefId: def.operationRefId, arguments: def.arguments }] : []),
+        ...(def.signalRefId ? [{ kind: 'signal' as const, name: def.operation ?? lookupStructure(def.signalRefId, 'signal') ?? def.name, signalRefId: def.signalRefId, arguments: def.arguments }] : []),
       ] } : {}),
       ...usage.transition,
     };
@@ -142,6 +214,7 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
       };
     }
     for (const field of usage.clearedTransitionFields ?? []) if (field !== 'sourceInteractionId') delete fields[field];
+    resolveBindings(fields);
     const edgeId = 'transition:' + path;
     if (usage.kind === 'internal') {
       if (next.length && next.some((target) => target !== id)) throw new Error(`Internal transition at ${path} must continue at its owning state.`);
@@ -222,23 +295,34 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
           const current = owner.behaviors?.[node.phase] ?? [];
           owner.behaviors = { ...owner.behaviors, [node.phase]: [...new Set([...current, value])] };
         }
+        // A shortened compartment label does not erase the linked Process Library identity.
+        const refs = behaviorReferences(node.expression);
+        const explicitRefs = records!.states[usage.state].behaviors?.processReferences?.[node.phase];
+        if (refs.length && explicitRefs === undefined) {
+          const existing = owner.behaviors?.processReferences?.[node.phase] ?? [];
+          owner.behaviors = { ...owner.behaviors, processReferences: { ...owner.behaviors?.processReferences, [node.phase]: unique([...existing, ...refs]) } };
+        }
         if (next.length && !next.includes(id)) connect(id, entry(next, path, scope), 'link:' + path);
         return [id];
       }
     }
   }
-  const last = records.completionState
-    ? state(records.completionState, null)
-    : vertex('final:root', null, { umlKind: 'final' });
-  const starts = build(body, 'root', null, [last]);
-  // Terminating processes do not reach an artificial final vertex.
-  if (!starts.includes(last) && !edges.some(({ target }) => target === last)) {
-    nodes.delete(last);
-    delete bindings.states[last];
-  }
-  if (!starts.every((id) => nodes.get(id)?.pseudostateKind === 'initial')) {
-    const start = pseudo('root/initial', null, 'initial');
-    connect(start, entry(starts, 'root/start', null), 'link:initial');
+  if (authored) {
+    build(body, 'root', null, []);
+  } else {
+    const last = records.completionState
+      ? state(records.completionState, null)
+      : vertex('final:root', null, { umlKind: 'final' });
+    const starts = build(body, 'root', null, [last]);
+    // Terminating processes do not reach an artificial final vertex.
+    if (!starts.includes(last) && !edges.some(({ target }) => target === last)) {
+      nodes.delete(last);
+      delete bindings.states[last];
+    }
+    if (!starts.every((id) => nodes.get(id)?.pseudostateKind === 'initial')) {
+      const start = pseudo('root/initial', null, 'initial');
+      connect(start, entry(starts, 'root/start', null), 'link:initial');
+    }
   }
   // Keep the original process library and every unrelated context record.
   const meta = { name: project.name, source: project.source, context: project.context, ...(protocol ? { protocol: true } : {}) };
@@ -247,10 +331,10 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
 
 /** Synchronize editable semantic fields into definition and per-occurrence records.
  * Topology edits not expressible by the unchanged PA are explicitly marked stale. */
-export function synchronizeSmdRecords(previous: StateMachineDocument, next: StateMachineDocument): StateMachineDocument | undefined {
+function synchronizeExistingRecords(previous: StateMachineDocument, next: StateMachineDocument): StateMachineDocument | undefined {
   const records = readRecords(previous.meta?.context ?? {});
   const bindings = previous.metadata?.smdRecordBindings as Bindings | undefined;
-  if (!records || !bindings || previous.meta?.sourceStale || previous.meta?.source !== next.meta?.source) return;
+  if (!records || records.mode === 'authoredPaths' || !bindings || previous.meta?.sourceStale || previous.meta?.source !== next.meta?.source) return;
   const updated = structuredClone(records);
   const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   const sameIds = <T extends { id: string }>(a: T[], b: T[]) => a.length === b.length && a.every(({ id }) => b.some((item) => item.id === id));
@@ -308,4 +392,81 @@ export function synchronizeSmdRecords(previous: StateMachineDocument, next: Stat
     if (stateKey) updated.states[stateKey] = { ...updated.states[stateKey], ...pick(after, ['label', 'anonymous', 'behaviors', 'internalTransitions'] as const) };
   }
   return { ...next, meta: { ...next.meta, sourceStale: false, context: { ...next.meta?.context, smdRecords: updated, protocol: next.meta?.protocol === true } } };
+}
+
+
+/**
+ * Topology editing produces a structural PA path set: one accepted continuation
+ * expression for each transition and a standalone declaration for every vertex.
+ * Shared state identities encode cycles without recursively expanding them.
+ * The original PA and usage records are retained for review; this is *not* a
+ * claim of execution-equivalence or a cross-diagram behavioral translation.
+ * Coordinates and node/edge lists are never embedded in the source records.
+ */
+function authorTopology(previous: StateMachineDocument, next: StateMachineDocument, records: SmdRecords): StateMachineDocument | undefined {
+  const sourceBeforeEdit = previous.meta?.source;
+  if (!sourceBeforeEdit) return;
+  const elements = [...next.regions, ...next.nodes];
+  const keys = new Map(elements.map((element, i) => [element.id, 'Vertex' + (i + 1)]));
+  if (keys.size !== elements.length) return;
+  const states: SmdRecords['states'] = Object.create(null);
+  const usages: SmdRecords['usages'] = Object.create(null);
+  const branches: string[] = [];
+  for (const region of next.regions) {
+    const key = keys.get(region.id)!;
+    states[key] = { elementId: region.id, owner: region.parentId ? keys.get(region.parentId) : undefined,
+      regionRole: region.role ?? 'composite', ...pick(region, ['label', 'behaviors', 'internalTransitions', 'anonymous'] as const) };
+    if (region.parentId && !states[key].owner) return;
+    usages[key] = { state: key, kind: 'state' };
+    branches.push(`(${key} . C)`);
+  }
+  for (const node of next.nodes) {
+    const key = keys.get(node.id)!;
+    states[key] = { elementId: node.id, owner: node.regionId ? keys.get(node.regionId) : undefined,
+      ...pick(node, stateFields), umlKind: node.umlKind ?? 'state' };
+    if (node.regionId && !states[key].owner) return;
+    usages[key] = { state: key, kind: 'state' };
+    branches.push(`(${key} . C)`);
+  }
+  for (let index = 0; index < next.edges.length; index++) {
+    const edge = next.edges[index];
+    const from = keys.get(edge.source), to = keys.get(edge.target);
+    if (!from || !to) return;
+    const key = 'Transition' + (index + 1);
+    usages[key] = { state: from, kind: edge.transitionKind ?? 'external', elementId: edge.id,
+      interaction: edge.sourceInteractionId, unbound: !edge.sourceInteractionId, transition: pick(edge, edgeFields) };
+    branches.push(`(${key} >> ${to} . C)`);
+  }
+  const source = 'AuthoredMachine = ' + (branches.length ? branches.join(' alt ') : 'C');
+  const model: SmdRecords = { version: 1, mode: 'authoredPaths', states, usages,
+    original: records.original ?? { source: sourceBeforeEdit, records } };
+  // Original source spans no longer describe the newly authored expression.
+  const context = { ...next.meta?.context, smdRecords: model, protocol: next.meta?.protocol === true };
+  delete (context as Record<string, unknown>).sourceMap;
+  const project: DiagramProcessAlgebra = { name: next.meta?.name ?? 'State machine', source, context };
+  // Install the new source only if the actual parser and projector accept it.
+  try {
+    if (!checkProcessDocument(source, 'SMD', diagramCheckOptions(project)).compatible) return;
+    const analysis = analyzeSource(source);
+    if (!analysis.ast) return;
+    const output = projectSmdRecords(project, readBehavior(analysis.ast).body);
+    if (!output) return;
+    // Verify the structural relation after regeneration, not just a successful parse.
+    const signature = (doc: StateMachineDocument) => JSON.stringify([
+      doc.nodes.map(node => [node.id, node.regionId]).sort(),
+      doc.regions.map(region => [region.id, region.parentId]).sort(),
+      doc.edges.map(edge => [edge.id, edge.source, edge.target]).sort(),
+    ]);
+    if (signature(next) !== signature(output)) return;
+    return { ...next, meta: { ...next.meta, source, context, sourceStale: false },
+      metadata: { ...next.metadata, smdRecordBindings: output.metadata?.smdRecordBindings } };
+  } catch {
+    return; // The editor must retain the user's drawing and mark an unrepresentable source stale.
+  }
+}
+
+export function synchronizeSmdRecords(previous: StateMachineDocument, next: StateMachineDocument): StateMachineDocument | undefined {
+  const records = readRecords(previous.meta?.context ?? {});
+  if (!records || previous.meta?.sourceStale || previous.meta?.source !== next.meta?.source) return;
+  return synchronizeExistingRecords(previous, next) ?? authorTopology(previous, next, records);
 }

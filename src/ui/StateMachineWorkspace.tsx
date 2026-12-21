@@ -1,3 +1,4 @@
+import { listSmdDefinitions, openSmdDefinition } from '../conversion/smdDefinitions';
 import { synchronizeSmdRecords } from '../conversion/smdRecords';
 import { useTransitionLabels } from './useTransitionLabels';
 /** The whole state machine editor, adapted for the Stage 2 unified shell. */
@@ -63,6 +64,11 @@ function prepareReferences(doc: StateMachineDocument): StateMachineDocument {
         registry.create(entry.name, entry.processAlgebra);
       }
     }
+  }
+  // Shared source definitions are authoritative for record-backed navigation.
+  for (const definition of listSmdDefinitions(doc.meta?.context)) {
+    if (registry.list().some(item => item.name === definition.name)) registry.update(definition.name, definition.processAlgebra);
+    else registry.create(definition.name, definition.processAlgebra);
   }
   return { ...doc, metadata: { ...metadata, modelId, referenceDefinitions: registry.list() } };
 }
@@ -283,7 +289,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
     const newDocument = () => {
       startOpenRequest();
       open('建立狀態機', () => ({
-        doc: backend.importExternalGraph({ nodes: [], edges: [] }),
+        doc: backend.importExternalGraph({ nodes: [], edges: [], meta: { name: 'Untitled', source: 'AuthoredMachine = C', context: { smdRecords: { version: 1, mode: 'authoredPaths', states: {}, usages: {} } } } }),
         comparison: null,
       }), 'Untitled');
     };
@@ -516,16 +522,26 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
         else registry.create(referenceName, referenceExpression);
         const definitions = registry.list();
         setReferenceDefinitions(definitions);
-        setDoc(current => current ? { ...current, metadata: { ...current.metadata, referenceDefinitions: definitions } } : current);
+        setDoc(current => {
+          if (!current) return current;
+          const catalog = current.meta?.context?.definitions as Record<string, unknown> | undefined;
+          const id = referenceName.trim();
+          const existing = catalog?.[id];
+          const updatedContext = existing && typeof existing === 'object' && (existing as { kind?: string }).kind === 'SMD'
+            ? { ...current.meta?.context, definitions: { ...catalog, [id]: { ...existing, source: referenceExpression } } }
+            : current.meta?.context;
+          return { ...current, meta: { ...current.meta, context: updatedContext }, metadata: { ...current.metadata, referenceDefinitions: definitions } };
+        });
         notify('Reference saved.');
       } catch (error) { fail('儲存參照', error); }
     };
     const openNamedReference = (name: string) => {
       try {
         const registry = getRegistry();
-        const definition = registry.resolve(name);
-        const opened = openExternalGraph(sequenceReferenceGraph(definition, String(doc?.metadata?.modelId)), { direction });
-        const nextDoc = { ...opened.doc, metadata: { ...opened.doc.metadata, modelId: doc?.metadata?.modelId, referenceDefinitions: registry.list() } };
+        const resolved = openSmdDefinition(doc?.meta?.context, name);
+        // Legacy hand-authored sequence references retain their existing fallback.
+        const opened = resolved ?? openExternalGraph(sequenceReferenceGraph(registry.resolve(name), String(doc?.metadata?.modelId)), { direction }).doc;
+        const nextDoc = { ...opened, metadata: { ...opened.metadata, modelId: doc?.metadata?.modelId, referenceDefinitions: registry.list() } };
         if (!openReferenceWindow(nextDoc)) throw new Error('Allow browser popups.');
         editor.dismissMenu();
       } catch (error) { fail('開啟參照', error); }
@@ -733,6 +749,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
               onChange={editor.applyViewEdit}
               onToggleCollapse={editor.toggleCollapse}
               onDelete={editor.remove}
+              onOpenSubmachine={openNamedReference}
             />
             <DiagnosticsPanel doc={doc} onSelect={editor.reveal} />
             <MetricsPanel current={metrics} comparison={comparison} />

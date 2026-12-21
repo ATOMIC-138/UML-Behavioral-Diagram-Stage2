@@ -65,6 +65,10 @@ function collectReferenceTargets(
         collectReferenceTargets(branch, targets);
       }
       return;
+    case "StateBehavior":
+      collectReferenceTargets(node.behavior, targets);
+      collectReferenceTargets(node.owner, targets);
+      return;
     case "InterruptRegion":
       collectReferenceTargets(node.body, targets);
       for (const handler of node.handlers) {

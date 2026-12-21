@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { generateProcessDiagram } from '../../src/conversion/convertDiagram';
+import { convertDiagram, generateProcessDiagram } from '../../src/conversion/convertDiagram';
 import { readProcessAlgebra } from '../../src/conversion/source';
+import { openSmdDefinition } from '../../src/conversion/smdDefinitions';
 import { synchronizeSmdRecords } from '../../src/conversion/smdRecords';
 import { backend } from '../../src/editor/backend';
 import { exportSvg } from '../../src/editor/exportSvg';
 import { formatTransitionLabelLines, getAvailableBehaviorModes } from '../../src/model/interactionLabel';
-import { updateEdge, updateNode } from '../../src/editor/editorActions';
+import { createState, createTransition, createVertex, deleteElement, updateEdge, updateNode } from '../../src/editor/editorActions';
 import type { DiagramProcessAlgebra } from '../../src/shared/diagramContract';
 import type { StateMachineDocument } from '../../src/types/graph';
 
@@ -92,19 +93,60 @@ describe('SMD record-backed projection', () => {
     expect(svg).toContain('signal tick');
   });
 
-  it('retains two independent uses of a shared submachine and per-use point bindings', () => {
+  it('retains a compound state behavior reference independently of the displayed compartment text', () => {
+    const p = structuredClone(project);
+    p.source = 'System = do((ref Work >> i2) : i1) >> i1 . C';
+    p.context.definitions = { Work: { kind: 'SMD', source: 'i3 . C' } };
+    const doc = generate(p);
+    const state = doc.nodes.find(({ id }) => id === 'state:a')!;
+    expect(state.behaviors?.do).toEqual(['ref Work >> i2']);
+    expect(state.behaviors?.processReferences?.do).toEqual(['Work']);
+    const { fresh } = roundTrip(doc, updateNode(doc, state.id, { behaviors: { ...state.behaviors, do: ['Short label'] } }, 'LR'));
+    expect(fresh.nodes.find(({ id }) => id === state.id)?.behaviors).toMatchObject({ do: ['Short label'], processReferences: { do: ['Work'] } });
+  });
+
+  it('resolves shared condition and Structure Library references by identity', () => {
     const p = structuredClone(project);
     p.source = 'System = i1 >> i2 >> C';
+    p.context.structureLibrary = { version: 2, definitions: [{ id: 'sig', kind: 'signal', name: 'tick' }],
+      features: [{ id: 'op', kind: 'operation', name: 'tick' }] };
+    (p.context.interactions as any).i1 = { operationRefId: 'op', signalRefId: 'sig' };
+    (p.context.smdRecords as any).conditions = { ready: { guard: 'enabled' } };
+    (p.context.smdRecords as any).usages.i1.condition = 'ready';
+    const doc = generate(p);
+    const transition = doc.edges.find(({ sourceInteractionId }) => sourceInteractionId === 'i1')!;
+    expect(transition.guard).toBe('enabled');
+    expect(transition.triggerEvents).toEqual([
+      { kind: 'call', name: 'tick', operationRefId: 'op' },
+      { kind: 'signal', name: 'tick', signalRefId: 'sig' },
+    ]);
+    const { fresh } = roundTrip(doc, updateEdge(doc, transition.id, { guard: 'changed' }));
+    expect(fresh.edges.find(({ id }) => id === transition.id)?.guard).toBe('changed');
+    expect((fresh.meta?.context?.smdRecords as any).conditions.ready.guard).toBe('enabled');
+    (p.context.interactions as any).i1.operationRefId = 'sig';
+    expect(() => generate(p)).toThrow(/Unknown operation definition/);
+  });
+
+  it('retains two independent uses of a shared submachine and per-use point bindings', () => {
+    const p = structuredClone(project);
+    p.source = 'System = ref Shared >> ref Shared >> C';
+    p.context.definitions = { Shared: { kind: 'SMD', source: 'i3 . C', context: {
+      smdRecords: { version: 1, states: { inside: { label: 'Shared definition' } }, usages: { i3: { state: 'inside' } } },
+    } } };
     const records = p.context.smdRecords as any;
     records.states.a = { label: 'First', umlKind: 'submachine', submachine: { id: 'Shared', entryPointBindings: { in: 'p1' }, exitPointBindings: { out: 'p2' } } };
     records.states.b = { label: 'Second', umlKind: 'submachine', submachine: { id: 'Shared', entryPointBindings: { in: 'p3' }, exitPointBindings: { out: 'p4' } } };
-    records.usages.i1.kind = records.usages.i2.kind = 'state';
+    records.usages = { 'root/0': { state: 'a', kind: 'state' }, 'root/1': { state: 'b', kind: 'state' } };
     const doc = generate(p);
     const a = doc.nodes.find(({ id }) => id === 'state:a')!;
     const edited = updateNode(doc, a.id, { submachine: { ...a.submachine!, entryPointBindings: { in: 'p5' } } }, 'LR');
     const { fresh } = roundTrip(doc, edited);
     expect(fresh.nodes.find(({ id }) => id === a.id)?.submachine?.entryPointBindings).toEqual({ in: 'p5' });
     expect(fresh.nodes.find(({ id }) => id === 'state:b')?.submachine).toEqual(records.states.b.submachine);
+    const definition = openSmdDefinition(fresh.meta?.context, 'Shared')!;
+    expect(definition.nodes.find(({ id }) => id === 'state:inside')?.label).toBe('Shared definition');
+    expect(definition.nodes.some(({ id }) => id === 'state:a' || id === 'state:b')).toBe(false);
+    expect(definition.edges.find(({ sourceInteractionId }) => sourceInteractionId === 'i3')).toBeDefined();
   });
 
   it('projects external self, internal and local nested transitions from usage records', () => {
@@ -157,6 +199,30 @@ describe('SMD record-backed projection', () => {
     expect(fresh.edges.filter(({ sourceInteractionId }) => sourceInteractionId === 'i1').filter(({ guard }) => guard === 'changed')).toHaveLength(1);
   });
 
+  it('projects nested history default paths and boundary ports without changing their owners', () => {
+    const p = structuredClone(project);
+    p.source = 'System = i1 >> (["Running"]: pseudo(entryP: i2 . C) . pseudo(shallowH: i2 . C) . pseudo(deepH: i2 . C) . pseudo(exitP: C)) >> i3 . C';
+    const doc = generate(p);
+    const region = doc.regions.find(({ label }) => label === 'Running')!;
+    const history = doc.nodes.filter(node => node.pseudostateKind === 'shallowHistory' || node.pseudostateKind === 'deepHistory');
+    expect(history).toHaveLength(2);
+    for (const node of history) {
+      expect(node.regionId).toBe(region.id);
+      expect(doc.edges.filter(edge => edge.source === node.id).map(edge => edge.target)).toEqual(['state:b']);
+    }
+    for (const kind of ['entryPoint', 'exitPoint']) {
+      const node = doc.nodes.find(item => item.pseudostateKind === kind)!;
+      expect(node.regionId).toBe(region.id);
+      const center = node.x + node.width / 2;
+      expect(Math.min(Math.abs(center - region.x), Math.abs(center - region.x - region.width))).toBeLessThan(1);
+    }
+    const exit = doc.nodes.find(node => node.pseudostateKind === 'exitPoint')!;
+    expect(doc.edges.find(edge => edge.source === exit.id)?.target).toBe('state:review');
+    const collapsed = backend.toggleRegionCollapse(doc, region.id, true);
+    const restored = backend.toggleRegionCollapse(collapsed, region.id, false);
+    expect(restored.edges.map(({ source, target }) => [source, target])).toEqual(doc.edges.map(({ source, target }) => [source, target]));
+  });
+
   it('keeps explicit fork/join bars alongside orthogonal regions', () => {
     const p = structuredClone(project);
     p.source = 'System = fork(i1 . C, i2 . C) >> join >> (i3 . C)';
@@ -192,10 +258,48 @@ describe('SMD record-backed projection', () => {
     expect(fresh.nodes.find(({ id }) => id === owner.id)?.internalTransitions).toEqual([manual]);
   });
 
-  it('does not pretend unsupported topology edits are synchronized', () => {
+  it('authors accepted PA after reconnecting, preserving all other transition endpoints', () => {
     const doc = generate(project);
     const edge = doc.edges.find(({ sourceInteractionId }) => sourceInteractionId === 'i1')!;
     const next = { ...doc, edges: doc.edges.map((e) => e.id === edge.id ? { ...e, target: 'state:b' } : e) };
-    expect(synchronizeSmdRecords(doc, next)).toBeUndefined();
+    const { reopened, fresh } = roundTrip(doc, next);
+    expect(fresh.edges.map(({ id, source, target }) => [id, source, target]).sort()).toEqual(next.edges.map(({ id, source, target }) => [id, source, target]).sort());
+    const model = reopened.meta?.context?.smdRecords as any;
+    expect(model.original.source).toBe(project.source);
+    expect(model.mode).toBe('authoredPaths');
+    expect(reopened.meta?.source).toContain('AuthoredMachine');
+    expect(Object.values(model.usages).some((usage: any) => 'target' in usage || 'x' in usage)).toBe(false);
+    expect(() => convertDiagram(readProcessAlgebra('Edited', reopened.meta)!, 'state-machine', 'activity')).toThrow(/behavioral PA/);
+  });
+
+  it('can start from an empty authored PA, create a single vertex and delete it again', () => {
+    const empty = generate({ name: 'Empty', source: 'AuthoredMachine = C', context: { smdRecords: { version: 1, mode: 'authoredPaths', states: {}, usages: {} } } });
+    expect(empty.nodes).toEqual([]);
+    const created = createState(empty, { x: 150, y: 150 });
+    const { reopened } = roundTrip(empty, created.doc);
+    const { fresh } = roundTrip(reopened, deleteElement(reopened, 'node', created.id));
+    expect(fresh.nodes).toEqual([]);
+    expect(fresh.edges).toEqual([]);
+  });
+
+  it('authors manual states, pseudostates and transitions including a self-loop, then preserves deletion', () => {
+    const doc = generate(project);
+    const state = createState(doc, { x: 900, y: 700 });
+    const { reopened: authored, fresh } = roundTrip(doc, state.doc);
+    expect(fresh.nodes.find(({ id }) => id === state.id)?.label).toBe('State 1');
+    const pseudo = createVertex(authored, { x: 1100, y: 700 }, 'shallowHistory');
+    const { reopened: second } = roundTrip(authored, pseudo.doc);
+    const transition = createTransition(second, state.id, pseudo.id);
+    const { reopened: third } = roundTrip(second, transition.doc);
+    const loop = createTransition(third, state.id, state.id);
+    const changed = updateEdge(loop.doc, loop.id, { triggerEvents: [{ kind: 'signal', name: 'restart', signalRefId: 'sig-restart' }], effect: 'retry()' });
+    const { reopened: fourth, fresh: graph } = roundTrip(third, changed);
+    expect(graph.edges.find(({ id }) => id === loop.id)).toMatchObject({ source: state.id, target: state.id, effect: 'retry()', triggerEvents: [{ kind: 'signal', name: 'restart', signalRefId: 'sig-restart' }] });
+    expect(graph.nodes.find(({ id }) => id === pseudo.id)?.pseudostateKind).toBe('shallowHistory');
+    const deleted = deleteElement(fourth, 'node', pseudo.id);
+    const { fresh: regenerated } = roundTrip(fourth, deleted);
+    expect(regenerated.nodes.some(({ id }) => id === pseudo.id)).toBe(false);
+    expect(regenerated.edges.some(({ id }) => id === transition.id)).toBe(false);
+    expect(regenerated.edges.some(({ id }) => id === loop.id)).toBe(true);
   });
 });

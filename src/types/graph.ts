@@ -32,6 +32,8 @@ export interface StateBehaviors {
   exit?: string[];
   defer?: string[];
   invariant?: string;
+  /** Stable Process Library definition IDs, independent of compartment text. */
+  processReferences?: Partial<Record<'entry' | 'do' | 'exit', string[]>>;
 }
 
 export interface InternalTransition {

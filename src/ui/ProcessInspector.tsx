@@ -35,7 +35,7 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated }: {
         value.inlineInteractions.some(b => !Number.isInteger(b.start) || !Number.isInteger(b.end) || b.start < 0 || b.end < b.start))) {
         throw new Error('Inline boundaries need valid start and end offsets.');
       }
-      return value;
+      return { ...value, ...diagramCheckOptions({ name: project?.name ?? 'Process', source, context: value as Record<string, unknown> }) };
     }
     return project ? diagramCheckOptions(project) : {};
   };
@@ -54,7 +54,9 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated }: {
       const current = loadCurrent();
       if (!current) { setNotice('The current diagram has no recorded process expression.'); return; }
       setProject(current); setSource(current.source); setContextText(JSON.stringify(current.context, null, 2)); setResult(null); setDefinition('');
-      setNotice('Loaded the recorded expression.');
+      setNotice((current.context.smdRecords as { mode?: string } | undefined)?.mode === 'authoredPaths'
+        ? 'Loaded structural PA authored by diagram editing; the original behavior expression is retained in model records. Cross-diagram conversion requires behavioral PA.'
+        : 'Loaded the recorded expression.');
     } catch (e) { setNotice(String(e)); }
   }
   function generate() {

@@ -97,6 +97,12 @@ function common(raw: RecordValue) {
       if (typeof b.invariant !== 'string') throw Error('Invalid invariant');
       behaviors.invariant = b.invariant;
     }
+    if (b.processReferences !== undefined) {
+      const refs = record(b.processReferences, 'behavior processReferences');
+      behaviors.processReferences = {};
+      for (const phase of ['entry', 'do', 'exit'] as const)
+        if (refs[phase] !== undefined) behaviors.processReferences[phase] = strings(refs[phase], phase + ' process references');
+    }
     out.behaviors = behaviors;
   }
   if (raw.internalTransitions !== undefined) {
