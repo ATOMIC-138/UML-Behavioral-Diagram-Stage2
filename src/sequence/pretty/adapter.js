@@ -1,3 +1,4 @@
+import { collectUses, hierarchyInstalled } from "../features/hierarchy/index.js";
 import { parse } from "./parser.js";
 
 const types = new Map(Object.entries({
@@ -6,7 +7,8 @@ const types = new Map(Object.entries({
 }));
 
 // Convert the Pretty renderer's logical input before K's initial layout runs.
-export function prettyToRaw({ diagramId, algebra, model }) {
+export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarchyInstalled && !!model?.references } = {}) {
+  const order = hierarchy ? collectUses() : null;
   if (!Array.isArray(model?.participants) || !model.participants.length) {
     throw new Error("Pretty input requires model.participants.");
   }
@@ -41,6 +43,7 @@ export function prettyToRaw({ diagramId, algebra, model }) {
       }
       messages.push({ id: "occ" + (messages.length + 1), interaction: node.id,
         sender: m.from ?? "", receiver: m.to ?? "", label: m.label, type: types.get(m.type), side: m.side });
+      order?.child("message", messages.at(-1), parentId, parentOperandIndex);
       return;
     }
     if (node.kind === "ref") {
@@ -53,6 +56,7 @@ export function prettyToRaw({ diagramId, algebra, model }) {
         ...(parentId ? { parentFragmentId: parentId, parentOperandIndex } : {}),
         ...(typeof ref.targetDiagramId === 'string' ? { targetDiagramId: ref.targetDiagramId, height: Number.isFinite(ref.height) ? ref.height : 56 } : {}),
         ...(ref.participantBindings ? { participantBindings: ref.participantBindings } : {}) });
+      order?.child("ref", references.at(-1), parentId, parentOperandIndex, node.name);
       return;
     }
     const frame = { id: "fragment" + (fragments.length + 1), parentId, ...(parentOperandIndex !== undefined ? { parentOperandIndex } : {}), type: node.op,
@@ -61,9 +65,11 @@ export function prettyToRaw({ diagramId, algebra, model }) {
       throw new Error("Undefined interaction in " + node.op + " list.");
     }
     if (node.bounds) frame.headerNote = "(" + node.bounds + ")";
+    order?.child("frame", frame, parentId, parentOperandIndex);
     fragments.push(frame);
     for (const [i, operand] of node.operands.entries()) {
       const start = messages.length;
+      order?.operand(frame.id, i, node.guards?.[i] ?? "");
       visit(operand, frame.id, i);
       const messageIds = messages.slice(start).map(m => m.id);
       frame.operands.push({ guard: node.guards?.[i] ?? "", messageIds });
@@ -77,9 +83,10 @@ export function prettyToRaw({ diagramId, algebra, model }) {
     return { lifeline: a.participant, startMessageId: messages[a.start-1].id,
       endMessageId: messages[a.end-1].id, level: a.depth ?? 0 };
   });
-  return { diagramId: diagramId || model.title || "pretty-diagram", title: model.title,
+  const raw = { diagramId: diagramId || model.title || "pretty-diagram", title: model.title,
     meta: { source: algebra, context: { participants: model.participants, interactions: model.interactions, references: model.references } },
     ...(model.interactionDefinitions ? { interactionDefinitions: model.interactionDefinitions } : {}),
     lifelines, messages, fragments, references, activations,
     notes: [...(model.notes ?? []), ...(model.constraints ?? []).map(c => ({...c, text: "{" + c.text + "}"}))] };
+  return order ? order.finish(raw) : raw;
 }

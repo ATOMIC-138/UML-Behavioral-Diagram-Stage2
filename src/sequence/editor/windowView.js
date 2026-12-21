@@ -16,7 +16,12 @@ export function makeWindowSpec(handle, source, parentKey, size) {
     source,
     targetDiagramId: selected.diagramId,
     focus: handle.kind === 'fragment' ? { frame: handle.frame, size } : null,
-    context: { parentTitle: handle.model.title || handle.model.diagramId,
+    context: {
+      ...(handle.kind === 'ref' ? { use: structuredClone({
+        id: handle.frame.id, participantBindings: handle.frame.participantBindings,
+        arguments: handle.frame.arguments, returns: handle.frame.returns,
+      }) } : {}),
+      parentTitle: handle.model.title || handle.model.diagramId,
       fragment: handle.kind === 'fragment' ? `${handle.frame.type} (${handle.frame.id})` : null, bindings },
   };
 }

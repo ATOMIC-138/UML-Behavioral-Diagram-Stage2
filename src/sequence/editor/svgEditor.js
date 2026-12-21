@@ -304,6 +304,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     if (!ref) return;
     elementModal.openReferenceDialog({
       reference: ref,
+      operands: state.meta?.afo?.records.filter(r => r.kind === "operand") ?? [],
       onSave(patch) {
         commitFromDialog(updateReference(state, ref.id, patch));
       },
@@ -434,6 +435,15 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     // 3. Wire Interaction Reference (`ref`) interactions (move, resize, double-click edit)
     for (const ref of state.references || []) {
       const entry = rendered.references.get(ref.id);
+      // Unresolved targets default to collapsed but must remain reconnectable.
+      const handle = visibleFrames.find(h => h.model === state && h.kind === "ref" && h.frame.id === ref.id);
+      const body = entry?.bodyGroup ?? handle?.border.parentNode;
+      body?.addEventListener("dblclick", (e) => {
+        if (drawModeType) return;
+        e.stopPropagation();
+        dragAction = null;
+        openEditReference(ref.id);
+      });
       if (!entry) continue;
 
       entry.bodyGroup.addEventListener("mousedown", (e) => {
@@ -446,13 +456,6 @@ export function mountEditor(containerEl, initialModel, options = {}) {
           lastX: pt.x,
           lastY: pt.y,
         };
-      });
-
-      entry.bodyGroup.addEventListener("dblclick", (e) => {
-        if (drawModeType) return;
-        e.stopPropagation();
-        dragAction = null;
-        openEditReference(ref.id);
       });
 
       if (entry.resizeHandle) {

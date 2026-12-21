@@ -1,3 +1,4 @@
+import { referenceFields } from "../features/hierarchy/fields.js";
 /**
  * Floating HTML context menu (right-click) and interactive modals for:
  *  - `ignore` / `consider` interaction-list editing
@@ -616,7 +617,8 @@ export function createElementModal(containerEl) {
     });
   }
 
-  function openReferenceDialog({ reference, onSave, onDelete }) {
+  function openReferenceDialog({ reference, operands = [], onSave, onDelete }) {
+    let readFields;
     let labelInput;
     openForm({
       title: `Edit Interaction Reference (${reference.id})`,
@@ -627,13 +629,14 @@ export function createElementModal(containerEl) {
       },
       buildFields(container) {
         labelInput = makeInput(reference.label || "", "e.g. SessionStart");
-        container.append(makeField("Referenced interaction name", labelInput));
+        container.append(makeField("Display label", labelInput));
+        readFields = referenceFields(container, reference, operands, { makeField, makeInput, makeSelect });
         return labelInput;
       },
       onSubmit() {
         const lbl = labelInput.value.trim();
         if (!lbl) throw new Error("Reference name cannot be empty.");
-        onSave({ label: lbl });
+        onSave({ label: lbl, ...readFields() });
       },
     });
   }

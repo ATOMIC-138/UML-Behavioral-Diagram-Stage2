@@ -4,4 +4,4 @@ export declare function prettyToRaw(input: {
   diagramId?: string;
   algebra: string;
   model: Record<string, unknown>;
-}): SequenceRawDiagram;
+}, options?: { hierarchy?: boolean }): SequenceRawDiagram;
