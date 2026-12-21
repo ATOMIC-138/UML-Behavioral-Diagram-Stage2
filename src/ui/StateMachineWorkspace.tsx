@@ -1,3 +1,4 @@
+import { synchronizeSmdRecords } from '../conversion/smdRecords';
 import { useTransitionLabels } from './useTransitionLabels';
 /** The whole state machine editor, adapted for the Stage 2 unified shell. */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -124,10 +125,10 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
     const setDoc: typeof replaceDoc = useCallback((value) => {
       replaceDoc((previous) => {
         const next = typeof value === 'function' ? value(previous) : value;
-        if (previous && next?.meta?.source && ['behavior', 'mixed'].includes(
+        if (previous && next?.meta?.source && (previous.meta?.protocol !== next.meta.protocol || ['behavior', 'mixed'].includes(
           classifyEdit(previous, next, semanticShape, layoutShape),
-        )) {
-          return { ...next, meta: { ...next.meta, sourceStale: true } };
+        ))) {
+          return synchronizeSmdRecords(previous, next) ?? { ...next, meta: { ...next.meta, sourceStale: true } };
         }
         return next;
       });
@@ -700,7 +701,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
                   disabled={!doc}
                   onChange={(event) => setDoc((current) => current ? {
                     ...current,
-                    meta: { ...current.meta, name: docName, protocol: event.target.checked, sourceStale: true },
+                    meta: { ...current.meta, name: docName, protocol: event.target.checked },
                   } : current)}
                 />
               </label>

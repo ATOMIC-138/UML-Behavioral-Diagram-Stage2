@@ -576,18 +576,18 @@ function updateVertex(
   return resized ? settle(backend.moveNode(updated, nodeId, x, y), doc) : updated;
 }
 
-export type EdgePatch = Partial<Pick<TransitionEdge, 'label' | 'triggers' | 'triggerEvents' | 'guard' | 'effect' | 'sourceText' | 'protocolContract'>>;
+export type EdgePatch = Partial<Pick<TransitionEdge, 'label' | 'triggers' | 'triggerEvents' | 'guard' | 'effect' | 'sourceText' | 'protocolContract' | 'transitionKind'>>;
 
 export function updateEdge(doc: StateMachineDocument, edgeId: string, patch: EdgePatch): StateMachineDocument {
   // Imported wording (`sourceText`) wins over the parts, so editing a part retires it.
-  const parts = 'triggers' in patch || 'guard' in patch || 'effect' in patch;
+  const parts = 'triggerEvents' in patch || 'triggers' in patch || 'guard' in patch || 'effect' in patch;
   const changes: EdgePatch = parts && !('sourceText' in patch) ? { ...patch, sourceText: undefined } : patch;
   const next = {
     ...doc,
     edges: doc.edges.map((edge) => (edge.id === edgeId ? patched<TransitionEdge>(edge, changes) : edge)),
   };
   // Transitions of the same interaction share the edited parts (Task 4, src/shared/interaction).
-  return shareStateMachineEdit(doc, next, { kind: 'edge', id: edgeId });
+  return doc.meta?.context?.smdRecords ? next : shareStateMachineEdit(doc, next, { kind: 'edge', id: edgeId });
 }
 
 export type RegionPatch = Partial<

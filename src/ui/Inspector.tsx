@@ -330,6 +330,13 @@ function TransitionForm({
       <p className="hint">
         {edge.source} → {edge.target}
       </p>
+      <label className="field">
+        <span>Transition kind</span>
+        <select value={edge.transitionKind ?? 'external'} onChange={(event) => set({ transitionKind: event.target.value as 'external' | 'local' })}>
+          <option value="external">External</option>
+          <option value="local">Local</option>
+        </select>
+      </label>
       <ListField
         label="Triggers（逗號分隔）"
         separator=","

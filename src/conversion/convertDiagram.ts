@@ -2,6 +2,7 @@ import { DIAGRAM_FORMATS, type DiagramKind, type DiagramProcessAlgebra } from '.
 import { analyzeSource, convertSource } from './core/application/workflow';
 import type { DiagramType } from './core/shared/types';
 import { readBehavior } from './behavior';
+import { projectSmdRecords } from './smdRecords';
 import { flowDocument } from './flowDocuments';
 import { sequenceDocument } from './sequenceDocument';
 import { validateConversionContext } from './source';
@@ -61,7 +62,7 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
       }
       const { name, body, definitions } = readBehavior(analysis.ast);
       const converted = { ...project, name: project.name || name };
-      const document = flowDocument(converted, body, definitions, 'state-machine', true);
+      const document = projectSmdRecords(converted, body) ?? flowDocument(converted, body, definitions, 'state-machine', true);
       return { kind: to, name: converted.name, file: JSON.stringify({ ...document, format: DIAGRAM_FORMATS[to] }) };
     }
     const result = convertSource(equations, sourceType, targetType);

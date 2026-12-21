@@ -94,6 +94,8 @@ export interface TransitionEdge extends TransitionLabelFields {
   sourceText?: string;
   sourceInteractionId?: string;
   protocolContract?: ProtocolTransitionContract;
+  /** Local transitions retain their distinct UML semantics. */
+  transitionKind?: 'external' | 'local';
   labelOffset?: Point;
 }
 
@@ -169,7 +171,7 @@ export interface ExternalNodeInput
   height?: number;
 }
 
-export interface ExternalEdgeInput extends Pick<TransitionEdge, 'triggers' | 'guard' | 'effect' | 'sourceText' | 'sourceInteractionId' | 'labelOffset'>, TransitionLabelFields {
+export interface ExternalEdgeInput extends Pick<TransitionEdge, 'triggers' | 'triggerEvents' | 'guard' | 'effect' | 'sourceText' | 'sourceInteractionId' | 'labelOffset' | 'protocolContract' | 'transitionKind'>, TransitionLabelFields {
   id?: string;
   source: string;
   target: string;
@@ -232,6 +234,8 @@ export interface VisibleEdge extends TransitionLabelFields {
   sourceText?: string;
   sourceInteractionId?: string;
   protocolContract?: ProtocolTransitionContract;
+  /** Local transitions retain their distinct UML semantics. */
+  transitionKind?: 'external' | 'local';
   labelOffset?: Point;
 }
 

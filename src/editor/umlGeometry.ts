@@ -1,3 +1,4 @@
+import { formatProtocolContractLabel, formatTypedEventLabels } from '../model/transitionEvents';
 /**
  * Pure UML 2.5 geometry, sizing, outline clipping, text formatting, and edge label avoidance.
  * Zero React or DOM dependencies so layout, geometry, model, and SVG layers share exact coordinates.
@@ -171,21 +172,11 @@ export function formatTransitionLabel(
   options?: { preferSource?: boolean },
 ): string {
   const preferSource = options?.preferSource ?? true;
-  const contract = edge.protocolContract;
-  const protocolText = contract
-    ? [contract.operation, contract.precondition ? `[${contract.precondition}]` : undefined,
-      contract.postcondition ? `post {${contract.postcondition}}` : undefined].filter(Boolean).join(' ')
-    : '';
+  const protocolText = formatProtocolContractLabel(edge.protocolContract);
   if (preferSource && edge.sourceText !== undefined && edge.sourceText !== '') {
     return [edge.sourceText, protocolText].filter(Boolean).join(' · ');
   }
-  const typedTriggers = edge.triggerEvents?.map((event) => {
-    if (event.kind === 'completion') return 'completion';
-    if (event.kind === 'call' || event.kind === 'signal')
-      return `${event.kind} ${event.name ?? ''}${event.arguments?.length ? `(${event.arguments.join(', ')})` : ''}`.trim();
-    const payload = `${event.expression ?? ''}${event.unit ? ` ${event.unit}` : ''}`.trim();
-    return `${event.kind}(${payload})`;
-  });
+  const typedTriggers = formatTypedEventLabels(edge.triggerEvents);
   const triggerPart = typedTriggers?.length ? typedTriggers.join(', ') : edge.triggers?.filter(Boolean).join(', ') ?? '';
   const guardPart = edge.guard ? `[${edge.guard}]` : '';
   const effectPart = edge.effect ? `/ ${edge.effect}` : '';

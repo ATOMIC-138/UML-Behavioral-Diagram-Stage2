@@ -66,6 +66,7 @@ function transition(raw: RecordValue): Omit<InternalTransition, 'id'> {
 }
 export function edgeFields(raw: RecordValue): Partial<TransitionEdge> {
   const out: Partial<TransitionEdge> = transition(raw);
+  if (raw.transitionKind !== undefined) out.transitionKind = choice(raw.transitionKind, ['external', 'local'], 'transitionKind');
   if (raw.labelOffset !== undefined) out.labelOffset = point(raw.labelOffset, 'labelOffset');
   if (raw.protocolContract !== undefined) {
     const contract = record(raw.protocolContract, 'protocolContract');
