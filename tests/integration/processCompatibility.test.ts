@@ -169,6 +169,43 @@ describe('revised process language', () => {
     expect(referenced.diagnostics[0].severity).toBeUndefined();
   });
 
+  it('checks unreachable equations by reachability and uses SD rules for IOD helpers', () => {
+    // Disconnected dead cycle: both are unreachable from System, so DeadB still warns.
+    const deadCycle = checkProcessDocument('System = i1\nDeadA = ref DeadB\nDeadB = entry(i2 : i3) . ref DeadA', 'SD');
+    expect(deadCycle.compatible).toBe(true);
+    expect(deadCycle.diagnostics).toHaveLength(1);
+    expect(deadCycle.diagnostics[0]).toMatchObject({
+      severity: 'warning', equation: 'DeadB', text: 'entry',
+      span: { start: { line: 3, column: 9 } },
+    });
+
+    // Dead chain (DeadA -> DeadB): reported once at DeadB's own location.
+    const deadChain = checkProcessDocument('System = i1\nDeadA = ref DeadB\nDeadB = entry(i2 : i3)', 'SD');
+    expect(deadChain.compatible).toBe(true);
+    expect(deadChain.diagnostics).toHaveLength(1);
+    expect(deadChain.diagnostics[0]).toMatchObject({
+      severity: 'warning', equation: 'DeadB', text: 'entry',
+      span: { start: { line: 3, column: 9 } },
+    });
+
+    // Unreachable caller referencing a shared reachable definition does not duplicate its error.
+    const shared = checkProcessDocument('System = ref Shared\nShared = entry(i1 : i2)\nUnused = ref Shared', 'SD');
+    expect(shared.compatible).toBe(false);
+    expect(shared.diagnostics).toHaveLength(1);
+    expect(shared.diagnostics[0]).toMatchObject({ text: 'entry', path: ['SD:Shared'] });
+    expect(shared.diagnostics[0].severity).toBeUndefined();
+
+    // Under IOD, unreachable SD helper definitions are checked with SD rules.
+    const iodValidHelper = checkProcessDocument('Main = i1 alt i2\nSubSD = (neg: i3)', 'IOD');
+    expect(iodValidHelper).toMatchObject({ compatible: true, diagnostics: [] });
+    const iodInvalidHelper = checkProcessDocument('Main = i1 alt i2\nSubSD = entry(i2 : i3)', 'IOD');
+    expect(iodInvalidHelper.compatible).toBe(true);
+    expect(iodInvalidHelper.diagnostics).toHaveLength(1);
+    expect(iodInvalidHelper.diagnostics[0]).toMatchObject({
+      code: 'PROCESS_UNSUPPORTED', severity: 'warning', equation: 'SubSD', text: 'entry',
+    });
+  });
+
   it('accepts the corrected expression after a syntax error', () => {
     const broken = checkProcess('i1 seq (i2 par )', 'SD');
     expect(broken).toMatchObject({ source: 'i1 seq (i2 par )', validSyntax: false, compatible: false, ast: null });

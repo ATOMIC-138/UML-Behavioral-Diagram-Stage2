@@ -83,7 +83,7 @@ function referencedNames(body: string): Set<string> {
 /** Accept both a bare expression and the application's named equation documents.
  * The entry point follows the semantic analyzer: the first equation that no
  * other equation references, or the first equation when every one is referenced.
- * Other equations that no equation references are checked too. Their problems
+ * Equations not reachable from the entry equation are checked too. Their problems
  * are warnings, so an unused support definition never makes the document incompatible.
  */
 export function checkProcessDocument(source: string, target: ProcessTarget, options: CheckOptions = {}): ProcessCheck {
@@ -101,33 +101,60 @@ export function checkProcessDocument(source: string, target: ProcessTarget, opti
     return { name: header.name, body, start };
   });
   const defined = new Set(equations.map(e => e.name));
+  const refsByEquation = new Map<string, Set<string>>();
   const referencedByOther = new Set<string>();
   for (const equation of equations) {
+    const refs = new Set<string>();
     for (const name of referencedNames(equation.body)) {
-      if (name !== equation.name && defined.has(name)) referencedByOther.add(name);
+      if (defined.has(name)) {
+        refs.add(name);
+        if (name !== equation.name) referencedByOther.add(name);
+      }
     }
+    refsByEquation.set(equation.name, refs);
   }
   const entry = equations.find(e => !referencedByOther.has(e.name)) ?? equations[0];
-  const checkEquation = ({ body, start }: { body: string; start: number }) => {
+  const reachable = new Set<string>([entry.name]);
+  const queue = [entry.name];
+  while (queue.length) {
+    const current = queue.shift()!;
+    for (const next of refsByEquation.get(current) ?? []) {
+      if (!reachable.has(next)) {
+        reachable.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  const checkEquation = ({ body, start }: { body: string; start: number }, equationTarget: ProcessTarget = target) => {
     const maps = options.sourceMap?.map(m => ({ ...m, start: m.start - start, end: m.end - start }));
     const inlineInteractions = options.inlineInteractions?.map(b => ({ start: b.start - start, end: b.end - start }));
-    const result = checkProcess(body, target, { ...options, definitions, sourceMap: maps, inlineInteractions });
+    const result = checkProcess(body, equationTarget, { ...options, definitions, sourceMap: maps, inlineInteractions });
     const diagnostics: CompatibilityDiagnostic[] = result.diagnostics.map(d => d.path?.length ? d : {
       ...d, source, span: shiftSpan(source, d.span, start),
     });
     return { result, diagnostics };
   };
   const { result, diagnostics } = checkEquation(entry);
-  // Unused equations are reported as warnings: they cannot be displayed from the
-  // entry equation, but a valid support definition must not fail the document.
+  // Equations unreachable from entry are reported as warnings: they cannot be
+  // displayed from the entry equation, but a valid support definition must not
+  // fail the document. Diagnostics descending into equations defined in this
+  // document are skipped so shared or chained equations are reported once at
+  // their own location rather than duplicated through callers.
   const warnings = equations
-    .filter(e => e !== entry && !referencedByOther.has(e.name))
-    .flatMap(e => checkEquation(e).diagnostics.map(d => ({
-      ...d,
-      severity: 'warning' as const,
-      equation: e.name,
-      message: `${d.message} Equation ${e.name} is not referenced from the entry equation ${entry.name}, so this is reported as a warning.`,
-    })));
+    .filter(e => !reachable.has(e.name))
+    .flatMap(e => {
+      const def = definitions[e.name];
+      const equationTarget: ProcessTarget =
+        target === 'IOD' && (def.kind === 'SD' || def.kind === 'interaction') ? 'SD' : target;
+      return checkEquation(e, equationTarget).diagnostics
+        .filter(d => !d.path?.some(step => defined.has(step.slice(step.indexOf(':') + 1))))
+        .map(d => ({
+          ...d,
+          severity: 'warning' as const,
+          equation: e.name,
+          message: `${d.message} Equation ${e.name} is not referenced from the entry equation ${entry.name}, so this is reported as a warning.`,
+        }));
+    });
   return { ...result, source, ast: result.ast ? shiftNode(source, result.ast, entry.start) : null,
     diagnostics: [...diagnostics, ...warnings] };
 }
