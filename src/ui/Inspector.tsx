@@ -10,6 +10,8 @@ import type {
   StateBehaviors,
   StateMachineDocument,
   StateNode,
+  TransitionEventKind,
+  TransitionTrigger,
   TransitionEdge,
 } from '../types/graph';
 import { VERTEX_OPTIONS, vertexChoiceOf, vertexFields } from './elementOptions';
@@ -79,6 +81,38 @@ function Hidden(props: { checked: boolean | undefined; onChange: (value: true | 
       />
       不顯示名稱
     </label>
+  );
+}
+
+function TriggerEventFields(props: { value: TransitionTrigger[] | undefined; onChange: (value: TransitionTrigger[] | undefined) => void }) {
+  const events = props.value ?? [];
+  const kinds: TransitionEventKind[] = ['call', 'signal', 'after', 'at', 'when', 'completion'];
+  const update = (index: number, patch: Partial<TransitionTrigger>) => {
+    const next = events.map((event, i) => i === index ? { ...event, ...patch } : event);
+    props.onChange(next.length ? next : undefined);
+  };
+  return (
+    <fieldset>
+      <legend>Typed Trigger Events</legend>
+      {events.map((event, index) => (
+        <div className="behavior-edit-form" key={`${event.kind}-${index}`}>
+          <label className="field"><span>Event kind</span><select value={event.kind} onChange={(e) => update(index, { kind: e.target.value as TransitionEventKind })}>
+            {kinds.map((kind) => <option key={kind} value={kind}>{kind}</option>)}
+          </select></label>
+          {(event.kind === 'call' || event.kind === 'signal') ? <>
+            <TextField label="Name" value={event.name} onChange={(name) => update(index, { name })} />
+            <TextField label="Arguments (comma-separated)" value={event.arguments?.join(', ')} onChange={(value) => update(index, { arguments: value?.split(',').map((part) => part.trim()).filter(Boolean) })} />
+            <TextField label="Operation reference ID" value={event.operationRefId} onChange={(operationRefId) => update(index, { operationRefId })} />
+            <TextField label="Signal reference ID" value={event.signalRefId} onChange={(signalRefId) => update(index, { signalRefId })} />
+          </> : event.kind !== 'completion' ? <>
+            <TextField label="Expression" value={event.expression} onChange={(expression) => update(index, { expression })} />
+            {(event.kind === 'after' || event.kind === 'at') && <TextField label="Unit" value={event.unit} onChange={(unit) => update(index, { unit })} />}
+          </> : null}
+          <button type="button" onClick={() => props.onChange(events.filter((_, i) => i !== index))}>Remove event</button>
+        </div>
+      ))}
+      <button type="button" onClick={() => props.onChange([...events, { kind: 'call' }])}>Add typed event</button>
+    </fieldset>
   );
 }
 
@@ -259,6 +293,7 @@ function TransitionForm({
         value={edge.triggers}
         onChange={(triggers) => set({ triggers })}
       />
+      <TriggerEventFields value={edge.triggerEvents} onChange={(triggerEvents) => set({ triggerEvents })} />
       <TextField label="Guard" value={edge.guard} onChange={(guard) => set({ guard })} />
       <label className="field">
         <span>Effect</span>

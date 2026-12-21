@@ -12,7 +12,7 @@ This document records the starting implementation against `TaskStateMachineDiagr
 | Pseudostates | Initial, choice, junction, fork, join, shallow/deep history, entry/exit point, terminate; final | `src/conversion/behavior.ts`, `src/conversion/flowDocuments.ts`, `src/editor/UmlShapes.tsx`, `tests/integration/processAlgebraConversion.test.ts`, `tests/editor/umlRenderer.test.tsx` | All ten explicit pseudo expressions now project; final remains separate from terminate. Default branch guards and endpoint/boundary semantics need further acceptance coverage |
 | State contents | Entry/do/exit, defer, invariant, compound behaviors, internal transitions | `src/types/graph.ts`, `src/ui/Inspector.tsx`, `src/model/smdAdapter.ts` | Model/editor paths exist; source owner and expression preservation not demonstrated |
 | Submachines | Definition binding, per-use connection-point references, collapse/expand | `src/types/graph.ts`, `src/model/visibleProjection.ts`, `src/ui/StateMachineWorkspace.tsx` | Collapse/expand exists; independent entry/exit bindings per usage are absent from the current `SubmachineReference` contract |
-| Transitions | External/local/internal/self; typed/multiple/completion events; guard/effect/wrappers | `src/types/graph.ts`, `src/ui/InteractionEditor.tsx`, `src/model/transitionLabelFields.ts` | Some structured fields and editor controls exist; complete event-kind model and projection are missing/unverified |
+| Transitions | External/local/internal/self; typed/multiple/completion events; guard/effect/wrappers | `src/types/graph.ts`, `src/ui/Inspector.tsx`, `src/editor/umlGeometry.ts`, `src/model/umlFields.ts` | Structured call/signal/after/at/when/completion fields now edit, render and persist; PA event projection and full transition-kind distinctions remain incomplete |
 | Protocol | Protocol mode/frame, operation/pre/postcondition | `src/types/graph.ts`, `src/ui/StateMachineWorkspace.tsx`, `src/ui/Inspector.tsx`, `src/editor/UmlShapes.tsx`, `src/editor/exportSvg.ts`, `src/model/umlFields.ts` | Partial: machine control/frame/export and separate edge contract fields now exist; PA/model-record projection is not complete |
 | Semantic preservation | IUT and Interaction/Condition/Structure bindings, compound entry, C/© scope | `src/conversion/behavior.ts`, `src/conversion/flowDocuments.ts`, `src/conversion/core/semantic/*` | Existing converter handles a subset; no SMD-specific record-aware projection |
 | Persistence | Edit → save → reopen → fresh projection from updated source | `src/model/serialization.ts`, `src/conversion/source.ts` | JSON persistence exists; graph edits mark source stale, and no reverse semantic update/reprojection path was found |
@@ -27,7 +27,7 @@ This document records the starting implementation against `TaskStateMachineDiagr
 | Three transition kinds | Partial | Partial | No | `transitionKind` is a free-form interaction attribute; no complete semantic editing/reprojection contract |
 | All ten pseudostates | No complete explicit mapping | Yes, symbol and selector paths | No | The graph supports all ten; `readBehavior`/`flowDocument` do not map each explicit SMD pseudo expression |
 | Submachine used twice | Partial | Partial | No | Usage reference is present, but per-use entry/exit bindings are not represented |
-| Typed event labels | No complete mapping | Partial | No | Trigger strings cannot distinguish same-named call/signal with structured arguments and event kind |
+| Typed event labels | No complete mapping | Partial | Partial | Editor and persistence distinguish same-named call/signal, arguments/references, after/at/when and completion. Reprojection from PA and label-mode preservation are not covered end-to-end |
 | Protocol contract | No | Partial | No | Direct protocol control, contract editing, independent postcondition persistence and SVG labels exist; PA/IUT projection and reproject-after-edit remain missing |
 
 ## Baseline verification
@@ -39,6 +39,17 @@ Baseline commit: `64cf31911c4b2ee0bedef5bf7ee8a4bfe5368f69` (`Use AST-first refe
 | `npm test` | Pass: 80 files, 880 tests |
 | `npm run typecheck` | Pass |
 | `npm run build` | Vite could not read its config inside the restricted process boundary; TypeScript phase passed. The Vite build must be rerun with normal workspace access. |
+
+## Implemented model fields in this branch
+
+| Field | Meaning and update path | Compatibility |
+|---|---|---|
+| `StateMachineMeta.protocol` | Machine-level protocol designation; edited in the workspace control, persisted with the document, and read by the editor/SVG machine frame | Optional; absent means ordinary state machine |
+| `TransitionEdge.triggerEvents[]` | Typed `call`, `signal`, `after`, `at`, `when` or `completion`; call/signal names, arguments and operation/signal IDs remain distinct. The Inspector updates this list and the SVG label formats it without flattening the stored records | Optional; existing `triggers[]` remains supported and is used when no typed events exist |
+| `TransitionEdge.protocolContract` | Operation/ref ID, precondition and postcondition. Inspector edits the contract separately from `effect`; transition label and persistence retain both | Optional; existing transitions load unchanged |
+| `RegionNode.behaviors.defer/invariant` | Region-contained defer list and invariant projected from the accepted region expression | Optional; existing region behavior fields are retained |
+
+The current projector is `generateProcessDiagram` → `analyzeSource` → `readBehavior` → `flowDocument` for SMD. It starts from PA source and model context without nodes or coordinates. It does **not** yet update PA/IUT source records after every graphical edit; structural/behavioral editor changes continue to use the existing stale-source classification. Typed event and protocol contract fields are currently directly editable and persistent, but their complete projection from interaction/condition/structure records is not implemented.
 
 ## Reproduction
 

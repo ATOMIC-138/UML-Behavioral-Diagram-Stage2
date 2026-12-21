@@ -23,8 +23,16 @@ export function diagramBounds(graph: VisibleGraph): Box {
   };
 }
 
-function drawingPage(graph: VisibleGraph): Box {
+function drawingPage(graph: VisibleGraph, machine?: { name: string; protocol?: boolean }): Box {
   const content = diagramBounds(graph);
+  if (machine) {
+    return {
+      x: Math.floor(content.x - 48),
+      y: Math.floor(content.y - 56),
+      width: Math.ceil(content.width + 96),
+      height: Math.ceil(content.height + 104),
+    };
+  }
   return {
     x: Math.floor(content.x - PADDING),
     y: Math.floor(content.y - PADDING),
@@ -34,7 +42,7 @@ function drawingPage(graph: VisibleGraph): Box {
 }
 
 export function exportSvg(graph: VisibleGraph, viewport?: Box, machine?: { name: string; protocol?: boolean }): string {
-  const page = viewport ?? drawingPage(graph);
+  const page = viewport ?? drawingPage(graph, machine);
   const diagram = h(UmlDiagram, { graph, edges: drawEdges(graph) });
   const markup = renderToStaticMarkup(
     h(

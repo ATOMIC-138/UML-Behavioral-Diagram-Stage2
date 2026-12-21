@@ -37,6 +37,7 @@ export interface StateBehaviors {
 export interface InternalTransition {
   id: string;
   triggers?: string[];
+  triggerEvents?: TransitionTrigger[];
   guard?: string;
   effect?: string;
   sourceText?: string;
@@ -84,12 +85,24 @@ export interface TransitionEdge extends TransitionLabelFields {
   waypoints: Point[];
   isUserCreated?: boolean;
   triggers?: string[];
+  triggerEvents?: TransitionTrigger[];
   guard?: string;
   effect?: string;
   sourceText?: string;
   sourceInteractionId?: string;
   protocolContract?: ProtocolTransitionContract;
   labelOffset?: Point;
+}
+
+export type TransitionEventKind = 'call' | 'signal' | 'after' | 'at' | 'when' | 'completion';
+export interface TransitionTrigger {
+  kind: TransitionEventKind;
+  name?: string;
+  expression?: string;
+  unit?: string;
+  arguments?: string[];
+  operationRefId?: string;
+  signalRefId?: string;
 }
 
 export interface ProtocolTransitionContract {
@@ -210,6 +223,7 @@ export interface VisibleEdge extends TransitionLabelFields {
   isRedirected: boolean;
   isUserCreated?: boolean;
   triggers?: string[];
+  triggerEvents?: TransitionTrigger[];
   guard?: string;
   effect?: string;
   sourceText?: string;

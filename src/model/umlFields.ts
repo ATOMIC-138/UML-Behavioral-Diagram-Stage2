@@ -41,6 +41,21 @@ function choice<const T extends string>(value: unknown, options: readonly T[], f
 function transition(raw: RecordValue): Omit<InternalTransition, 'id'> {
   const out: Omit<InternalTransition, 'id'> = {};
   if (raw.triggers !== undefined) out.triggers = strings(raw.triggers, 'triggers');
+  if (raw.triggerEvents !== undefined) {
+    out.triggerEvents = list(raw.triggerEvents, 'triggerEvents').map((item) => {
+      const event = record(item, 'trigger event');
+      const kind = choice(event.kind, ['call', 'signal', 'after', 'at', 'when', 'completion'], 'trigger event kind');
+      const parsed: NonNullable<TransitionEdge['triggerEvents']>[number] = { kind };
+      for (const key of ['name', 'expression', 'unit', 'operationRefId', 'signalRefId'] as const) {
+        if (event[key] !== undefined) {
+          if (typeof event[key] !== 'string') throw Error(`Invalid triggerEvents.${key}`);
+          parsed[key] = event[key] as string;
+        }
+      }
+      if (event.arguments !== undefined) parsed.arguments = strings(event.arguments, 'trigger event arguments');
+      return parsed;
+    });
+  }
   for (const key of ['guard', 'effect', 'sourceText', 'sourceInteractionId'] as const) {
     const value = raw[key];
     if (value === undefined) continue;

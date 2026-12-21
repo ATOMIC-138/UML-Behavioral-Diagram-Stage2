@@ -89,3 +89,20 @@ it('preserves protocol frame mode and its contract independently from executable
     },
   });
 });
+
+it('round-trips same-named call and signal plus time, change and completion event kinds', () => {
+  const events = [
+    { kind: 'call' as const, name: 'ready', arguments: ['x'], operationRefId: 'op-ready' },
+    { kind: 'signal' as const, name: 'ready', arguments: ['x'], signalRefId: 'sig-ready' },
+    { kind: 'after' as const, expression: '5', unit: 's' },
+    { kind: 'at' as const, expression: 'deadline', unit: 'UTC' },
+    { kind: 'when' as const, expression: 'isReady' },
+    { kind: 'completion' as const },
+  ];
+  const doc = b.importExternalGraph({
+    nodes: [{ id: 'from' }, { id: 'to' }],
+    edges: [{ id: 'events', source: 'from', target: 'to', triggerEvents: events }],
+  });
+  const reopened = b.loadSavedDocument(b.exportDocument(doc));
+  expect(reopened.edges[0].triggerEvents).toEqual(events);
+});

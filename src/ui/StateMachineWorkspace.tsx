@@ -546,7 +546,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
         const filename = `${sanitizeDiagramName(docName)}-${suffix}`;
         const { prepareOutputDrawing, printDrawing, viewportBounds } = await import('../editor/diagramOutput');
         const bounds = view ? viewportBounds(view.viewport, view.width, view.height) : undefined;
-        const drawing = prepareOutputDrawing(graph, bounds);
+        const drawing = prepareOutputDrawing(graph, bounds, doc ? { name: docName, protocol: doc.meta?.protocol } : undefined);
         if (action === 'print') {
           await printDrawing(drawing, filename);
           notify('已開啟列印介面。');

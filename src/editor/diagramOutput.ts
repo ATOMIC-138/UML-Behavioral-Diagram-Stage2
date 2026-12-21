@@ -52,8 +52,8 @@ function enclosingBox(a: Box, b: Box): Box {
   };
 }
 
-export function prepareOutputDrawing(graph: VisibleGraph, crop?: Box): OutputDrawing {
-  const parsed = new DOMParser().parseFromString(exportSvg(graph, crop), 'image/svg+xml');
+export function prepareOutputDrawing(graph: VisibleGraph, crop?: Box, machine?: { name: string; protocol?: boolean }): OutputDrawing {
+  const parsed = new DOMParser().parseFromString(exportSvg(graph, crop, machine), 'image/svg+xml');
   const svg = document.importNode(parsed.documentElement, true);
   if (!(svg instanceof SVGSVGElement)) throw new Error('無法產生狀態機輸出圖形。');
 

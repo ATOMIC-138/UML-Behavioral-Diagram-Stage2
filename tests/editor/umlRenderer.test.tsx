@@ -248,6 +248,10 @@ describe('exportSvg', () => {
     const file = exportSvg(backend.projectVisibleGraph(umlDoc()), undefined, { name: 'Order lifecycle', protocol: true });
     expect(file).toContain('data-machine-frame="true"');
     expect(file).toContain('stm Order lifecycle {protocol}');
+    const [pageX, pageY] = /viewBox="(-?[\d.]+) (-?[\d.]+)/.exec(file)!.slice(1).map(Number);
+    const [, frameX, frameY] = /<rect x="(-?[\d.]+)" y="(-?[\d.]+)" width="[\d.]+" height="[\d.]+" fill="none"/.exec(file)!;
+    expect(pageX).toBeLessThan(Number(frameX));
+    expect(pageY).toBeLessThan(Number(frameY));
   });
 
   it('renders protocol postconditions separately from executable transition effects', () => {
@@ -259,6 +263,21 @@ describe('exportSvg', () => {
     };
     const file = exportSvg(backend.projectVisibleGraph(doc));
     expect(file).toContain('writeLog() · open() [isReady] post {isOpen}');
+  });
+
+  it('renders typed call, signal and time triggers while retaining their event types in the graph', () => {
+    const doc = umlDoc();
+    doc.edges[0].triggerEvents = [
+      { kind: 'call', name: 'ready', operationRefId: 'op-ready' },
+      { kind: 'signal', name: 'ready', signalRefId: 'sig-ready' },
+      { kind: 'after', expression: '5', unit: 's' },
+      { kind: 'at', expression: 'deadline', unit: 'UTC' },
+      { kind: 'when', expression: 'isReady' },
+      { kind: 'completion' },
+    ];
+    const file = exportSvg(backend.projectVisibleGraph(doc));
+    expect(file).toContain('call ready, signal ready, after(5 s), at(deadline UTC),');
+    expect(file).toContain('when(isReady), completion');
   });
 
   it('clips an output SVG to the exact viewport in world coordinates using the UML drawing', () => {
@@ -307,6 +326,21 @@ describe('Inspector', () => {
     const html = inspect('edge', 'go');
     for (const value of ['go', 'ready']) expect(html).toContain(`value="${value}"`);
     expect(html).toContain('<textarea rows="2">log</textarea>');
+  });
+
+  it('offers structured typed events and protocol contract fields in the Inspector', () => {
+    const doc = umlDoc();
+    doc.meta = { protocol: true };
+    doc.edges[0].triggerEvents = [{ kind: 'call', name: 'ready', operationRefId: 'op-ready' }];
+    doc.edges[0].protocolContract = { operation: 'open()', precondition: 'isReady', postcondition: 'isOpen' };
+    const html = renderToStaticMarkup(<Inspector
+      doc={doc}
+      selection={{ type: 'edge', id: 'go', waypoint: null }}
+      direction="LR"
+      onChange={() => {}}
+      onToggleCollapse={() => {}}
+    />);
+    for (const text of ['Typed Trigger Events', 'Event kind', 'Protocol Transition Contract', 'isOpen']) expect(html).toContain(text);
   });
 
   it('keeps a state with parallel regions a composite state', () => {

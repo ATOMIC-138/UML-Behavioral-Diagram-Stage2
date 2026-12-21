@@ -167,7 +167,7 @@ export function formatBehaviorLines(behaviors?: StateBehaviors): string[] {
 }
 
 export function formatTransitionLabel(
-  edge: Pick<TransitionEdge, 'label' | 'triggers' | 'guard' | 'effect' | 'sourceText' | 'protocolContract'>,
+  edge: Pick<TransitionEdge, 'label' | 'triggers' | 'triggerEvents' | 'guard' | 'effect' | 'sourceText' | 'protocolContract'>,
   options?: { preferSource?: boolean },
 ): string {
   const preferSource = options?.preferSource ?? true;
@@ -179,7 +179,14 @@ export function formatTransitionLabel(
   if (preferSource && edge.sourceText !== undefined && edge.sourceText !== '') {
     return [edge.sourceText, protocolText].filter(Boolean).join(' · ');
   }
-  const triggerPart = edge.triggers?.filter(Boolean).join(', ') ?? '';
+  const typedTriggers = edge.triggerEvents?.map((event) => {
+    if (event.kind === 'completion') return 'completion';
+    if (event.kind === 'call' || event.kind === 'signal')
+      return `${event.kind} ${event.name ?? ''}${event.arguments?.length ? `(${event.arguments.join(', ')})` : ''}`.trim();
+    const payload = `${event.expression ?? ''}${event.unit ? ` ${event.unit}` : ''}`.trim();
+    return `${event.kind}(${payload})`;
+  });
+  const triggerPart = typedTriggers?.length ? typedTriggers.join(', ') : edge.triggers?.filter(Boolean).join(', ') ?? '';
   const guardPart = edge.guard ? `[${edge.guard}]` : '';
   const effectPart = edge.effect ? `/ ${edge.effect}` : '';
   const composed = [triggerPart, guardPart, effectPart].filter(Boolean).join(' ');
