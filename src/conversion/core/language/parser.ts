@@ -396,6 +396,15 @@ class ProgramParser extends ExpressionParser<ExpressionNode> {
     }
     const typeToken = this.previous();
     if (!this.match(TOKEN_TYPES.colon)) {
+      if (typeToken.lexeme === "terminate" && this.match(TOKEN_TYPES.rightParen)) {
+        const end = this.previous().span;
+        return {
+          kind: "Pseudostate",
+          pseudostateType: typeToken.lexeme,
+          branches: [],
+          span: mergeSpans(pseudoToken.span, end),
+        };
+      }
       this.report("PARSE_EXPECTED_COLON", "Expected ':' after the pseudostate type.", this.peek());
       return null;
     }

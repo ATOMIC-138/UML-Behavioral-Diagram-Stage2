@@ -4,7 +4,7 @@ import type { ExternalEdgeInput, ExternalNodeInput, ExternalRegionInput, Pseudos
 import { canContinue, type Behavior } from './behavior';
 import { interaction, string } from './source';
 
-type NodeKind = 'action' | 'call' | 'initial' | 'complete' | 'terminate' | 'decision' | 'merge' | 'fork' | 'join';
+type NodeKind = 'action' | 'call' | 'initial' | 'complete' | 'terminate' | 'decision' | 'merge' | 'fork' | 'join' | 'pseudostate';
 interface FlowNode {
   id: string;
   kind: NodeKind;
@@ -14,6 +14,7 @@ interface FlowNode {
   reference?: string;
   pre?: string;
   post?: string;
+  pseudostateKind?: PseudostateKind;
 }
 interface FlowRegion extends ExternalRegionInput {
   parentId: string | null;
@@ -38,9 +39,9 @@ export function flowDocument(
     nodes.push({ id, kind, regionId, ...details });
     return id;
   }
-  function region(parentId: string | null, label?: string, role: FlowRegion['role'] = 'composite'): string {
+  function region(parentId: string | null, label?: string, role: FlowRegion['role'] = 'composite', behaviors?: FlowRegion['behaviors']): string {
     const id = `r${regions.length + 1}`;
-    regions.push({ id, label, parentId, role });
+    regions.push({ id, label, parentId, role, ...(behaviors ? { behaviors } : {}), ...(label ? {} : { anonymous: true }) });
     return id;
   }
   function attach(incoming: Exit[], targetId: string, guard?: string) {
@@ -50,7 +51,9 @@ export function flowDocument(
     }
   }
   function visit(node: Behavior, incoming: Exit[], scope: string | null): Exit[] {
-    if (incoming.length === 0) return [];
+    const startsHere = node.kind === 'pseudostate' && node.pseudostateKind === 'initial' ||
+      node.kind === 'sequence' && node.items[0]?.kind === 'pseudostate' && node.items[0].pseudostateKind === 'initial';
+    if (!incoming.length && !startsHere) return [];
     switch (node.kind) {
       case 'continue':
         return incoming;
@@ -59,8 +62,25 @@ export function flowDocument(
         return [];
       case 'sequence':
         return node.items.reduce((exits, item) => visit(item, exits, scope), incoming);
+      case 'pseudostate': {
+        if (!smd) throw new Error(`Explicit ${node.pseudostateKind} pseudostates require a State Machine Diagram target.`);
+        const id = add('pseudostate', scope, { pseudostateKind: node.pseudostateKind });
+        attach(incoming, id);
+        if (node.pseudostateKind === 'terminate') return [];
+        if (node.pseudostateKind === 'choice' || node.pseudostateKind === 'junction') {
+          return node.branches.flatMap((branch) => visit(branch, [{ from: id }], scope));
+        }
+        if (node.pseudostateKind === 'fork') {
+          return node.branches.flatMap((branch) => visit(branch, [{ from: id }], scope));
+        }
+        if (node.branches.length) return visit(node.branches[0], [{ from: id }], scope);
+        return [{ from: id }];
+      }
       case 'region': {
-        const nested = region(scope, node.name || 'Region');
+        const nested = region(scope, node.name, 'composite', {
+          ...(node.defer?.length ? { defer: [...node.defer] } : {}),
+          ...(node.invariant ? { invariant: node.invariant } : {}),
+        });
         return visit(node.body, incoming, nested);
       }
       case 'action':
@@ -121,8 +141,10 @@ export function flowDocument(
     }
   }
 
-  const start = add('initial', null);
-  const exits = visit(body, [{ from: start }], null);
+  const startsWithExplicitInitial = body.kind === 'pseudostate' && body.pseudostateKind === 'initial' ||
+    body.kind === 'sequence' && body.items[0]?.kind === 'pseudostate' && body.items[0].pseudostateKind === 'initial';
+  const start = startsWithExplicitInitial ? undefined : add('initial', null);
+  const exits = visit(body, start ? [{ from: start }] : [], null);
   if (exits.length) attach(exits, add('complete', null));
   const meta = { name: project.name, source: project.source, context: project.context };
   if (smd) {
@@ -143,6 +165,8 @@ export function flowDocument(
           return { ...common, umlKind: 'final' };
         case 'terminate':
           return { ...common, umlKind: 'pseudostate', pseudostateKind: 'terminate' };
+        case 'pseudostate':
+          return { ...common, umlKind: 'pseudostate', pseudostateKind: node.pseudostateKind };
         default:
           return { ...common, umlKind: 'pseudostate', pseudostateKind: pseudo[node.kind] };
       }
@@ -169,9 +193,10 @@ export function flowDocument(
     format: 'activity-diagram-layout',
     version: 2,
     meta,
-    nodes: nodes.map(({ id, kind, label, interaction: name, reference }) => ({
+    nodes: nodes.map(({ id, kind, label, interaction: name, reference, pseudostateKind }) => ({
       id, label, interaction: name, ref: reference,
       type: kind === 'complete' ? 'connector' : kind === 'terminate' ? 'flowFinal' : kind,
+      pseudostateKind,
     })),
     edges: edges.map(({ id, source, target: destination, guard }) => ({ id, from: source, to: destination, guard })),
     regions: regions.map(({ id, label }) => ({

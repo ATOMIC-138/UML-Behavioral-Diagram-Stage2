@@ -1,5 +1,5 @@
 import { DIAGRAM_FORMATS, type DiagramKind, type DiagramProcessAlgebra } from '../shared/diagramContract';
-import { convertSource } from './core/application/workflow';
+import { analyzeSource, convertSource } from './core/application/workflow';
 import type { DiagramType } from './core/shared/types';
 import { readBehavior } from './behavior';
 import { flowDocument } from './flowDocuments';
@@ -52,6 +52,18 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
     const source = project.source.trim();
     const equations = /^\p{L}[\p{L}\p{N}_]*\s*=|^_[\p{L}\p{N}_]*\s*=/u.test(source)
       ? source : `Process = ${source}`;
+    if (allowSame && from === 'state-machine' && to === 'state-machine') {
+      const analysis = analyzeSource(equations);
+      if (!analysis.ast) {
+        const messages = analysis.diagnostics.filter(({ severity }) => severity !== 'information')
+          .map(({ code, message }) => `${code}: ${message}`);
+        throw new Error(`Revised process algebra check passed, but the current preview converter does not support this syntax yet. ${messages.join(' ')}`);
+      }
+      const { name, body, definitions } = readBehavior(analysis.ast);
+      const converted = { ...project, name: project.name || name };
+      const document = flowDocument(converted, body, definitions, 'state-machine');
+      return { kind: to, name: converted.name, file: JSON.stringify({ ...document, format: DIAGRAM_FORMATS[to] }) };
+    }
     const result = convertSource(equations, sourceType, targetType);
     if (result.status !== 'success' || !result.targetAst || result.output === null) {
       const errors = result.diagnostics.filter((diagnostic) => diagnostic.severity !== 'information');
