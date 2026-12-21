@@ -38,25 +38,21 @@ export function measure(model, geometry, view) {
       geometry.set(geometryKey(gate), getGatePosition(box, { side: gate.side, offset }));
     });
   }
-  for (const event of model.messages) {
-    const presentation = visible(model, view, { kind: "message", id: event.id });
-    if (!presentation?.transform) continue;
-    for (const end of ["send", "receive"]) {
-      const t = { kind: "message", id: event.id, end };
-      const p = point(model, t, geometry);
-      if (p) geometry.set(geometryKey(t), presentation.mapPoint(p));
-    }
-  }
 }
 
 export function render(model, view) {
   const { svg, doc, createSvgElement, interactive } = view;
+  // Leave message coordinates local for the other feature renderers.
+  const locate = target => {
+    const p = view.point(target);
+    return p && target.kind === "message" ? visible(model, view, target)?.mapPoint(p) : p;
+  };
   for (const record of model.meta.afo.records) {
     const gate = record.kind === "gate";
     if (!gate && record.kind !== "ordering") continue;
     const [from, to] = record.targets ?? [];
     if (!from || (!gate && !to)) continue;
-    const a = view.point(from), b = view.point(gate ? record : to);
+    const a = locate(from), b = locate(gate ? record : to);
     const presentations = [from, gate ? null : to, record.scope].filter(Boolean)
       .map(t => visible(model, view, t));
     if (!a || !b || presentations.includes(null)) continue;

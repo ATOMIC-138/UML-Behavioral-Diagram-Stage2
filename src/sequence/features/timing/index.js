@@ -1,5 +1,5 @@
 import { newId, registerFeature, resolve, geometryKey } from "../../contracts/foundation.js";
-import { render } from "./render.js";
+import { measure, render } from "./render.js";
 
 import { kinds, isDuration, isConstraint } from "./kinds.js";
 export { kinds, isDuration, isConstraint };
@@ -79,8 +79,9 @@ export function install() {
       }
       validateTiming(model);
     },
-    render(model, view) {
-      render(model, view, timings(model));
-    }
+    measure(model, geometry, view) {
+      measure(model, geometry, view, timings(model));
+    },
+    render
   });
 }

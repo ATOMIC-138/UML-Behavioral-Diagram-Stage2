@@ -23,6 +23,7 @@ function anchor(model, target, view) {
   }
   const style = presentation(chain);
   if (!style) return;
+  if (["execution", "gate"].includes(target.kind) && view.point(target)) return view.point(target);
   const p = localPoint(model, view, row, target);
   return p && style.mapPoint(p);
 }

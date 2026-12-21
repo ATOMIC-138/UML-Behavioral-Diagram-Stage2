@@ -3,11 +3,11 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { makeWindowSpec, resolveWindowModel, restoreViewGeometry } from '../sequence/editor/windowView.js';
 import { makeViewFile, makeViewUrl, newViewToken, readViewFile } from '../sequence/editor/portableView.js';
 import { readProcessAlgebra } from '../conversion/source';
-import { install as installAnnotations } from '../sequence/features/annotations/index.js';
+import { installGroupO, hasGroupO } from '../sequence/features/groupO.js';
 import { attachAnnotations, openAnnotation } from '../sequence/features/annotations/editor.js';
-import { isAnnotation, records, regenerate } from '../sequence/features/annotations/model.js';
+import { regenerate } from '../sequence/features/annotations/model.js';
 import { mountEditor } from '../sequence/editor/svgEditor.js';
-import { install as installOrdering } from '../sequence/features/ordering/index.js';
+import { mountTimingPanel } from '../sequence/features/timing/panel.js';
 import { attachOrdering } from '../sequence/features/ordering/controls.js';
 import { computeInitialLayout } from '../sequence/layout/layoutEngine.js';
 import {
@@ -40,6 +40,8 @@ export interface SequenceWorkspaceProps {
 
 export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWorkspaceProps>(
   function SequenceWorkspace({ isActive = true }, ref) {
+    const timingHost = useRef<HTMLDivElement>(null);
+    const timingRefresh = useRef<(() => void) | null>(null);
     const canvasHostRef = useRef<HTMLDivElement>(null);
     const editorRef = useRef<SequenceEditorHandle | null>(null);
     const currentRawRef = useRef<SequenceRawDiagram | null>(null);
@@ -163,8 +165,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     );
 
     useEffect(() => {
-      const uninstallOrdering = installOrdering();
-      const uninstallAnnotations = installAnnotations();
+      const uninstall = installGroupO();
       openPresetByIndex(0);
       const host = canvasHostRef.current;
       const editor = editorRef.current;
@@ -173,12 +174,25 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
       return () => {
         detachAnnotations?.();
         detachOrdering?.();
-        uninstallAnnotations();
-        uninstallOrdering();
+        uninstall();
         editorRef.current?.destroy();
         editorRef.current = null;
       };
     }, [openPresetByIndex]);
+
+    useEffect(() => {
+      const host = canvasHostRef.current;
+      const editor = editorRef.current;
+      if (!host || !editor || !timingHost.current || modelSummary?.navigationContext) return;
+      const panel = mountTimingPanel(timingHost.current, host, editor);
+      timingRefresh.current = panel.refresh;
+      return () => {
+        timingRefresh.current = null;
+        panel();
+      };
+    }, [openPresetByIndex, modelSummary?.diagramId, modelSummary?.navigationContext]);
+
+    useEffect(() => { timingRefresh.current?.(); }, [modelSummary]);
 
     useEffect(() => { if (!isActive) editorRef.current?.deactivate(); }, [isActive]);
 
@@ -262,7 +276,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     const handleResetLayout = () => {
       if (!editorRef.current) return;
       const current = editorRef.current.getModel();
-      if (records(current).some(isAnnotation) || records(openedModelRef.current ?? {}).some(isAnnotation)) {
+      if (hasGroupO(current) || hasGroupO(openedModelRef.current ?? {})) {
         const fresh = computeInitialLayout(regenerate(current));
         editorRef.current.setModel(fresh);
         setModelSummary(fresh);
@@ -408,6 +422,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           </section>
 
           <div className="side-panel">
+            <div className="panel-card sequence-timing" hidden={Boolean(modelSummary?.navigationContext)} ref={timingHost} />
             {modelSummary?.navigationContext && <section className="panel-card">
               <h2>Interaction context</h2>
               <label><input type="checkbox" checked={modelSummary.navigation?.externalContext !== false}

@@ -94,6 +94,7 @@ export function attachOrdering(host, editor) {
   button(bar, "+ Ordering", () => open("ordering"));
   button(bar, "+ Gate", () => open("gate"));
   function select(event) {
+    if (event.target.closest?.(".dsd-nested-interaction")) return;
     if (!event.target.closest?.("[data-afo-target]")) return;
     const model = editor.getModel();
     const target = selectedTarget(event.target, model);

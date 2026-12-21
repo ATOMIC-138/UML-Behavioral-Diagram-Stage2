@@ -20,11 +20,13 @@ export function mountTimingPanel(host, diagram, editor) {
   const fields = form.elements;
   const remove = form.querySelector('[type="button"]');
   const status = form.querySelector("output");
-  let current;
+  let current, snapshot;
+  const signature = model => JSON.stringify([model.messages.map(m => [m.id, m.interaction]), timings(model)]);
   for (const kind of kinds) fields.kind.add(new Option(kind, kind));
 
   function show(target) {
     const model = editor.getModel();
+    snapshot = signature(model);
     const records = timings(model);
     current = records.find(r => r.kind === target?.kind && r.id === target.id);
     const kind = current?.kind ?? fields.kind.value;
@@ -86,13 +88,18 @@ export function mountTimingPanel(host, diagram, editor) {
     else status.value = "Check references before deleting.";
   };
   function select(event) {
+    if (event.target.closest?.(".dsd-nested-interaction")) return;
     const target = selectedTarget(event.target, editor.getModel());
     if (target && kinds.includes(target.kind)) show(target);
   }
   diagram.addEventListener("click", select);
   show();
-  return () => {
+  const detach = () => {
     diagram.removeEventListener("click", select);
     form.remove();
   };
+  detach.refresh = () => {
+    if (snapshot !== signature(editor.getModel())) show(current);
+  };
+  return detach;
 }

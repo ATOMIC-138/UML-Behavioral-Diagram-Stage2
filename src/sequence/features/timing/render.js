@@ -1,4 +1,4 @@
-import { markTarget, resolve } from "../../contracts/foundation.js";
+import { point, geometryKey, markTarget, resolve } from "../../contracts/foundation.js";
 import { isConstraint } from "./kinds.js";
 
 function label(model, r) {
@@ -15,30 +15,37 @@ function locate(target, view) {
   const p = view.point(target);
   const style = view.presentation(view.hierarchy.messageChain(target.id));
   if (!p || !style) return;
-  let { x, y } = p;
-  const transforms = style.transform.matchAll(/translate\((\S+) (\S+)\) scale\(([^)]+)\)/g);
-  for (const [, dx, dy, scale] of [...transforms].reverse()) {
-    x = Number(dx) + x * scale;
-    y = Number(dy) + y * scale;
-  }
-  return { x, y, opacity: style.opacity };
+  return { ...style.mapPoint(p), opacity: style.opacity };
 }
 
-export function render(model, view, records) {
-  const { svg, elements: { canvas }, doc, createSvgElement, interactive } = view;
+export function measure(model, geometry, view, records) {
+  const local = { ...view, point: t => point(model, t, geometry) };
   const rows = [];
   for (const record of records) {
-    const points = record.targets.map(t => locate(t, view));
+    const points = record.targets.map(t => locate(t, local));
     if (points.some(p => !p)) continue;
     const mid = (points[0].y + points.at(-1).y) / 2;
     rows.push({ record, points, mid });
   }
-  if (!rows.length) return;
+
   rows.sort((a, b) => a.mid - b.mid);
-  const left = canvas.width;
+  const left = view.elements.canvas.width;
   const textX = left + 22 + rows.length * 12;
   let bottom = 20;
-  for (const [i, { record, points, mid }] of rows.entries()) {
+  for (const [i, row] of rows.entries()) {
+    bottom = Math.max(row.mid, bottom + 26);
+    row.x = left + i * 12;
+    row.y = bottom;
+    geometry.set(geometryKey(row.record), { x: textX - 6, y: bottom });
+  }
+  view.elements.timing = { rows, textX, bottom };
+}
+
+export function render(model, view) {
+  const { svg, elements: { canvas, timing }, doc, createSvgElement, interactive } = view;
+  const { rows, textX, bottom } = timing;
+  if (!rows.length) return;
+  for (const { record, points, mid, x, y } of rows) {
     const color = isConstraint(record.kind) ? "#99440b" : "#006865";
     const group = createSvgElement(doc, "g", {
       "data-timing": record.kind, opacity: Math.min(...points.map(p => p.opacity)),
@@ -47,9 +54,6 @@ export function render(model, view, records) {
     if (interactive) markTarget(group, model, { kind: record.kind, id: record.id });
     svg.appendChild(group);
     const add = (tag, attrs) => group.appendChild(createSvgElement(doc, tag, attrs));
-    const x = left + i * 12;
-    const y = Math.max(mid, bottom + 26);
-    bottom = y;
     for (const [j, p] of points.entries()) {
       add("line", { x1: p.x, y1: p.y, x2: x, y2: p.y, stroke: color,
         "stroke-dasharray": "3 5", "pointer-events": "none" });
