@@ -60,3 +60,18 @@ From the repository root, run `npm ci`, `npm test`, `npm run typecheck`, and `np
 ## Handoff status
 
 This audit does not claim the assignment is complete. Explicit pseudostate and region fixtures now begin from PA. Protocol mode, frame and contract fields can be edited and saved, but PA/IUT projection and fresh reprojection after those edits remain unimplemented. The seven instructor scenarios still do not have complete edit/save/reload/fresh-reprojection evidence. Typed events, submachine connection-point usages, source synchronization, and complete state behavior expressions remain open.
+
+## Latest verification and delivery status
+
+| Command | Result |
+|---|---|
+| `npm test` | Pass: 80 files, 891 tests |
+| `npm run typecheck` | Pass |
+| `npm run build` | Pass: Vite transformed 482 modules. Existing bundle-size warning remains (881 kB main chunk). |
+| `git diff --check` | Pass |
+
+The final branch commit is `43ecf903635a71d40e9765d805be079d655f0006`. It is pushed to `origin/task/de-complete-state-machine-diagram`, whose base still matches `upstream/main` at `64cf31911c4b2ee0bedef5bf7ee8a4bfe5368f69`. GitHub CLI is unavailable in this environment, so a PR was not created or checked. Open the PR from [the Fork branch](https://github.com/KyleLee0921/UML-Behavioral-Diagram-Stage2/tree/task/de-complete-state-machine-diagram) using [this compare link](https://github.com/ATOMIC-138/UML-Behavioral-Diagram-Stage2/compare/main...KyleLee0921:task/de-complete-state-machine-diagram?expand=1).
+
+Suggested PR title: `Implement Groups D&E state machine projection and editing support`.
+
+The PR description must state that the current branch is a partial implementation: complete IUT-driven semantic projection, all seven end-to-end edit/save/reload/reprojection acceptance scenarios, and source model synchronization are still open. Do not describe those requirements as passed.
