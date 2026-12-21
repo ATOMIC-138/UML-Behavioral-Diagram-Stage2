@@ -1,4 +1,4 @@
-import { checkProcess, type CheckOptions, type ProcessCheck, type ProcessTarget, type ProcessDefinition } from './processCompatibility';
+import { checkProcess, type CheckOptions, type CompatibilityDiagnostic, type ProcessCheck, type ProcessTarget, type ProcessDefinition } from './processCompatibility';
 import type { SourcePosition, SourceSpan } from './core/shared/types';
 import { parseProcess, type ProcessNode } from './processLanguage';
 import type { DiagramProcessAlgebra } from '../shared/diagramContract';
@@ -83,6 +83,8 @@ function referencedNames(body: string): Set<string> {
 /** Accept both a bare expression and the application's named equation documents.
  * The entry point follows the semantic analyzer: the first equation that no
  * other equation references, or the first equation when every one is referenced.
+ * Other equations that no equation references are checked too. Their problems
+ * are warnings, so an unused support definition never makes the document incompatible.
  */
 export function checkProcessDocument(source: string, target: ProcessTarget, options: CheckOptions = {}): ProcessCheck {
   const headers = findEquationHeaders(source);
@@ -106,14 +108,28 @@ export function checkProcessDocument(source: string, target: ProcessTarget, opti
     }
   }
   const entry = equations.find(e => !referencedByOther.has(e.name)) ?? equations[0];
-  const root = entry.body, offset = entry.start;
-  const maps = options.sourceMap?.map(m => ({ ...m, start: m.start - offset, end: m.end - offset }));
-  const inlineInteractions = options.inlineInteractions?.map(b => ({ start: b.start - offset, end: b.end - offset }));
-  const result = checkProcess(root, target, { ...options, definitions, sourceMap: maps, inlineInteractions });
-  return { ...result, source, ast: result.ast ? shiftNode(source, result.ast, offset) : null,
-    diagnostics: result.diagnostics.map(d => d.path?.length ? d : {
-    ...d, source, span: shiftSpan(source, d.span, offset),
-  }) };
+  const checkEquation = ({ body, start }: { body: string; start: number }) => {
+    const maps = options.sourceMap?.map(m => ({ ...m, start: m.start - start, end: m.end - start }));
+    const inlineInteractions = options.inlineInteractions?.map(b => ({ start: b.start - start, end: b.end - start }));
+    const result = checkProcess(body, target, { ...options, definitions, sourceMap: maps, inlineInteractions });
+    const diagnostics: CompatibilityDiagnostic[] = result.diagnostics.map(d => d.path?.length ? d : {
+      ...d, source, span: shiftSpan(source, d.span, start),
+    });
+    return { result, diagnostics };
+  };
+  const { result, diagnostics } = checkEquation(entry);
+  // Unused equations are reported as warnings: they cannot be displayed from the
+  // entry equation, but a valid support definition must not fail the document.
+  const warnings = equations
+    .filter(e => e !== entry && !referencedByOther.has(e.name))
+    .flatMap(e => checkEquation(e).diagnostics.map(d => ({
+      ...d,
+      severity: 'warning' as const,
+      equation: e.name,
+      message: `${d.message} Equation ${e.name} is not referenced from the entry equation ${entry.name}, so this is reported as a warning.`,
+    })));
+  return { ...result, source, ast: result.ast ? shiftNode(source, result.ast, entry.start) : null,
+    diagnostics: [...diagnostics, ...warnings] };
 }
 
 /** Adapt the optional catalog and source mapping supplied by a diagram model. */
