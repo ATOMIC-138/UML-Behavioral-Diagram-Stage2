@@ -42,6 +42,26 @@ export const UML_THEME = {
   font: "Inter, 'Segoe UI', 'Noto Sans TC', sans-serif",
 } as const;
 
+/** Outer UML state-machine frame, including the optional protocol designation. */
+export function MachineFrame({ graph, name, protocol = false }: { graph: VisibleGraph; name: string; protocol?: boolean }) {
+  const boxes = drawnBoxes(graph);
+  const left = boxes.length ? Math.min(...boxes.map((box) => box.x)) : 0;
+  const top = boxes.length ? Math.min(...boxes.map((box) => box.y)) : 0;
+  const right = boxes.length ? Math.max(...boxes.map((box) => box.x + box.width)) : 120;
+  const bottom = boxes.length ? Math.max(...boxes.map((box) => box.y + box.height)) : 80;
+  const x = left - 24;
+  const y = top - 32;
+  const width = Math.max(120, right - left + 48);
+  const height = Math.max(80, bottom - top + 56);
+  const heading = `stm ${name}${protocol ? ' {protocol}' : ''}`;
+  return (
+    <g data-machine-frame="true" aria-label={heading} pointerEvents="none">
+      <rect x={x} y={y} width={width} height={height} fill="none" stroke={UML_THEME.line} strokeWidth={1.5} />
+      <text x={x + 12} y={y + 19} fill={UML_THEME.ink} fontFamily={UML_THEME.font} fontSize={14} fontWeight={600}>{heading}</text>
+    </g>
+  );
+}
+
 export interface UmlInteraction {
   handlers: CanvasHandlers;
   selectedNodeId?: string;

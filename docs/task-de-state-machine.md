@@ -13,10 +13,10 @@ This document records the starting implementation against `TaskStateMachineDiagr
 | State contents | Entry/do/exit, defer, invariant, compound behaviors, internal transitions | `src/types/graph.ts`, `src/ui/Inspector.tsx`, `src/model/smdAdapter.ts` | Model/editor paths exist; source owner and expression preservation not demonstrated |
 | Submachines | Definition binding, per-use connection-point references, collapse/expand | `src/types/graph.ts`, `src/model/visibleProjection.ts`, `src/ui/StateMachineWorkspace.tsx` | Collapse/expand exists; independent entry/exit bindings per usage are absent from the current `SubmachineReference` contract |
 | Transitions | External/local/internal/self; typed/multiple/completion events; guard/effect/wrappers | `src/types/graph.ts`, `src/ui/InteractionEditor.tsx`, `src/model/transitionLabelFields.ts` | Some structured fields and editor controls exist; complete event-kind model and projection are missing/unverified |
-| Protocol | Protocol mode/frame, operation/pre/postcondition | No dedicated protocol fields or frame implementation found in the inspected graph/editor | Missing |
+| Protocol | Protocol mode/frame, operation/pre/postcondition | `src/types/graph.ts`, `src/ui/StateMachineWorkspace.tsx`, `src/ui/Inspector.tsx`, `src/editor/UmlShapes.tsx`, `src/editor/exportSvg.ts`, `src/model/umlFields.ts` | Partial: machine control/frame/export and separate edge contract fields now exist; PA/model-record projection is not complete |
 | Semantic preservation | IUT and Interaction/Condition/Structure bindings, compound entry, C/© scope | `src/conversion/behavior.ts`, `src/conversion/flowDocuments.ts`, `src/conversion/core/semantic/*` | Existing converter handles a subset; no SMD-specific record-aware projection |
 | Persistence | Edit → save → reopen → fresh projection from updated source | `src/model/serialization.ts`, `src/conversion/source.ts` | JSON persistence exists; graph edits mark source stale, and no reverse semantic update/reprojection path was found |
-| Output | SVG agrees with editor and includes frame | `src/editor/exportSvg.ts`, `src/editor/diagramOutput.ts` | Shared export exists; protocol frame not implemented |
+| Output | SVG agrees with editor and includes frame | `src/editor/DiagramCanvas.tsx`, `src/editor/UmlShapes.tsx`, `src/editor/exportSvg.ts` | The editor and direct SVG export now include the same `stm` frame and protocol designation; print/PDF frame integration needs verification |
 
 ## Seven acceptance scenarios
 
@@ -28,7 +28,7 @@ This document records the starting implementation against `TaskStateMachineDiagr
 | All ten pseudostates | No complete explicit mapping | Yes, symbol and selector paths | No | The graph supports all ten; `readBehavior`/`flowDocument` do not map each explicit SMD pseudo expression |
 | Submachine used twice | Partial | Partial | No | Usage reference is present, but per-use entry/exit bindings are not represented |
 | Typed event labels | No complete mapping | Partial | No | Trigger strings cannot distinguish same-named call/signal with structured arguments and event kind |
-| Protocol contract | No | No | No | Protocol classification, operation contract and frame fields are missing |
+| Protocol contract | No | Partial | No | Direct protocol control, contract editing, independent postcondition persistence and SVG labels exist; PA/IUT projection and reproject-after-edit remain missing |
 
 ## Baseline verification
 
@@ -46,4 +46,4 @@ From the repository root, run `npm ci`, `npm test`, `npm run typecheck`, and `np
 
 ## Handoff status
 
-This audit does not claim the assignment is complete. Explicit pseudostate and region fixtures now begin from PA and are covered by the integration suite, but the seven instructor scenarios still do not have complete edit/save/reload/fresh-reprojection evidence. Protocol contracts and source synchronization remain blocking gaps. Typed events, submachine connection-point usages, protocol contracts and complete state behavior expressions still need implementation and persisted fields.
+This audit does not claim the assignment is complete. Explicit pseudostate and region fixtures now begin from PA. Protocol mode, frame and contract fields can be edited and saved, but PA/IUT projection and fresh reprojection after those edits remain unimplemented. The seven instructor scenarios still do not have complete edit/save/reload/fresh-reprojection evidence. Typed events, submachine connection-point usages, source synchronization, and complete state behavior expressions remain open.

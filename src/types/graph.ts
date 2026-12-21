@@ -88,7 +88,15 @@ export interface TransitionEdge extends TransitionLabelFields {
   effect?: string;
   sourceText?: string;
   sourceInteractionId?: string;
+  protocolContract?: ProtocolTransitionContract;
   labelOffset?: Point;
+}
+
+export interface ProtocolTransitionContract {
+  operationRefId?: string;
+  operation?: string;
+  precondition?: string;
+  postcondition?: string;
 }
 
 export interface RegionNode {
@@ -113,6 +121,7 @@ export interface RegionNode {
 
 export interface StateMachineMeta {
   name?: string;
+  protocol?: boolean;
   savedAt?: string;
   /** Optional original process-algebra source text for future unified PA integration. */
   source?: string;
@@ -205,6 +214,7 @@ export interface VisibleEdge extends TransitionLabelFields {
   effect?: string;
   sourceText?: string;
   sourceInteractionId?: string;
+  protocolContract?: ProtocolTransitionContract;
   labelOffset?: Point;
 }
 

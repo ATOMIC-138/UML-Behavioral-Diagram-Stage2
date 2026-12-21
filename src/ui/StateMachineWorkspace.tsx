@@ -495,7 +495,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
       try {
         const { exportSvg } = await import('../editor/exportSvg');
         const filename = `${sanitizeDiagramName(docName) || SVG_FILE_NAME.replace('.svg', '')}.svg`;
-        downloadFile(filename, exportSvg(graph), 'image/svg+xml;charset=utf-8');
+        downloadFile(filename, exportSvg(graph, undefined, { name: docName, protocol: doc.meta?.protocol }), 'image/svg+xml;charset=utf-8');
         notify(`已匯出 ${filename}。`);
       } catch (error) {
         fail('匯出 SVG', error);
@@ -642,6 +642,8 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
               handlers={labels.canvasHandlers}
               activeRegionId={modification.activeRegionId}
               eligibility={modification.eligibility}
+              machineName={docName}
+              protocol={doc?.meta?.protocol}
             />
             {labels.canvasOverlay}
             {!doc && <p className="canvas-hint">建立新圖、開啟 JSON 或載入範例</p>}
@@ -688,6 +690,18 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
                   onChange={(e) => setDocName(e.target.value)}
                   spellCheck={false}
                   disabled={!doc}
+                />
+              </label>
+              <label className="inline-field">
+                <span>Protocol State Machine</span>
+                <input
+                  type="checkbox"
+                  checked={doc?.meta?.protocol === true}
+                  disabled={!doc}
+                  onChange={(event) => setDoc((current) => current ? {
+                    ...current,
+                    meta: { ...current.meta, name: docName, protocol: event.target.checked, sourceStale: true },
+                  } : current)}
                 />
               </label>
             </section>

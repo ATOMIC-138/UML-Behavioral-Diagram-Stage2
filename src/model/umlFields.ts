@@ -52,6 +52,17 @@ function transition(raw: RecordValue): Omit<InternalTransition, 'id'> {
 export function edgeFields(raw: RecordValue): Partial<TransitionEdge> {
   const out: Partial<TransitionEdge> = transition(raw);
   if (raw.labelOffset !== undefined) out.labelOffset = point(raw.labelOffset, 'labelOffset');
+  if (raw.protocolContract !== undefined) {
+    const contract = record(raw.protocolContract, 'protocolContract');
+    const fields: NonNullable<TransitionEdge['protocolContract']> = {};
+    for (const key of ['operationRefId', 'operation', 'precondition', 'postcondition'] as const) {
+      if (contract[key] !== undefined) {
+        if (typeof contract[key] !== 'string') throw Error(`Invalid protocolContract.${key}`);
+        fields[key] = contract[key] as string;
+      }
+    }
+    out.protocolContract = fields;
+  }
   Object.assign(out, transitionLabelFields(raw));
   return out;
 }

@@ -167,19 +167,23 @@ export function formatBehaviorLines(behaviors?: StateBehaviors): string[] {
 }
 
 export function formatTransitionLabel(
-  edge: Pick<TransitionEdge, 'label' | 'triggers' | 'guard' | 'effect' | 'sourceText'>,
+  edge: Pick<TransitionEdge, 'label' | 'triggers' | 'guard' | 'effect' | 'sourceText' | 'protocolContract'>,
   options?: { preferSource?: boolean },
 ): string {
   const preferSource = options?.preferSource ?? true;
+  const contract = edge.protocolContract;
+  const protocolText = contract
+    ? [contract.operation, contract.precondition ? `[${contract.precondition}]` : undefined,
+      contract.postcondition ? `post {${contract.postcondition}}` : undefined].filter(Boolean).join(' ')
+    : '';
   if (preferSource && edge.sourceText !== undefined && edge.sourceText !== '') {
-    return edge.sourceText;
+    return [edge.sourceText, protocolText].filter(Boolean).join(' · ');
   }
   const triggerPart = edge.triggers?.filter(Boolean).join(', ') ?? '';
   const guardPart = edge.guard ? `[${edge.guard}]` : '';
   const effectPart = edge.effect ? `/ ${edge.effect}` : '';
   const composed = [triggerPart, guardPart, effectPart].filter(Boolean).join(' ');
-  if (composed) return composed;
-  return edge.sourceText ?? edge.label ?? '';
+  return [composed || edge.sourceText || edge.label || '', protocolText].filter(Boolean).join(' · ');
 }
 
 export function formatInternalTransitionLines(internalTransitions?: InternalTransition[]): string[] {

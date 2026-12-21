@@ -264,6 +264,23 @@ function TransitionForm({
         <span>Effect</span>
         <textarea rows={2} value={edge.effect ?? ''} onChange={(event) => set({ effect: event.target.value || undefined })} />
       </label>
+      {doc.meta?.protocol === true && (
+        <fieldset>
+          <legend>Protocol Transition Contract</legend>
+          {(['operation', 'operationRefId', 'precondition', 'postcondition'] as const).map((key) => (
+            <TextField
+              key={key}
+              label={key === 'operationRefId' ? 'Operation reference ID' : key[0].toUpperCase() + key.slice(1)}
+              value={edge.protocolContract?.[key]}
+              onChange={(value) => {
+                const contract = { ...edge.protocolContract, [key]: value };
+                const next = Object.fromEntries(Object.entries(contract).filter(([, item]) => item !== undefined));
+                set({ protocolContract: Object.keys(next).length ? next : undefined });
+              }}
+            />
+          ))}
+        </fieldset>
+      )}
       <TextField label="標籤文字" value={edge.label} onChange={(label) => set({ label })} />
       <p className="hint">填了 Triggers、Guard 或 Effect 時，圖上顯示它們的組合，不顯示標籤文字。</p>
       {edge.sourceText !== undefined && (

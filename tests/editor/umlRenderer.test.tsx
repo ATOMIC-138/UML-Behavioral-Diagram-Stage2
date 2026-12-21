@@ -244,6 +244,23 @@ describe('exportSvg', () => {
     expect(file).not.toContain('\u0001');
   });
 
+  it('exports the state-machine frame and protocol designation with the rendered diagram', () => {
+    const file = exportSvg(backend.projectVisibleGraph(umlDoc()), undefined, { name: 'Order lifecycle', protocol: true });
+    expect(file).toContain('data-machine-frame="true"');
+    expect(file).toContain('stm Order lifecycle {protocol}');
+  });
+
+  it('renders protocol postconditions separately from executable transition effects', () => {
+    const doc = umlDoc();
+    doc.edges[0].effect = 'writeLog()';
+    doc.edges[0].protocolContract = {
+      operation: 'open()', operationRefId: 'op-open',
+      precondition: 'isReady', postcondition: 'isOpen',
+    };
+    const file = exportSvg(backend.projectVisibleGraph(doc));
+    expect(file).toContain('writeLog() · open() [isReady] post {isOpen}');
+  });
+
   it('clips an output SVG to the exact viewport in world coordinates using the UML drawing', () => {
     const viewport = viewportBounds({ x: -190, y: 60, scale: 2 }, 800, 500);
     expect(viewport).toEqual({ x: 95, y: -30, width: 400, height: 250 });

@@ -66,3 +66,26 @@ it('retains legacy ID labels without showing IDs for unnamed UML symbols', () =>
   });
   expect(nodes.map((n) => n.label)).toEqual(['legacy', '', '', 'Complete']);
 });
+
+it('preserves protocol frame mode and its contract independently from executable transition effect', () => {
+  const doc = b.importExternalGraph({
+    meta: { name: 'Access protocol', protocol: true },
+    nodes: [{ id: 'from' }, { id: 'to' }],
+    edges: [{
+      id: 'contract', source: 'from', target: 'to', effect: 'writeLog()',
+      protocolContract: {
+        operation: 'open()', operationRefId: 'op-open',
+        precondition: 'isReady', postcondition: 'isOpen',
+      },
+    }],
+  });
+  const reopened = b.loadSavedDocument(b.exportDocument(doc));
+  expect(reopened.meta).toMatchObject({ name: 'Access protocol', protocol: true });
+  expect(reopened.edges[0]).toMatchObject({
+    effect: 'writeLog()',
+    protocolContract: {
+      operation: 'open()', operationRefId: 'op-open',
+      precondition: 'isReady', postcondition: 'isOpen',
+    },
+  });
+});

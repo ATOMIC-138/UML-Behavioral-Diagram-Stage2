@@ -146,7 +146,8 @@ export function flowDocument(
   const start = startsWithExplicitInitial ? undefined : add('initial', null);
   const exits = visit(body, start ? [{ from: start }] : [], null);
   if (exits.length) attach(exits, add('complete', null));
-  const meta = { name: project.name, source: project.source, context: project.context };
+  const protocol = project.context.protocol === true || project.context.protocolMode === true || project.context.machineKind === 'protocol';
+  const meta = { name: project.name, source: project.source, context: project.context, ...(protocol ? { protocol: true } : {}) };
   if (smd) {
     const nodesWithOutgoingEdges = new Set(edges.map(({ source }) => source));
     const smNodes: ExternalNodeInput[] = nodes.map((node) => {
