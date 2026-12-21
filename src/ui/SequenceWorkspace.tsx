@@ -4,6 +4,8 @@ import { makeWindowSpec, resolveWindowModel, restoreViewGeometry } from '../sequ
 import { makeViewFile, makeViewUrl, newViewToken, readViewFile } from '../sequence/editor/portableView.js';
 import { readProcessAlgebra } from '../conversion/source';
 import { mountEditor } from '../sequence/editor/svgEditor.js';
+import { install as installOrdering } from '../sequence/features/ordering/index.js';
+import { attachOrdering } from '../sequence/features/ordering/controls.js';
 import { computeInitialLayout } from '../sequence/layout/layoutEngine.js';
 import {
   deleteSavedLayout,
@@ -158,8 +160,13 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     );
 
     useEffect(() => {
+      const uninstall = installOrdering();
       openPresetByIndex(0);
+      const detach = canvasHostRef.current && editorRef.current
+        ? attachOrdering(canvasHostRef.current, editorRef.current) : null;
       return () => {
+        detach?.();
+        uninstall();
         editorRef.current?.destroy();
         editorRef.current = null;
       };
