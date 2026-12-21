@@ -142,6 +142,7 @@ export function resolveFragmentOperandsGeometry(frag, messageById) {
  * @param {object} [options]
  * @param {boolean} [options.interactive=false]
  */
+import { annotationBoxes } from "../features/annotations/layout.js";
 import { geometryKey, renderFeatures } from "../contracts/foundation.js";
 
 export function renderSequenceModel(svg, model, options = {}) {
@@ -225,6 +226,8 @@ export function renderSequenceModel(svg, model, options = {}) {
     }
   }
 
+  const annotations = annotationBoxes(model);
+  const legacyNotes = notes.filter(n => !annotations.has(geometryKey({ kind: "annotation", id: n.id })));
   // Compute canvas dimensions
   const maxX = Math.max(
     960,
@@ -232,14 +235,16 @@ export function renderSequenceModel(svg, model, options = {}) {
     ...lifelines.map((l) => l.x + headerWidths.get(l.id) / 2 + 80),
     ...fragments.map((f) => f.x + f.width + 60),
     ...references.map((r) => r.x + r.width + 60),
-    ...notes.map((n) => n.x + n.width + 60)
+    ...Array.from(annotations.values(), b => b.x + b.width + 60),
+    ...legacyNotes.map((n) => n.x + n.width + 60)
   );
   const maxY = Math.max(
     540,
     ...messages.map((m) => m.y + 110),
     ...fragments.map((f) => f.y + f.height + 60),
     ...references.map((r) => r.y + r.height + 60),
-    ...notes.map((n) => n.y + n.height + 60)
+    ...Array.from(annotations.values(), b => b.y + b.height + 60),
+    ...legacyNotes.map((n) => n.y + n.height + 60)
   );
 
   svg.setAttribute("viewBox", `0 0 ${maxX} ${maxY}`);
@@ -506,6 +511,11 @@ export function renderSequenceModel(svg, model, options = {}) {
   }
   svg.appendChild(refLayer);
 
+  if (annotations.size) {
+    elements.annotationLinks = createSvgElement(doc, "g", { "pointer-events": "none" });
+    svg.appendChild(elements.annotationLinks);
+  }
+
   // 5. Messages (all 8 UML 2.5.1 arrow types)
   const msgLayer = createSvgElement(doc, "g", { class: "dsd-layer-messages" });
   for (const msg of messages) {
@@ -550,7 +560,7 @@ export function renderSequenceModel(svg, model, options = {}) {
 
   // 6. UML Notes on top
   const noteLayer = createSvgElement(doc, "g", { class: "dsd-layer-notes" });
-  for (const note of notes) {
+  for (const note of legacyNotes) {
     const view = presentation(hierarchy.chain(note.parentFragmentId));
     if (!view) continue;
     const group = drawNote(noteLayer, note, {

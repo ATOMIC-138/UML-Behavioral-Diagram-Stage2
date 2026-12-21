@@ -3,6 +3,9 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { makeWindowSpec, resolveWindowModel, restoreViewGeometry } from '../sequence/editor/windowView.js';
 import { makeViewFile, makeViewUrl, newViewToken, readViewFile } from '../sequence/editor/portableView.js';
 import { readProcessAlgebra } from '../conversion/source';
+import { install as installAnnotations } from '../sequence/features/annotations/index.js';
+import { attachAnnotations, openAnnotation } from '../sequence/features/annotations/editor.js';
+import { isAnnotation, records, regenerate } from '../sequence/features/annotations/model.js';
 import { mountEditor } from '../sequence/editor/svgEditor.js';
 import { install as installOrdering } from '../sequence/features/ordering/index.js';
 import { attachOrdering } from '../sequence/features/ordering/controls.js';
@@ -160,13 +163,18 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     );
 
     useEffect(() => {
-      const uninstall = installOrdering();
+      const uninstallOrdering = installOrdering();
+      const uninstallAnnotations = installAnnotations();
       openPresetByIndex(0);
-      const detach = canvasHostRef.current && editorRef.current
-        ? attachOrdering(canvasHostRef.current, editorRef.current) : null;
+      const host = canvasHostRef.current;
+      const editor = editorRef.current;
+      const detachOrdering = host && editor && attachOrdering(host, editor);
+      const detachAnnotations = host && editor && attachAnnotations(host, editor);
       return () => {
-        detach?.();
-        uninstall();
+        detachAnnotations?.();
+        detachOrdering?.();
+        uninstallAnnotations();
+        uninstallOrdering();
         editorRef.current?.destroy();
         editorRef.current = null;
       };
@@ -253,6 +261,14 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
 
     const handleResetLayout = () => {
       if (!editorRef.current) return;
+      const current = editorRef.current.getModel();
+      if (records(current).some(isAnnotation) || records(openedModelRef.current ?? {}).some(isAnnotation)) {
+        const fresh = computeInitialLayout(regenerate(current));
+        editorRef.current.setModel(fresh);
+        setModelSummary(fresh);
+        setIsDirty(true);
+        return;
+      }
       if (currentRawRef.current) {
         deleteSavedLayout(currentRawRef.current.diagramId);
         const fresh = computeInitialLayout(currentRawRef.current);
@@ -364,6 +380,9 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
             </button>
             <button type="button" disabled={Boolean(modelSummary?.navigationContext)} onClick={() => editorRef.current?.startDrawMode('ref')}>
               + Ref
+            </button>
+            <button type="button" disabled={Boolean(modelSummary?.navigationContext)} onClick={() => openAnnotation(editorRef.current)}>
+              + Annotation
             </button>
           </div>
 
