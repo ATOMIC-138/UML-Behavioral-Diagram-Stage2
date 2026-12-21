@@ -26,6 +26,7 @@ export type ExtensionPayload =
       expression: ProcessNode;
     }
   | { construct: "pseudostate"; pseudostateType: string; branches: ProcessNode[] }
+  | { construct: "state_behavior"; behaviorKind: "entry" | "do" | "exit"; behavior: ProcessNode; owner: ProcessNode }
   | {
       construct: "combined_fragment";
       operator: string;

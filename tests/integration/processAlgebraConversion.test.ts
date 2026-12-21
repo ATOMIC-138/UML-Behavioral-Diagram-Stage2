@@ -73,6 +73,16 @@ describe('Process Algebra in the unified workspace', () => {
       .toBe(output.regions.find(({ label }) => label === 'Running')?.id);
   });
 
+  it('attaches entry, compound do and exit expressions to the state resolved from their owner process', () => {
+    const source = 'System = entry((i1 >> i2) : i3) . do((i2 >> i1) : i3) . exit(i2 : i3) . i3 . C';
+    const output = backend.loadSavedDocument(generateProcessDiagram({ ...project, source }, 'state-machine').file);
+    const owner = output.nodes.find(({ interaction }) => interaction === 'i3')!;
+    expect(owner).toBeDefined();
+    expect(owner.behaviors).toEqual({ entry: ['i1 >> i2'], do: ['i2 >> i1'], exit: ['i2'] });
+    expect(output.nodes.filter(({ interaction }) => interaction === 'i3')).toHaveLength(1);
+    expect(output.edges.some(({ source, target }) => source === owner.id && target === owner.id)).toBe(false);
+  });
+
   it.each(directions)('reopens native parallel elements from %s to %s exactly once', (from, to) => {
     const conversion = convertDiagram(sourceFor(from), from, to);
     const saved = reopenDocument(conversion);

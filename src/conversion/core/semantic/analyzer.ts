@@ -409,6 +409,19 @@ export function analyzeProgram(program: ProgramNode): SemanticProgram {
           },
           span: node.span,
         };
+      case "StateBehavior":
+        return {
+          kind: "extension",
+          construct: "state_behavior",
+          sourceForm: "SMD",
+          payload: {
+            construct: "state_behavior",
+            behaviorKind: node.behaviorKind,
+            behavior: convertExpression(node.behavior, equationName, continuationResolution),
+            owner: convertExpression(node.owner, equationName, continuationResolution),
+          },
+          span: node.span,
+        };
       case "CombinedFragment":
         return {
           kind: "extension",

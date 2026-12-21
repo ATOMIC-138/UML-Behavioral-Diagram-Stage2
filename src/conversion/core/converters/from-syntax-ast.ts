@@ -76,6 +76,18 @@ function toProcessNode(node: ExpressionNode): ProcessNode {
           branches: node.branches.map(toProcessNode),
         },
       };
+    case "StateBehavior":
+      return {
+        kind: "extension",
+        construct: "state_behavior",
+        sourceForm: "SMD",
+        payload: {
+          construct: "state_behavior",
+          behaviorKind: node.behaviorKind,
+          behavior: toProcessNode(node.behavior),
+          owner: toProcessNode(node.owner),
+        },
+      };
     case "CombinedFragment":
       return {
         kind: "extension",

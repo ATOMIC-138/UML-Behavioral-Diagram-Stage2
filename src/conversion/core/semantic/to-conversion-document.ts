@@ -83,6 +83,8 @@ function toExtensionPayload(
       return { ...payload, expression: toProcessNode(payload.expression) };
     case "pseudostate":
       return { ...payload, branches: payload.branches.map(toProcessNode) };
+    case "state_behavior":
+      return { ...payload, behavior: toProcessNode(payload.behavior), owner: toProcessNode(payload.owner) };
     case "combined_fragment":
       return { ...payload, expression: toProcessNode(payload.expression) };
     case "interrupt_region":

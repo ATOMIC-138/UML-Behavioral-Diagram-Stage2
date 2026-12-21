@@ -1,7 +1,7 @@
 import { openExternalGraph } from '../editor/session';
 import type { DiagramProcessAlgebra } from '../shared/diagramContract';
-import type { ExternalEdgeInput, ExternalNodeInput, ExternalRegionInput, PseudostateKind } from '../types/graph';
-import { canContinue, type Behavior } from './behavior';
+import type { ExternalEdgeInput, ExternalNodeInput, ExternalRegionInput, PseudostateKind, StateBehaviors } from '../types/graph';
+import { behaviorExpression, canContinue, type Behavior } from './behavior';
 import { interaction, string } from './source';
 
 type NodeKind = 'action' | 'call' | 'initial' | 'complete' | 'terminate' | 'decision' | 'merge' | 'fork' | 'join' | 'pseudostate';
@@ -15,6 +15,8 @@ interface FlowNode {
   pre?: string;
   post?: string;
   pseudostateKind?: PseudostateKind;
+  behaviors?: StateBehaviors;
+  ownerPlaceholder?: boolean;
 }
 interface FlowRegion extends ExternalRegionInput {
   parentId: string | null;
@@ -83,6 +85,21 @@ export function flowDocument(
         });
         return visit(node.body, incoming, nested);
       }
+      case 'stateContent': {
+        if (!smd) throw new Error('State behavior content requires a State Machine Diagram target.');
+        const ownerKey = node.owner.kind === 'action' ? node.owner.name : node.owner.kind === 'reference' ? node.owner.target : undefined;
+        if (!ownerKey) throw new Error('State behavior owner must resolve to an interaction or process reference.');
+        let owner = nodes.find((item) => item.kind === 'action' && item.interaction === ownerKey && item.regionId === scope);
+        if (!owner) {
+          const context = interaction(project.context, ownerKey);
+          const id = add('action', scope, { label: context.label ?? ownerKey, interaction: ownerKey, ownerPlaceholder: true });
+          owner = nodes.find((item) => item.id === id)!;
+        }
+        attach(incoming.filter(({ from }) => from !== owner!.id), owner.id);
+        const current = owner.behaviors ?? {};
+        owner.behaviors = { ...current, [node.phase]: [...(current[node.phase] ?? []), behaviorExpression(node.expression)] };
+        return [{ from: owner.id }];
+      }
       case 'action':
       case 'reference': {
         const reference = node.kind === 'reference' ? node.target : undefined;
@@ -95,9 +112,12 @@ export function flowDocument(
           ? (node.metadata?.behavior.name ?? context.label ?? node.target)
           : (target === 'state-machine' ? node.metadata?.behavior.smdName : undefined) ??
             node.metadata?.behavior.name ?? context.label ?? node.name;
-        const id = add(reference ? 'call' : 'action', scope, {
+        const ownerPlaceholder = nodes.find((item) => item.kind === 'action' && item.ownerPlaceholder && item.interaction === key && item.regionId === scope);
+        let id = ownerPlaceholder?.id;
+        if (!id) id = add(reference ? 'call' : 'action', scope, {
           label, interaction: key, reference, pre: node.metadata?.wrapper?.pre, post: node.metadata?.wrapper?.post,
         });
+        else if (ownerPlaceholder) ownerPlaceholder.ownerPlaceholder = false;
         const guard = node.metadata?.condition?.guard ?? string(context.guard);
         let exits = incoming;
         if (smd && guard && incoming.some(({ from }) => nodes.find((item) => item.id === from)?.kind === 'initial')) {
@@ -105,7 +125,7 @@ export function flowDocument(
           attach(exits, choice);
           exits = [{ from: choice }];
         }
-        attach(exits, id, guard);
+        attach(ownerPlaceholder ? exits.filter(({ from }) => from !== id) : exits, id, guard);
         return canContinue(node, definitions) ? [{ from: id }] : [];
       }
       case 'alternative': {
@@ -157,7 +177,7 @@ export function flowDocument(
         case 'action':
         case 'call':
           return {
-            ...common, umlKind: node.reference ? 'submachine' : 'state',
+            ...common, umlKind: node.reference ? 'submachine' : 'state', behaviors: node.behaviors,
             ...(node.reference ? { submachine: { id: node.reference, displayName: node.reference } } : {}),
             // A terminating submachine has no transition on which to show its post.
             ...(post && !nodesWithOutgoingEdges.has(id) ? { behaviors: { exit: [post] } } : {}),
