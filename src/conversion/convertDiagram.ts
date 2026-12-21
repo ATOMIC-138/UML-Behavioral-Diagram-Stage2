@@ -61,7 +61,7 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
       }
       const { name, body, definitions } = readBehavior(analysis.ast);
       const converted = { ...project, name: project.name || name };
-      const document = flowDocument(converted, body, definitions, 'state-machine');
+      const document = flowDocument(converted, body, definitions, 'state-machine', true);
       return { kind: to, name: converted.name, file: JSON.stringify({ ...document, format: DIAGRAM_FORMATS[to] }) };
     }
     const result = convertSource(equations, sourceType, targetType);

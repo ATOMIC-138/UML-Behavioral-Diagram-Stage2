@@ -30,7 +30,7 @@ const pseudo: Record<'initial' | 'decision' | 'merge' | 'fork' | 'join', Pseudos
 };
 
 export function flowDocument(
-  project: DiagramProcessAlgebra, body: Behavior, definitions: ReadonlyMap<string, Behavior>, target: 'state-machine' | 'activity',
+  project: DiagramProcessAlgebra, body: Behavior, definitions: ReadonlyMap<string, Behavior>, target: 'state-machine' | 'activity', directSmdProjection = false,
 ) {
   const smd = target === 'state-machine';
   const nodes: FlowNode[] = [];
@@ -133,6 +133,7 @@ export function flowDocument(
         attach(incoming, head);
         const exits = node.items.flatMap((item) => visit(item, [{ from: head }], scope));
         if (!exits.length) return [];
+        if (smd && directSmdProjection) return exits;
         const end = add('merge', scope);
         attach(exits, end);
         return [{ from: end }];

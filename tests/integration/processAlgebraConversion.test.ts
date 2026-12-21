@@ -83,6 +83,20 @@ describe('Process Algebra in the unified workspace', () => {
     expect(output.edges.some(({ source, target }) => source === owner.id && target === owner.id)).toBe(false);
   });
 
+  it('projects guarded alternatives directly into one shared named destination without a merge placeholder', () => {
+    const source = 'System = (((i1 . C) alt[accepted, retry] (i2 . C)) >> (i3 . C))';
+    const output = backend.loadSavedDocument(generateProcessDiagram({ ...project, source }, 'state-machine').file);
+    const destination = output.nodes.find(({ interaction }) => interaction === 'i3')!;
+    const incoming = output.edges.filter(({ target }) => target === destination.id);
+    const branchStates = ['i1', 'i2'].map((interaction) => output.nodes.find((node) => node.interaction === interaction)!);
+    const branchTransitions = output.edges.filter(({ target }) => branchStates.some((node) => node.id === target));
+    expect(output.nodes.filter(({ interaction }) => interaction === 'i3')).toHaveLength(1);
+    expect(output.nodes.some(({ pseudostateKind }) => pseudostateKind === 'junction')).toBe(false);
+    expect(new Set(incoming.map(({ source }) => source)).size).toBe(2);
+    expect(branchTransitions.map(({ guard }) => guard).sort()).toEqual(['accepted', 'retry']);
+    expect(incoming.every(({ guard }) => guard === undefined)).toBe(true);
+  });
+
   it.each(directions)('reopens native parallel elements from %s to %s exactly once', (from, to) => {
     const conversion = convertDiagram(sourceFor(from), from, to);
     const saved = reopenDocument(conversion);
