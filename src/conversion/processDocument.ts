@@ -1,6 +1,6 @@
 import { checkProcess, type CheckOptions, type ProcessCheck, type ProcessTarget, type ProcessDefinition } from './processCompatibility';
 import type { SourcePosition, SourceSpan } from './core/shared/types';
-import type { ProcessNode } from './processLanguage';
+import { parseProcess, type ProcessNode } from './processLanguage';
 import type { DiagramProcessAlgebra } from '../shared/diagramContract';
 import { lex } from './core/language/lexer';
 
@@ -57,9 +57,22 @@ function findEquationHeaders(source: string): Array<{ name: string; index: numbe
   }
   return headers;
 }
+function collectAstReferences(node: ProcessNode, names: Set<string>): void {
+  if (node.kind === 'ref' && node.reference) names.add(node.reference.text);
+  for (const child of node.children) collectAstReferences(child, names);
+  for (const attr of node.attributes ?? []) {
+    for (const attrBody of attr.bodies) collectAstReferences(attrBody, names);
+  }
+}
+
 /** Names referenced through `ref X` or `behavior[ref X]` in an equation body. */
 function referencedNames(body: string): Set<string> {
   const names = new Set<string>();
+  const parsed = parseProcess(body);
+  if (parsed.ast) {
+    collectAstReferences(parsed.ast, names);
+    return names;
+  }
   const tokens = lex(body, 'activity').tokens;
   tokens.forEach((token, i) => {
     const next = tokens[i + 1];

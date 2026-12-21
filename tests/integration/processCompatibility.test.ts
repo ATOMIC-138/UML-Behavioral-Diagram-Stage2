@@ -117,6 +117,21 @@ describe('revised process language', () => {
     expect(cycle.ast?.span.start).toMatchObject({ line: 1, column: 5 });
   });
 
+  it('collects references from the AST before falling back to lexer tokens', () => {
+    // `ref Main` inside an alt guard must not make Helper appear to reference Main.
+    const guardText = checkProcessDocument('Helper = i1 alt[ref Main, g2] i2\nMain = ref Helper', 'SD');
+    expect(guardText.compatible).toBe(true);
+    expect(guardText.ast?.span.start).toMatchObject({ line: 2, column: 8 });
+    // References inside region attribute bodies still count as references.
+    const inAttribute = checkProcessDocument('Handler = i2\nMain = ([interrupt[e: ref Handler]]: i1)', 'AD');
+    expect(inAttribute.compatible).toBe(true);
+    expect(inAttribute.ast?.span.start).toMatchObject({ line: 2, column: 8 });
+    // A syntactically broken caller falls back to token scanning so it remains the entry.
+    const brokenCaller = checkProcessDocument('Helper = i1\nMain = ref Helper . (', 'SD');
+    expect(brokenCaller.validSyntax).toBe(false);
+    expect(brokenCaller.diagnostics[0].span.start.line).toBe(2);
+  });
+
   it('accepts the corrected expression after a syntax error', () => {
     const broken = checkProcess('i1 seq (i2 par )', 'SD');
     expect(broken).toMatchObject({ source: 'i1 seq (i2 par )', validSyntax: false, compatible: false, ast: null });
