@@ -82,11 +82,15 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
   const authored = records.mode === 'authoredPaths';
   const structure = record(project.context.structureLibrary);
   const lookupStructure = (id: string | undefined, kind: 'operation' | 'signal') => {
-    if (!id || structure.version !== 2) return undefined;
+    if (!id || project.context.structureLibrary === undefined) return undefined;
+    if (structure.version !== 2) throw new Error('Unsupported Structure Library version (expected version 2).');
     const items = kind === 'operation' ? structure.features : structure.definitions;
     if (!Array.isArray(items)) throw new Error('Invalid Structure Library catalog.');
     const declaration = items.map(record).find(item => item.id === id && item.kind === kind);
     if (!declaration) throw new Error(`Unknown ${kind} definition ${id}.`);
+    if (kind === 'operation' && declaration.state === 'proposed') {
+      throw new Error(`Proposed operation definition ${id} is not confirmed.`);
+    }
     return typeof declaration.name === 'string' ? declaration.name : undefined;
   };
   const resolveBindings = (fields: TransitionRecord) => {
@@ -105,6 +109,7 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
   const nodes = new Map<string, ExternalNodeInput>();
   const edges: ExternalEdgeInput[] = [];
   const regions: ExternalRegionInput[] = [];
+  const deferredRegionChecks: Array<{ key: string; regionPath: string; scope: string | null }> = [];
   const bindings: Bindings = { states: {}, edges: {}, regions: {} };
   const protocol = typeof project.context.protocol === 'boolean' ? project.context.protocol : project.context.protocolMode === true || project.context.machineKind === 'protocol';
   const unique = (ids: string[]) => [...new Set(ids)];
@@ -140,7 +145,8 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
     if (fields.compositeRegion) {
       const id = 'region:' + fields.compositeRegion;
       const region = regions.find((item) => item.id === id);
-      if (!region || region.parentId !== scope) throw new Error(`Missing or incompatible composite region ${fields.compositeRegion} for state ${key}.`);
+      if (region && region.parentId !== scope) throw new Error(`Missing or incompatible composite region ${fields.compositeRegion} for state ${key}.`);
+      if (!region) deferredRegionChecks.push({ key, regionPath: fields.compositeRegion, scope });
       bindings.states[id] = key;
       return id;
     }
@@ -322,6 +328,12 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
     if (!starts.every((id) => nodes.get(id)?.pseudostateKind === 'initial')) {
       const start = pseudo('root/initial', null, 'initial');
       connect(start, entry(starts, 'root/start', null), 'link:initial');
+    }
+  }
+  for (const check of deferredRegionChecks) {
+    const region = regions.find((item) => item.id === 'region:' + check.regionPath);
+    if (!region || region.parentId !== check.scope) {
+      throw new Error(`Missing or incompatible composite region ${check.regionPath} for state ${check.key}.`);
     }
   }
   // Keep the original process library and every unrelated context record.

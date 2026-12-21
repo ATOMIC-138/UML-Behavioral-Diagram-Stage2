@@ -6,6 +6,7 @@ import { synchronizeSmdRecords } from '../../src/conversion/smdRecords';
 import { backend } from '../../src/editor/backend';
 import { exportSvg } from '../../src/editor/exportSvg';
 import { formatTransitionLabelLines, getAvailableBehaviorModes } from '../../src/model/interactionLabel';
+import { collectBehaviorEvidence } from '../../src/ui/mns/behaviorEvidence';
 import { createState, createTransition, createVertex, deleteElement, updateEdge, updateNode } from '../../src/editor/editorActions';
 import type { DiagramProcessAlgebra } from '../../src/shared/diagramContract';
 import type { StateMachineDocument } from '../../src/types/graph';
@@ -301,5 +302,94 @@ describe('SMD record-backed projection', () => {
     expect(regenerated.nodes.some(({ id }) => id === pseudo.id)).toBe(false);
     expect(regenerated.edges.some(({ id }) => id === transition.id)).toBe(false);
     expect(regenerated.edges.some(({ id }) => id === loop.id)).toBe(true);
+  });
+
+  it('rejects proposed operations and non-v2 Structure Libraries when resolving SMD references', () => {
+    const p = structuredClone(project);
+    p.source = 'System = i1 >> C';
+    p.context.structureLibrary = {
+      version: 2,
+      definitions: [{ id: 'sig-1', kind: 'signal', name: 'tick' }],
+      features: [{ id: 'op-proposed', kind: 'operation', name: 'tick', state: 'proposed' }],
+    };
+    (p.context.interactions as any).i1 = { operationRefId: 'op-proposed' };
+    expect(() => generate(p)).toThrow(/Proposed operation definition op-proposed is not confirmed/);
+
+    p.context.structureLibrary = { version: 1, definitions: [], features: [] };
+    expect(() => generate(p)).toThrow(/Unsupported Structure Library version/);
+  });
+
+  it('resolves forward-referenced compositeRegion across alternative branches', () => {
+    const p: DiagramProcessAlgebra = {
+      name: 'Forward region',
+      source: 'System = (i1 . C) alt (["Running"]: i2 . C)',
+      context: {
+        interactions: { i1: 'restart', i2: 'work' },
+        smdRecords: {
+          version: 1,
+          states: {
+            running: { label: 'Running', compositeRegion: 'root/1' },
+            active: { label: 'Active' },
+          },
+          usages: {
+            i1: { state: 'running', kind: 'local' },
+            i2: { state: 'active' },
+          },
+        },
+      },
+    };
+    const doc = generate(p);
+    const region = doc.regions.find(({ label }) => label === 'Running')!;
+    const localEdge = doc.edges.find(({ sourceInteractionId }) => sourceInteractionId === 'i1')!;
+    expect(localEdge.source).toBe(region.id);
+    expect(localEdge.transitionKind).toBe('local');
+  });
+
+  it('preserves semantics through authored topology edits and clears defer/invariant/protocol fields cleanly', () => {
+    const p = structuredClone(project);
+    p.source = 'System = do((ref Work >> i2) : i1) >> i1 >> i3 . C';
+    p.context.protocol = true;
+    p.context.definitions = { Work: { kind: 'SMD', source: 'i3 . C' } };
+    const records = p.context.smdRecords as any;
+    records.states.a.behaviors = { defer: ['retry'], invariant: 'x > 0' };
+    records.states.b = { label: 'Sub', umlKind: 'submachine', submachine: { id: 'Work', entryPointBindings: { in: 'p1' }, exitPointBindings: { out: 'p2' } } };
+    records.usages.i1.transition = {
+      transitionKind: 'external',
+      triggerEvents: [{ kind: 'call', name: 'run', operationRefId: 'op-run' }],
+      protocolContract: { operation: 'run', precondition: 'ready', postcondition: 'done' },
+      effect: 'doRun()',
+    };
+    const doc = generate(p);
+    const stateA = doc.nodes.find(({ id }) => id === 'state:a')!;
+    const edge1 = doc.edges.find(({ sourceInteractionId }) => sourceInteractionId === 'i1')!;
+
+    // Clear defer, invariant, and protocolContract postcondition
+    const edited = updateEdge(
+      updateNode(doc, stateA.id, { behaviors: { ...stateA.behaviors, defer: undefined, invariant: undefined } }, 'LR'),
+      edge1.id,
+      { protocolContract: { ...edge1.protocolContract, postcondition: undefined } },
+    );
+    const { fresh: cleared } = roundTrip(doc, edited);
+    expect(cleared.nodes.find(({ id }) => id === stateA.id)?.behaviors?.defer).toBeUndefined();
+    expect(cleared.nodes.find(({ id }) => id === stateA.id)?.behaviors?.invariant).toBeUndefined();
+    expect(cleared.nodes.find(({ id }) => id === stateA.id)?.behaviors?.processReferences?.do).toEqual(['Work']);
+    expect(cleared.edges.find(({ id }) => id === edge1.id)?.protocolContract).toEqual({ operation: 'run', precondition: 'ready' });
+
+    // Create a new state -> enters authoredPaths while retaining processReferences and contracts
+    const created = createState(cleared, { x: 800, y: 400 });
+    const { reopened, fresh: authored } = roundTrip(cleared, created.doc);
+    expect(authored.nodes.find(({ id }) => id === stateA.id)?.behaviors?.processReferences?.do).toEqual(['Work']);
+    expect(authored.edges.find(({ id }) => id === edge1.id)?.protocolContract).toEqual({ operation: 'run', precondition: 'ready' });
+    expect(() => convertDiagram(readProcessAlgebra('Edited', reopened.meta)!, 'state-machine', 'sequence')).toThrow(/behavioral PA/);
+
+    // Cross-group behaviorEvidence compatibility (M/N/S reads SMD interaction library)
+    const evidence = collectBehaviorEvidence({
+      'state-machine': {
+        importJsonText() {},
+        fitToView() {},
+        getProcessAlgebra: () => readProcessAlgebra('SMD', reopened.meta),
+      },
+    });
+    expect(evidence.some((item) => item.workspace === 'state-machine' && item.interactionId === 'i1')).toBe(true);
   });
 });

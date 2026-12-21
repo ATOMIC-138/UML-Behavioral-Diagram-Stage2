@@ -248,7 +248,8 @@ function Separators({ graph }: UmlDiagramProps) {
 /** Hover text: which states the transition joins, and the label it is drawn with. */
 function edgeTitle(edge: VisibleEdge): string {
   const label = formatTransitionLabel(edge);
-  return `${edge.originalSource} → ${edge.originalTarget}${label ? `：${label}` : ''}`;
+  const kind = edge.transitionKind === 'local' ? ' [local]' : '';
+  return `${edge.originalSource} → ${edge.originalTarget}${kind}${label ? `：${label}` : ''}`;
 }
 
 function Edges({ edges, interaction }: UmlDiagramProps) {
@@ -260,6 +261,7 @@ function Edges({ edges, interaction }: UmlDiagramProps) {
         key={edge.id}
         className={classes('edge', selected && 'selected', edge.isRedirected && 'redirected')}
         data-edge-id={edge.id}
+        data-transition-kind={edge.transitionKind ?? 'external'}
         onPointerDown={interaction && ((event) => interaction.handlers.onEdgePointerDown(event, edge))}
         onDoubleClick={interaction && ((event) => interaction.handlers.onEdgeDoubleClick(event, edge))}
         onContextMenu={interaction && ((event) => interaction.handlers.onEdgeContextMenu?.(event, edge))}
@@ -385,6 +387,20 @@ function VertexSymbol({ node, hitArea }: { node: VisibleNode; hitArea: boolean }
           {hit}
         </>
       );
+    case 'submachine': {
+      const ix = x + width - 26;
+      const iy = y + height - 13;
+      return (
+        <>
+          <rect {...hollow} x={x} y={y} width={width} height={height} rx={cornerRadius(node)} />
+          <g data-submachine-icon="true" pointerEvents="none">
+            <rect x={ix} y={iy} width={8} height={6} rx={2} fill={UML_THEME.surface} stroke={UML_THEME.line} strokeWidth={1.1} />
+            <rect x={ix + 12} y={iy} width={8} height={6} rx={2} fill={UML_THEME.surface} stroke={UML_THEME.line} strokeWidth={1.1} />
+            <line x1={ix + 8} y1={iy + 3} x2={ix + 12} y2={iy + 3} stroke={UML_THEME.line} strokeWidth={1.1} />
+          </g>
+        </>
+      );
+    }
     default:
       return <rect {...hollow} x={x} y={y} width={width} height={height} rx={cornerRadius(node)} />;
   }

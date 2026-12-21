@@ -1,7 +1,8 @@
 /** Property editor for the selected vertex, transition or region. Edits apply as you type. */
-import { useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { addOrthogonalRegion, updateEdge, updateNode, updateRegion, type ElementKind } from '../editor/editorActions';
 import type { Selection } from '../editor/useDiagramInteraction';
+import { listDeclaredOperations, listDeclaredSignals, useOptionalStructure } from './mns/structureContext';
 import type {
   InternalTransition,
   LayoutDirection,
@@ -27,12 +28,13 @@ export interface InspectorProps {
   onOpenSubmachine?: (id: string) => void;
 }
 
-function TextField(props: { label: string; value: string | undefined; onChange: (value: string | undefined) => void }) {
+function TextField(props: { label: string; value: string | undefined; list?: string; onChange: (value: string | undefined) => void }) {
   return (
     <label className="field">
       <span>{props.label}</span>
       <input
         type="text"
+        list={props.list}
         value={props.value ?? ''}
         onChange={(event) => props.onChange(event.target.value || undefined)}
       />
@@ -51,14 +53,26 @@ function ListField(props: {
   onChange: (value: string[] | undefined) => void;
 }) {
   const lines = props.separator === '\n';
-  const [draft, setDraft] = useState(() => props.value?.join(lines ? '\n' : ', ') ?? '');
-  const edit = (text: string) => {
-    setDraft(text);
+  const format = (items: string[] | undefined) => items?.join(lines ? '\n' : ', ') ?? '';
+  const parse = (text: string) => {
     const items = text
       .split(props.separator)
       .map((item) => item.trim())
       .filter(Boolean);
-    props.onChange(items.length > 0 ? items : undefined);
+    return items.length > 0 ? items : undefined;
+  };
+  const [draft, setDraft] = useState(() => format(props.value));
+  const canonical = format(props.value);
+  const lastCanonical = useRef(canonical);
+  if (canonical !== lastCanonical.current) {
+    lastCanonical.current = canonical;
+    if (format(parse(draft)) !== canonical) setDraft(canonical);
+  }
+  const edit = (text: string) => {
+    setDraft(text);
+    const items = parse(text);
+    lastCanonical.current = format(items);
+    props.onChange(items);
   };
   return (
     <label className="field">
@@ -118,11 +132,31 @@ function ConnectionPointBindings(props: {
   );
 }
 
-function TriggerEventFields(props: { value: TransitionTrigger[] | undefined; onChange: (value: TransitionTrigger[] | undefined) => void }) {
+function TriggerEventFields(props: {
+  value: TransitionTrigger[] | undefined;
+  opListId?: string;
+  sigListId?: string;
+  onChange: (value: TransitionTrigger[] | undefined) => void;
+}) {
   const events = props.value ?? [];
   const kinds: TransitionEventKind[] = ['call', 'signal', 'after', 'at', 'when', 'completion'];
   const update = (index: number, patch: Partial<TransitionTrigger>) => {
     const next = events.map((event, i) => i === index ? { ...event, ...patch } : event);
+    props.onChange(next.length ? next : undefined);
+  };
+  const changeKind = (index: number, kind: TransitionEventKind) => {
+    const current = events[index];
+    const nextEvent: TransitionTrigger = { kind };
+    if (kind === 'call' || kind === 'signal') {
+      if (current.name !== undefined) nextEvent.name = current.name;
+      if (current.arguments !== undefined) nextEvent.arguments = current.arguments;
+      if (kind === 'call' && current.operationRefId !== undefined) nextEvent.operationRefId = current.operationRefId;
+      if (kind === 'signal' && current.signalRefId !== undefined) nextEvent.signalRefId = current.signalRefId;
+    } else if (kind !== 'completion') {
+      if (current.expression !== undefined) nextEvent.expression = current.expression;
+      if ((kind === 'after' || kind === 'at') && current.unit !== undefined) nextEvent.unit = current.unit;
+    }
+    const next = events.map((event, i) => i === index ? nextEvent : event);
     props.onChange(next.length ? next : undefined);
   };
   return (
@@ -130,14 +164,18 @@ function TriggerEventFields(props: { value: TransitionTrigger[] | undefined; onC
       <legend>Typed Trigger Events</legend>
       {events.map((event, index) => (
         <div className="behavior-edit-form" key={`${event.kind}-${index}`}>
-          <label className="field"><span>Event kind</span><select value={event.kind} onChange={(e) => update(index, { kind: e.target.value as TransitionEventKind })}>
+          <label className="field"><span>Event kind</span><select value={event.kind} onChange={(e) => changeKind(index, e.target.value as TransitionEventKind)}>
             {kinds.map((kind) => <option key={kind} value={kind}>{kind}</option>)}
           </select></label>
           {(event.kind === 'call' || event.kind === 'signal') ? <>
             <TextField label="Name" value={event.name} onChange={(name) => update(index, { name })} />
             <TextField label="Arguments (comma-separated)" value={event.arguments?.join(', ')} onChange={(value) => update(index, { arguments: value?.split(',').map((part) => part.trim()).filter(Boolean) })} />
-            <TextField label="Operation reference ID" value={event.operationRefId} onChange={(operationRefId) => update(index, { operationRefId })} />
-            <TextField label="Signal reference ID" value={event.signalRefId} onChange={(signalRefId) => update(index, { signalRefId })} />
+            {event.kind === 'call' && (
+              <TextField label="Operation reference ID" list={props.opListId} value={event.operationRefId} onChange={(operationRefId) => update(index, { operationRefId })} />
+            )}
+            {event.kind === 'signal' && (
+              <TextField label="Signal reference ID" list={props.sigListId} value={event.signalRefId} onChange={(signalRefId) => update(index, { signalRefId })} />
+            )}
           </> : event.kind !== 'completion' ? <>
             <TextField label="Expression" value={event.expression} onChange={(expression) => update(index, { expression })} />
             {(event.kind === 'after' || event.kind === 'at') && <TextField label="Unit" value={event.unit} onChange={(unit) => update(index, { unit })} />}
@@ -335,12 +373,27 @@ function TransitionForm({
   onDelete,
 }: InspectorProps & { doc: StateMachineDocument; edge: TransitionEdge }) {
   const set = (patch: Parameters<typeof updateEdge>[2]) => onChange(updateEdge(doc, edge.id, patch));
+  const structure = useOptionalStructure();
+  const opListId = useId();
+  const sigListId = useId();
+  const declaredOps = useMemo(() => listDeclaredOperations(structure?.lib ?? null), [structure?.lib]);
+  const declaredSignals = useMemo(() => listDeclaredSignals(structure?.lib ?? null), [structure?.lib]);
   return (
     <>
       <h2>轉移屬性</h2>
       <p className="hint">
         {edge.source} → {edge.target}
       </p>
+      {declaredOps.length > 0 && (
+        <datalist id={opListId}>
+          {declaredOps.map((op) => <option key={op.id} value={op.id}>{op.signature}</option>)}
+        </datalist>
+      )}
+      {declaredSignals.length > 0 && (
+        <datalist id={sigListId}>
+          {declaredSignals.map((sig) => <option key={sig.id} value={sig.id}>{sig.name}</option>)}
+        </datalist>
+      )}
       <label className="field">
         <span>Transition kind</span>
         <select value={edge.transitionKind ?? 'external'} onChange={(event) => set({ transitionKind: event.target.value as 'external' | 'local' })}>
@@ -354,7 +407,12 @@ function TransitionForm({
         value={edge.triggers}
         onChange={(triggers) => set({ triggers })}
       />
-      <TriggerEventFields value={edge.triggerEvents} onChange={(triggerEvents) => set({ triggerEvents })} />
+      <TriggerEventFields
+        value={edge.triggerEvents}
+        opListId={declaredOps.length > 0 ? opListId : undefined}
+        sigListId={declaredSignals.length > 0 ? sigListId : undefined}
+        onChange={(triggerEvents) => set({ triggerEvents })}
+      />
       <TextField label="Guard" value={edge.guard} onChange={(guard) => set({ guard })} />
       <label className="field">
         <span>Effect</span>
@@ -367,6 +425,7 @@ function TransitionForm({
             <TextField
               key={key}
               label={key === 'operationRefId' ? 'Operation reference ID' : key[0].toUpperCase() + key.slice(1)}
+              list={key === 'operationRefId' && declaredOps.length > 0 ? opListId : undefined}
               value={edge.protocolContract?.[key]}
               onChange={(value) => {
                 const contract = { ...edge.protocolContract, [key]: value };

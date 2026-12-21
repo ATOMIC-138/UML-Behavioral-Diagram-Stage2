@@ -4,6 +4,7 @@ import { formatProcessDiagnostic, type CheckOptions, type ProcessCheck, type Pro
 import { generateProcessDiagram } from '../conversion/convertDiagram';
 import type { ConvertibleDiagramKind, DiagramConversion } from '../conversion/convertDiagram';
 import type { DiagramProcessAlgebra } from '../shared/diagramContract';
+import { useOptionalStructure } from './mns/structureContext';
 
 const kinds: Record<Exclude<ProcessTarget, 'IOD'>, ConvertibleDiagramKind> = {
   SD: 'sequence', SMD: 'state-machine', AD: 'activity',
@@ -21,7 +22,20 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated }: {
   const [definition, setDefinition] = useState('');
   const [contextText, setContextText] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
+  const structure = useOptionalStructure();
   useEffect(() => { setTarget(initialTarget); setResult(null); setDefinition(''); }, [initialTarget]);
+  function attachStructureLibrary() {
+    if (!structure?.lib) return;
+    try {
+      const base = contextText.trim() ? JSON.parse(contextText) : (project?.context ?? {});
+      if (!base || typeof base !== 'object' || Array.isArray(base)) throw new Error('Check context must be a JSON object.');
+      setContextText(JSON.stringify({ ...base, structureLibrary: structure.lib }, null, 2));
+      setResult(null);
+      setNotice('Attached the active v2 Structure Library to the check context.');
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : String(e));
+    }
+  }
   const options = (): CheckOptions => {
     if (contextText.trim()) {
       const value = JSON.parse(contextText) as CheckOptions;
@@ -93,6 +107,9 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated }: {
             placeholder={'{"definitions":{"ChargeCard":{"kind":"interaction","source":"i1"}}}'}
             onChange={e => { setContextText(e.target.value); setResult(null); setNotice(''); }} />
         </label>
+        <button type="button" disabled={structure?.lib?.version !== 2} onClick={attachStructureLibrary}>
+          Attach active Structure Library
+        </button>
       </details>
       {notice && <p role="status">{notice}</p>}
       {result && <div aria-live="polite">

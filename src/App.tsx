@@ -280,15 +280,6 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         </div>
       )}
 
-      {processTargets[activeTab] && <ProcessInspector
-        initialTarget={processTargets[activeTab]!}
-        loadCurrent={() => workspaces[activeTab].current?.getProcessAlgebra?.()}
-        onGenerated={result => {
-          const fallback = openConversionPreview(result);
-          setPreviewLink(fallback);
-          if (!fallback) showNotice('Opened the generated diagram preview.');
-        }}
-      />}
       <StructureProvider
         structureRef={structureRef}
         onNavigateDiagram={(kind: DiagramKind) => {
@@ -299,6 +290,15 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         }}
         readEvidence={() => collectBehaviorEvidence({'state-machine': smRef.current, sequence: seqRef.current, activity: actRef.current})}
       >
+        {processTargets[activeTab] && <ProcessInspector
+          initialTarget={processTargets[activeTab]!}
+          loadCurrent={() => workspaces[activeTab].current?.getProcessAlgebra?.()}
+          onGenerated={result => {
+            const fallback = openConversionPreview(result);
+            setPreviewLink(fallback);
+            if (!fallback) showNotice('Opened the generated diagram preview.');
+          }}
+        />}
         <div className="workspace-slot" hidden={activeTab !== 'state-machine'}>
           <StateMachineWorkspace ref={smRef} isActive={activeTab === 'state-machine'} />
         </div>

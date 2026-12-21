@@ -435,3 +435,26 @@ describe('DiagnosticsPanel', () => {
     );
   });
 });
+
+describe('D&E visual markers and typed Inspector controls', () => {
+  it('marks transition kind, renders submachine icon, and isolates call/signal ref inputs', () => {
+    const doc = umlDoc();
+    doc.edges[0].transitionKind = 'local';
+    doc.edges[0].triggerEvents = [{ kind: 'call', name: 'tick', operationRefId: 'op-1' }];
+    const svg = draw(doc);
+    expect(svg).toContain('data-transition-kind="local"');
+    expect(svg).toContain('data-submachine-icon="true"');
+
+    const inspectorHtml = renderToStaticMarkup(
+      <Inspector
+        doc={doc}
+        selection={{ type: 'edge', id: 'go', waypoint: null }}
+        direction="LR"
+        onChange={() => {}}
+        onToggleCollapse={() => {}}
+      />,
+    );
+    expect(inspectorHtml).toContain('Operation reference ID');
+    expect(inspectorHtml).not.toContain('Signal reference ID');
+  });
+});

@@ -15,7 +15,7 @@ The records contain no drawing coordinates or explicit edge endpoints. In ordina
 | `smdRecords.usages` | SMD-specific usage adapter keyed by action identifier or exact occurrence path (e.g. `root/0/1`). Each record has a state ID, optional interaction/condition ID, transition kind and occurrence-local transition fields. The target comes from the entry of the remaining PA, not a stored graph edge. Path override wins over action-wide default. |
 | `smdRecords.conditions` | Optional guard definitions referenced by usage condition ID. Inline PA guard takes precedence, then condition guard, then interaction guard. |
 | `smdRecords.completionState` | Optional named terminal continuation state; absent means one inferred final at enclosing process completion. |
-| `context.structureLibrary` | Optional existing version-2 Structure Library; the adapter validates operation and signal IDs against the appropriate shared record kind. This does not finalize a cross-group API. |
+| `context.structureLibrary` | Optional existing version-2 Structure Library; the adapter validates operation and signal IDs against the appropriate shared record kind, rejects unconfirmed `state: "proposed"` operations, and rejects unsupported library versions when resolving references. `ProcessInspector` can attach the live BDD Structure Library via **Attach active Structure Library**, and the Inspector provides `<datalist>` suggestions for declared operations and signals. This does not finalize a cross-group API. |
 | `context.definitions` | Shared SMD definitions are opened by ID; bindings on each usage are independent. |
 | `smdRecords.regions` | Optional region-level fields indexed by PA path. `completionState` can designate a regional final distinct from terminate. |
 | `TransitionEdge.transitionKind` | External or local. Internal transitions belong to the state/composite compartment, not arrow edges. |
@@ -34,14 +34,15 @@ The scenarios in `tests/integration/smdRecordProjection.test.ts` use PA and reco
 | Instructor scenario | Evidence | Remaining qualification |
 |---|---|---|
 | Shared destination | Independent guarded transitions converge on one named state; rename, save/open and fresh projection verified in browser | Formal cross-group IUT adapter agreement |
-| State contents | Entry/do/exit, defer, invariant, internal compartment and stable behavior IDs; compound do label edit preserves references | Independent Process Library navigation not exhaustively verified |
-| Three transition kinds | External self, internal and nested local transition; local effect, collapse and fresh projection; direct arrow creation/reconnection and self-loop tests | No claim that every graphical routing gesture is covered by browser tests |
-| Ten pseudostates | Explicit kinds, regional final, terminate, fork/join bars, nested history defaults and boundary points; source reprojection | Full live visual acceptance of all ten is not automated |
-| Submachine used twice | Shared SMD definition, independent point bindings, edit one usage, preserve sibling, open definition by ID in browser | External naming/definition API agreement |
-| Typed event labels | Same-name call/signal, timed/change/multiple events, else/completion, representation modes, typed shared Structure IDs | Full live gesture coverage not exhaustive |
-| Protocol contract | Separate operation/pre/post/effect, postcondition edit, SVG export and fresh projection in browser | Arbitrary protocol behavior synthesis is outside structural editing |
+| State contents | Entry/do/exit, defer, invariant, internal compartment and stable behavior IDs; compound do label edit preserves references (`task-de-full-acceptance.mjs` [1]) | Independent Process Library navigation not exhaustively verified |
+| Three transition kinds | External self, internal and nested local transition; `data-transition-kind` marker, local effect, collapse/expand hierarchy and fresh projection (`task-de-full-acceptance.mjs` [2]); direct state/transition/self-loop/delete tests ([7]) | No claim that every graphical routing gesture is covered by browser tests |
+| Ten pseudostates | Explicit kinds rendered in live DOM and exported SVG (`task-de-full-acceptance.mjs` [3]); nested history defaults and boundary port placement ([4]); regional final, terminate, fork/join bars; source reprojection | Full live visual aesthetic review remains manual |
+| Submachine used twice | Shared SMD definition, UML submachine icon (`data-submachine-icon`), independent point bindings, edit one usage, preserve sibling, open definition by ID in browser (`task-de-records.mjs`, `task-de-full-acceptance.mjs` [5]) | External naming/definition API agreement |
+| Typed event labels | Same-name call/signal, timed/change/multiple events, else/completion, behavior display mode switching (`signature`/`paRef`/`paExpression`), event-kind field cleanup, typed shared Structure IDs (`task-de-full-acceptance.mjs` [6]) | Full live gesture coverage not exhaustive |
+| Protocol contract | Separate operation/pre/post/effect, postcondition edit, SVG export and fresh projection in browser (`task-de-records.mjs`) | Arbitrary protocol behavior synthesis is outside structural editing |
+| Live Structure Library handoff | `ProcessInspector` attaches active v2 BDD Structure Library ([8]); `Inspector` suggests declared ops/signals via `<datalist>`; `smdRecords` rejects `proposed` operations and non-v2 catalogs; `collectBehaviorEvidence` reads SMD interactions | Formal cross-group IUT contract remains open |
 
-The implementation has local evidence for all seven scenario families, including direct creation and deletion. It has not been independently accepted by the professor, and the official cross-group IUT/Condition/Structure API is not finalized in the tested upstream. The structural editing representation is not a general reverse compiler for executable behavioral PA. These qualifications remain even when the regression suite passes.
+The implementation has local evidence for all seven scenario families, including direct creation, self-loop, and deletion. It has not been independently accepted by the professor, the original `TaskStateMachineDiagram--DE.docx` file was not present in the handoff environment for a fresh line-by-line re-audit, and the official cross-group IUT/Condition/Structure API is not finalized in the tested upstream. The structural editing representation is not a general reverse compiler for executable behavioral PA. These qualifications remain even when the regression suite passes.
 
 ## Reproduction
 
@@ -50,12 +51,18 @@ The implementation has local evidence for all seven scenario families, including
 3. Expand **Model records, definitions and IOD boundaries**; paste only the fixture's `context` JSON object into Model/check context (not the whole file). Click **Generate preview**.
 4. In the new tab, select Review and rename it in the Inspector. The two guarded transitions target the same state. Click **Save JSON**; use Smart Open to reopen the saved document.
 5. Expand Process Algebra in that tab, click **Load current diagram** and then **Generate preview**. The newly laid-out diagram retains the edited state name; original saved geometry is not needed.
-6. Run `npm test`, `npm run typecheck`, and `npm run build`. For the actual browser path, install playwright-core without changing project dependencies (e.g. `npm install --no-save --package-lock=false playwright-core`), then run `node tests/browser/task-de-records.mjs` with Chrome installed (set `CHROME_PATH` if required).
+6. Run `npm test`, `npm run typecheck`, and `npm run build`. For the actual browser suites, install playwright-core without changing project dependencies (e.g. `npm install --no-save --package-lock=false playwright-core`), then run `node tests/browser/task-de-records.mjs` and `node tests/browser/task-de-full-acceptance.mjs` with Chrome installed (set `CHROME_PATH` if required).
 
 ## Latest verification
 
-- Base: upstream `64cf31911c4b2ee0bedef5bf7ee8a4bfe5368f69`; prior D&E branch head `41f89576d6e230e3eebf3ac395b6f72c63488391`.
-- `npm test`: 81 files, **905 tests passed** (14 record-projection tests).
-- `npm run build`: passed including TypeScript typecheck; existing Vite chunk-size advisory remains.
-- Browser acceptance: **4 workflows passed** — record-backed edit/save/Smart Open/fresh projection; directly create a state and arrow and regenerate; shared submachine binding edit, preserve sibling and navigate definition; typed event and protocol contract edit, SVG export and fresh projection.
+- Base: upstream `64cf31911c4b2ee0bedef5bf7ee8a4bfe5368f69`; prior D&E branch head `c479312eca6c06c949d8be205ee06d7260936d43`.
+- `npm test`: 81 files, **909 tests passed** (17 record-projection tests, 30 renderer/Inspector tests).
+- `npm run typecheck` and `npm run build`: passed; existing Vite chunk-size advisory remains.
+- Browser acceptance: **12 workflows passed** — 4 in `tests/browser/task-de-records.mjs` and 8 in `tests/browser/task-de-full-acceptance.mjs`.
+- Fixes in this update:
+  - Reject unconfirmed `state: "proposed"` operations and unsupported Structure Library versions in `src/conversion/smdRecords.ts`.
+  - Allow forward-referenced `compositeRegion` across alternative/sibling branches by validating region scope after `build()`.
+  - Move `ProcessInspector` inside `StructureProvider` in `src/App.tsx` and add explicit **Attach active Structure Library** button in `src/ui/ProcessInspector.tsx`.
+  - Add optional declared operation/signal `<datalist>` suggestions, isolate `call` vs `signal` reference inputs, clean stale event fields on kind switch, and sync `ListField` on external edits in `src/ui/Inspector.tsx`.
+  - Add `data-transition-kind` attribute, `[local]` hover label, and UML submachine icon (`data-submachine-icon`) in `src/editor/UmlShapes.tsx`.
 - No direct modification of upstream/main is part of this branch update. The professor's review/merge is a separate step.
