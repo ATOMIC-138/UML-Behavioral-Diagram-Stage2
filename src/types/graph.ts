@@ -47,6 +47,9 @@ export interface InternalTransition {
 export interface SubmachineReference {
   id: string;
   displayName?: string;
+  /** Per-usage mapping: local connection-point reference ID -> definition point ID. */
+  entryPointBindings?: Record<string, string>;
+  exitPointBindings?: Record<string, string>;
 }
 
 export type RegionRole = 'composite' | 'orthogonal-region';

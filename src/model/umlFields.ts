@@ -134,6 +134,17 @@ export function nodeFields(raw: RecordValue): Partial<StateNode> {
       if (typeof s.displayName !== 'string') throw Error('Invalid submachine.displayName');
       out.submachine.displayName = s.displayName;
     }
+    for (const key of ['entryPointBindings', 'exitPointBindings'] as const) {
+      if (s[key] === undefined) continue;
+      const bindings = record(s[key], `submachine.${key}`);
+      const parsed: Record<string, string> = {};
+      for (const [localId, targetId] of Object.entries(bindings)) {
+        id(localId, `submachine.${key} local ID`);
+        if (typeof targetId !== 'string' || !targetId.trim()) throw Error(`Invalid submachine.${key} target ID`);
+        parsed[localId] = targetId;
+      }
+      out.submachine[key] = parsed;
+    }
   }
   if (raw.interaction !== undefined) {
     if (typeof raw.interaction !== 'string') throw Error('Invalid interaction');

@@ -106,3 +106,23 @@ it('round-trips same-named call and signal plus time, change and completion even
   const reopened = b.loadSavedDocument(b.exportDocument(doc));
   expect(reopened.edges[0].triggerEvents).toEqual(events);
 });
+
+it('keeps connection-point bindings independent for two usages of one submachine definition', () => {
+  const doc = b.importExternalGraph({
+    nodes: [
+      { id: 'use-a', umlKind: 'submachine', submachine: { id: 'Shared', entryPointBindings: { localA: 'entryOne' }, exitPointBindings: { localAOut: 'exitOne' } } },
+      { id: 'use-b', umlKind: 'submachine', submachine: { id: 'Shared', entryPointBindings: { localB: 'entryTwo' }, exitPointBindings: { localBOut: 'exitTwo' } } },
+    ],
+    edges: [],
+  });
+  const edited = b.updateNodeProperties(doc, 'use-a', {
+    submachine: { ...doc.nodes[0].submachine!, entryPointBindings: { localA: 'entryThree' } },
+  });
+  expect(edited.nodes.find(({ id }) => id === 'use-a')?.submachine?.entryPointBindings).toEqual({ localA: 'entryThree' });
+  expect(edited.nodes.find(({ id }) => id === 'use-b')?.submachine?.entryPointBindings).toEqual({ localB: 'entryTwo' });
+  const reopened = b.loadSavedDocument(b.exportDocument(edited));
+  expect(reopened.nodes.map(({ submachine }) => submachine)).toEqual([
+    { id: 'Shared', entryPointBindings: { localA: 'entryThree' }, exitPointBindings: { localAOut: 'exitOne' } },
+    { id: 'Shared', entryPointBindings: { localB: 'entryTwo' }, exitPointBindings: { localBOut: 'exitTwo' } },
+  ]);
+});

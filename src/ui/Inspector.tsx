@@ -84,6 +84,39 @@ function Hidden(props: { checked: boolean | undefined; onChange: (value: true | 
   );
 }
 
+function ConnectionPointBindings(props: {
+  label: string;
+  value: Record<string, string> | undefined;
+  onChange: (value: Record<string, string> | undefined) => void;
+}) {
+  const [localId, setLocalId] = useState('');
+  const [definitionId, setDefinitionId] = useState('');
+  const bindings = props.value ?? {};
+  const write = (next: Record<string, string>) => props.onChange(Object.keys(next).length ? next : undefined);
+  return (
+    <fieldset>
+      <legend>{props.label}</legend>
+      {Object.entries(bindings).map(([local, target]) => (
+        <div className="field" key={local}>
+          <span>{local} → {target}</span>
+          <button type="button" onClick={() => {
+            const next = { ...bindings };
+            delete next[local];
+            write(next);
+          }}>Remove binding</button>
+        </div>
+      ))}
+      <label className="field"><span>Usage point ID</span><input value={localId} onChange={(event) => setLocalId(event.target.value)} /></label>
+      <label className="field"><span>Definition point ID</span><input value={definitionId} onChange={(event) => setDefinitionId(event.target.value)} /></label>
+      <button type="button" disabled={!localId.trim() || !definitionId.trim()} onClick={() => {
+        write({ ...bindings, [localId.trim()]: definitionId.trim() });
+        setLocalId('');
+        setDefinitionId('');
+      }}>Bind connection point</button>
+    </fieldset>
+  );
+}
+
 function TriggerEventFields(props: { value: TransitionTrigger[] | undefined; onChange: (value: TransitionTrigger[] | undefined) => void }) {
   const events = props.value ?? [];
   const kinds: TransitionEventKind[] = ['call', 'signal', 'after', 'at', 'when', 'completion'];
@@ -256,6 +289,16 @@ function VertexForm({
             label="參照 ID"
             value={node.submachine?.id}
             onChange={(id) => set({ submachine: { ...node.submachine, id: id ?? `${node.id}-ref` } })}
+          />
+          <ConnectionPointBindings
+            label="Entry point bindings"
+            value={node.submachine?.entryPointBindings}
+            onChange={(entryPointBindings) => set({ submachine: { ...node.submachine!, entryPointBindings } })}
+          />
+          <ConnectionPointBindings
+            label="Exit point bindings"
+            value={node.submachine?.exitPointBindings}
+            onChange={(exitPointBindings) => set({ submachine: { ...node.submachine!, exitPointBindings } })}
           />
         </>
       )}
