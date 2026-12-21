@@ -78,6 +78,8 @@ export interface StateNode {
   submachine?: SubmachineReference;
   internalTransitions?: InternalTransition[];
   anonymous?: boolean;
+  /** Optional UML composite indicator (⊕) shown on a compact state when requested. */
+  showCompositeIndicator?: boolean;
   /** Optional process-algebra interaction identifier (Stage 2 shared contract). */
   interaction?: string;
 }
@@ -164,7 +166,7 @@ export interface StateMachineDocument {
 export interface ExternalNodeInput
   extends Pick<
     StateNode,
-    'umlKind' | 'pseudostateKind' | 'behaviors' | 'submachine' | 'internalTransitions' | 'anonymous' | 'interaction'
+    'umlKind' | 'pseudostateKind' | 'behaviors' | 'submachine' | 'internalTransitions' | 'anonymous' | 'showCompositeIndicator' | 'interaction'
   > {
   id: string;
   label?: string;
@@ -215,6 +217,7 @@ export interface VisibleNode {
   submachine?: SubmachineReference;
   internalTransitions?: InternalTransition[];
   anonymous?: boolean;
+  showCompositeIndicator?: boolean;
 }
 
 export interface VisibleEdge extends TransitionLabelFields {

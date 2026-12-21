@@ -457,4 +457,25 @@ describe('D&E visual markers and typed Inspector controls', () => {
     expect(inspectorHtml).toContain('Operation reference ID');
     expect(inspectorHtml).not.toContain('Signal reference ID');
   });
+
+  it('renders optional composite indicator and open buttons for process behavior references', () => {
+    const doc = umlDoc();
+    doc.nodes[0].showCompositeIndicator = true;
+    doc.nodes[0].behaviors = { ...doc.nodes[0].behaviors, do: ['Short'], processReferences: { do: ['Work'] } };
+    const svg = draw(doc);
+    expect(svg).toContain('data-composite-indicator="true"');
+
+    const inspectorHtml = renderToStaticMarkup(
+      <Inspector
+        doc={doc}
+        selection={{ type: 'node', id: 'busy' }}
+        direction="LR"
+        onChange={() => {}}
+        onToggleCollapse={() => {}}
+        onOpenSubmachine={() => {}}
+      />,
+    );
+    expect(inspectorHtml).toContain('顯示複合狀態指標 (⊕)');
+    expect(inspectorHtml).toContain('Open do definition: Work');
+  });
 });

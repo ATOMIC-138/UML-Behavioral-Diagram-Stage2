@@ -7,7 +7,7 @@ import { analyzeSource } from './core/application/workflow';
 import { checkProcessDocument, diagramCheckOptions } from './processDocument';
 import { record } from './source';
 
-export type StateRecord = Pick<ExternalNodeInput, 'label' | 'umlKind' | 'pseudostateKind' | 'behaviors' | 'submachine' | 'internalTransitions' | 'anonymous' | 'interaction'> & { compositeRegion?: string; elementId?: string; owner?: string; regionRole?: ExternalRegionInput['role'] };
+export type StateRecord = Pick<ExternalNodeInput, 'label' | 'umlKind' | 'pseudostateKind' | 'behaviors' | 'submachine' | 'internalTransitions' | 'anonymous' | 'showCompositeIndicator' | 'interaction'> & { compositeRegion?: string; elementId?: string; owner?: string; regionRole?: ExternalRegionInput['role'] };
 export type TransitionRecord = Pick<TransitionEdge, 'label' | 'triggers' | 'triggerEvents' | 'guard' | 'effect' | 'sourceText' | 'sourceInteractionId' | 'interaction' | 'protocolContract' | 'transitionKind'>;
 export interface UsageRecord {
   state: string;
@@ -51,7 +51,7 @@ function readRecords(context: Record<string, unknown>): SmdRecords | undefined {
   return r as unknown as SmdRecords;
 }
 
-const stateFields = ['label', 'umlKind', 'pseudostateKind', 'behaviors', 'submachine', 'internalTransitions', 'anonymous', 'interaction'] as const;
+const stateFields = ['label', 'umlKind', 'pseudostateKind', 'behaviors', 'submachine', 'internalTransitions', 'anonymous', 'showCompositeIndicator', 'interaction'] as const;
 const edgeFields = ['label', 'triggers', 'triggerEvents', 'guard', 'effect', 'sourceText', 'sourceInteractionId', 'interaction', 'protocolContract', 'transitionKind'] as const;
 const regionFields = ['label', 'behaviors', 'internalTransitions', 'anonymous', 'role'] as const;
 
@@ -280,8 +280,20 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
         node.items.forEach((item, i) => {
           const branchPath = path + '/' + i;
           const lane = 'region:' + branchPath + '/lane';
-          regions.push({ id: lane, parentId: composite, role: 'orthogonal-region', label: 'Branch ' + (i + 1), ...own(records!.regions, branchPath + '/lane') });
+          const laneRecord = own(records!.regions, branchPath + '/lane');
+          regions.push({ id: lane, parentId: composite, role: 'orthogonal-region', label: 'Branch ' + (i + 1), ...laneRecord });
           bindings.regions[lane] = branchPath + '/lane';
+          if (laneRecord?.completionState) {
+            const final = state(laneRecord.completionState, lane);
+            if (nodes.get(final)?.umlKind !== 'final') throw new Error('Regional completion must reference a final state.');
+            const branch = build(item, branchPath, lane, [final]);
+            if (!branch.every((child) => nodes.get(child)?.pseudostateKind === 'initial')) {
+              const initial = pseudo(branchPath + '/initial', lane, 'initial');
+              connect(initial, entry(branch, branchPath + '/entry', lane), 'link:' + branchPath + '/initial');
+            }
+            connect(lane, join, 'link:' + branchPath + '/completion');
+            return;
+          }
           const branch = build(item, branchPath, lane, [join]);
           unique(branch).forEach((target, j) => connect(fork, target, 'link:' + path + '/fork/' + i + '/' + j));
         });

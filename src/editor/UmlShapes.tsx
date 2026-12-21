@@ -402,7 +402,24 @@ function VertexSymbol({ node, hitArea }: { node: VisibleNode; hitArea: boolean }
       );
     }
     default:
-      return <rect {...hollow} x={x} y={y} width={width} height={height} rx={cornerRadius(node)} />;
+      return (
+        <>
+          <rect {...hollow} x={x} y={y} width={width} height={height} rx={cornerRadius(node)} />
+          {node.showCompositeIndicator && (
+            <text
+              data-composite-indicator="true"
+              x={x + width - 10}
+              y={y + height - 6}
+              textAnchor="middle"
+              fontSize={12}
+              fill={UML_THEME.regionText}
+              pointerEvents="none"
+            >
+              ⊕
+            </text>
+          )}
+        </>
+      );
   }
 }
 

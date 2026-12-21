@@ -42,7 +42,7 @@ The scenarios in `tests/integration/smdRecordProjection.test.ts` use PA and reco
 | Protocol contract | Separate operation/pre/post/effect, postcondition edit, SVG export and fresh projection in browser (`task-de-records.mjs`) | Arbitrary protocol behavior synthesis is outside structural editing |
 | Live Structure Library handoff | `ProcessInspector` attaches active v2 BDD Structure Library ([8]); `Inspector` suggests declared ops/signals via `<datalist>`; `smdRecords` rejects `proposed` operations and non-v2 catalogs; `collectBehaviorEvidence` reads SMD interactions | Formal cross-group IUT contract remains open |
 
-The implementation has local evidence for all seven scenario families, including direct creation, self-loop, and deletion. It has not been independently accepted by the professor, the original `TaskStateMachineDiagram--DE.docx` file was not present in the handoff environment for a fresh line-by-line re-audit, and the official cross-group IUT/Condition/Structure API is not finalized in the tested upstream. The structural editing representation is not a general reverse compiler for executable behavioral PA. These qualifications remain even when the regression suite passes.
+The implementation has local evidence for all seven scenario families, including direct creation, self-loop, and deletion, and has been audited line-by-line against all 8 pages of the assigned `Task: Generate and Edit Complete State Machine Diagrams` specification. It has not been independently accepted by the professor, and the official cross-group IUT/Condition/Structure API is not finalized in the tested upstream. The structural editing representation is not a general reverse compiler for executable behavioral PA. These qualifications remain even when the regression suite passes.
 
 ## Reproduction
 
@@ -55,11 +55,17 @@ The implementation has local evidence for all seven scenario families, including
 
 ## Latest verification
 
-- Base: upstream `64cf31911c4b2ee0bedef5bf7ee8a4bfe5368f69`; prior D&E branch head `c479312eca6c06c949d8be205ee06d7260936d43`.
-- `npm test`: 81 files, **909 tests passed** (17 record-projection tests, 30 renderer/Inspector tests).
+- Base: upstream `64cf31911c4b2ee0bedef5bf7ee8a4bfe5368f69`; prior D&E commits `c479312` and `767ffe2`.
+- `npm test`: 81 files, **911 tests passed** (18 record-projection tests, 31 renderer/Inspector tests, 4 reference-window integration tests).
 - `npm run typecheck` and `npm run build`: passed; existing Vite chunk-size advisory remains.
-- Browser acceptance: **12 workflows passed** — 4 in `tests/browser/task-de-records.mjs` and 8 in `tests/browser/task-de-full-acceptance.mjs`.
-- Fixes in this update:
+- Browser acceptance: **12 workflows passed** — 4 in `tests/browser/task-de-records.mjs` and 8 in `tests/browser/task-de-full-acceptance.mjs` (covering ⊕ indicator, opening `do` process definition, `update(x, y)` balanced trigger splitting, all 10 pseudostates, history/ports, collapse/expand, submachine icon, display modes, event-kind cleanup, manual create/self-loop/delete, and live Structure Library attachment).
+- Fixes added after auditing the 8-page official specification:
+  - Add **Open `<phase>` definition** buttons in `Inspector.tsx` for referenced `entry`/`do`/`exit` process definitions (p. 4).
+  - Preserve parenthesized parameter lists like `update(x, y)` as single triggers and arguments via balanced comma splitting in `Inspector.tsx` (p. 5).
+  - Support optional `showCompositeIndicator` (`⊕`) on compact states across model, serialization, Inspector, and SVG renderer (p. 4).
+  - Support per-lane `completionState` (regional initial/final vertices distinct from `terminate`) inside `parallel` orthogonal regions in `src/conversion/smdRecords.ts` (p. 2).
+  - Replace the naive `split('>>')` adapter in `src/editor/sequenceReferenceGraph.ts` with AST traversal from the shared `analyzeSource` PA parser (p. 8 Appendix).
+- Earlier hardening in `767ffe2`:
   - Reject unconfirmed `state: "proposed"` operations and unsupported Structure Library versions in `src/conversion/smdRecords.ts`.
   - Allow forward-referenced `compositeRegion` across alternative/sibling branches by validating region scope after `build()`.
   - Move `ProcessInspector` inside `StructureProvider` in `src/App.tsx` and add explicit **Attach active Structure Library** button in `src/ui/ProcessInspector.tsx`.

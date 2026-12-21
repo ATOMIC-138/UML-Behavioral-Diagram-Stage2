@@ -46,6 +46,28 @@ function TextField(props: { label: string; value: string | undefined; list?: str
  * Several values in one box, one per line or comma separated. The box keeps what
  * was typed, so a half-finished line is not tidied away while typing.
  */
+/** Split comma-separated lists while preserving parenthesized parameter lists like update(x, y). */
+function splitBalanced(text: string, separator: '\n' | ','): string[] {
+  if (separator === '\n') return text.split('\n').map((item) => item.trim()).filter(Boolean);
+  const items: string[] = [];
+  let current = '';
+  let depth = 0;
+  for (const ch of text) {
+    if (ch === '(' || ch === '[' || ch === '{') depth++;
+    else if ((ch === ')' || ch === ']' || ch === '}') && depth > 0) depth--;
+    if (ch === ',' && depth === 0) {
+      const trimmed = current.trim();
+      if (trimmed) items.push(trimmed);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  const tail = current.trim();
+  if (tail) items.push(tail);
+  return items;
+}
+
 function ListField(props: {
   label: string;
   value: string[] | undefined;
@@ -55,10 +77,7 @@ function ListField(props: {
   const lines = props.separator === '\n';
   const format = (items: string[] | undefined) => items?.join(lines ? '\n' : ', ') ?? '';
   const parse = (text: string) => {
-    const items = text
-      .split(props.separator)
-      .map((item) => item.trim())
-      .filter(Boolean);
+    const items = splitBalanced(text, props.separator);
     return items.length > 0 ? items : undefined;
   };
   const [draft, setDraft] = useState(() => format(props.value));
@@ -169,7 +188,10 @@ function TriggerEventFields(props: {
           </select></label>
           {(event.kind === 'call' || event.kind === 'signal') ? <>
             <TextField label="Name" value={event.name} onChange={(name) => update(index, { name })} />
-            <TextField label="Arguments (comma-separated)" value={event.arguments?.join(', ')} onChange={(value) => update(index, { arguments: value?.split(',').map((part) => part.trim()).filter(Boolean) })} />
+            <TextField label="Arguments (comma-separated)" value={event.arguments?.join(', ')} onChange={(value) => {
+              const args = value ? splitBalanced(value, ',') : [];
+              update(index, { arguments: args.length ? args : undefined });
+            }} />
             {event.kind === 'call' && (
               <TextField label="Operation reference ID" list={props.opListId} value={event.operationRefId} onChange={(operationRefId) => update(index, { operationRefId })} />
             )}
@@ -207,6 +229,7 @@ const BEHAVIOR_LISTS = [
 function BehaviorFields(props: {
   value: StateBehaviors | undefined;
   onChange: (value: StateBehaviors | undefined) => void;
+  onOpenReference?: (id: string) => void;
 }) {
   const set = (changes: StateBehaviors) => {
     const next = Object.fromEntries(
@@ -229,9 +252,17 @@ function BehaviorFields(props: {
       <TextField label="invariant" value={props.value?.invariant} onChange={(invariant) => set({ invariant })} />
       <details>
         <summary>Process definition references</summary>
-        {(['entry', 'do', 'exit'] as const).map(phase =>
-          <ListField key={phase} label={phase + ' process IDs'} separator={'\n'} value={props.value?.processReferences?.[phase]}
-            onChange={items => set({ processReferences: { ...props.value?.processReferences, [phase]: items ?? [] } })} />)}
+        {(['entry', 'do', 'exit'] as const).map(phase => (
+          <div key={phase}>
+            <ListField label={phase + ' process IDs'} separator={'\n'} value={props.value?.processReferences?.[phase]}
+              onChange={items => set({ processReferences: { ...props.value?.processReferences, [phase]: items ?? [] } })} />
+            {props.onOpenReference && (props.value?.processReferences?.[phase] ?? []).map(refId => (
+              <button key={refId} type="button" onClick={() => props.onOpenReference!(refId)}>
+                Open {phase} definition: {refId}
+              </button>
+            ))}
+          </div>
+        ))}
       </details>
     </fieldset>
   );
@@ -322,6 +353,16 @@ function VertexForm({
       </label>
       <TextField label="名稱" value={node.label} onChange={(label) => set({ label })} />
       <Hidden checked={node.anonymous} onChange={(anonymous) => set({ anonymous })} />
+      {choice === 'state' && (
+        <label className="field-check">
+          <input
+            type="checkbox"
+            checked={node.showCompositeIndicator ?? false}
+            onChange={(event) => set({ showCompositeIndicator: event.target.checked || undefined })}
+          />
+          顯示複合狀態指標 (⊕)
+        </label>
+      )}
       {choice === 'submachine' && (
         <>
           <TextField
@@ -353,7 +394,7 @@ function VertexForm({
       )}
       {(choice === 'state' || choice === 'submachine') && (
         <>
-          <BehaviorFields value={node.behaviors} onChange={(behaviors) => set({ behaviors })} />
+          <BehaviorFields value={node.behaviors} onChange={(behaviors) => set({ behaviors })} onOpenReference={onOpenSubmachine} />
           <InternalTransitionFields
             doc={doc}
             value={node.internalTransitions}
@@ -456,6 +497,7 @@ function RegionForm({
   onChange,
   onToggleCollapse,
   onDelete,
+  onOpenSubmachine,
 }: InspectorProps & { doc: StateMachineDocument; region: RegionNode }) {
   const set = (patch: Parameters<typeof updateRegion>[2]) => onChange(updateRegion(doc, region.id, patch));
   const orthogonal = region.role === 'orthogonal-region';
@@ -487,7 +529,7 @@ function RegionForm({
               </button>
             )}
           </div>
-          <BehaviorFields value={region.behaviors} onChange={(behaviors) => set({ behaviors })} />
+          <BehaviorFields value={region.behaviors} onChange={(behaviors) => set({ behaviors })} onOpenReference={onOpenSubmachine} />
           <InternalTransitionFields
             doc={doc}
             value={region.internalTransitions}

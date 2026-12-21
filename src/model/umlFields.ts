@@ -153,6 +153,10 @@ export function nodeFields(raw: RecordValue): Partial<StateNode> {
       out.submachine[key] = parsed;
     }
   }
+  if (raw.showCompositeIndicator !== undefined) {
+    if (typeof raw.showCompositeIndicator !== 'boolean') throw Error('Invalid showCompositeIndicator');
+    out.showCompositeIndicator = raw.showCompositeIndicator;
+  }
   if (raw.interaction !== undefined) {
     if (typeof raw.interaction !== 'string') throw Error('Invalid interaction');
     out.interaction = raw.interaction;

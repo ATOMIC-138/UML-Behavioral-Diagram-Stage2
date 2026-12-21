@@ -92,10 +92,21 @@ try {
 
     await tab.locator('[data-node-id="state:a"]').click();
     await tab.getByRole('complementary', { name: '屬性' }).getByLabel('do（每行一項）').fill('Short work label');
+    // Verify optional composite-state indicator (⊕) on compact state and open do definition button
+    await tab.getByRole('complementary', { name: '屬性' }).getByLabel('顯示複合狀態指標 (⊕)').check();
+    await tab.locator('[data-node-id="state:a"] [data-composite-indicator="true"]').waitFor();
+    await tab.getByRole('complementary', { name: '屬性' }).locator('details').filter({ hasText: 'Process definition references' }).locator('summary').click();
+    const [doDefTab] = await Promise.all([
+      tab.context().waitForEvent('page'),
+      tab.getByRole('complementary', { name: '屬性' }).getByRole('button', { name: 'Open do definition: Work' }).click(),
+    ]);
+    await doDefTab.locator('.workspace-slot:not([hidden]) .diagram-canvas').waitFor();
+    await doDefTab.close();
     const { doc } = await saveJsonFrom(tab);
+    assert.equal(doc.nodes.find((n) => n.id === 'state:a').showCompositeIndicator, true);
     assert.deepEqual(doc.nodes.find((n) => n.id === 'state:a').behaviors.processReferences.do, ['Work']);
     assert.deepEqual(doc.nodes.find((n) => n.id === 'state:a').behaviors.do, ['Short work label']);
-    console.log('PASS [1] State behavior compartments & preserved processReferences');
+    console.log('PASS [1] State behavior compartments, ⊕ indicator, open do definition & processReferences');
     await tab.close();
   }
 
@@ -275,11 +286,15 @@ try {
     await firstEvent.getByLabel('Event kind').selectOption('signal');
     assert.equal(await firstEvent.getByLabel('Operation reference ID').count(), 0);
     assert.equal(await firstEvent.getByLabel('Signal reference ID').count(), 1);
+    // Multiple triggers with parenthesized parameter list stay grouped as one event
+    await tab.getByRole('complementary', { name: '屬性' }).getByLabel('Triggers（逗號分隔）').fill('update(x, y), reset');
     const { doc } = await saveJsonFrom(tab);
-    const savedEvent = doc.edges.find((e) => e.id === 'transition:root/0').triggerEvents[0];
+    const editedEdge = doc.edges.find((e) => e.id === 'transition:root/0');
+    assert.deepEqual(editedEdge.triggers, ['update(x, y)', 'reset']);
+    const savedEvent = editedEdge.triggerEvents[0];
     assert.equal(savedEvent.kind, 'signal');
     assert.equal(savedEvent.operationRefId, undefined);
-    console.log('PASS [6] Typed events, display modes, Structure IDs & event kind cleanup');
+    console.log('PASS [6] Typed events, display modes, Structure IDs, update(x, y) & event kind cleanup');
     await tab.close();
   }
 

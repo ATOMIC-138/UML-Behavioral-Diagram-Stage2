@@ -392,4 +392,41 @@ describe('SMD record-backed projection', () => {
     });
     expect(evidence.some((item) => item.workspace === 'state-machine' && item.interactionId === 'i1')).toBe(true);
   });
+
+  it('preserves orthogonal region completion final/initial vertices and distinct anonymous states', () => {
+    const p: DiagramProcessAlgebra = {
+      name: 'Orthogonal completion',
+      source: 'System = (i1 . C) par (i2 . C)',
+      context: {
+        interactions: { i1: 'runA', i2: 'runB' },
+        smdRecords: {
+          version: 1,
+          states: {
+            a: { anonymous: true },
+            b: { anonymous: true },
+            doneA: { umlKind: 'final' },
+          },
+          usages: { i1: { state: 'a' }, i2: { state: 'b' } },
+          regions: {
+            'root/0/lane': { label: 'Lane A', completionState: 'doneA' },
+            'root/1/lane': { label: 'Lane B' },
+          },
+        },
+      },
+    };
+    const doc = generate(p);
+    const laneA = doc.regions.find(({ label }) => label === 'Lane A')!;
+    const laneB = doc.regions.find(({ label }) => label === 'Lane B')!;
+    expect(laneA).toBeDefined();
+    expect(laneB).toBeDefined();
+    const anonA = doc.nodes.find(({ id }) => id === 'state:a')!;
+    const anonB = doc.nodes.find(({ id }) => id === 'state:b')!;
+    expect(anonA.anonymous).toBe(true);
+    expect(anonB.anonymous).toBe(true);
+    expect(anonA.id).not.toBe(anonB.id);
+    const laneFinal = doc.nodes.find(({ id }) => id === 'state:doneA')!;
+    expect(laneFinal.umlKind).toBe('final');
+    expect(laneFinal.regionId).toBe(laneA.id);
+    expect(doc.nodes.some(({ pseudostateKind, regionId }) => pseudostateKind === 'initial' && regionId === laneA.id)).toBe(true);
+  });
 });

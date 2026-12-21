@@ -1,26 +1,146 @@
+import { analyzeSource } from '../conversion/core/application/workflow';
+import type { ExpressionNode } from '../conversion/core/language/ast';
 import type { ProcessDefinition } from '../references/referenceRegistry';
+import type { ExternalEdgeInput, ExternalNodeInput, PseudostateKind } from '../types/graph';
 
-// Temporary adapter: only identifier sequences ending in C are supported.
-// Replace with the project's real PA converter when available.
+const PSEUDO_KINDS: Record<string, PseudostateKind> = {
+  initial: 'initial',
+  choice: 'choice',
+  junction: 'junction',
+  fork: 'fork',
+  join: 'join',
+  shallowH: 'shallowHistory',
+  deepH: 'deepHistory',
+  entryP: 'entryPoint',
+  exitP: 'exitPoint',
+  terminate: 'terminate',
+};
+
+/** Project a Registry reference expression using the shared PA parser rather than splitting on `>>`. */
 export function sequenceReferenceGraph(definition: ProcessDefinition, modelId: string): string {
-  const tokens = definition.processAlgebra.split('>>').map(token => token.trim());
-  if (tokens.length < 2 || tokens[tokens.length - 1] !== 'C') {
-    throw new Error('Unsupported PA expression: expected a sequence ending in C.');
+  const source = definition.processAlgebra.trim();
+  const equations = /^\p{L}[\p{L}\p{N}_]*\s*=|^_[\p{L}\p{N}_]*\s*=/u.test(source)
+    ? source
+    : `Reference = ${source}`;
+  const analysis = analyzeSource(equations);
+  if (!analysis.ast || !analysis.ast.equations.length) {
+    const firstError = analysis.diagnostics.find((d) => d.severity !== 'information');
+    throw new Error(firstError ? `Unsupported PA expression: ${firstError.message}` : 'Unsupported PA expression.');
   }
-  const steps = tokens.slice(0, -1).map(token => {
-    const ref = /^ref\s+([A-Za-z_][A-Za-z0-9_]*)$/.exec(token);
-    if (ref) return { label: token, reference: ref[1] };
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(token) || token === 'C' || token === 'ref') {
-      throw new Error(`Unsupported PA step: ${token}`);
+  const entry = analysis.ast.equations[0].expression;
+  const nodes: ExternalNodeInput[] = [];
+  const edges: ExternalEdgeInput[] = [];
+  let stateCounter = 0;
+  let edgeCounter = 0;
+
+  const newState = (): string => {
+    const id = `s${stateCounter}`;
+    nodes.push({ id, label: `S${stateCounter + 1}` });
+    stateCounter++;
+    return id;
+  };
+
+  const build = (node: ExpressionNode, from: string, to?: string, guard?: string): string => {
+    switch (node.kind) {
+      case 'Continuation':
+        return from;
+      case 'Terminal': {
+        const end = `term${stateCounter++}`;
+        nodes.push({ id: end, umlKind: 'pseudostate', pseudostateKind: 'terminate' });
+        edges.push({ id: `e${edgeCounter++}`, source: from, target: end, ...(guard ? { guard } : {}) });
+        return end;
+      }
+      case 'Interaction':
+      case 'AugmentedInteraction': {
+        const target = to ?? newState();
+        const ref = node.kind === 'AugmentedInteraction' ? node.metadata.behavior.reference : undefined;
+        edges.push({
+          id: `e${edgeCounter++}`,
+          source: from,
+          target,
+          label: ref ? `ref ${ref}` : node.name,
+          ...(guard ? { guard } : {}),
+          ...(ref ? { interaction: { condition: { triggers: [] }, wrapper: {}, behavior: { paRef: ref } } } : {}),
+        });
+        return target;
+      }
+      case 'Reference': {
+        const target = to ?? newState();
+        edges.push({
+          id: `e${edgeCounter++}`,
+          source: from,
+          target,
+          label: `ref ${node.target}`,
+          ...(guard ? { guard } : {}),
+          interaction: { condition: { triggers: [] }, wrapper: {}, behavior: { paRef: node.target } },
+        });
+        return target;
+      }
+      case 'Parenthesized':
+        return build(node.expression, from, to, guard);
+      case 'Sequence':
+      case 'ContinuationChain': {
+        let current = from;
+        node.elements.forEach((item, index) => {
+          const isLast = index === node.elements.length - 1;
+          current = build(item, current, isLast ? to : undefined, index === 0 ? guard : undefined);
+        });
+        return current;
+      }
+      case 'Alternative': {
+        const join = to ?? newState();
+        node.branches.forEach((branch, index) => {
+          build(branch, from, join, node.guards?.[index] ?? guard);
+        });
+        return join;
+      }
+      case 'Parallel':
+      case 'Fork': {
+        const fork = `fork${stateCounter++}`;
+        const join = `join${stateCounter++}`;
+        nodes.push({ id: fork, umlKind: 'pseudostate', pseudostateKind: 'fork' });
+        nodes.push({ id: join, umlKind: 'pseudostate', pseudostateKind: 'join' });
+        edges.push({ id: `e${edgeCounter++}`, source: from, target: fork, ...(guard ? { guard } : {}) });
+        for (const branch of node.branches) build(branch, fork, join);
+        const next = to ?? newState();
+        edges.push({ id: `e${edgeCounter++}`, source: join, target: next });
+        return next;
+      }
+      case 'Join': {
+        const join = `join${stateCounter++}`;
+        nodes.push({ id: join, umlKind: 'pseudostate', pseudostateKind: 'join' });
+        edges.push({ id: `e${edgeCounter++}`, source: from, target: join, ...(guard ? { guard } : {}) });
+        return join;
+      }
+      case 'Region':
+        return build(node.expression, from, to, guard);
+      case 'Pseudostate': {
+        const kind = PSEUDO_KINDS[node.pseudostateType];
+        if (!kind) throw new Error(`Unsupported SMD pseudostate: ${node.pseudostateType}`);
+        const pseudo = `pseudo${stateCounter++}`;
+        nodes.push({ id: pseudo, umlKind: 'pseudostate', pseudostateKind: kind });
+        edges.push({ id: `e${edgeCounter++}`, source: from, target: pseudo, ...(guard ? { guard } : {}) });
+        if (kind === 'terminate') return pseudo;
+        const next = to ?? newState();
+        if (node.branches.length) {
+          for (const branch of node.branches) build(branch, pseudo, next);
+        } else {
+          edges.push({ id: `e${edgeCounter++}`, source: pseudo, target: next });
+        }
+        return next;
+      }
+      case 'StateBehavior':
+        return build(node.behavior, from, to, guard);
+      default:
+        throw new Error(`Unsupported PA construct in reference window: ${node.kind}`);
     }
-    return { label: token, reference: undefined };
-  });
+  };
+
+  const start = newState();
+  build(entry, start);
   return JSON.stringify({
     metadata: { modelId, referenceName: definition.name },
-    nodes: Array.from({ length: steps.length + 1 }, (_, i) => ({ id: `s${i}`, label: `S${i + 1}` })),
-    edges: steps.map((step, i) => ({
-      id: `e${i}`, source: `s${i}`, target: `s${i + 1}`, label: step.label,
-      ...(step.reference ? { interaction: { condition: { triggers: [] }, wrapper: {}, behavior: { paRef: step.reference } } } : {}),
-    })),
+    nodes,
+    edges,
   });
 }

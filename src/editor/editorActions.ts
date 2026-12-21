@@ -526,7 +526,7 @@ function patched<T extends object>(item: T, patch: Partial<T>): T {
 export type NodePatch = Partial<
   Pick<
     StateNode,
-    'label' | 'umlKind' | 'pseudostateKind' | 'behaviors' | 'submachine' | 'internalTransitions' | 'anonymous'
+    'label' | 'umlKind' | 'pseudostateKind' | 'behaviors' | 'submachine' | 'internalTransitions' | 'anonymous' | 'showCompositeIndicator'
   >
 >;
 
