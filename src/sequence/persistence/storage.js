@@ -1,5 +1,8 @@
 import { prettyToRaw } from "../pretty/adapter.js";
-import { validate } from "../contracts/foundation.js";
+import { validate as validateContract } from "../contracts/foundation.js";
+import { validateAnnotations } from "../features/annotations/model.js";
+
+const validate = model => validateAnnotations(validateContract(model));
 
 /**
  * Persistence manager for saving, restoring, exporting, and importing
