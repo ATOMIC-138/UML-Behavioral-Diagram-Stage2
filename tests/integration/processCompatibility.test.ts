@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseProcess } from '../../src/conversion/processLanguage';
+import { parseProcess, type ProcessNode } from '../../src/conversion/processLanguage';
 import { checkProcess, formatProcessDiagnostic } from '../../src/conversion/processCompatibility';
 import { checkProcessDocument } from '../../src/conversion/processDocument';
 import { generateProcessDiagram } from '../../src/conversion/convertDiagram';
@@ -93,12 +93,54 @@ describe('revised process language', () => {
   });
 
   it('locates document and generated source diagnostics without mutating input', () => {
-    const source = 'First = i1\nSystem = entry(i1 : pseudo(deepH))';
+    const source = 'First = i1\nSystem = entry(i1 : pseudo(deepH)) . ref First';
     const result = checkProcessDocument(source, 'SD', { sourceMap: [{ start: 20, end: source.length, elementId: 'state-1' }] });
     expect(result.diagnostics[0].span.start).toMatchObject({ line: 2, column: 10 });
     expect(result.diagnostics[0].origin).toBe('state-1');
     expect(formatProcessDiagnostic(result.diagnostics[0])).toContain('Line 2, column 10');
     expect(result.source).toBe(source);
+  });
+
+  it('selects the entry equation with the semantic analyzer rule', () => {
+    // System is referenced by nobody, so it is the entry even though it is not last.
+    const callerFirst = checkProcessDocument('System = ref Prepare\nPrepare = entry(i1 : i2)', 'SD');
+    expect(callerFirst.diagnostics).toMatchObject([{ code: 'PROCESS_UNSUPPORTED', text: 'entry', path: ['SD:Prepare'] }]);
+    // A definition placed above its caller is not the entry.
+    const callerLast = checkProcessDocument('Prepare = entry(i1 : i2)\nSystem = ref Prepare', 'SD');
+    expect(callerLast.diagnostics).toMatchObject([{ code: 'PROCESS_UNSUPPORTED', text: 'entry', path: ['SD:Prepare'] }]);
+    // behavior[ref X] also counts as a reference.
+    const augmented = checkProcessDocument('Prepare = entry(i1 : i2)\nSystem = (-, -, name[i1], behavior[ref Prepare])', 'SMD');
+    expect(augmented).toMatchObject({ compatible: true, diagnostics: [] });
+    expect(augmented.ast?.kind).toBe('interaction');
+    // When every equation is referenced, the first equation is used.
+    const cycle = checkProcessDocument('A = i1 . ref B\nB = entry(i2 : i3) . ref A', 'SD');
+    expect(cycle.ast?.span.start).toMatchObject({ line: 1, column: 5 });
+  });
+
+  it('accepts the corrected expression after a syntax error', () => {
+    const broken = checkProcess('i1 seq (i2 par )', 'SD');
+    expect(broken).toMatchObject({ source: 'i1 seq (i2 par )', validSyntax: false, compatible: false, ast: null });
+    expect(broken.diagnostics).toMatchObject([{ code: 'PROCESS_SYNTAX', text: ')', span: { start: { line: 1, column: 16 } } }]);
+    const corrected = checkProcess('i1 seq (i2 par i3)', 'SD');
+    expect(corrected).toMatchObject({ source: 'i1 seq (i2 par i3)', validSyntax: true, compatible: true, diagnostics: [] });
+    expect(corrected.ast?.kind).toBe('seq');
+  });
+
+  it('does not silently discard any construct after a failed check', () => {
+    const source = 'entry(i1 : pseudo(deepH)) par ((neg: i2) seq ref Next)';
+    const definitions = { Next: { kind: 'SMD' as const, source: 'i3' } };
+    const kinds = (node: ProcessNode | null): string[] =>
+      node ? [node.kind, ...node.children.flatMap(kinds)] : [];
+    const constructs = ['par', 'entry', 'interaction', 'pseudo', 'group', 'seq', 'neg', 'ref'];
+    for (const [target, unsupported] of [['SMD', ['seq', 'neg']], ['SD', ['entry', 'pseudo']]] as const) {
+      const result = checkProcess(source, target, { definitions });
+      expect(result).toMatchObject({ source, validSyntax: true, compatible: false });
+      // The syntax tree still holds every construct of the input.
+      expect(kinds(result.ast)).toEqual(expect.arrayContaining(constructs));
+      // Every unsupported construct is reported once, at its own location in the unchanged source.
+      expect(result.diagnostics.map(d => d.text)).toEqual(unsupported);
+      for (const d of result.diagnostics) expect(source.slice(d.span.start.offset, d.span.end.offset)).toBe(d.text);
+    }
   });
 
   it('supports default preview expression and clearly reports unsupported revised syntax in legacy converter', () => {

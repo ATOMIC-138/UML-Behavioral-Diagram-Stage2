@@ -2,6 +2,7 @@ import { checkProcess, type CheckOptions, type ProcessCheck, type ProcessTarget,
 import type { SourcePosition, SourceSpan } from './core/shared/types';
 import type { ProcessNode } from './processLanguage';
 import type { DiagramProcessAlgebra } from '../shared/diagramContract';
+import { lex } from './core/language/lexer';
 
 function position(source: string, offset: number): SourcePosition {
   const lines = source.slice(0, offset).split(/\r\n|\r|\n/);
@@ -56,15 +57,25 @@ function findEquationHeaders(source: string): Array<{ name: string; index: numbe
   }
   return headers;
 }
+/** Names referenced through `ref X` or `behavior[ref X]` in an equation body. */
+function referencedNames(body: string): Set<string> {
+  const names = new Set<string>();
+  const tokens = lex(body, 'activity').tokens;
+  tokens.forEach((token, i) => {
+    const next = tokens[i + 1];
+    if (token.type === 'ref' && next?.type === 'identifier') names.add(next.lexeme);
+  });
+  return names;
+}
 /** Accept both a bare expression and the application's named equation documents.
- * The final equation is the entry point, matching the conversion workflow.
+ * The entry point follows the semantic analyzer: the first equation that no
+ * other equation references, or the first equation when every one is referenced.
  */
 export function checkProcessDocument(source: string, target: ProcessTarget, options: CheckOptions = {}): ProcessCheck {
   const headers = findEquationHeaders(source);
   if (!headers.length) return checkProcess(source, target, options);
   const definitions: Record<string, ProcessDefinition> = Object.assign(Object.create(null), options.definitions);
-  let root = '', offset = 0;
-  headers.forEach((header, i) => {
+  const equations = headers.map((header, i) => {
     const start = header.end;
     const end = headers[i + 1]?.index ?? source.length;
     const body = source.slice(start, end).trimEnd();
@@ -72,8 +83,17 @@ export function checkProcessDocument(source: string, target: ProcessTarget, opti
     definitions[header.name] = existing
       ? { ...existing, source: body }
       : { kind: target === 'IOD' ? 'SD' : target, source: body };
-    if (i === headers.length - 1) { root = body; offset = start; }
+    return { name: header.name, body, start };
   });
+  const defined = new Set(equations.map(e => e.name));
+  const referencedByOther = new Set<string>();
+  for (const equation of equations) {
+    for (const name of referencedNames(equation.body)) {
+      if (name !== equation.name && defined.has(name)) referencedByOther.add(name);
+    }
+  }
+  const entry = equations.find(e => !referencedByOther.has(e.name)) ?? equations[0];
+  const root = entry.body, offset = entry.start;
   const maps = options.sourceMap?.map(m => ({ ...m, start: m.start - offset, end: m.end - offset }));
   const inlineInteractions = options.inlineInteractions?.map(b => ({ start: b.start - offset, end: b.end - offset }));
   const result = checkProcess(root, target, { ...options, definitions, sourceMap: maps, inlineInteractions });
