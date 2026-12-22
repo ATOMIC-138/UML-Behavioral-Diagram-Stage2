@@ -1,0 +1,168 @@
+{
+  "kind": "AD",
+  "browser": "159.0.8154.108",
+  "initial": {
+    "y": 380,
+    "edge": {
+      "id": "e1",
+      "from": "A2",
+      "to": "A3",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    "hierarchies": [
+      "payment-sequence",
+      "processing",
+      "processing-detail"
+    ]
+  },
+  "saved": {
+    "y": 394,
+    "edge": {
+      "id": "e1",
+      "from": "A2",
+      "to": "A3",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 320,
+          "y": 336
+        },
+        {
+          "x": 356,
+          "y": 336
+        },
+        {
+          "x": 356,
+          "y": 378
+        },
+        {
+          "x": 320,
+          "y": 378
+        }
+      ],
+      "manual": true,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    "hierarchies": [
+      "payment-sequence",
+      "processing",
+      "processing-detail"
+    ]
+  },
+  "before": "translate(346.2 -370.3) scale(1.6511503661959468)",
+  "results": {
+    "standalone": {
+      "camera": "translate(308.9 20) scale(1.1173295454545455)",
+      "sameCamera": false,
+      "sameFields": true,
+      "returned": {
+        "y": 394,
+        "edge": {
+          "id": "e1",
+          "from": "A2",
+          "to": "A3",
+          "kind": "control",
+          "waypoints": [
+            {
+              "x": 320,
+              "y": 336
+            },
+            {
+              "x": 356,
+              "y": 336
+            },
+            {
+              "x": 356,
+              "y": 378
+            },
+            {
+              "x": 320,
+              "y": 378
+            }
+          ],
+          "manual": true,
+          "sourcePort": {
+            "side": "bottom",
+            "ratio": 0.5
+          },
+          "targetPort": {
+            "side": "top",
+            "ratio": 0.5
+          }
+        },
+        "hierarchies": [
+          "payment-sequence",
+          "processing",
+          "processing-detail"
+        ]
+      },
+      "backBefore": true,
+      "backAfter": false
+    },
+    "project": {
+      "camera": "translate(308.9 20) scale(1.1173295454545455)",
+      "sameCamera": false,
+      "sameFields": true,
+      "returned": {
+        "y": 394,
+        "edge": {
+          "id": "e1",
+          "from": "A2",
+          "to": "A3",
+          "kind": "control",
+          "waypoints": [
+            {
+              "x": 320,
+              "y": 336
+            },
+            {
+              "x": 356,
+              "y": 336
+            },
+            {
+              "x": 356,
+              "y": 378
+            },
+            {
+              "x": 320,
+              "y": 378
+            }
+          ],
+          "manual": true,
+          "sourcePort": {
+            "side": "bottom",
+            "ratio": 0.5
+          },
+          "targetPort": {
+            "side": "top",
+            "ratio": 0.5
+          }
+        },
+        "hierarchies": [
+          "payment-sequence",
+          "processing",
+          "processing-detail"
+        ]
+      },
+      "backBefore": true,
+      "backAfter": false
+    }
+  }
+}

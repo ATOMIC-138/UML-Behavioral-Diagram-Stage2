@@ -1,0 +1,290 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "name": "subactivity-nested",
+    "title": "子活動 Subactivity 示範（三層巢狀，Group I&P）",
+    "layoutState": "modified",
+    "savedAt": "2026-12-21T12:44:12.690Z"
+  },
+  "lanes": [
+    {
+      "id": "L",
+      "name": "Hierarchy demo",
+      "width": 700,
+      "order": 0,
+      "x": 0,
+      "height": 660
+    }
+  ],
+  "nodes": [
+    {
+      "id": "A1",
+      "label": "A1",
+      "type": "action",
+      "lane": "L",
+      "x": 270,
+      "y": 180,
+      "width": 100,
+      "height": 40
+    },
+    {
+      "id": "A2",
+      "label": "A2",
+      "type": "action",
+      "lane": "L",
+      "x": 270,
+      "y": 280,
+      "width": 100,
+      "height": 40
+    },
+    {
+      "id": "A3",
+      "label": "A3",
+      "type": "action",
+      "lane": "L",
+      "x": 270,
+      "y": 394,
+      "width": 100,
+      "height": 40
+    },
+    {
+      "id": "A4",
+      "label": "A4",
+      "type": "action",
+      "lane": "L",
+      "x": 270,
+      "y": 480,
+      "width": 100,
+      "height": 40
+    },
+    {
+      "id": "A5",
+      "label": "A5",
+      "type": "action",
+      "lane": "L",
+      "x": 270,
+      "y": 580,
+      "width": 100,
+      "height": 40
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "from": "A1",
+      "to": "A2",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e1",
+      "from": "A2",
+      "to": "A3",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 320,
+          "y": 336
+        },
+        {
+          "x": 356,
+          "y": 336
+        },
+        {
+          "x": 356,
+          "y": 378
+        },
+        {
+          "x": 320,
+          "y": 378
+        }
+      ],
+      "manual": true,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e2",
+      "from": "A3",
+      "to": "A4",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e3",
+      "from": "A4",
+      "to": "A5",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [],
+  "notes": [],
+  "hierarchies": [
+    {
+      "id": "payment-sequence",
+      "name": "Complete sequence",
+      "entryNode": "A1",
+      "memberNodes": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A5"
+      ],
+      "parentId": null,
+      "childIds": [
+        "processing"
+      ],
+      "boundaryControlFlows": [],
+      "boundaryObjectFlows": [],
+      "interface": {
+        "inputs": [],
+        "outputs": []
+      },
+      "geometry": {
+        "x": 242,
+        "y": 152,
+        "width": 156,
+        "height": 496
+      },
+      "savedMembership": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A5"
+      ]
+    },
+    {
+      "id": "processing",
+      "name": "Processing",
+      "entryNode": "A2",
+      "memberNodes": [
+        "A2",
+        "A3",
+        "A4",
+        "A5"
+      ],
+      "parentId": "payment-sequence",
+      "childIds": [
+        "processing-detail"
+      ],
+      "boundaryControlFlows": [
+        {
+          "id": "e0",
+          "from": "A1",
+          "to": "A2",
+          "type": "control",
+          "direction": "in",
+          "originalType": "control"
+        }
+      ],
+      "boundaryObjectFlows": [],
+      "interface": {
+        "inputs": [
+          {
+            "id": "e0",
+            "from": "A1",
+            "to": "A2",
+            "type": "control",
+            "direction": "in",
+            "originalType": "control"
+          }
+        ],
+        "outputs": []
+      },
+      "geometry": {
+        "x": 250,
+        "y": 260,
+        "width": 140,
+        "height": 380
+      },
+      "savedMembership": [
+        "A2",
+        "A3",
+        "A4",
+        "A5"
+      ]
+    },
+    {
+      "id": "processing-detail",
+      "name": "Processing detail",
+      "entryNode": "A4",
+      "memberNodes": [
+        "A4",
+        "A5"
+      ],
+      "parentId": "processing",
+      "childIds": [],
+      "boundaryControlFlows": [
+        {
+          "id": "e2",
+          "from": "A3",
+          "to": "A4",
+          "type": "control",
+          "direction": "in",
+          "originalType": "control"
+        }
+      ],
+      "boundaryObjectFlows": [],
+      "interface": {
+        "inputs": [
+          {
+            "id": "e2",
+            "from": "A3",
+            "to": "A4",
+            "type": "control",
+            "direction": "in",
+            "originalType": "control"
+          }
+        ],
+        "outputs": []
+      },
+      "geometry": {
+        "x": 258,
+        "y": 468,
+        "width": 124,
+        "height": 164
+      },
+      "savedMembership": [
+        "A4",
+        "A5"
+      ]
+    }
+  ]
+}

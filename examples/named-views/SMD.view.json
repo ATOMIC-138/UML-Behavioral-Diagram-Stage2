@@ -1,0 +1,37 @@
+{
+  "format": "uml-named-view",
+  "version": 1,
+  "view": {
+    "version": 1,
+    "id": "s-focus",
+    "name": "02 • Monitoring",
+    "projectId": "presentation-08",
+    "kind": "state-machine",
+    "diagramId": "d-machine",
+    "revisionId": "s1",
+    "display": {
+      "rootId": "monitor-region",
+      "depth": null,
+      "expansion": {
+        "control": false,
+        "motion-region": true
+      }
+    },
+    "camera": {
+      "scale": 2,
+      "pan": {
+        "x": 0,
+        "y": -390
+      },
+      "canvas": {
+        "width": 1400,
+        "height": 809
+      },
+      "center": {
+        "x": 350,
+        "y": 397.25
+      },
+      "scroll": []
+    }
+  }
+}

@@ -1,0 +1,439 @@
+{
+  "format": "state-machine-diagram",
+  "version": 2,
+  "schemaVersion": "1.1",
+  "layoutApplied": true,
+  "nodes": [
+    {
+      "umlKind": "pseudostate",
+      "pseudostateKind": "initial",
+      "label": "",
+      "anonymous": true,
+      "id": "start",
+      "regionId": null,
+      "x": 0,
+      "y": 222,
+      "width": 24,
+      "height": 24,
+      "isUserCreated": false
+    },
+    {
+      "umlKind": "pseudostate",
+      "pseudostateKind": "initial",
+      "label": "",
+      "anonymous": true,
+      "id": "control-start",
+      "regionId": "control-region",
+      "x": 160,
+      "y": 209.5,
+      "width": 24,
+      "height": 24,
+      "isUserCreated": false
+    },
+    {
+      "umlKind": "pseudostate",
+      "pseudostateKind": "initial",
+      "label": "",
+      "anonymous": true,
+      "id": "motion-start",
+      "regionId": "motion-region",
+      "x": 320,
+      "y": 163.5,
+      "width": 24,
+      "height": 24,
+      "isUserCreated": false
+    },
+    {
+      "behaviors": {
+        "do": [
+          "step()"
+        ],
+        "defer": [
+          "pause",
+          "inspect"
+        ]
+      },
+      "umlKind": "state",
+      "label": "Move",
+      "anonymous": false,
+      "id": "move",
+      "regionId": "motion-region",
+      "x": 444,
+      "y": 131,
+      "width": 100,
+      "height": 89,
+      "isUserCreated": false
+    },
+    {
+      "umlKind": "final",
+      "label": "",
+      "anonymous": true,
+      "id": "motion-end",
+      "regionId": "motion-region",
+      "x": 644,
+      "y": 163.5,
+      "width": 24,
+      "height": 24,
+      "isUserCreated": false
+    },
+    {
+      "umlKind": "pseudostate",
+      "pseudostateKind": "initial",
+      "label": "",
+      "anonymous": true,
+      "id": "calibration-start",
+      "regionId": "calibration-region",
+      "x": 320,
+      "y": 272,
+      "width": 24,
+      "height": 24,
+      "isUserCreated": false
+    },
+    {
+      "umlKind": "state",
+      "label": "Calibrate",
+      "anonymous": false,
+      "id": "calibrate",
+      "regionId": "calibration-region",
+      "x": 444,
+      "y": 260,
+      "width": 100,
+      "height": 48,
+      "isUserCreated": false
+    },
+    {
+      "umlKind": "final",
+      "label": "",
+      "anonymous": true,
+      "id": "calibration-end",
+      "regionId": "calibration-region",
+      "x": 644,
+      "y": 272,
+      "width": 24,
+      "height": 24,
+      "isUserCreated": false
+    },
+    {
+      "umlKind": "final",
+      "label": "",
+      "anonymous": true,
+      "id": "control-end",
+      "regionId": "control-region",
+      "x": 804,
+      "y": 209.5,
+      "width": 24,
+      "height": 24,
+      "isUserCreated": false
+    },
+    {
+      "umlKind": "pseudostate",
+      "pseudostateKind": "initial",
+      "label": "",
+      "anonymous": true,
+      "id": "monitor-start",
+      "regionId": "monitor-region",
+      "x": 160,
+      "y": 396,
+      "width": 24,
+      "height": 24,
+      "isUserCreated": false
+    },
+    {
+      "umlKind": "state",
+      "label": "",
+      "anonymous": true,
+      "id": "sample",
+      "regionId": "monitor-region",
+      "x": 309,
+      "y": 384,
+      "width": 100,
+      "height": 48,
+      "isUserCreated": false
+    },
+    {
+      "umlKind": "final",
+      "label": "",
+      "anonymous": true,
+      "id": "monitor-end",
+      "regionId": "monitor-region",
+      "x": 484,
+      "y": 396,
+      "width": 24,
+      "height": 24,
+      "isUserCreated": false
+    },
+    {
+      "umlKind": "final",
+      "label": "",
+      "anonymous": true,
+      "id": "end",
+      "regionId": null,
+      "x": 964,
+      "y": 222,
+      "width": 24,
+      "height": 24,
+      "isUserCreated": false
+    }
+  ],
+  "edges": [
+    {
+      "id": "motion-begin",
+      "source": "motion-start",
+      "target": "move",
+      "waypoints": [],
+      "isUserCreated": false
+    },
+    {
+      "triggers": [
+        "done"
+      ],
+      "id": "motion-done",
+      "source": "move",
+      "target": "motion-end",
+      "waypoints": [],
+      "isUserCreated": false
+    },
+    {
+      "id": "calibration-begin",
+      "source": "calibration-start",
+      "target": "calibrate",
+      "waypoints": [],
+      "isUserCreated": false
+    },
+    {
+      "triggers": [
+        "calibrated"
+      ],
+      "id": "calibration-done",
+      "source": "calibrate",
+      "target": "calibration-end",
+      "waypoints": [],
+      "isUserCreated": false
+    },
+    {
+      "id": "control-begin",
+      "source": "control-start",
+      "target": "control",
+      "waypoints": [],
+      "isUserCreated": false
+    },
+    {
+      "id": "control-done",
+      "source": "control",
+      "target": "control-end",
+      "waypoints": [],
+      "isUserCreated": false
+    },
+    {
+      "id": "monitor-begin",
+      "source": "monitor-start",
+      "target": "sample",
+      "waypoints": [
+        {
+          "x": 238,
+          "y": 377.6875
+        }
+      ],
+      "isUserCreated": false
+    },
+    {
+      "triggers": [
+        "done"
+      ],
+      "guard": "ok",
+      "effect": "flush()",
+      "id": "monitor-stop",
+      "source": "sample",
+      "target": "monitor-end",
+      "waypoints": [],
+      "isUserCreated": false,
+      "labelOffset": {
+        "x": 0,
+        "y": 49
+      },
+      "labelAnchor": {
+        "t": 0.6854795972443031,
+        "normalOffset": -14
+      }
+    },
+    {
+      "id": "begin",
+      "source": "start",
+      "target": "operating",
+      "waypoints": [],
+      "isUserCreated": false
+    },
+    {
+      "id": "finish",
+      "source": "operating",
+      "target": "end",
+      "waypoints": [],
+      "isUserCreated": false
+    }
+  ],
+  "regions": [
+    {
+      "behaviors": {
+        "entry": [
+          "prepare()"
+        ],
+        "exit": [
+          "release()"
+        ],
+        "invariant": "active == true"
+      },
+      "label": "Operating",
+      "anonymous": false,
+      "id": "operating",
+      "parentId": null,
+      "role": "composite",
+      "x": 124,
+      "y": 0,
+      "width": 740,
+      "height": 468,
+      "collapsed": false,
+      "collapsedRadius": 36
+    },
+    {
+      "id": "control-region",
+      "parentId": "operating",
+      "label": "",
+      "anonymous": true,
+      "role": "orthogonal-region",
+      "x": 140,
+      "y": 79,
+      "width": 708,
+      "height": 285,
+      "collapsed": false,
+      "collapsedRadius": 36
+    },
+    {
+      "label": "",
+      "anonymous": true,
+      "id": "control",
+      "parentId": "control-region",
+      "role": "composite",
+      "x": 284,
+      "y": 99,
+      "width": 420,
+      "height": 245,
+      "collapsed": true,
+      "collapsedRadius": 36
+    },
+    {
+      "id": "motion-region",
+      "parentId": "control",
+      "label": "",
+      "anonymous": true,
+      "role": "orthogonal-region",
+      "x": 300,
+      "y": 111,
+      "width": 388,
+      "height": 129,
+      "collapsed": false,
+      "collapsedRadius": 36
+    },
+    {
+      "id": "calibration-region",
+      "parentId": "control",
+      "label": "Calibration",
+      "anonymous": false,
+      "role": "orthogonal-region",
+      "x": 300,
+      "y": 240,
+      "width": 388,
+      "height": 88,
+      "collapsed": false,
+      "collapsedRadius": 36,
+      "separatorSegments": [
+        [
+          {
+            "x": 284,
+            "y": 240
+          },
+          {
+            "x": 444.49,
+            "y": 240
+          }
+        ],
+        [
+          {
+            "x": 543.51,
+            "y": 240
+          },
+          {
+            "x": 704,
+            "y": 240
+          }
+        ]
+      ]
+    },
+    {
+      "id": "monitor-region",
+      "parentId": "operating",
+      "label": "Monitoring",
+      "anonymous": false,
+      "role": "orthogonal-region",
+      "x": 140,
+      "y": 364,
+      "width": 708,
+      "height": 92,
+      "collapsed": false,
+      "collapsedRadius": 36,
+      "separatorSegments": [
+        [
+          {
+            "x": 124,
+            "y": 364
+          },
+          {
+            "x": 447.9,
+            "y": 364
+          }
+        ],
+        [
+          {
+            "x": 540.1,
+            "y": 364
+          },
+          {
+            "x": 864,
+            "y": 364
+          }
+        ]
+      ]
+    }
+  ],
+  "metadata": {
+    "smdId": "nested",
+    "smdOwners": {
+      "motion-begin": "motion-region",
+      "motion-done": "motion-region",
+      "calibration-begin": "calibration-region",
+      "calibration-done": "calibration-region",
+      "control-begin": "control-region",
+      "control-done": "control-region",
+      "monitor-begin": "monitor-region",
+      "monitor-stop": "monitor-region",
+      "begin": null,
+      "finish": null
+    },
+    "smdOriginalCommonOwners": {
+      "motion-begin": "motion-region",
+      "motion-done": "motion-region",
+      "calibration-begin": "calibration-region",
+      "calibration-done": "calibration-region",
+      "control-begin": "control-region",
+      "control-done": "control-region",
+      "monitor-begin": "monitor-region",
+      "monitor-stop": "monitor-region",
+      "begin": null,
+      "finish": null
+    },
+    "modelId": "6f7ff349-b62d-4ac8-acae-fa7a9274ad60",
+    "referenceDefinitions": []
+  },
+  "meta": {
+    "name": "uml-nested-orthogonal"
+  }
+}
