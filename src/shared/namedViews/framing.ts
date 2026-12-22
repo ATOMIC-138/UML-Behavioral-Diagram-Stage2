@@ -1,5 +1,29 @@
-import type { Camera, Framing, Size } from './types';
+import type { Camera, Framing, Kind, Size } from './types';
 import type { Viewport } from '../../editor/geometry';
+
+export const SCALE_LIMITS: Record<Kind, readonly [number, number]> = {
+  'state-machine': [0.02, 4],
+  sequence: [0.05, 64],
+  activity: [0.15, 3],
+};
+
+export function normalizeCameraScale(camera: Camera, kind: Kind): Camera {
+  if (!Number.isFinite(camera.scale) || camera.scale <= 0) return camera;
+  const [min, max] = SCALE_LIMITS[kind];
+  if (camera.scale >= min && camera.scale <= max) return camera;
+  const scale = Math.min(max, Math.max(min, camera.scale));
+  const factor = scale / camera.scale;
+  const width = camera.canvas.width * factor;
+  const height = camera.canvas.height * factor;
+  const pan = { x: camera.pan.x * factor, y: camera.pan.y * factor };
+  return {
+    ...camera,
+    scale,
+    pan,
+    canvas: { width, height },
+    center: { x: (width / 2 - pan.x) / scale, y: (height / 2 - pan.y) / scale },
+  };
+}
 
 export function frameCamera(camera: Camera, available: Size, mode: Framing) {
   const { canvas, center, scale, pan } = camera;

@@ -5,6 +5,7 @@ import type { Fields, Kind, NamedView, ProjectV2, Session, Working } from './typ
 import { DIAGRAM_FORMATS } from '../diagramContract';
 import { validateSequenceLinks } from '../../sequence/editor/occurrence';
 import { asWork, capture, compact, emptySession, materialize, namedKinds, remember, resolveRevision, same, supportsViews } from './store';
+import { SCALE_LIMITS } from './framing';
 
 type ObjectData = Record<string, unknown>;
 type Native = { activeDiagram: ProjectV2['activeDiagram']; diagrams: Partial<Record<ProjectV2['activeDiagram'], ObjectData>>; sharedLibraries?: ObjectData };
@@ -56,7 +57,7 @@ function validatePresentation(work: Working) {
     check([c.scale, width, height].every(n => Number.isFinite(n) && n > 0) &&
       [c.pan.x, c.pan.y, c.center.x, c.center.y].every(Number.isFinite), '倍率或畫布尺寸不正確。');
     check(!c.scroll.length, '這個版本尚不支援獨立捲動容器。');
-    const [min, max] = { 'state-machine': [0.02, 4], sequence: [0.05, 64], activity: [0.15, 3] }[work.kind];
+    const [min, max] = SCALE_LIMITS[work.kind];
     check(c.scale >= min && c.scale <= max, '縮放倍率超出可還原範圍 ' + min + '–' + max + '。');
     check(Math.abs(c.center.x * c.scale + c.pan.x - width / 2) < 1e-5 &&
       Math.abs(c.center.y * c.scale + c.pan.y - height / 2) < 1e-5, '取景中心不符。');

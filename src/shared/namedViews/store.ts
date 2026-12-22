@@ -1,6 +1,7 @@
 import type { Camera, Fields, Kind, LiveView, NamedView, Occurrence, Revision, Session, Snapshot, Working } from './types';
 import { absolutePath, localPath } from '../../sequence/editor/occurrence';
 import type { SequenceLayoutModel } from '../../sequence/types';
+import { normalizeCameraScale } from './framing';
 
 export const namedKinds = ['state-machine', 'sequence', 'activity'] as const;
 export const supportsViews = (k: string): k is Kind => namedKinds.some(kind => kind === k);
@@ -62,7 +63,8 @@ export function capture(s: Session, kind: Kind, raw: Record<string, unknown>, li
   }
   delete drawing.savedAt;
   const head = s.heads[kind];
-  const camera = live.camera ?? s.lastCamera?.[kind] ?? head?.camera ?? null;
+  const rawCamera = live.camera ?? s.lastCamera?.[kind] ?? head?.camera ?? null;
+  const camera = rawCamera ? normalizeCameraScale(rawCamera, kind) : null;
   let unmeasuredViewport: Working['unmeasuredViewport'];
   let display;
   let localLayouts: Revision<'sequence'>['localLayouts'] | undefined;

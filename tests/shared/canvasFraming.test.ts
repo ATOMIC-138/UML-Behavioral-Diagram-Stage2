@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createCanvasFraming, fromViewport } from '../../src/shared/namedViews/framing';
+import { createCanvasFraming, frameCamera, fromViewport, normalizeCameraScale } from '../../src/shared/namedViews/framing';
+import { capture, emptySession, saveView } from '../../src/shared/namedViews/store';
+import { validateViewRecord } from '../../src/shared/namedViews/project';
 
 function fixture() {
   const box = { width: 1200, height: 600 };
@@ -47,5 +49,40 @@ describe('named view canvas framing', () => {
     box.height = 600;
     expect(apply(svg, live, 'original-extent', camera)).toEqual(live);
     expect(apply(svg, live, 'original-extent')).toBeNull();
+  });
+
+  it('normalizes out-of-range original-extent camera scales while preserving center and extent', () => {
+    const lowBasis = fromViewport({ x: -120, y: -80, scale: 0.2 }, { width: 1200, height: 800 });
+    const shrunk = frameCamera(lowBasis, { width: 600, height: 400 }, 'original-extent');
+    expect(shrunk.viewport.scale).toBeCloseTo(0.1);
+    const normalizedLow = normalizeCameraScale(fromViewport(shrunk.viewport, { width: 600, height: 400 }), 'activity');
+    expect(normalizedLow.scale).toBe(0.15);
+    expect(normalizedLow.center.x).toBeCloseTo(lowBasis.center.x);
+    expect(normalizedLow.center.y).toBeCloseTo(lowBasis.center.y);
+    const restoredLow = frameCamera(normalizedLow, { width: 600, height: 400 }, 'original-extent').viewport;
+    expect(restoredLow.x).toBeCloseTo(shrunk.viewport.x, 9);
+    expect(restoredLow.y).toBeCloseTo(shrunk.viewport.y, 9);
+    expect(restoredLow.scale).toBeCloseTo(shrunk.viewport.scale, 9);
+
+    const highBasis = fromViewport({ x: -300, y: -200, scale: 2.5 }, { width: 600, height: 400 });
+    const enlarged = frameCamera(highBasis, { width: 1200, height: 800 }, 'original-extent');
+    expect(enlarged.viewport.scale).toBeCloseTo(5);
+    const highCamera = fromViewport(enlarged.viewport, { width: 1200, height: 800 });
+    const normalizedHigh = normalizeCameraScale(highCamera, 'activity');
+    expect(normalizedHigh.scale).toBe(3);
+    expect(normalizedHigh.center.x).toBeCloseTo(highBasis.center.x);
+    expect(normalizedHigh.center.y).toBeCloseTo(highBasis.center.y);
+
+    const session = emptySession();
+    const activityDoc = {
+      format: 'activity-diagram-layout', version: 2,
+      nodes: [], edges: [], lanes: [], hierarchies: [],
+    };
+    const snap = capture(session, 'activity', activityDoc, { camera: highCamera });
+    expect(snap.work.camera?.scale).toBe(3);
+    const saved = saveView(session, snap, 'Extreme Zoom');
+    expect(() => validateViewRecord(saved.views[0])).not.toThrow();
+
+    expect(normalizeCameraScale(lowBasis, 'activity')).toBe(lowBasis);
   });
 });
