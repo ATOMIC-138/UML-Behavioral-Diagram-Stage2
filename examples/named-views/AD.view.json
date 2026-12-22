@@ -1,0 +1,36 @@
+{
+  "format": "uml-named-view",
+  "version": 1,
+  "view": {
+    "version": 1,
+    "id": "a-layout",
+    "name": "03 • Manual route",
+    "projectId": "presentation-08",
+    "kind": "activity",
+    "diagramId": "d-workflow",
+    "revisionId": "a2",
+    "display": {
+      "rootId": "processing",
+      "depth": null,
+      "expansion": {
+        "processing-detail": false
+      }
+    },
+    "camera": {
+      "scale": 1.6511503661959468,
+      "pan": {
+        "x": 346.2,
+        "y": -370.3
+      },
+      "canvas": {
+        "width": 1400,
+        "height": 810
+      },
+      "center": {
+        "x": 214.2748517902176,
+        "y": 469.55142055668654
+      },
+      "scroll": []
+    }
+  }
+}

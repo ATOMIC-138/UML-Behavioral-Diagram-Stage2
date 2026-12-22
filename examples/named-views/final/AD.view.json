@@ -1,0 +1,36 @@
+{
+  "format": "uml-named-view",
+  "version": 1,
+  "view": {
+    "kind": "activity",
+    "diagramId": "fe8ec5b4-a657-4714-b4b1-bd43f7e1dc11",
+    "revisionId": "5c8eb4bf-3ff9-4aa4-b763-f99f5d847f7a",
+    "display": {
+      "rootId": "processing",
+      "depth": 1,
+      "expansion": {
+        "receipt": false
+      }
+    },
+    "camera": {
+      "scale": 1.6511503661959468,
+      "pan": {
+        "x": -319.7040914941324,
+        "y": -249.02515955733406
+      },
+      "canvas": {
+        "width": 1400,
+        "height": 810
+      },
+      "scroll": [],
+      "center": {
+        "x": 617.5719137218307,
+        "y": 396.102725074113
+      }
+    },
+    "version": 1,
+    "id": "59902bab-9095-41a5-8437-db45f2310d66",
+    "name": "02 • 付款細節",
+    "projectId": "named-views-final"
+  }
+}

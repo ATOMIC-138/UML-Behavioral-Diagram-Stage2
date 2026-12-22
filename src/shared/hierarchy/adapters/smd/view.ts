@@ -7,6 +7,7 @@ import type { HierarchyQueries } from '../../core/queries';
 import { hierarchyExpansion, type ExpansionApi, type ExpansionDefault } from '../../view/expansion';
 import type { Visibility } from '../../view/visibility';
 import { smdHierarchyId, smdMemberId } from './model';
+import { scopeDefaults, visibleBranch } from './scope';
 
 export interface SmdViewAdapter {
   readonly expansion: ExpansionApi;
@@ -45,13 +46,14 @@ export const smdViewAdapter: SmdViewAdapter = {
     return (id) => !(queries.index.nodesById.get(id)?.metadata.region as RegionNode | undefined)?.collapsed;
   },
   apply(document, state) {
-    if (Object.keys(state.expansion).length === 0) return document;
+    if (state.visibleRoot === undefined && Object.keys(state.expansion).length === 0) return document;
+    const defaults = state.visibleRoot !== undefined ? scopeDefaults(document, state) : null;
     return mapCollapseFlags(document, (region) => !hierarchyExpansion.isExpanded(
-      state, smdHierarchyId(region.id), () => !region.collapsed,
+      state, smdHierarchyId(region.id), defaults ?? (() => !region.collapsed),
     ));
   },
   project(document, state) {
-    return projectVisibleGraph(smdViewAdapter.apply(document, state));
+    return projectVisibleGraph(visibleBranch(smdViewAdapter.apply(document, state), state.visibleRoot));
   },
   visibleHierarchy(document, graph) {
     const hierarchyIds: HierarchyId[] = graph.regions.map(({ id }) => smdHierarchyId(id));

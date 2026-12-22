@@ -1,0 +1,73 @@
+.app-header { position: relative; }
+.sequence-workspace .sequence-canvas-host.nv-margins,
+.activity-workspace #canvas-wrap.nv-margins { background: #cbd5e1; }
+.header-actions { flex-wrap: wrap; max-width: 100%; }
+.nv-trigger { display: inline-flex; align-items: center; gap: 6px; }
+.nv-trigger[aria-expanded=true] { border-color: #93c5fd; background: #1e40af; }
+.nv-trigger span { color: #bfdbfe; font-variant-numeric: tabular-nums; }
+.nv-trigger i { width: 7px; height: 7px; border-radius: 50%; background: #fbbf24; }
+.nv-panel, .nv-dialog {
+  color: #17243d; background: white; border: 1px solid #cbd5e1; border-radius: 12px;
+  font-size: 14px; line-height: 1.5; box-shadow: 0 14px 40px #0f234533, 0 3px 8px #0f234510;
+}
+.nv-panel {
+  position: absolute; z-index: 45; right: 12px; top: calc(100% + 8px);
+  display: flex; flex-direction: column; width: min(332px, 100vw - 24px);
+  max-height: min(660px, 100dvh - 145px); overflow: auto; padding-top: 6px;
+}
+.nv-panel button, .nv-dialog button { min-height: 36px; font-weight: 550; }
+.nv-panel button:not(.nv-primary):hover, .nv-dialog button:not(.nv-primary, .nv-remove):hover { background-color: #eef4fb; }
+.nv-panel :focus-visible, .nv-dialog :focus-visible, .nv-trigger:focus-visible {
+  outline: 2px solid #2563eb; outline-offset: 1px;
+}
+.nv-head, .nv-footer, .nv-actions, .nv-buttons { display: flex; align-items: center; gap: 8px; }
+.nv-head { padding: 2px 10px 6px 16px; }
+.nv-head strong { font-size: 16px; }
+.nv-head span { color: #37577e; background: #edf3fa; padding: 2px 6px; border-radius: 5px; font-size: 12px; }
+.nv-head button { margin-left: auto; border: 0; width: 36px; font-size: 20px; line-height: 1; color: #475569; }
+.nv-primary { color: white; background: #1d4ed8; border-color: #1d4ed8; }
+.nv-primary:hover { background: #1e40af; }
+.nv-tools { display: flex; gap: 6px; margin: 0 14px 10px; }
+.nv-tools button { flex: 1 0 auto; font-size: 13px; }
+.nv-panel .nv-actions { flex-wrap: wrap; gap: 2px; }
+.nv-panel .nv-actions button { padding-inline: 5px; }
+.nv-import .nv-buttons { flex-wrap: wrap; }
+.nv-import dl { font-size: 13px; background: #f1f5f9; padding: 12px; border-radius: 8px; }
+.nv-import dt { color: #475569; }
+.nv-import dd { margin: 0; font-family: monospace; }
+.nv-import dd + dt { margin-top: 6px; }
+.nv-scroll { padding: 2px 10px 10px; overflow: auto; min-height: 75px; }
+.nv-scroll ul { padding: 0; margin: 0; list-style: none; }
+.nv-empty { margin: 16px 0; text-align: center; color: #526580; font-size: 13px; line-height: 1.75; }
+.nv-row { display: grid; grid-template-columns: minmax(0, 1fr) 40px; align-items: center; padding: 3px; border-radius: 8px; }
+.nv-row + .nv-row { margin-top: 3px; }
+.nv-row:hover { background: #f5f8fc; }
+.nv-selected { background: #eaf2ff; box-shadow: inset 3px 0 #2563eb; color: #1744ad; }
+.nv-row button { border: 0; background: transparent; }
+.nv-open { text-align: left; padding: 7px 9px; overflow-wrap: anywhere; }
+.nv-open small { display: block; color: #4c607a; font-size: 12px; font-weight: 400; margin-top: 3px; }
+.nv-more { color: #48617e; font-size: 12px; padding: 0; }
+.nv-actions { grid-column: 1 / -1; gap: 4px; padding: 2px; justify-content: space-between; }
+.nv-actions button { font-size: 13px; color: #234a80; }
+.nv-actions .nv-danger, .nv-error { color: #b42318; }
+.nv-error { margin: 6px 14px; overflow-wrap: anywhere; }
+.nv-return { display: block; width: 100%; text-align: left; background: #fff8e8; color: #854d0e; border-color: #f2d28c; margin: 0 0 8px; }
+.nv-scroll summary { cursor: pointer; padding: 8px 6px; color: #48617e; }
+.nv-footer { border-top: 1px solid #e2e8f0; padding: 10px 14px; justify-content: space-between; color: #475569; font-size: 12px; }
+.nv-footer button { font-size: 13px; color: #1e40af; }
+.nv-footer [data-state=dirty] { color: #92400e; }
+.nv-dialog { width: min(410px, 100vw - 28px); padding: 22px; overflow-wrap: anywhere; }
+.nv-dialog::backdrop { background: #0f172a66; }
+.nv-dialog h2 { margin: 0 0 16px; font-size: 19px; }
+.nv-dialog label { font-weight: 600; }
+.nv-dialog input:not([hidden]) { display: block; width: 100%; margin-top: 6px; padding: 9px; font: inherit; font-weight: 400; border: 1px solid #94a3b8; border-radius: 6px; }
+.nv-dialog p { margin: 12px 0; line-height: 1.7; }
+.nv-buttons { justify-content: flex-end; margin-top: 20px; }
+.nv-buttons button { padding-inline: 15px; }
+.nv-remove { color: white; background: #b42318; border-color: #b42318; }
+@media (max-width: 700px), (max-height: 550px) {
+  .nv-panel { position: fixed; top: 12px; max-height: calc(100dvh - 24px); }
+}
+@media (pointer: coarse) {
+  .nv-panel button, .nv-dialog button, .nv-trigger { min-height: 44px; }
+}

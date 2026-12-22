@@ -59,6 +59,7 @@ export function StateMachineRegionMenu({
         </button>
       ) : (
         <>
+          <button type="button" role="menuitem" onClick={() => onHierarchyAction('focus')}>Focus Region</button>
           <button type="button" role="menuitem" onClick={() => onHierarchyAction('enclosing')}>Create Enclosing Submachine</button>
           <button type="button" role="menuitem" onClick={() => onHierarchyAction('nested')}>Create Nested Submachine</button>
           <button type="button" role="menuitem" onClick={() => onHierarchyAction('modify')} disabled={!menu.collapse}>

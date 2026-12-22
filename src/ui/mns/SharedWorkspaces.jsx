@@ -227,12 +227,19 @@ function SharedIBD({isActive,fitRef}){
 }
 export function SharedInternalBlockWorkspace({ref,isActive}){
  const ctx=useContext(Context),legacy=useRef(null),sharedFit=useRef(null),[legacyMode,setLegacyMode]=useState(false);
+ const hasModeField=useRef(false);
  const shared=!!ctx.lib&&!legacyMode;
  useImperativeHandle(ref,()=>({
-  importJsonText(text,name){setLegacyMode(true);return legacy.current.importJsonText(text,name)},
+  importJsonText(text,name){hasModeField.current=false;setLegacyMode(true);return legacy.current.importJsonText(text,name)},
   fitToView(){if(shared)sharedFit.current?.();else legacy.current.fitToView()},
-  exportProjectSnapshot(){return {...legacy.current.exportProjectSnapshot(),mnsUseLegacy:legacyMode}},
-  prepareProjectSnapshot(snapshot){const restore=legacy.current.prepareProjectSnapshot(snapshot);return ()=>{restore();setLegacyMode(snapshot.mnsUseLegacy===true)}}
+  exportProjectSnapshot(){
+   const snapshot=legacy.current.exportProjectSnapshot();
+   return ctx.lib||hasModeField.current?{...snapshot,mnsUseLegacy:legacyMode}:snapshot;
+  },
+  prepareProjectSnapshot(snapshot){
+   const restore=legacy.current.prepareProjectSnapshot(snapshot);
+   return ()=>{restore();hasModeField.current=Object.hasOwn(snapshot,'mnsUseLegacy');setLegacyMode(snapshot.mnsUseLegacy===true)};
+  }
  }));
  return <div className="mns-wrapper">
   {ctx.lib&&<div className="mns-tools"><button onClick={()=>setLegacyMode(!legacyMode)}>{shared?'Use independent legacy IBD':'Open shared IBD'}</button></div>}
