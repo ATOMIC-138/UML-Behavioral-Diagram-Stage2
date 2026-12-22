@@ -1,3 +1,4 @@
+import { formatProtocolContractLabel, formatTypedEventLabels } from './transitionEvents';
 import type { ExternalEdgeInput, TransitionEdge, VisibleEdge } from '../types/graph';
 import type { AugmentedInteraction, BehaviorRepresentationKind, LabelAnchor, LabelStyle } from '../types/transitionLabel';
 
@@ -6,7 +7,7 @@ import type { AugmentedInteraction, BehaviorRepresentationKind, LabelAnchor, Lab
  * `triggers` / `guard` / `effect` / `sourceText`. When no structured `interaction`
  * exists yet, those fields seed it so no existing label text is lost.
  */
-type Stage2LabelFields = 'triggers' | 'guard' | 'effect' | 'sourceText' | 'labelLineBreaks';
+type Stage2LabelFields = 'triggers' | 'guard' | 'effect' | 'sourceText' | 'labelLineBreaks' | 'triggerEvents' | 'protocolContract';
 type EdgeLike =
   | (Pick<TransitionEdge, 'label' | 'interaction' | 'labelDisplayMode'> & Partial<Pick<TransitionEdge, Stage2LabelFields>>)
   | (Pick<VisibleEdge, 'label' | 'interaction' | 'labelDisplayMode'> & Partial<Pick<VisibleEdge, Stage2LabelFields>>);
@@ -160,9 +161,11 @@ export function getEffectiveGuard(interaction?: AugmentedInteraction): string | 
 export function formatTransitionLabelLines(edge: EdgeLike): string[] {
   // Same rule as Stage 2's formatTransitionLabel: imported original text wins until the transition is
   // edited (Inspector edits and the interaction dialog both remove sourceText).
-  if (!edge.interaction && edge.sourceText?.trim()) return edge.sourceText.split('\n');
+  const protocolText = formatProtocolContractLabel(edge.protocolContract);
+  if (!edge.interaction && edge.sourceText?.trim()) return [...edge.sourceText.split('\n'), ...(protocolText ? [protocolText] : [])];
   const interaction = resolveInteraction(edge);
-  const triggers = (interaction.condition?.triggers ?? []).map((t) => t.trim()).filter(Boolean);
+  const typed = formatTypedEventLabels(edge.triggerEvents);
+  const triggers = (typed?.length ? typed : interaction.condition?.triggers ?? []).map((t) => t.trim()).filter(Boolean);
   const guard = getEffectiveGuard(interaction);
 
   const conditionParts: string[] = [];
@@ -179,7 +182,7 @@ export function formatTransitionLabelLines(edge: EdgeLike): string[] {
   if (behaviorStr) actionLines.push(behaviorStr);
   if (postcode) actionLines.push(`post: ${postcode}`);
 
-  if (edge.labelLineBreaks) return formatWithManualBreaks(conditionStr, actionLines, precode, postcode, edge.labelLineBreaks);
+  if (edge.labelLineBreaks) return [...formatWithManualBreaks(conditionStr, actionLines, precode, postcode, edge.labelLineBreaks), ...(protocolText ? [protocolText] : [])];
 
   const lines: string[] = [];
   if (conditionStr && actionLines.length > 0) {
@@ -198,6 +201,7 @@ export function formatTransitionLabelLines(edge: EdgeLike): string[] {
     lines.push(edge.label.trim());
   }
 
+  if (protocolText) lines.push(protocolText);
   return lines;
 }
 

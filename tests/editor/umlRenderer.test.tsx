@@ -244,6 +244,42 @@ describe('exportSvg', () => {
     expect(file).not.toContain('\u0001');
   });
 
+  it('exports the state-machine frame and protocol designation with the rendered diagram', () => {
+    const file = exportSvg(backend.projectVisibleGraph(umlDoc()), undefined, { name: 'Order lifecycle', protocol: true });
+    expect(file).toContain('data-machine-frame="true"');
+    expect(file).toContain('stm Order lifecycle {protocol}');
+    const [pageX, pageY] = /viewBox="(-?[\d.]+) (-?[\d.]+)/.exec(file)!.slice(1).map(Number);
+    const [, frameX, frameY] = /<rect x="(-?[\d.]+)" y="(-?[\d.]+)" width="[\d.]+" height="[\d.]+" fill="none"/.exec(file)!;
+    expect(pageX).toBeLessThan(Number(frameX));
+    expect(pageY).toBeLessThan(Number(frameY));
+  });
+
+  it('renders protocol postconditions separately from executable transition effects', () => {
+    const doc = umlDoc();
+    doc.edges[0].effect = 'writeLog()';
+    doc.edges[0].protocolContract = {
+      operation: 'open()', operationRefId: 'op-open',
+      precondition: 'isReady', postcondition: 'isOpen',
+    };
+    const file = exportSvg(backend.projectVisibleGraph(doc));
+    expect(file).toContain('writeLog() · open() [isReady] post {isOpen}');
+  });
+
+  it('renders typed call, signal and time triggers while retaining their event types in the graph', () => {
+    const doc = umlDoc();
+    doc.edges[0].triggerEvents = [
+      { kind: 'call', name: 'ready', operationRefId: 'op-ready' },
+      { kind: 'signal', name: 'ready', signalRefId: 'sig-ready' },
+      { kind: 'after', expression: '5', unit: 's' },
+      { kind: 'at', expression: 'deadline', unit: 'UTC' },
+      { kind: 'when', expression: 'isReady' },
+      { kind: 'completion' },
+    ];
+    const file = exportSvg(backend.projectVisibleGraph(doc));
+    expect(file).toContain('call ready, signal ready, after(5 s), at(deadline UTC),');
+    expect(file).toContain('when(isReady), completion');
+  });
+
   it('clips an output SVG to the exact viewport in world coordinates using the UML drawing', () => {
     const viewport = viewportBounds({ x: -190, y: 60, scale: 2 }, 800, 500);
     expect(viewport).toEqual({ x: 95, y: -30, width: 400, height: 250 });
@@ -290,6 +326,21 @@ describe('Inspector', () => {
     const html = inspect('edge', 'go');
     for (const value of ['go', 'ready']) expect(html).toContain(`value="${value}"`);
     expect(html).toContain('<textarea rows="2">log</textarea>');
+  });
+
+  it('offers structured typed events and protocol contract fields in the Inspector', () => {
+    const doc = umlDoc();
+    doc.meta = { protocol: true };
+    doc.edges[0].triggerEvents = [{ kind: 'call', name: 'ready', operationRefId: 'op-ready' }];
+    doc.edges[0].protocolContract = { operation: 'open()', precondition: 'isReady', postcondition: 'isOpen' };
+    const html = renderToStaticMarkup(<Inspector
+      doc={doc}
+      selection={{ type: 'edge', id: 'go', waypoint: null }}
+      direction="LR"
+      onChange={() => {}}
+      onToggleCollapse={() => {}}
+    />);
+    for (const text of ['Typed Trigger Events', 'Event kind', 'Protocol Transition Contract', 'isOpen']) expect(html).toContain(text);
   });
 
   it('keeps a state with parallel regions a composite state', () => {
@@ -382,5 +433,49 @@ describe('DiagnosticsPanel', () => {
     expect(panel({ schemaVersion: '1.1', layoutApplied: true, nodes: [], edges: [], regions: [] })).toContain(
       '沒有發現問題',
     );
+  });
+});
+
+describe('D&E visual markers and typed Inspector controls', () => {
+  it('marks transition kind, renders submachine icon, and isolates call/signal ref inputs', () => {
+    const doc = umlDoc();
+    doc.edges[0].transitionKind = 'local';
+    doc.edges[0].triggerEvents = [{ kind: 'call', name: 'tick', operationRefId: 'op-1' }];
+    const svg = draw(doc);
+    expect(svg).toContain('data-transition-kind="local"');
+    expect(svg).toContain('data-submachine-icon="true"');
+
+    const inspectorHtml = renderToStaticMarkup(
+      <Inspector
+        doc={doc}
+        selection={{ type: 'edge', id: 'go', waypoint: null }}
+        direction="LR"
+        onChange={() => {}}
+        onToggleCollapse={() => {}}
+      />,
+    );
+    expect(inspectorHtml).toContain('Operation reference ID');
+    expect(inspectorHtml).not.toContain('Signal reference ID');
+  });
+
+  it('renders optional composite indicator and open buttons for process behavior references', () => {
+    const doc = umlDoc();
+    doc.nodes[0].showCompositeIndicator = true;
+    doc.nodes[0].behaviors = { ...doc.nodes[0].behaviors, do: ['Short'], processReferences: { do: ['Work'] } };
+    const svg = draw(doc);
+    expect(svg).toContain('data-composite-indicator="true"');
+
+    const inspectorHtml = renderToStaticMarkup(
+      <Inspector
+        doc={doc}
+        selection={{ type: 'node', id: 'busy' }}
+        direction="LR"
+        onChange={() => {}}
+        onToggleCollapse={() => {}}
+        onOpenSubmachine={() => {}}
+      />,
+    );
+    expect(inspectorHtml).toContain('顯示複合狀態指標 (⊕)');
+    expect(inspectorHtml).toContain('Open do definition: Work');
   });
 });

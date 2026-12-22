@@ -9,7 +9,9 @@ export type Behavior =
   | { kind: 'action'; name: string; metadata?: AugmentedInteractionMetadata }
   | { kind: 'reference'; target: string; metadata?: AugmentedInteractionMetadata }
   | { kind: 'sequence' | 'alternative' | 'parallel'; items: Behavior[] }
-  | { kind: 'region'; name?: string; body: Behavior }
+  | { kind: 'pseudostate'; pseudostateKind: import('../types/graph').PseudostateKind; branches: Behavior[] }
+  | { kind: 'stateContent'; phase: 'entry' | 'do' | 'exit'; owner: Behavior; expression: Behavior }
+  | { kind: 'region'; name?: string; defer?: string[]; invariant?: string; body: Behavior }
   | { kind: 'continue' | 'terminate' };
 
 export function readBehavior(ast: ProgramNode) {
@@ -64,10 +66,33 @@ export function readBehavior(ast: ProgramNode) {
       case 'parallel':
         return parallel(node.branches);
       case 'region':
-        if (node.attributes.some((attribute) => attribute.kind !== 'name')) {
-          throw new Error('Only simple named regions can be displayed after conversion.');
+        return {
+          kind: 'region',
+          name: node.attributes.find((attribute) => attribute.kind === 'name')?.value,
+          defer: node.attributes.find((attribute) => attribute.kind === 'defer')?.events,
+          invariant: node.attributes.find((attribute) => attribute.kind === 'invariant')?.condition,
+          body: normalize(node.expression),
+        };
+      case 'extension': {
+        if (node.construct === 'state_behavior' && node.sourceForm === 'SMD' && node.payload?.construct === 'state_behavior') {
+          return {
+            kind: 'stateContent',
+            phase: node.payload.behaviorKind,
+            owner: normalize(node.payload.owner),
+            expression: normalize(node.payload.behavior),
+          };
         }
-        return { kind: 'region', name: node.attributes.find((attribute) => attribute.kind === 'name')?.value, body: normalize(node.expression) };
+        if (node.construct !== 'pseudostate' || node.sourceForm !== 'SMD' || node.payload?.construct !== 'pseudostate') {
+          throw new Error('The target renderer cannot represent ' + node.construct + ' in this conversion.');
+        }
+        const kinds: Record<string, import('../types/graph').PseudostateKind> = {
+          initial: 'initial', choice: 'choice', junction: 'junction', fork: 'fork', join: 'join',
+          shallowH: 'shallowHistory', deepH: 'deepHistory', entryP: 'entryPoint', exitP: 'exitPoint', terminate: 'terminate',
+        };
+        const pseudostateKind = kinds[node.payload.pseudostateType];
+        if (!pseudostateKind) throw new Error('Unsupported SMD pseudostate: ' + node.payload.pseudostateType);
+        return { kind: 'pseudostate', pseudostateKind, branches: node.payload.branches.map(normalize) };
+      }
       default:
         throw new Error('The target renderer cannot represent ' + node.kind + ' in this conversion.');
     }
@@ -94,8 +119,30 @@ export function canContinue(behavior: Behavior, definitions: ReadonlyMap<string,
       return behavior.items.some((item) => canContinue(item, definitions));
     case 'region':
       return canContinue(behavior.body, definitions);
+    case 'pseudostate':
+      if (behavior.pseudostateKind === 'terminate') return false;
+      if (behavior.pseudostateKind === 'choice' || behavior.pseudostateKind === 'junction')
+        return behavior.branches.some((branch) => canContinue(branch, definitions));
+      return behavior.branches.length ? canContinue(behavior.branches[0], definitions) : true;
+    case 'stateContent':
+      return canContinue(behavior.owner, definitions);
     default:
       return true;
+  }
+}
+
+export function behaviorExpression(behavior: Behavior): string {
+  switch (behavior.kind) {
+    case 'action': return behavior.name;
+    case 'reference': return `ref ${behavior.target}`;
+    case 'continue': return 'C';
+    case 'terminate': return '0';
+    case 'sequence': return behavior.items.map(behaviorExpression).join(' >> ');
+    case 'alternative': return behavior.items.map(behaviorExpression).join(' alt ');
+    case 'parallel': return behavior.items.map(behaviorExpression).join(' par ');
+    case 'region': return `([${behavior.name ?? ''}]: ${behaviorExpression(behavior.body)})`;
+    case 'pseudostate': return `pseudo(${behavior.pseudostateKind}: ${behavior.branches.map(behaviorExpression).join(', ')})`;
+    case 'stateContent': return `${behavior.phase}(${behaviorExpression(behavior.expression)} : ${behaviorExpression(behavior.owner)})`;
   }
 }
 

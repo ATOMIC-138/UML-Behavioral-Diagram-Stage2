@@ -178,6 +178,38 @@ export function diagramCheckOptions(project: DiagramProcessAlgebra): CheckOption
       object(v) && Number.isInteger(v.start) && Number.isInteger(v.end) &&
       Number(v.start) >= 0 && Number(v.end) >= Number(v.start) && typeof v.elementId === 'string',
   ) : undefined;
-  return { definitions, sourceMap, ...(object(context.interactions) ? { interactions: context.interactions } : {}) };
+  // Authored path-set symbols are local usage declarations, not shared interaction
+  // definitions. Accept only declared usage names in the syntax compatibility check.
+  const smd = object(context.smdRecords) ? context.smdRecords : undefined;
+  const interactions = smd?.mode === 'authoredPaths' && object(smd.usages)
+    ? { ...(object(context.interactions) ? context.interactions : {}), ...smd.usages }
+    : object(context.interactions) ? context.interactions : undefined;
+  return { definitions, sourceMap, ...(interactions ? { interactions } : {}) };
 }
 
+
+
+/** Give the legacy AST normalizer the real reachable process definitions already
+ * validated by the revised checker. Keep the original root equation first and
+ * don't pull unrelated library definitions (which may be incomplete). */
+export function expandRecordedReferences(source: string, options: CheckOptions): string {
+  const headers = findEquationHeaders(source);
+  const declared = new Set(headers.map(header => header.name));
+  const pending = new Set<string>();
+  for (let i = 0; i < headers.length; i++) {
+    const body = source.slice(headers[i].end, headers[i + 1]?.index ?? source.length);
+    for (const name of referencedNames(body)) pending.add(name);
+  }
+  const additions: string[] = [];
+  for (const name of pending) {
+    if (declared.has(name)) continue;
+    const definition = options.definitions && Object.hasOwn(options.definitions, name) ? options.definitions[name] : undefined;
+    if (!definition) continue;
+    // The shared definition contract stores an expression, not an equation header.
+    if (!/^[A-Za-z_][A-Za-z_0-9]*$/.test(name) || findEquationHeaders(definition.source).length) continue;
+    additions.push(`${name} = ${definition.source}`);
+    declared.add(name);
+    for (const nested of referencedNames(definition.source)) pending.add(nested);
+  }
+  return [source, ...additions].join('\n');
+}

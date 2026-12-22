@@ -9,6 +9,8 @@ export function openReferenceWindow(doc: StateMachineDocument): boolean {
     sessionStorage.setItem(key, JSON.stringify(doc));
 
     const url = new URL(window.location.href);
+    // A reference opened from a generated preview must not re-import the parent preview.
+    url.searchParams.delete("converted");
     url.searchParams.set("reference", id);
 
     try {

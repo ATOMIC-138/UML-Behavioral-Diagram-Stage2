@@ -66,3 +66,63 @@ it('retains legacy ID labels without showing IDs for unnamed UML symbols', () =>
   });
   expect(nodes.map((n) => n.label)).toEqual(['legacy', '', '', 'Complete']);
 });
+
+it('preserves protocol frame mode and its contract independently from executable transition effect', () => {
+  const doc = b.importExternalGraph({
+    meta: { name: 'Access protocol', protocol: true },
+    nodes: [{ id: 'from' }, { id: 'to' }],
+    edges: [{
+      id: 'contract', source: 'from', target: 'to', effect: 'writeLog()',
+      protocolContract: {
+        operation: 'open()', operationRefId: 'op-open',
+        precondition: 'isReady', postcondition: 'isOpen',
+      },
+    }],
+  });
+  const reopened = b.loadSavedDocument(b.exportDocument(doc));
+  expect(reopened.meta).toMatchObject({ name: 'Access protocol', protocol: true });
+  expect(reopened.edges[0]).toMatchObject({
+    effect: 'writeLog()',
+    protocolContract: {
+      operation: 'open()', operationRefId: 'op-open',
+      precondition: 'isReady', postcondition: 'isOpen',
+    },
+  });
+});
+
+it('round-trips same-named call and signal plus time, change and completion event kinds', () => {
+  const events = [
+    { kind: 'call' as const, name: 'ready', arguments: ['x'], operationRefId: 'op-ready' },
+    { kind: 'signal' as const, name: 'ready', arguments: ['x'], signalRefId: 'sig-ready' },
+    { kind: 'after' as const, expression: '5', unit: 's' },
+    { kind: 'at' as const, expression: 'deadline', unit: 'UTC' },
+    { kind: 'when' as const, expression: 'isReady' },
+    { kind: 'completion' as const },
+  ];
+  const doc = b.importExternalGraph({
+    nodes: [{ id: 'from' }, { id: 'to' }],
+    edges: [{ id: 'events', source: 'from', target: 'to', triggerEvents: events }],
+  });
+  const reopened = b.loadSavedDocument(b.exportDocument(doc));
+  expect(reopened.edges[0].triggerEvents).toEqual(events);
+});
+
+it('keeps connection-point bindings independent for two usages of one submachine definition', () => {
+  const doc = b.importExternalGraph({
+    nodes: [
+      { id: 'use-a', umlKind: 'submachine', submachine: { id: 'Shared', entryPointBindings: { localA: 'entryOne' }, exitPointBindings: { localAOut: 'exitOne' } } },
+      { id: 'use-b', umlKind: 'submachine', submachine: { id: 'Shared', entryPointBindings: { localB: 'entryTwo' }, exitPointBindings: { localBOut: 'exitTwo' } } },
+    ],
+    edges: [],
+  });
+  const edited = b.updateNodeProperties(doc, 'use-a', {
+    submachine: { ...doc.nodes[0].submachine!, entryPointBindings: { localA: 'entryThree' } },
+  });
+  expect(edited.nodes.find(({ id }) => id === 'use-a')?.submachine?.entryPointBindings).toEqual({ localA: 'entryThree' });
+  expect(edited.nodes.find(({ id }) => id === 'use-b')?.submachine?.entryPointBindings).toEqual({ localB: 'entryTwo' });
+  const reopened = b.loadSavedDocument(b.exportDocument(edited));
+  expect(reopened.nodes.map(({ submachine }) => submachine)).toEqual([
+    { id: 'Shared', entryPointBindings: { localA: 'entryThree' }, exitPointBindings: { localAOut: 'exitOne' } },
+    { id: 'Shared', entryPointBindings: { localB: 'entryTwo' }, exitPointBindings: { localBOut: 'exitTwo' } },
+  ]);
+});

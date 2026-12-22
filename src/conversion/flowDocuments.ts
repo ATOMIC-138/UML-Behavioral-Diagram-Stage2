@@ -1,10 +1,10 @@
 import { openExternalGraph } from '../editor/session';
 import type { DiagramProcessAlgebra } from '../shared/diagramContract';
-import type { ExternalEdgeInput, ExternalNodeInput, ExternalRegionInput, PseudostateKind } from '../types/graph';
-import { canContinue, type Behavior } from './behavior';
+import type { ExternalEdgeInput, ExternalNodeInput, ExternalRegionInput, PseudostateKind, StateBehaviors } from '../types/graph';
+import { behaviorExpression, canContinue, type Behavior } from './behavior';
 import { interaction, string } from './source';
 
-type NodeKind = 'action' | 'call' | 'initial' | 'complete' | 'terminate' | 'decision' | 'merge' | 'fork' | 'join';
+type NodeKind = 'action' | 'call' | 'initial' | 'complete' | 'terminate' | 'decision' | 'merge' | 'fork' | 'join' | 'pseudostate';
 interface FlowNode {
   id: string;
   kind: NodeKind;
@@ -14,6 +14,9 @@ interface FlowNode {
   reference?: string;
   pre?: string;
   post?: string;
+  pseudostateKind?: PseudostateKind;
+  behaviors?: StateBehaviors;
+  ownerPlaceholder?: boolean;
 }
 interface FlowRegion extends ExternalRegionInput {
   parentId: string | null;
@@ -27,7 +30,7 @@ const pseudo: Record<'initial' | 'decision' | 'merge' | 'fork' | 'join', Pseudos
 };
 
 export function flowDocument(
-  project: DiagramProcessAlgebra, body: Behavior, definitions: ReadonlyMap<string, Behavior>, target: 'state-machine' | 'activity',
+  project: DiagramProcessAlgebra, body: Behavior, definitions: ReadonlyMap<string, Behavior>, target: 'state-machine' | 'activity', directSmdProjection = false,
 ) {
   const smd = target === 'state-machine';
   const nodes: FlowNode[] = [];
@@ -38,9 +41,9 @@ export function flowDocument(
     nodes.push({ id, kind, regionId, ...details });
     return id;
   }
-  function region(parentId: string | null, label?: string, role: FlowRegion['role'] = 'composite'): string {
+  function region(parentId: string | null, label?: string, role: FlowRegion['role'] = 'composite', behaviors?: FlowRegion['behaviors']): string {
     const id = `r${regions.length + 1}`;
-    regions.push({ id, label, parentId, role });
+    regions.push({ id, label, parentId, role, ...(behaviors ? { behaviors } : {}), ...(label ? {} : { anonymous: true }) });
     return id;
   }
   function attach(incoming: Exit[], targetId: string, guard?: string) {
@@ -50,7 +53,9 @@ export function flowDocument(
     }
   }
   function visit(node: Behavior, incoming: Exit[], scope: string | null): Exit[] {
-    if (incoming.length === 0) return [];
+    const startsHere = node.kind === 'pseudostate' && node.pseudostateKind === 'initial' ||
+      node.kind === 'sequence' && node.items[0]?.kind === 'pseudostate' && node.items[0].pseudostateKind === 'initial';
+    if (!incoming.length && !startsHere) return [];
     switch (node.kind) {
       case 'continue':
         return incoming;
@@ -59,9 +64,41 @@ export function flowDocument(
         return [];
       case 'sequence':
         return node.items.reduce((exits, item) => visit(item, exits, scope), incoming);
+      case 'pseudostate': {
+        if (!smd) throw new Error(`Explicit ${node.pseudostateKind} pseudostates require a State Machine Diagram target.`);
+        const id = add('pseudostate', scope, { pseudostateKind: node.pseudostateKind });
+        attach(incoming, id);
+        if (node.pseudostateKind === 'terminate') return [];
+        if (node.pseudostateKind === 'choice' || node.pseudostateKind === 'junction') {
+          return node.branches.flatMap((branch) => visit(branch, [{ from: id }], scope));
+        }
+        if (node.pseudostateKind === 'fork') {
+          return node.branches.flatMap((branch) => visit(branch, [{ from: id }], scope));
+        }
+        if (node.branches.length) return visit(node.branches[0], [{ from: id }], scope);
+        return [{ from: id }];
+      }
       case 'region': {
-        const nested = region(scope, node.name || 'Region');
+        const nested = region(scope, node.name, 'composite', {
+          ...(node.defer?.length ? { defer: [...node.defer] } : {}),
+          ...(node.invariant ? { invariant: node.invariant } : {}),
+        });
         return visit(node.body, incoming, nested);
+      }
+      case 'stateContent': {
+        if (!smd) throw new Error('State behavior content requires a State Machine Diagram target.');
+        const ownerKey = node.owner.kind === 'action' ? node.owner.name : node.owner.kind === 'reference' ? node.owner.target : undefined;
+        if (!ownerKey) throw new Error('State behavior owner must resolve to an interaction or process reference.');
+        let owner = nodes.find((item) => item.kind === 'action' && item.interaction === ownerKey && item.regionId === scope);
+        if (!owner) {
+          const context = interaction(project.context, ownerKey);
+          const id = add('action', scope, { label: context.label ?? ownerKey, interaction: ownerKey, ownerPlaceholder: true });
+          owner = nodes.find((item) => item.id === id)!;
+        }
+        attach(incoming.filter(({ from }) => from !== owner!.id), owner.id);
+        const current = owner.behaviors ?? {};
+        owner.behaviors = { ...current, [node.phase]: [...(current[node.phase] ?? []), behaviorExpression(node.expression)] };
+        return [{ from: owner.id }];
       }
       case 'action':
       case 'reference': {
@@ -75,9 +112,12 @@ export function flowDocument(
           ? (node.metadata?.behavior.name ?? context.label ?? node.target)
           : (target === 'state-machine' ? node.metadata?.behavior.smdName : undefined) ??
             node.metadata?.behavior.name ?? context.label ?? node.name;
-        const id = add(reference ? 'call' : 'action', scope, {
+        const ownerPlaceholder = nodes.find((item) => item.kind === 'action' && item.ownerPlaceholder && item.interaction === key && item.regionId === scope);
+        let id = ownerPlaceholder?.id;
+        if (!id) id = add(reference ? 'call' : 'action', scope, {
           label, interaction: key, reference, pre: node.metadata?.wrapper?.pre, post: node.metadata?.wrapper?.post,
         });
+        else if (ownerPlaceholder) ownerPlaceholder.ownerPlaceholder = false;
         const guard = node.metadata?.condition?.guard ?? string(context.guard);
         let exits = incoming;
         if (smd && guard && incoming.some(({ from }) => nodes.find((item) => item.id === from)?.kind === 'initial')) {
@@ -85,7 +125,7 @@ export function flowDocument(
           attach(exits, choice);
           exits = [{ from: choice }];
         }
-        attach(exits, id, guard);
+        attach(ownerPlaceholder ? exits.filter(({ from }) => from !== id) : exits, id, guard);
         return canContinue(node, definitions) ? [{ from: id }] : [];
       }
       case 'alternative': {
@@ -93,6 +133,7 @@ export function flowDocument(
         attach(incoming, head);
         const exits = node.items.flatMap((item) => visit(item, [{ from: head }], scope));
         if (!exits.length) return [];
+        if (smd && directSmdProjection) return exits;
         const end = add('merge', scope);
         attach(exits, end);
         return [{ from: end }];
@@ -121,10 +162,13 @@ export function flowDocument(
     }
   }
 
-  const start = add('initial', null);
-  const exits = visit(body, [{ from: start }], null);
+  const startsWithExplicitInitial = body.kind === 'pseudostate' && body.pseudostateKind === 'initial' ||
+    body.kind === 'sequence' && body.items[0]?.kind === 'pseudostate' && body.items[0].pseudostateKind === 'initial';
+  const start = startsWithExplicitInitial ? undefined : add('initial', null);
+  const exits = visit(body, start ? [{ from: start }] : [], null);
   if (exits.length) attach(exits, add('complete', null));
-  const meta = { name: project.name, source: project.source, context: project.context };
+  const protocol = project.context.protocol === true || project.context.protocolMode === true || project.context.machineKind === 'protocol';
+  const meta = { name: project.name, source: project.source, context: project.context, ...(protocol ? { protocol: true } : {}) };
   if (smd) {
     const nodesWithOutgoingEdges = new Set(edges.map(({ source }) => source));
     const smNodes: ExternalNodeInput[] = nodes.map((node) => {
@@ -134,7 +178,7 @@ export function flowDocument(
         case 'action':
         case 'call':
           return {
-            ...common, umlKind: node.reference ? 'submachine' : 'state',
+            ...common, umlKind: node.reference ? 'submachine' : 'state', behaviors: node.behaviors,
             ...(node.reference ? { submachine: { id: node.reference, displayName: node.reference } } : {}),
             // A terminating submachine has no transition on which to show its post.
             ...(post && !nodesWithOutgoingEdges.has(id) ? { behaviors: { exit: [post] } } : {}),
@@ -143,6 +187,8 @@ export function flowDocument(
           return { ...common, umlKind: 'final' };
         case 'terminate':
           return { ...common, umlKind: 'pseudostate', pseudostateKind: 'terminate' };
+        case 'pseudostate':
+          return { ...common, umlKind: 'pseudostate', pseudostateKind: node.pseudostateKind };
         default:
           return { ...common, umlKind: 'pseudostate', pseudostateKind: pseudo[node.kind] };
       }
@@ -169,9 +215,10 @@ export function flowDocument(
     format: 'activity-diagram-layout',
     version: 2,
     meta,
-    nodes: nodes.map(({ id, kind, label, interaction: name, reference }) => ({
+    nodes: nodes.map(({ id, kind, label, interaction: name, reference, pseudostateKind }) => ({
       id, label, interaction: name, ref: reference,
       type: kind === 'complete' ? 'connector' : kind === 'terminate' ? 'flowFinal' : kind,
+      pseudostateKind,
     })),
     edges: edges.map(({ id, source, target: destination, guard }) => ({ id, from: source, to: destination, guard })),
     regions: regions.map(({ id, label }) => ({

@@ -1,3 +1,5 @@
+import { listSmdDefinitions, openSmdDefinition } from '../conversion/smdDefinitions';
+import { synchronizeSmdRecords } from '../conversion/smdRecords';
 import { useTransitionLabels } from './useTransitionLabels';
 import { captureCamera } from '../shared/namedViews/store';
 import { readScope, restoreScope } from '../shared/hierarchy/adapters/smd/scope';
@@ -67,6 +69,11 @@ function prepareReferences(doc: StateMachineDocument): StateMachineDocument {
       }
     }
   }
+  // Shared source definitions are authoritative for record-backed navigation.
+  for (const definition of listSmdDefinitions(doc.meta?.context)) {
+    if (registry.list().some(item => item.name === definition.name)) registry.update(definition.name, definition.processAlgebra);
+    else registry.create(definition.name, definition.processAlgebra);
+  }
   return { ...doc, metadata: { ...metadata, modelId, referenceDefinitions: registry.list() } };
 }
 
@@ -129,10 +136,10 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
     const setDoc: typeof replaceDoc = useCallback((value) => {
       replaceDoc((previous) => {
         const next = typeof value === 'function' ? value(previous) : value;
-        if (previous && next?.meta?.source && ['behavior', 'mixed'].includes(
+        if (previous && next?.meta?.source && (previous.meta?.protocol !== next.meta.protocol || ['behavior', 'mixed'].includes(
           classifyEdit(previous, next, semanticShape, layoutShape),
-        )) {
-          return { ...next, meta: { ...next.meta, sourceStale: true } };
+        ))) {
+          return synchronizeSmdRecords(previous, next) ?? { ...next, meta: { ...next.meta, sourceStale: true } };
         }
         return next;
       });
@@ -288,7 +295,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
     const newDocument = () => {
       startOpenRequest();
       open('建立狀態機', () => ({
-        doc: backend.importExternalGraph({ nodes: [], edges: [] }),
+        doc: backend.importExternalGraph({ nodes: [], edges: [], meta: { name: 'Untitled', source: 'AuthoredMachine = C', context: { smdRecords: { version: 1, mode: 'authoredPaths', states: {}, usages: {} } } } }),
         comparison: null,
       }), 'Untitled');
     };
@@ -507,7 +514,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
       try {
         const { exportSvg } = await import('../editor/exportSvg');
         const filename = `${sanitizeDiagramName(docName) || SVG_FILE_NAME.replace('.svg', '')}.svg`;
-        downloadFile(filename, exportSvg(graph), 'image/svg+xml;charset=utf-8');
+        downloadFile(filename, exportSvg(graph, undefined, { name: docName, protocol: doc.meta?.protocol }), 'image/svg+xml;charset=utf-8');
         notify(`已匯出 ${filename}。`);
       } catch (error) {
         fail('匯出 SVG', error);
@@ -527,16 +534,26 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
         else registry.create(referenceName, referenceExpression);
         const definitions = registry.list();
         setReferenceDefinitions(definitions);
-        setDoc(current => current ? { ...current, metadata: { ...current.metadata, referenceDefinitions: definitions } } : current);
+        setDoc(current => {
+          if (!current) return current;
+          const catalog = current.meta?.context?.definitions as Record<string, unknown> | undefined;
+          const id = referenceName.trim();
+          const existing = catalog?.[id];
+          const updatedContext = existing && typeof existing === 'object' && (existing as { kind?: string }).kind === 'SMD'
+            ? { ...current.meta?.context, definitions: { ...catalog, [id]: { ...existing, source: referenceExpression } } }
+            : current.meta?.context;
+          return { ...current, meta: { ...current.meta, context: updatedContext }, metadata: { ...current.metadata, referenceDefinitions: definitions } };
+        });
         notify('Reference saved.');
       } catch (error) { fail('儲存參照', error); }
     };
     const openNamedReference = (name: string) => {
       try {
         const registry = getRegistry();
-        const definition = registry.resolve(name);
-        const opened = openExternalGraph(sequenceReferenceGraph(definition, String(doc?.metadata?.modelId)), { direction });
-        const nextDoc = { ...opened.doc, metadata: { ...opened.doc.metadata, modelId: doc?.metadata?.modelId, referenceDefinitions: registry.list() } };
+        const resolved = openSmdDefinition(doc?.meta?.context, name);
+        // Legacy hand-authored sequence references retain their existing fallback.
+        const opened = resolved ?? openExternalGraph(sequenceReferenceGraph(registry.resolve(name), String(doc?.metadata?.modelId)), { direction }).doc;
+        const nextDoc = { ...opened, metadata: { ...opened.metadata, modelId: doc?.metadata?.modelId, referenceDefinitions: registry.list() } };
         if (!openReferenceWindow(nextDoc)) throw new Error('Allow browser popups.');
         editor.dismissMenu();
       } catch (error) { fail('開啟參照', error); }
@@ -558,7 +575,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
         const filename = `${sanitizeDiagramName(docName)}-${suffix}`;
         const { prepareOutputDrawing, printDrawing, viewportBounds } = await import('../editor/diagramOutput');
         const bounds = view ? viewportBounds(view.viewport, view.width, view.height) : undefined;
-        const drawing = prepareOutputDrawing(graph, bounds);
+        const drawing = prepareOutputDrawing(graph, bounds, doc ? { name: docName, protocol: doc.meta?.protocol } : undefined);
         if (action === 'print') {
           await printDrawing(drawing, filename);
           notify('已開啟列印介面。');
@@ -674,6 +691,8 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
               handlers={labels.canvasHandlers}
               activeRegionId={modification.activeRegionId}
               eligibility={modification.eligibility}
+              machineName={docName}
+              protocol={doc?.meta?.protocol}
             />
             {labels.canvasOverlay}
             {!doc && <p className="canvas-hint">建立新圖、開啟 JSON 或載入範例</p>}
@@ -723,6 +742,18 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
                   disabled={!doc}
                 />
               </label>
+              <label className="inline-field">
+                <span>Protocol State Machine</span>
+                <input
+                  type="checkbox"
+                  checked={doc?.meta?.protocol === true}
+                  disabled={!doc}
+                  onChange={(event) => setDoc((current) => current ? {
+                    ...current,
+                    meta: { ...current.meta, name: docName, protocol: event.target.checked },
+                  } : current)}
+                />
+              </label>
             </section>
             <section className="panel-card">
               <h2>Reference Registry</h2>
@@ -751,6 +782,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
               onChange={editor.applyViewEdit}
               onToggleCollapse={editor.toggleCollapse}
               onDelete={editor.remove}
+              onOpenSubmachine={openNamedReference}
             />
             <DiagnosticsPanel doc={doc} onSelect={editor.reveal} />
             <MetricsPanel current={metrics} comparison={comparison} />

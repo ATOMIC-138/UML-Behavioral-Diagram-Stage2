@@ -32,11 +32,14 @@ export interface StateBehaviors {
   exit?: string[];
   defer?: string[];
   invariant?: string;
+  /** Stable Process Library definition IDs, independent of compartment text. */
+  processReferences?: Partial<Record<'entry' | 'do' | 'exit', string[]>>;
 }
 
 export interface InternalTransition {
   id: string;
   triggers?: string[];
+  triggerEvents?: TransitionTrigger[];
   guard?: string;
   effect?: string;
   sourceText?: string;
@@ -46,6 +49,9 @@ export interface InternalTransition {
 export interface SubmachineReference {
   id: string;
   displayName?: string;
+  /** Per-usage mapping: local connection-point reference ID -> definition point ID. */
+  entryPointBindings?: Record<string, string>;
+  exitPointBindings?: Record<string, string>;
 }
 
 export type RegionRole = 'composite' | 'orthogonal-region';
@@ -72,6 +78,8 @@ export interface StateNode {
   submachine?: SubmachineReference;
   internalTransitions?: InternalTransition[];
   anonymous?: boolean;
+  /** Optional UML composite indicator (⊕) shown on a compact state when requested. */
+  showCompositeIndicator?: boolean;
   /** Optional process-algebra interaction identifier (Stage 2 shared contract). */
   interaction?: string;
 }
@@ -84,11 +92,33 @@ export interface TransitionEdge extends TransitionLabelFields {
   waypoints: Point[];
   isUserCreated?: boolean;
   triggers?: string[];
+  triggerEvents?: TransitionTrigger[];
   guard?: string;
   effect?: string;
   sourceText?: string;
   sourceInteractionId?: string;
+  protocolContract?: ProtocolTransitionContract;
+  /** Local transitions retain their distinct UML semantics. */
+  transitionKind?: 'external' | 'local';
   labelOffset?: Point;
+}
+
+export type TransitionEventKind = 'call' | 'signal' | 'after' | 'at' | 'when' | 'completion';
+export interface TransitionTrigger {
+  kind: TransitionEventKind;
+  name?: string;
+  expression?: string;
+  unit?: string;
+  arguments?: string[];
+  operationRefId?: string;
+  signalRefId?: string;
+}
+
+export interface ProtocolTransitionContract {
+  operationRefId?: string;
+  operation?: string;
+  precondition?: string;
+  postcondition?: string;
 }
 
 export interface RegionNode {
@@ -113,6 +143,7 @@ export interface RegionNode {
 
 export interface StateMachineMeta {
   name?: string;
+  protocol?: boolean;
   savedAt?: string;
   /** Optional original process-algebra source text for future unified PA integration. */
   source?: string;
@@ -135,7 +166,7 @@ export interface StateMachineDocument {
 export interface ExternalNodeInput
   extends Pick<
     StateNode,
-    'umlKind' | 'pseudostateKind' | 'behaviors' | 'submachine' | 'internalTransitions' | 'anonymous' | 'interaction'
+    'umlKind' | 'pseudostateKind' | 'behaviors' | 'submachine' | 'internalTransitions' | 'anonymous' | 'showCompositeIndicator' | 'interaction'
   > {
   id: string;
   label?: string;
@@ -144,7 +175,7 @@ export interface ExternalNodeInput
   height?: number;
 }
 
-export interface ExternalEdgeInput extends Pick<TransitionEdge, 'triggers' | 'guard' | 'effect' | 'sourceText' | 'sourceInteractionId' | 'labelOffset'>, TransitionLabelFields {
+export interface ExternalEdgeInput extends Pick<TransitionEdge, 'triggers' | 'triggerEvents' | 'guard' | 'effect' | 'sourceText' | 'sourceInteractionId' | 'labelOffset' | 'protocolContract' | 'transitionKind'>, TransitionLabelFields {
   id?: string;
   source: string;
   target: string;
@@ -186,6 +217,7 @@ export interface VisibleNode {
   submachine?: SubmachineReference;
   internalTransitions?: InternalTransition[];
   anonymous?: boolean;
+  showCompositeIndicator?: boolean;
 }
 
 export interface VisibleEdge extends TransitionLabelFields {
@@ -201,10 +233,14 @@ export interface VisibleEdge extends TransitionLabelFields {
   isRedirected: boolean;
   isUserCreated?: boolean;
   triggers?: string[];
+  triggerEvents?: TransitionTrigger[];
   guard?: string;
   effect?: string;
   sourceText?: string;
   sourceInteractionId?: string;
+  protocolContract?: ProtocolTransitionContract;
+  /** Local transitions retain their distinct UML semantics. */
+  transitionKind?: 'external' | 'local';
   labelOffset?: Point;
 }
 

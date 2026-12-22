@@ -8,6 +8,7 @@ export function openConversionPreview(conversion: DiagramConversion, browser: Wi
   const url = new URL(browser.location.href);
   const token = crypto.randomUUID();
   const key = storagePrefix + token;
+  url.searchParams.delete('reference');
   url.searchParams.set(param, token);
   url.hash = '';
   // Same-origin handoff. Only a random key appears in the address, and the

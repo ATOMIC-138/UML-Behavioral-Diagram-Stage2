@@ -48,6 +48,7 @@ export abstract class ExpressionParser<Node extends { kind: string; span: Source
     return this.isIdentifier(token) ||
       token.type === T.leftParen || token.type === T.ref ||
       token.type === T.fork || token.type === T.join || token.type === T.pseudo ||
+      token.type === T.entry || token.type === T.do || token.type === T.exit ||
       token.type === T.continuationSymbol || token.type === T.terminal ||
       token.type === T.numberLiteral;
   }
