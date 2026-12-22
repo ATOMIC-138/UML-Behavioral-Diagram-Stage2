@@ -131,3 +131,249 @@
 /* A port's label and its actual square must win hit testing over connector lines. */
 .ibd-port .ibd-label { pointer-events: auto; cursor: pointer; }
 .ibd-port-hit { pointer-events: all; cursor: pointer; }
+/* ---- Library-backed IBD (IBD task) ---- */
+.ibd-dashed {
+  stroke-dasharray: 6 4;
+}
+
+.ibd-part-value .ibd-part-box {
+  fill: #f8fbff;
+}
+
+.ibd-nested .ibd-part-box {
+  fill: #fdfdfd;
+}
+
+.ibd-divider {
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.ibd-compartment-title {
+  fill: currentColor;
+  font-size: 11px;
+  font-style: italic;
+  pointer-events: none;
+}
+
+.ibd-compartment-line,
+.ibd-port-glyph,
+.ibd-expander {
+  fill: currentColor;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.ibd-port-glyph {
+  font-size: 9px;
+}
+
+.ibd-multiplicity,
+.ibd-usage {
+  font-size: 11px;
+}
+
+.ibd-usage {
+  fill: #7c3aed;
+}
+
+.ibd-binding .ibd-connector-line {
+  stroke-dasharray: 2 3;
+}
+
+.ibd-connector-line {
+  fill: none;
+}
+
+.ibd-connector-hit {
+  fill: none;
+}
+
+.ibd-flow-marker {
+  fill: currentColor;
+}
+
+.ibd-flow {
+  cursor: move;
+}
+
+.ibd-arrow {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  fill: none;
+}
+
+.ibd-collapsed-end {
+  fill: currentColor;
+}
+
+.ibd-ball {
+  fill: white;
+}
+
+.ibd-socket {
+  fill: none;
+}
+
+.ibd-note-box {
+  fill: #fffbe6;
+  stroke: currentColor;
+}
+
+.ibd-note-anchor {
+  stroke: currentColor;
+  stroke-dasharray: 3 3;
+}
+
+.ibd-port-nested .ibd-port-box {
+  fill: #eef2ff;
+}
+
+.ibd-canvas.mode-select .ibd-port {
+  cursor: move;
+}
+
+.ibd-canvas.mode-reference,
+.ibd-canvas.mode-value,
+.ibd-canvas.mode-reconnect {
+  cursor: crosshair;
+}
+
+.ibd-canvas [role='button']:is([aria-pressed='true'], :focus-visible) .ibd-flow-marker {
+  fill: #2563eb;
+}
+
+.ibd-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  overflow-y: auto;
+}
+
+.ibd-inspector h2 {
+  margin: 0.4rem 0 0;
+  font-size: 1rem;
+}
+
+.ibd-inspector h3 {
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+}
+
+.ibd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.8rem;
+}
+
+.toolbar .ibd-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.ibd-zh {
+  color: #64748b;
+  font-size: 0.85em;
+}
+
+.ibd-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.ibd-check {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+}
+
+.ibd-muted {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.75rem;
+}
+
+.ibd-warning {
+  margin: 0;
+  padding: 0.3rem 0.45rem;
+  border-radius: 4px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 0.78rem;
+}
+
+.ibd-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.78rem;
+}
+
+.ibd-list button {
+  margin-left: 0.35rem;
+  padding: 0 0.3rem;
+}
+
+.ibd-inspector fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.8rem;
+}
+
+.ibd-inspector fieldset legend {
+  font-weight: 600;
+}
+
+.ibd-impact {
+  padding: 0.5rem;
+  border: 1px solid #fca5a5;
+  border-radius: 6px;
+  background: #fef2f2;
+}
+
+button.ibd-danger {
+  color: #b91c1c;
+}
+
+.ibd-inspector .ibd-check,
+.ibd-inspector label.ibd-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 0;
+}
+
+.ibd-inspector .ibd-field {
+  margin-bottom: 0.2rem;
+}
+
+.ibd-inspector .ibd-check input {
+  width: auto;
+}
+
+/* Shared IBD editor layout (inside the M/N/S workspace) */
+.ibd-shared .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.ibd-shared .mns-ibd .ibd-inspector {
+  max-height: 72vh;
+}
+
+.ibd-shared .mns-ibd {
+  grid-template-columns: minmax(0, 1fr) 310px;
+}
+.ibd-shared .ibd-notice { margin: 4px 12px; color: #1f4f82; }
+.ibd-shared .ibd-notice-error { color: #b42318; }
