@@ -17,6 +17,15 @@ export interface RegistryStorage {
 export class ReferenceRegistry {
   private readonly storageKey: string;
 
+  // Each project revision owns its definitions, even if it shares a native model ID.
+  static isolated(modelId: string): ReferenceRegistry {
+    let data: string | null = null;
+    return new ReferenceRegistry(modelId, {
+      getItem: () => data,
+      setItem: (_key, value) => { data = value; },
+    });
+  }
+
   constructor(
     modelId: string,
     private readonly storage: RegistryStorage = window.localStorage,

@@ -9,17 +9,25 @@ import { publishActivityHierarchyBridge } from '../shared/hierarchy/adapters/act
 import { shareActivityNodeEdit } from '../shared/interaction/diagrams';
 import type { ActivityInteractionEditRequest } from '../ui/useInteractionEditors';
 import { installActivityParser } from './processAlgebra';
+import type { Working } from '../shared/namedViews/types';
+
+type ActivityView = Extract<Working, { kind: 'activity' }>;
 
 export interface ActivityEditorOptions {
+  frame?: ReturnType<typeof import('../shared/namedViews/framing').createCanvasFraming>;
+  onNewDocument?: () => void;
   isActive?: () => boolean;
   /** Edit a node in the shared interaction editor (Task 4); adds "Edit Interaction" to the node panel. */
   editInteraction?: (request: ActivityInteractionEditRequest) => void;
 }
 
 export interface ActivityEditorInstance {
+  captureEditorState(): () => void;
+  readView(): { x: number; y: number; k: number; hierarchy: import('../shared/namedViews/types').Display['activity'] };
+  restoreView(work: ActivityView): void;
   markProjectSaved?: () => void;
   exportProjectSnapshot: () => Record<string, unknown>;
-  prepareProjectSnapshot: (snapshot: Record<string, unknown>) => () => void;
+  prepareProjectSnapshot: (snapshot: Record<string, unknown>) => (work?: ActivityView) => void;
   render: () => void;
   fit: () => void;
   importJsonText: (text: string, filename: string) => boolean;

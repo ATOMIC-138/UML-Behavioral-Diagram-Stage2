@@ -1,0 +1,37 @@
+{
+  "format": "uml-named-view",
+  "version": 1,
+  "view": {
+    "kind": "state-machine",
+    "diagramId": "a93e900b-9f10-4fe1-a7ba-50bec0162c10",
+    "revisionId": "89d5a137-f2f8-46f0-ad11-520aa9e7d9dd",
+    "display": {
+      "rootId": "recovery",
+      "depth": 2,
+      "expansion": {
+        "telemetry": false,
+        "logging": false
+      }
+    },
+    "camera": {
+      "scale": 1.770000038755403,
+      "pan": {
+        "x": -979.729963893536,
+        "y": -133.58000938027567
+      },
+      "canvas": {
+        "width": 1400,
+        "height": 809
+      },
+      "scroll": [],
+      "center": {
+        "x": 948.9999588218419,
+        "y": 303.9999986432956
+      }
+    },
+    "version": 1,
+    "id": "15099c5d-b8f5-491d-a475-5fc5124b863b",
+    "name": "03 • Last attempt",
+    "projectId": "named-views-final"
+  }
+}

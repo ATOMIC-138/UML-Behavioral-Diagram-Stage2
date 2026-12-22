@@ -1,0 +1,909 @@
+{
+  "format": "uml-behavioral-project",
+  "version": 1,
+  "activeDiagram": "activity",
+  "diagrams": {
+    "state-machine": {
+      "format": "state-machine-diagram",
+      "version": 2,
+      "schemaVersion": "1.1",
+      "layoutApplied": true,
+      "nodes": [
+        {
+          "umlKind": "pseudostate",
+          "pseudostateKind": "initial",
+          "label": "",
+          "anonymous": true,
+          "id": "start",
+          "regionId": null,
+          "x": 0,
+          "y": 222,
+          "width": 24,
+          "height": 24,
+          "isUserCreated": false
+        },
+        {
+          "umlKind": "pseudostate",
+          "pseudostateKind": "initial",
+          "label": "",
+          "anonymous": true,
+          "id": "control-start",
+          "regionId": "control-region",
+          "x": 160,
+          "y": 209.5,
+          "width": 24,
+          "height": 24,
+          "isUserCreated": false
+        },
+        {
+          "umlKind": "pseudostate",
+          "pseudostateKind": "initial",
+          "label": "",
+          "anonymous": true,
+          "id": "motion-start",
+          "regionId": "motion-region",
+          "x": 320,
+          "y": 163.5,
+          "width": 24,
+          "height": 24,
+          "isUserCreated": false
+        },
+        {
+          "behaviors": {
+            "do": [
+              "step()"
+            ],
+            "defer": [
+              "pause",
+              "inspect"
+            ]
+          },
+          "umlKind": "state",
+          "label": "Move",
+          "anonymous": false,
+          "id": "move",
+          "regionId": "motion-region",
+          "x": 444,
+          "y": 131,
+          "width": 100,
+          "height": 89,
+          "isUserCreated": false
+        },
+        {
+          "umlKind": "final",
+          "label": "",
+          "anonymous": true,
+          "id": "motion-end",
+          "regionId": "motion-region",
+          "x": 644,
+          "y": 163.5,
+          "width": 24,
+          "height": 24,
+          "isUserCreated": false
+        },
+        {
+          "umlKind": "pseudostate",
+          "pseudostateKind": "initial",
+          "label": "",
+          "anonymous": true,
+          "id": "calibration-start",
+          "regionId": "calibration-region",
+          "x": 320,
+          "y": 272,
+          "width": 24,
+          "height": 24,
+          "isUserCreated": false
+        },
+        {
+          "umlKind": "state",
+          "label": "Calibrate",
+          "anonymous": false,
+          "id": "calibrate",
+          "regionId": "calibration-region",
+          "x": 444,
+          "y": 260,
+          "width": 100,
+          "height": 48,
+          "isUserCreated": false
+        },
+        {
+          "umlKind": "final",
+          "label": "",
+          "anonymous": true,
+          "id": "calibration-end",
+          "regionId": "calibration-region",
+          "x": 644,
+          "y": 272,
+          "width": 24,
+          "height": 24,
+          "isUserCreated": false
+        },
+        {
+          "umlKind": "final",
+          "label": "",
+          "anonymous": true,
+          "id": "control-end",
+          "regionId": "control-region",
+          "x": 804,
+          "y": 209.5,
+          "width": 24,
+          "height": 24,
+          "isUserCreated": false
+        },
+        {
+          "umlKind": "pseudostate",
+          "pseudostateKind": "initial",
+          "label": "",
+          "anonymous": true,
+          "id": "monitor-start",
+          "regionId": "monitor-region",
+          "x": 160,
+          "y": 396,
+          "width": 24,
+          "height": 24,
+          "isUserCreated": false
+        },
+        {
+          "umlKind": "state",
+          "label": "",
+          "anonymous": true,
+          "id": "sample",
+          "regionId": "monitor-region",
+          "x": 284,
+          "y": 384,
+          "width": 100,
+          "height": 48,
+          "isUserCreated": false
+        },
+        {
+          "umlKind": "final",
+          "label": "",
+          "anonymous": true,
+          "id": "monitor-end",
+          "regionId": "monitor-region",
+          "x": 484,
+          "y": 396,
+          "width": 24,
+          "height": 24,
+          "isUserCreated": false
+        },
+        {
+          "umlKind": "final",
+          "label": "",
+          "anonymous": true,
+          "id": "end",
+          "regionId": null,
+          "x": 964,
+          "y": 222,
+          "width": 24,
+          "height": 24,
+          "isUserCreated": false
+        }
+      ],
+      "edges": [
+        {
+          "id": "motion-begin",
+          "source": "motion-start",
+          "target": "move",
+          "waypoints": [],
+          "isUserCreated": false
+        },
+        {
+          "triggers": [
+            "done"
+          ],
+          "id": "motion-done",
+          "source": "move",
+          "target": "motion-end",
+          "waypoints": [],
+          "isUserCreated": false
+        },
+        {
+          "id": "calibration-begin",
+          "source": "calibration-start",
+          "target": "calibrate",
+          "waypoints": [],
+          "isUserCreated": false
+        },
+        {
+          "triggers": [
+            "calibrated"
+          ],
+          "id": "calibration-done",
+          "source": "calibrate",
+          "target": "calibration-end",
+          "waypoints": [],
+          "isUserCreated": false
+        },
+        {
+          "id": "control-begin",
+          "source": "control-start",
+          "target": "control",
+          "waypoints": [],
+          "isUserCreated": false
+        },
+        {
+          "id": "control-done",
+          "source": "control",
+          "target": "control-end",
+          "waypoints": [],
+          "isUserCreated": false
+        },
+        {
+          "id": "monitor-begin",
+          "source": "monitor-start",
+          "target": "sample",
+          "waypoints": [],
+          "isUserCreated": false
+        },
+        {
+          "triggers": [
+            "done"
+          ],
+          "guard": "ok",
+          "effect": "flush()",
+          "id": "monitor-stop",
+          "source": "sample",
+          "target": "monitor-end",
+          "waypoints": [],
+          "isUserCreated": false,
+          "labelOffset": {
+            "x": 0,
+            "y": 49
+          }
+        },
+        {
+          "id": "begin",
+          "source": "start",
+          "target": "operating",
+          "waypoints": [],
+          "isUserCreated": false
+        },
+        {
+          "id": "finish",
+          "source": "operating",
+          "target": "end",
+          "waypoints": [],
+          "isUserCreated": false
+        }
+      ],
+      "regions": [
+        {
+          "behaviors": {
+            "entry": [
+              "prepare()"
+            ],
+            "exit": [
+              "release()"
+            ],
+            "invariant": "active == true"
+          },
+          "label": "Operating",
+          "anonymous": false,
+          "id": "operating",
+          "parentId": null,
+          "role": "composite",
+          "x": 124,
+          "y": 0,
+          "width": 740,
+          "height": 468,
+          "collapsed": false,
+          "collapsedRadius": 36
+        },
+        {
+          "id": "control-region",
+          "parentId": "operating",
+          "label": "",
+          "anonymous": true,
+          "role": "orthogonal-region",
+          "x": 140,
+          "y": 79,
+          "width": 708,
+          "height": 285,
+          "collapsed": false,
+          "collapsedRadius": 36
+        },
+        {
+          "label": "",
+          "anonymous": true,
+          "id": "control",
+          "parentId": "control-region",
+          "role": "composite",
+          "x": 284,
+          "y": 99,
+          "width": 420,
+          "height": 245,
+          "collapsed": false,
+          "collapsedRadius": 36
+        },
+        {
+          "id": "motion-region",
+          "parentId": "control",
+          "label": "",
+          "anonymous": true,
+          "role": "orthogonal-region",
+          "x": 300,
+          "y": 111,
+          "width": 388,
+          "height": 129,
+          "collapsed": false,
+          "collapsedRadius": 36
+        },
+        {
+          "id": "calibration-region",
+          "parentId": "control",
+          "label": "Calibration",
+          "anonymous": false,
+          "role": "orthogonal-region",
+          "x": 300,
+          "y": 240,
+          "width": 388,
+          "height": 88,
+          "collapsed": false,
+          "collapsedRadius": 36,
+          "separatorSegments": [
+            [
+              {
+                "x": 284,
+                "y": 240
+              },
+              {
+                "x": 444.49,
+                "y": 240
+              }
+            ],
+            [
+              {
+                "x": 543.51,
+                "y": 240
+              },
+              {
+                "x": 704,
+                "y": 240
+              }
+            ]
+          ]
+        },
+        {
+          "id": "monitor-region",
+          "parentId": "operating",
+          "label": "Monitoring",
+          "anonymous": false,
+          "role": "orthogonal-region",
+          "x": 140,
+          "y": 364,
+          "width": 708,
+          "height": 88,
+          "collapsed": false,
+          "collapsedRadius": 36,
+          "separatorSegments": [
+            [
+              {
+                "x": 124,
+                "y": 364
+              },
+              {
+                "x": 447.9,
+                "y": 364
+              }
+            ],
+            [
+              {
+                "x": 540.1,
+                "y": 364
+              },
+              {
+                "x": 864,
+                "y": 364
+              }
+            ]
+          ]
+        }
+      ],
+      "metadata": {
+        "smdId": "nested",
+        "smdOwners": {
+          "motion-begin": "motion-region",
+          "motion-done": "motion-region",
+          "calibration-begin": "calibration-region",
+          "calibration-done": "calibration-region",
+          "control-begin": "control-region",
+          "control-done": "control-region",
+          "monitor-begin": "monitor-region",
+          "monitor-stop": "monitor-region",
+          "begin": null,
+          "finish": null
+        },
+        "smdOriginalCommonOwners": {
+          "motion-begin": "motion-region",
+          "motion-done": "motion-region",
+          "calibration-begin": "calibration-region",
+          "calibration-done": "calibration-region",
+          "control-begin": "control-region",
+          "control-done": "control-region",
+          "monitor-begin": "monitor-region",
+          "monitor-stop": "monitor-region",
+          "begin": null,
+          "finish": null
+        },
+        "modelId": "49903414-4705-45ba-8bfd-f5d560224c9a",
+        "referenceDefinitions": []
+      },
+      "meta": {
+        "name": "uml-nested-orthogonal"
+      }
+    },
+    "sequence": {
+      "format": "sequence-diagram",
+      "version": 1,
+      "diagramId": "demo-sequence-1",
+      "lifelines": [
+        {
+          "id": "E",
+          "x": 100
+        },
+        {
+          "id": "C",
+          "x": 260
+        },
+        {
+          "id": "D",
+          "x": 420
+        },
+        {
+          "id": "A",
+          "x": 580
+        },
+        {
+          "id": "B",
+          "x": 740
+        },
+        {
+          "id": "F",
+          "x": 900
+        }
+      ],
+      "messages": [
+        {
+          "id": "occ1",
+          "interaction": "i1",
+          "sender": "A",
+          "receiver": "B",
+          "y": 172
+        },
+        {
+          "id": "occ2",
+          "interaction": "i2",
+          "sender": "B",
+          "receiver": "F",
+          "y": 232
+        },
+        {
+          "id": "occ3",
+          "interaction": "i3",
+          "sender": "C",
+          "receiver": "D",
+          "y": 368
+        },
+        {
+          "id": "occ4",
+          "interaction": "i4",
+          "sender": "D",
+          "receiver": "E",
+          "y": 428
+        },
+        {
+          "id": "occ5",
+          "interaction": "i1",
+          "sender": "A",
+          "receiver": "F",
+          "y": 530
+        },
+        {
+          "id": "occ6",
+          "interaction": "i7",
+          "sender": "C",
+          "receiver": "E",
+          "y": 620
+        }
+      ],
+      "fragments": [
+        {
+          "id": "frag_alt_1",
+          "type": "alt",
+          "origin": "generated",
+          "x": 528,
+          "y": 88,
+          "width": 424,
+          "height": 466,
+          "messageIds": [
+            "occ1",
+            "occ2",
+            "occ5"
+          ],
+          "interactions": []
+        },
+        {
+          "id": "frag_par_1",
+          "type": "par",
+          "origin": "generated",
+          "x": 60,
+          "y": 318,
+          "width": 400,
+          "height": 134,
+          "messageIds": [
+            "occ3",
+            "occ4"
+          ],
+          "interactions": []
+        },
+        {
+          "id": "frag_ignore_1",
+          "type": "ignore",
+          "origin": "generated",
+          "x": 48,
+          "y": 284,
+          "width": 424,
+          "height": 360,
+          "messageIds": [
+            "occ3",
+            "occ4",
+            "occ6"
+          ],
+          "interactions": [
+            "i3",
+            "i7"
+          ]
+        },
+        {
+          "id": "frag_consider_1",
+          "type": "consider",
+          "origin": "generated",
+          "x": 540,
+          "y": 122,
+          "width": 400,
+          "height": 134,
+          "messageIds": [
+            "occ1",
+            "occ2"
+          ],
+          "interactions": [
+            "i1",
+            "i2"
+          ]
+        }
+      ],
+      "layoutMeta": {
+        "orderingMethod": "exhaustive",
+        "cost": {
+          "total": 24,
+          "fragmentWidth": 8,
+          "messageLength": 8,
+          "unwantedLifelines": 0
+        }
+      },
+      "navigation": {
+        "frames": {},
+        "depth": null,
+        "viewport": {
+          "zoom": 1,
+          "panX": 0,
+          "panY": 0
+        },
+        "externalContext": true,
+        "localLayouts": {}
+      }
+    },
+    "activity": {
+      "format": "activity-diagram-layout",
+      "version": 2,
+      "meta": {
+        "name": "fixture",
+        "title": "子活動 Subactivity 示範（三層巢狀，Group I&P）",
+        "layoutState": "modified",
+        "savedAt": "2026-12-21T12:44:13.003Z"
+      },
+      "lanes": [
+        {
+          "id": "L",
+          "name": "Hierarchy demo",
+          "width": 700,
+          "order": 0,
+          "x": 0,
+          "height": 660
+        }
+      ],
+      "nodes": [
+        {
+          "id": "A1",
+          "label": "A1",
+          "type": "action",
+          "lane": "L",
+          "x": 270,
+          "y": 180,
+          "width": 100,
+          "height": 40
+        },
+        {
+          "id": "A2",
+          "label": "A2",
+          "type": "action",
+          "lane": "L",
+          "x": 270,
+          "y": 280,
+          "width": 100,
+          "height": 40
+        },
+        {
+          "id": "A3",
+          "label": "A3",
+          "type": "action",
+          "lane": "L",
+          "x": 270,
+          "y": 394,
+          "width": 100,
+          "height": 40
+        },
+        {
+          "id": "A4",
+          "label": "A4",
+          "type": "action",
+          "lane": "L",
+          "x": 270,
+          "y": 480,
+          "width": 100,
+          "height": 40
+        },
+        {
+          "id": "A5",
+          "label": "A5",
+          "type": "action",
+          "lane": "L",
+          "x": 270,
+          "y": 580,
+          "width": 100,
+          "height": 40
+        }
+      ],
+      "edges": [
+        {
+          "id": "e0",
+          "from": "A1",
+          "to": "A2",
+          "kind": "control",
+          "waypoints": [],
+          "manual": false,
+          "sourcePort": {
+            "side": "bottom",
+            "ratio": 0.5
+          },
+          "targetPort": {
+            "side": "top",
+            "ratio": 0.5
+          }
+        },
+        {
+          "id": "e1",
+          "from": "A2",
+          "to": "A3",
+          "kind": "control",
+          "waypoints": [
+            {
+              "x": 320,
+              "y": 336
+            },
+            {
+              "x": 356,
+              "y": 336
+            },
+            {
+              "x": 356,
+              "y": 378
+            },
+            {
+              "x": 320,
+              "y": 378
+            }
+          ],
+          "manual": true,
+          "sourcePort": {
+            "side": "bottom",
+            "ratio": 0.5
+          },
+          "targetPort": {
+            "side": "top",
+            "ratio": 0.5
+          }
+        },
+        {
+          "id": "e2",
+          "from": "A3",
+          "to": "A4",
+          "kind": "control",
+          "waypoints": [],
+          "manual": false,
+          "sourcePort": {
+            "side": "bottom",
+            "ratio": 0.5
+          },
+          "targetPort": {
+            "side": "top",
+            "ratio": 0.5
+          }
+        },
+        {
+          "id": "e3",
+          "from": "A4",
+          "to": "A5",
+          "kind": "control",
+          "waypoints": [],
+          "manual": false,
+          "sourcePort": {
+            "side": "bottom",
+            "ratio": 0.5
+          },
+          "targetPort": {
+            "side": "top",
+            "ratio": 0.5
+          }
+        }
+      ],
+      "regions": [],
+      "notes": [],
+      "hierarchies": [
+        {
+          "id": "payment-sequence",
+          "name": "Complete sequence",
+          "entryNode": "A1",
+          "memberNodes": [
+            "A1",
+            "A2",
+            "A3",
+            "A4",
+            "A5"
+          ],
+          "parentId": null,
+          "childIds": [
+            "processing"
+          ],
+          "boundaryControlFlows": [],
+          "boundaryObjectFlows": [],
+          "interface": {
+            "inputs": [],
+            "outputs": []
+          },
+          "geometry": {
+            "x": 242,
+            "y": 152,
+            "width": 156,
+            "height": 496
+          },
+          "savedMembership": [
+            "A1",
+            "A2",
+            "A3",
+            "A4",
+            "A5"
+          ]
+        },
+        {
+          "id": "processing",
+          "name": "Processing",
+          "entryNode": "A2",
+          "memberNodes": [
+            "A2",
+            "A3",
+            "A4",
+            "A5"
+          ],
+          "parentId": "payment-sequence",
+          "childIds": [
+            "processing-detail"
+          ],
+          "boundaryControlFlows": [
+            {
+              "id": "e0",
+              "from": "A1",
+              "to": "A2",
+              "type": "control",
+              "direction": "in",
+              "originalType": "control"
+            }
+          ],
+          "boundaryObjectFlows": [],
+          "interface": {
+            "inputs": [
+              {
+                "id": "e0",
+                "from": "A1",
+                "to": "A2",
+                "type": "control",
+                "direction": "in",
+                "originalType": "control"
+              }
+            ],
+            "outputs": []
+          },
+          "geometry": {
+            "x": 250,
+            "y": 260,
+            "width": 140,
+            "height": 380
+          },
+          "savedMembership": [
+            "A2",
+            "A3",
+            "A4",
+            "A5"
+          ]
+        },
+        {
+          "id": "processing-detail",
+          "name": "Processing detail",
+          "entryNode": "A4",
+          "memberNodes": [
+            "A4",
+            "A5"
+          ],
+          "parentId": "processing",
+          "childIds": [],
+          "boundaryControlFlows": [
+            {
+              "id": "e2",
+              "from": "A3",
+              "to": "A4",
+              "type": "control",
+              "direction": "in",
+              "originalType": "control"
+            }
+          ],
+          "boundaryObjectFlows": [],
+          "interface": {
+            "inputs": [
+              {
+                "id": "e2",
+                "from": "A3",
+                "to": "A4",
+                "type": "control",
+                "direction": "in",
+                "originalType": "control"
+              }
+            ],
+            "outputs": []
+          },
+          "geometry": {
+            "x": 258,
+            "y": 468,
+            "width": 124,
+            "height": 164
+          },
+          "savedMembership": [
+            "A4",
+            "A5"
+          ]
+        }
+      ]
+    },
+    "block-definition": {
+      "format": "block-definition-diagram",
+      "version": 1,
+      "blocks": [],
+      "relationships": []
+    },
+    "interaction-overview": {
+      "format": "interaction-overview-diagram",
+      "version": 1,
+      "nodes": [],
+      "flows": []
+    },
+    "internal-block": {
+      "format": "internal-block-diagram",
+      "version": 1,
+      "blockName": "System",
+      "parts": [],
+      "ports": [],
+      "connectors": [],
+      "mnsUseLegacy": false
+    }
+  }
+}

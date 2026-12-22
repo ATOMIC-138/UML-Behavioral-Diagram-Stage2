@@ -55,10 +55,14 @@ The implementation has local evidence for all seven scenario families, including
 
 ## Latest verification
 
-- Base: upstream `64cf31911c4b2ee0bedef5bf7ee8a4bfe5368f69`; prior D&E commits `c479312` and `767ffe2`.
-- `npm test`: 81 files, **911 tests passed** (18 record-projection tests, 31 renderer/Inspector tests, 4 reference-window integration tests).
+- Base: upstream `9cf709a` (merged cleanly after PR #26 `checkProcessDocument` and PR #27 Named Views); prior D&E commits `c479312`, `767ffe2`, `2371485`.
+- `npm test`: **87 files, 994 tests passed** (18 record-projection tests, 31 renderer/Inspector tests, 4 reference-window integration tests, plus all upstream PR #26/#27 tests).
 - `npm run typecheck` and `npm run build`: passed; existing Vite chunk-size advisory remains.
-- Browser acceptance: **12 workflows passed** — 4 in `tests/browser/task-de-records.mjs` and 8 in `tests/browser/task-de-full-acceptance.mjs` (covering ⊕ indicator, opening `do` process definition, `update(x, y)` balanced trigger splitting, all 10 pseudostates, history/ports, collapse/expand, submachine icon, display modes, event-kind cleanup, manual create/self-loop/delete, and live Structure Library attachment).
+- Browser acceptance: **13 workflows passed** — 4 in `tests/browser/task-de-records.mjs` and 9 in `tests/browser/task-de-full-acceptance.mjs` (covering ⊕ indicator, opening `do` process definition, `update(x, y)` balanced trigger splitting, all 10 pseudostates, history/ports, collapse/expand, submachine icon, display modes, event-kind cleanup, manual create/self-loop/delete, live Structure Library attachment, layout-only node/label drags, and unified `.project.json` round-trip).
+- Visual & gesture audit (headless Chrome, 7 rendered screenshots inspected):
+  - State node drag and transition label drag verified as layout-only edits (do not set `meta.sourceStale = true`).
+  - Unified `.project.json` Save Project & Smart Open round-trip verified alongside merged PR #27 Named Views shell (`showCompositeIndicator` preserved).
+  - Screenshots confirm clean rendering of `{protocol}` frame, typed event labels, compartments, `⊕` compact indicator, UML submachine double-box icon, `H`/`H*` history glyphs, boundary ports on composite borders, and all 10 pseudostates. Minor visual note: on an auto-layouted composite self-loop (`Running`), the arrowhead touches behind the white backing plate of the composite title label (shared layout routing behavior, not altered to avoid affecting Task 2 tests).
 - Fixes added after auditing the 8-page official specification:
   - Add **Open `<phase>` definition** buttons in `Inspector.tsx` for referenced `entry`/`do`/`exit` process definitions (p. 4).
   - Preserve parenthesized parameter lists like `update(x, y)` as single triggers and arguments via balanced comma splitting in `Inspector.tsx` (p. 5).

@@ -2,6 +2,8 @@
 
 # UML Behavioral Diagram Studio — Stage 2 三圖合一整合編輯器
 
+**[命名視圖｜三圖示範與驗證](examples/named-views/final/README.md)**　使用 Open File (Smart) 載入 [Final.project.json](examples/named-views/final/Final.project.json)，用 Views 切換先前儲存的階層、排版與取景。
+
 本專案為 **Combined Task 2 — Stage 2** 整合成果，以 **Groups M&N State Machine Diagram**（React 19 + TypeScript + Vite）作為單一應用程式基底，原生整合 **Groups J&K Sequence Diagram** 與 **Groups Q&T Activity Diagram**，在同一套介面中提供三種 UML 2.5 行為圖的專業繪圖、自動排版、動態互動編輯與存檔還原能力。
 
 ---

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import type { LayoutDirection, Point, StateMachineDocument, VisibleGraph } from '../types/graph';
 import { indexSmdHierarchy, smdHierarchyId, smdMemberId } from '../shared/hierarchy/adapters/smd/model';
 import { restoreSmdCollapseDefaults, smdViewAdapter } from '../shared/hierarchy/adapters/smd/view';
+import { readScope, restoreScope, scopeDefaults, visibleBranch } from '../shared/hierarchy/adapters/smd/scope';
 import type { HierarchyViewState } from '../shared/hierarchy/contracts/view';
 import type { CreateHierarchyRequest } from '../types/hierarchy';
 import { createHierarchyModel, regionValidation } from '../model';
@@ -42,7 +43,7 @@ export type ContextMenu =
   | { x: number; y: number; target: 'state'; stateId: string }
   | { x: number; y: number; target: 'region'; regionId: string; outputRegionId: string; collapse: boolean };
 
-export type MenuAction = 'rooted' | 'enclosing' | 'nested' | 'modify' | 'accept' | 'reject' | 'collapse' | 'expand';
+export type MenuAction = 'rooted' | 'enclosing' | 'nested' | 'modify' | 'accept' | 'reject' | 'collapse' | 'expand' | 'focus';
 
 export const hierarchyModel = createHierarchyModel(regionValidation);
 
@@ -110,10 +111,12 @@ export function useDiagramInteraction(
     if (!queries || !isModifying) return view;
     // A draft can change eligibility anywhere. Keep every candidate reachable until it ends.
     const expansion = Object.fromEntries([...queries.index.nodesById.keys()].map((id) => [id, true]));
-    return { ...view, expansion };
+    return { ...view, visibleRoot: null, expansion };
   }, [queries, isModifying, view]);
   const viewDocument = useMemo(() => doc ? smdViewAdapter.apply(doc, displayView) : null, [doc, displayView]);
-  const graph = useMemo(() => viewDocument ? backend.projectVisibleGraph(viewDocument) : EMPTY_GRAPH, [viewDocument]);
+  const graph = useMemo(() => viewDocument
+    ? backend.projectVisibleGraph(visibleBranch(viewDocument, displayView.visibleRoot)) : EMPTY_GRAPH,
+  [viewDocument, displayView.visibleRoot]);
   const visibleHierarchy = useMemo(() => doc ? smdViewAdapter.visibleHierarchy(doc, graph) : null, [doc, graph]);
   const reconcileHierarchyView = useCallback((state: HierarchyViewState) => {
     if (!doc) {
@@ -122,7 +125,8 @@ export function useDiagramInteraction(
         ? resetView : { ...resetView, currentId: null, selectedId: null };
     }
     if (!queries || !visibleHierarchy) return state;
-    const reconciled = smdViewAdapter.expansion.reconcile(state, queries);
+    const validRoot = state.visibleRoot == null || queries.index.nodesById.has(smdHierarchyId(state.visibleRoot));
+    const reconciled = smdViewAdapter.expansion.reconcile(validRoot ? state : { ...state, visibleRoot: null }, queries);
     return smdViewAdapter.clearHiddenFocus(reconciled, visibleHierarchy, queries);
   }, [doc, queries, visibleHierarchy]);
 
@@ -218,8 +222,8 @@ export function useDiagramInteraction(
       if (isModifying || !doc || !queries) return;
       const edge = target.type === 'edge' ? doc.edges.find((item) => item.id === target.id) : undefined;
       const ids = edge ? [edge.source, edge.target] : [target.id];
-      const fallback = smdViewAdapter.defaultFor(queries);
-      let next = view;
+      let next = view.visibleRoot == null ? view : { ...view, visibleRoot: null };
+      const fallback = next.visibleRoot === undefined ? smdViewAdapter.defaultFor(queries) : scopeDefaults(doc, next);
       const opened: string[] = [];
       for (const id of ids) {
         const hierarchyId = smdHierarchyId(id);
@@ -234,8 +238,8 @@ export function useDiagramInteraction(
           if (region) opened.push(doc.regions.find(({ id: nativeId }) => nativeId === region.nativeId)?.label || region.nativeId);
         }
       }
+      if (next !== view) setView(next);
       if (opened.length) {
-        setView(next);
         notify(`已展開「${opened.join('」「')}」以顯示目標。`);
       }
       setMode('select');
@@ -396,7 +400,7 @@ export function useDiagramInteraction(
     onRegionContextMenu(event, regionId) {
       event.preventDefault();
       event.stopPropagation();
-      // A parallel region is not collapsed on its own: its composite state is.
+      // Structural editing still targets the composite. Visibility belongs to the clicked lane.
       const region = doc?.regions.find((item) => item.id === regionId);
       const target = region?.role === 'orthogonal-region' ? (region.parentId ?? regionId) : regionId;
       setMenu(isModifying && target !== activeRegionId ? null : {
@@ -509,10 +513,26 @@ export function useDiagramInteraction(
     },
   };
 
+  const changeScope = (rootId: string | null, depth = view.depth ?? null) => {
+    if (isModifying || !doc) return;
+    const next = restoreScope(doc, { ...readScope(doc, view), rootId, depth });
+    reset();
+    setView(next);
+    fitToView(doc, next);
+  };
+
   const toggleCollapse = (regionId: string, collapsed: boolean) => {
-    if (isModifying || !queries) return;
+    if (isModifying || !queries || !doc) return;
     const id = smdHierarchyId(regionId);
-    const fallback = smdViewAdapter.defaultFor(queries);
+    const fallback = view.visibleRoot === undefined ? smdViewAdapter.defaultFor(queries) : scopeDefaults(doc, view);
+    if (view.visibleRoot === regionId && collapsed) {
+      const parent = doc.regions.find(r => r.id === regionId)?.parentId ?? null;
+      const scope = readScope(doc, view);
+      const next = restoreScope(doc, { ...scope, rootId: parent, expansion: { ...scope.expansion, [regionId]: false } });
+      setView(next);
+      fitToView(doc, next);
+      return;
+    }
     if (smdViewAdapter.expansion.isExpanded(view, id, fallback) === !collapsed) return;
     const result = smdViewAdapter.expansion.toggle(view, id, queries, fallback);
     if (!result.ok) {
@@ -533,8 +553,12 @@ export function useDiagramInteraction(
       return;
     }
     if (menu.target === 'region') {
+      if (action === 'focus') {
+        changeScope(menu.outputRegionId);
+        return;
+      }
       if (action === 'collapse' || action === 'expand') {
-        toggleCollapse(menu.regionId, action === 'collapse');
+        toggleCollapse(menu.outputRegionId, action === 'collapse');
         return;
       }
       if (action === 'modify' && menu.collapse) {
@@ -570,6 +594,7 @@ export function useDiagramInteraction(
     reconcileHierarchyView,
     applyViewEdit,
     viewport,
+    setViewport,
     isDragging,
     mode,
     setMode,
@@ -582,6 +607,7 @@ export function useDiagramInteraction(
     dismissMenu: () => setMenu(null),
     closeMenu: () => setMenu(null),
     toggleCollapse,
+    changeScope,
     runMenuAction,
     remove,
     reveal,

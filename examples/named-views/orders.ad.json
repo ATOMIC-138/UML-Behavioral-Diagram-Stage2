@@ -1,0 +1,205 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "name": "Orders",
+    "title": "訂單處理",
+    "layoutState": "restored"
+  },
+  "lanes": [
+    {
+      "id": "sales",
+      "name": "訂單服務",
+      "width": 320
+    },
+    {
+      "id": "billing",
+      "name": "付款服務",
+      "width": 410
+    },
+    {
+      "id": "records",
+      "name": "憑證服務",
+      "width": 360
+    }
+  ],
+  "nodes": [
+    {
+      "id": "A1",
+      "label": "接收訂單",
+      "lane": "sales",
+      "type": "action",
+      "x": 86,
+      "y": 76,
+      "width": 144,
+      "height": 48
+    },
+    {
+      "id": "A2",
+      "label": "核對付款",
+      "lane": "billing",
+      "type": "action",
+      "x": 440,
+      "y": 180,
+      "width": 144,
+      "height": 48
+    },
+    {
+      "id": "A3",
+      "label": "授權扣款",
+      "lane": "billing",
+      "type": "action",
+      "x": 440,
+      "y": 310,
+      "width": 144,
+      "height": 48
+    },
+    {
+      "id": "A4",
+      "label": "建立收據",
+      "lane": "records",
+      "type": "action",
+      "x": 820,
+      "y": 310,
+      "width": 144,
+      "height": 48
+    },
+    {
+      "id": "A5",
+      "label": "歸檔收據",
+      "lane": "records",
+      "type": "action",
+      "x": 820,
+      "y": 450,
+      "width": 144,
+      "height": 48
+    },
+    {
+      "id": "A6",
+      "label": "確認入帳",
+      "lane": "billing",
+      "type": "action",
+      "x": 440,
+      "y": 450,
+      "width": 144,
+      "height": 48
+    },
+    {
+      "id": "A7",
+      "label": "發送通知",
+      "lane": "billing",
+      "type": "action",
+      "x": 440,
+      "y": 570,
+      "width": 144,
+      "height": 48
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "from": "A1",
+      "to": "A2",
+      "kind": "control"
+    },
+    {
+      "id": "e1",
+      "from": "A2",
+      "to": "A3",
+      "kind": "control"
+    },
+    {
+      "id": "e2",
+      "from": "A3",
+      "to": "A4",
+      "kind": "control"
+    },
+    {
+      "id": "e3",
+      "from": "A4",
+      "to": "A5",
+      "kind": "control"
+    },
+    {
+      "id": "e4",
+      "from": "A5",
+      "to": "A6",
+      "kind": "control"
+    },
+    {
+      "id": "e5",
+      "from": "A6",
+      "to": "A7",
+      "kind": "control"
+    }
+  ],
+  "notes": [
+    {
+      "id": "review",
+      "text": "先核對訂單金額",
+      "attachTo": "A2",
+      "x": 814,
+      "y": 192
+    }
+  ],
+  "regions": [
+    {
+      "id": "intake",
+      "kind": "interruptible",
+      "members": [
+        "A1"
+      ]
+    }
+  ],
+  "hierarchies": [
+    {
+      "id": "order",
+      "name": "訂單處理",
+      "parentId": null,
+      "entryNode": "A1",
+      "memberNodes": [
+        "A1",
+        "A2",
+        "A3",
+        "A4",
+        "A5",
+        "A6",
+        "A7"
+      ]
+    },
+    {
+      "id": "processing",
+      "name": "付款處理",
+      "parentId": "order",
+      "entryNode": "A2",
+      "memberNodes": [
+        "A2",
+        "A3",
+        "A4",
+        "A5",
+        "A6",
+        "A7"
+      ]
+    },
+    {
+      "id": "receipt",
+      "name": "收據存檔",
+      "parentId": "processing",
+      "entryNode": "A4",
+      "memberNodes": [
+        "A4",
+        "A5"
+      ]
+    },
+    {
+      "id": "notice",
+      "name": "入帳通知",
+      "parentId": "processing",
+      "entryNode": "A6",
+      "memberNodes": [
+        "A6",
+        "A7"
+      ]
+    }
+  ]
+}

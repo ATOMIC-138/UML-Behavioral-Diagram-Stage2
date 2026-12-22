@@ -1,0 +1,69 @@
+{
+  "format": "uml-named-view",
+  "version": 1,
+  "view": {
+    "kind": "sequence",
+    "diagramId": "a23c0508-28fd-44aa-93d6-567af07d6f87",
+    "revisionId": "71fa2437-1c3f-43b3-a916-91ee5e39d11f",
+    "display": {
+      "focusPath": [
+        [
+          "diagram",
+          "checkout"
+        ],
+        [
+          "ref",
+          "payment-ref-2"
+        ]
+      ],
+      "returnViews": [
+        {
+          "length": 1,
+          "viewport": {
+            "zoom": 0.9628205128205128,
+            "panX": 16,
+            "panY": 16
+          }
+        }
+      ],
+      "frames": [
+        {
+          "path": [
+            [
+              "diagram",
+              "checkout"
+            ],
+            [
+              "ref",
+              "payment-ref"
+            ]
+          ],
+          "mode": "collapsed"
+        }
+      ],
+      "depth": 3,
+      "externalContext": true,
+      "showFrame": true
+    },
+    "camera": {
+      "scale": 1.7812180018963522,
+      "pan": {
+        "x": -1101.9683175234857,
+        "y": -319.62769180808016
+      },
+      "canvas": {
+        "width": 1374,
+        "height": 783
+      },
+      "scroll": [],
+      "center": {
+        "x": 1004.351132550245,
+        "y": 399.23675319415514
+      }
+    },
+    "version": 1,
+    "id": "2661b079-68fd-4de7-b7d4-65446e3819e7",
+    "name": "02 • Payment (second)",
+    "projectId": "named-views-final"
+  }
+}

@@ -1,4 +1,5 @@
-import { rootPath, framePath } from "./hierarchyState.js";
+import { rootPath } from "./hierarchyState.js";
+import { resolveOccurrence, samePath, validateTrail } from './occurrence.ts';
 import { validateSequenceEdit } from '../../shared/hierarchy/adapters/sequence/rules.ts';
 import { indexSequenceHierarchy, sequenceFragmentId, sequenceReferenceId } from '../../shared/hierarchy/adapters/sequence/model.ts';
 import { createSequenceViewAdapter } from '../../shared/hierarchy/adapters/sequence/view.ts';
@@ -69,7 +70,8 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   let focus = { currentId: null, selectedId: null, expansion: {} };
   const adapter = createSequenceViewAdapter(projection => { focus = projection.state; });
   const navigation = adapter.navigation;
-  let beforeFocusViewport = null;
+  let occurrence = rootPath(state);
+  let returnViews = [];
   let viewportGroup;
   let visibleFrames = [];
   let drawModeType = null; // null | UML fragment operator | "ref"
@@ -147,6 +149,13 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     report('');
     if (isBehaviorChange && nextState.meta?.source && !nextState.meta.sourceStale) {
       nextState = { ...nextState, meta: { ...nextState.meta, sourceStale: true } };
+    }
+    if (isBehaviorChange) {
+      // Prune only stale paths after a real structural edit. Hidden frames still have valid paths.
+      for (const key of Object.keys(nextState.navigation.frames)) {
+        try { resolveOccurrence(nextState, JSON.parse(key)); }
+        catch { delete nextState.navigation.frames[key]; }
+      }
     }
     state = nextState;
     render();
@@ -311,6 +320,12 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   function render() {
     const rendered = renderSequenceModel(svg, state, { interactive: true });
     visibleFrames = rendered.frameHandles;
+    options.onFramesChange?.(visibleFrames.filter(h => h.kind === 'ref' && h.target).map(h => h.path));
+    while (occurrence.length > 1 && !visibleFrames.some(h => samePath(h.path, occurrence))) {
+      occurrence = occurrence.slice(0, -1);
+      returnViews = returnViews.filter(item => item.length < occurrence.length);
+    }
+    markOccurrence();
     const indexed = indexSequenceHierarchy(state);
     if (!indexed.ok) report(`${indexed.error.code}: ${indexed.error.message}`);
     else {
@@ -513,41 +528,62 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     }
   }
 
-  function locateFrame(id, back = false) {
-    const indexed = indexSequenceHierarchy(state);
-    if (!indexed.ok) { report(indexed.error.message); return; }
-    const q = indexed.value;
-    if (!back && focus.currentId === null) beforeFocusViewport = { ...state.navigation.viewport };
-    const result = back ? navigation.back(focus, q) : navigation.locate(focus, id, q);
-    if (!result.ok) { report(result.error.message); return; }
-    focus = result.value;
-    const path = navigation.path(focus, q);
-    if (!path.ok) { report(path.error.message); return; }
+  function markOccurrence() {
+    for (const h of visibleFrames) {
+      h.border.removeAttribute('data-hierarchy-selected');
+      if (samePath(h.path, occurrence)) h.border.setAttribute('data-hierarchy-selected', 'true');
+    }
+    options.onFocusChange?.(occurrence);
+  }
+
+  function restoreFocus(path, trail = []) {
+    resolveOccurrence(state, path);
+    validateTrail(path, trail);
+    occurrence = structuredClone(path);
+    returnViews = structuredClone(trail);
+    markOccurrence();
+  }
+
+  function locateFrame(path, back = false) {
+    try { resolveOccurrence(state, path); }
+    catch (error) { report(error.message); return; }
+    // Keep anchors only for ancestors of this exact branch, not siblings with the same target.
+    const previous = back && returnViews.find(item => item.length === path.length);
+    returnViews = returnViews.filter(item => item.length < path.length &&
+      samePath(occurrence.slice(0, item.length), path.slice(0, item.length)));
+    if (!back && occurrence.length < path.length && samePath(occurrence, path.slice(0, occurrence.length))) {
+      returnViews.push({length: occurrence.length, viewport: { ...state.navigation.viewport }});
+    }
+    occurrence = structuredClone(path);
     let nav = state.navigation;
-    let occurrence = rootPath(state);
-    for (const key of path.value) {
-      const node = q.index.nodesById.get(key);
-      occurrence = framePath(occurrence, node.kind === 'ref' ? 'ref' : 'fragment', node.nativeId);
-      nav = changeMode(nav, occurrence, 'expanded');
+    for (let i = 2; i <= path.length; i++) {
+      const prefix = path.slice(0, i);
+      const visible = visibleFrames.find(h => samePath(h.path, prefix));
+      if (!visible || ['collapsed', 'hidden'].includes(visible.mode)) nav = changeMode(nav, prefix, 'expanded');
     }
+    focus = { currentId: null, selectedId: null, expansion: {} };
     updateState({ ...state, navigation: nav });
-    if (focus.currentId === null && beforeFocusViewport) {
-      setViewport(beforeFocusViewport);
-      beforeFocusViewport = null;
-    }
-    const target = visibleFrames.find(h => h.model === state && JSON.stringify(h.path) === JSON.stringify(occurrence));
-    if (target) {
+    const target = visibleFrames.find(h => samePath(h.path, path));
+    if (previous) setViewport(previous.viewport);
+    else if (target) {
       const bounds = target.border.getBoundingClientRect(), rect = svg.getBoundingClientRect();
-      const ctm = svg.getScreenCTM();
-      if (bounds.width && bounds.height && ctm) {
-        const inv = ctm.inverse();
-        const center = new DOMPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2).matrixTransform(inv);
-        const viewportCenter = new DOMPoint(rect.left + rect.width / 2, rect.top + rect.height / 2).matrixTransform(inv);
-        const v = state.navigation.viewport;
-        setViewport({ ...v, panX: v.panX + viewportCenter.x - center.x, panY: v.panY + viewportCenter.y - center.y });
-      }
-    }
+      const v = state.navigation.viewport;
+      setViewport({ ...v, panX: v.panX + rect.left + rect.width / 2 - bounds.left - bounds.width / 2,
+        panY: v.panY + rect.top + rect.height / 2 - bounds.top - bounds.height / 2 });
+    } else if (path.length === 1) fitToContainer();
     svg.focus({ preventScroll: true });
+  }
+
+  function back() {
+    if (occurrence.length > 1) locateFrame(occurrence.slice(0, -1), true);
+  }
+
+  function fitToContainer() {
+    const rect = svg.getBoundingClientRect();
+    if (rect.width < 40 || rect.height < 40) return state.navigation.viewport.zoom;
+    const zoom = Math.max(.05, Math.min(1.1, (rect.width - 32) / canvasSize.width, (rect.height - 32) / canvasSize.height));
+    setViewport({zoom, panX: 16, panY: 16});
+    return zoom;
   }
 
   // Canvas interactions: right-click context menu & draw-mode rectangle
@@ -570,11 +606,8 @@ export function mountEditor(containerEl, initialModel, options = {}) {
         svg.focus({ preventScroll: true });
       }
     }));
-    if (selected.model === state) {
-      const id = selected.kind === 'ref' ? sequenceReferenceId(selected.frame.id) : sequenceFragmentId(selected.frame.id);
-      commands.push({ label: 'Locate in Hierarchy', run: () => locateFrame(id) });
-    }
-    if (focus.currentId !== null) commands.push({ label: 'Back to Parent', run: () => locateFrame(null, true) });
+    commands.push({ label: 'Locate in Hierarchy', run: () => locateFrame(selected.path) });
+    if (occurrence.length > 1) commands.push({ label: 'Back to Parent', run: back });
     commands.push({ label: 'Open in New Window' , disabled: !options.onOpenFrame || (selected.kind === 'ref' && !selected.target),
       run() { options.onOpenFrame(selected, cloneModel(state)); } });
     contextMenu.show(e.clientX, e.clientY, commands);
@@ -716,7 +749,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       dragAction = null;
     }
     if (document.activeElement !== svg) return;
-    if (e.key === 'Backspace' && focus.currentId !== null) { e.preventDefault(); locateFrame(null, true); }
+    if (e.key === 'Backspace' && occurrence.length > 1) { e.preventDefault(); back(); }
     else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['1', '2', '3'].includes(e.key)) {
       e.preventDefault();
       updateState({ ...state, navigation: changeDepth(state.navigation, Number(e.key)) });
@@ -739,6 +772,28 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   render();
 
   return {
+    getFocusPath() {
+      if (dragAction) throw Error('請先完成拖曳。');
+      resolveOccurrence(state, occurrence);
+      return structuredClone(occurrence);
+    },
+    getReturnViews: () => structuredClone(returnViews),
+    restoreFocus, locate: locateFrame, back,
+    setDepth(depth) {
+      updateState({ ...state, navigation: changeDepth(state.navigation, depth, true) });
+    },
+    setShowFrame(showFrame) { updateState({ ...state, showFrame }); },
+    setLocalX(diagramId, lifeline, x) {
+      const nav = state.navigation;
+      if (!Object.hasOwn(nav.localLayouts, diagramId) || !Number.isFinite(x)) return;
+      const moved = moveLifeline(nav.localLayouts[diagramId], lifeline, x);
+      updateState({ ...state, navigation: { ...nav, localLayouts: { ...nav.localLayouts, [diagramId]: moved } } });
+    },
+    restoreViewport(view) {
+      state.navigation.viewport = { ...view };
+      applyViewport();
+      onScaleChange(view.zoom);
+    },
     deactivate() {
       dragAction?.preview?.remove();
       dragAction = null;
@@ -754,13 +809,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       zoomAtClient(rect.left + rect.width / 2, rect.top + rect.height / 2, scale / state.navigation.viewport.zoom);
       return state.navigation.viewport.zoom;
     },
-    fitToContainer() {
-      const rect = svg.getBoundingClientRect();
-      if (rect.width < 40 || rect.height < 40) return state.navigation.viewport.zoom;
-      const zoom = Math.max(.05, Math.min(1.1, (rect.width - 32) / canvasSize.width, (rect.height - 32) / canvasSize.height));
-      setViewport({zoom, panX: 16, panY: 16});
-      return zoom;
-    },
+    fitToContainer,
     getModel() {
       return cloneModel(state);
     },
@@ -771,12 +820,12 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       interactionModal.close();
       elementModal.close();
       focus = { currentId: null, selectedId: null, expansion: {} };
-      beforeFocusViewport = null;
+      occurrence = rootPath(nextModel);
+      returnViews = [];
       updateState(prepareNavigation(cloneModel(nextModel)), false);
     },
     setExternalContext(visible) {
-      state.navigation.externalContext = Boolean(visible);
-      onChange(cloneModel(state));
+      updateState({ ...state, navigation: { ...state.navigation, externalContext: Boolean(visible) } });
     },
     exportSvg() {
       return renderModelToSvgString(state);

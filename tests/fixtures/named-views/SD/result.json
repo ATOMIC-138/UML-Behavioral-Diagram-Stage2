@@ -1,0 +1,74 @@
+{
+  "kind": "SD",
+  "browser": "159.0.8154.108",
+  "initial": {
+    "x": 260,
+    "y": 152,
+    "depth": null,
+    "frames": {},
+    "viewport": {
+      "zoom": 1,
+      "panX": 0,
+      "panY": 0
+    }
+  },
+  "saved": {
+    "x": 304,
+    "y": 140,
+    "depth": 3,
+    "frames": {
+      "[[\"diagram\",\"hierarchy-order\"],[\"fragment\",\"order-alt\"],[\"fragment\",\"order-par\"]]": "collapsed",
+      "[[\"diagram\",\"hierarchy-order\"],[\"ref\",\"payment-ref\"]]": "expanded"
+    },
+    "viewport": {
+      "zoom": 0.6907343306373547,
+      "panX": 390.06974284826526,
+      "panY": 58.512660278373914
+    }
+  },
+  "before": "translate(390.06974284826526 58.512660278373914) scale(0.6907343306373547)",
+  "results": {
+    "standalone": {
+      "camera": "translate(390.06974284826526 58.512660278373914) scale(0.6907343306373547)",
+      "sameCamera": true,
+      "sameFields": true,
+      "returned": {
+        "x": 304,
+        "y": 140,
+        "depth": 3,
+        "frames": {
+          "[[\"diagram\",\"hierarchy-order\"],[\"fragment\",\"order-alt\"],[\"fragment\",\"order-par\"]]": "collapsed",
+          "[[\"diagram\",\"hierarchy-order\"],[\"ref\",\"payment-ref\"]]": "expanded"
+        },
+        "viewport": {
+          "zoom": 0.6907343306373547,
+          "panX": 390.06974284826526,
+          "panY": 58.512660278373914
+        }
+      },
+      "backBefore": true,
+      "backAfter": false
+    },
+    "project": {
+      "camera": "translate(390.06974284826526 58.512660278373914) scale(0.6907343306373547)",
+      "sameCamera": true,
+      "sameFields": true,
+      "returned": {
+        "x": 304,
+        "y": 140,
+        "depth": 3,
+        "frames": {
+          "[[\"diagram\",\"hierarchy-order\"],[\"fragment\",\"order-alt\"],[\"fragment\",\"order-par\"]]": "collapsed",
+          "[[\"diagram\",\"hierarchy-order\"],[\"ref\",\"payment-ref\"]]": "expanded"
+        },
+        "viewport": {
+          "zoom": 0.6907343306373547,
+          "panX": 390.06974284826526,
+          "panY": 58.512660278373914
+        }
+      },
+      "backBefore": true,
+      "backAfter": false
+    }
+  }
+}

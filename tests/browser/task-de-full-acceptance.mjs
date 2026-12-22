@@ -351,8 +351,53 @@ try {
     console.log('PASS [8] Attach live v2 BDD Structure Library into ProcessInspector');
   }
 
+  // 9. Layout-only drags (node + label) do not mark sourceStale; unified .project.json Save/Smart Open round-trip
+  {
+    const ctx = structuredClone(baseExample.context);
+    ctx.smdRecords.states.a.showCompositeIndicator = true;
+    const tab = await generateFrom(page, baseExample.source, ctx);
+    const before = await saveJsonFrom(tab);
+    const posBefore = before.doc.nodes.find((n) => n.id === 'state:a');
+    const nodeBox = await tab.locator('[data-node-id="state:a"]').boundingBox();
+    await tab.mouse.move(nodeBox.x + nodeBox.width / 2, nodeBox.y + nodeBox.height / 2);
+    await tab.mouse.down();
+    await tab.mouse.move(nodeBox.x + nodeBox.width / 2 + 80, nodeBox.y + nodeBox.height / 2 + 40, { steps: 6 });
+    await tab.mouse.up();
+    await tab.waitForTimeout(150);
+    const afterDrag = await saveJsonFrom(tab);
+    const posAfter = afterDrag.doc.nodes.find((n) => n.id === 'state:a');
+    assert.ok(Math.hypot(posAfter.x - posBefore.x, posAfter.y - posBefore.y) > 20, 'Node drag should move state');
+    assert.notEqual(afterDrag.doc.meta.sourceStale, true, 'Node drag must not mark sourceStale');
+
+    const label = tab.locator('[data-edge-label-id]').first();
+    const labelId = await label.getAttribute('data-edge-label-id');
+    const lb = await label.boundingBox();
+    await tab.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2);
+    await tab.mouse.down();
+    await tab.mouse.move(lb.x + lb.width / 2 + 30, lb.y + lb.height / 2 - 25, { steps: 5 });
+    await tab.mouse.up();
+    await tab.waitForTimeout(150);
+    const afterLabel = await saveJsonFrom(tab);
+    assert.ok(afterLabel.doc.edges.find((e) => e.id === labelId).labelAnchor, 'Label drag should persist labelAnchor');
+    assert.notEqual(afterLabel.doc.meta.sourceStale, true, 'Label drag must not mark sourceStale');
+
+    const [projDl] = await Promise.all([
+      tab.waitForEvent('download'),
+      tab.getByRole('button', { name: 'Save Project' }).click(),
+    ]);
+    const projBytes = await readFile(await projDl.path());
+    const projJson = JSON.parse(projBytes.toString('utf8'));
+    assert.equal(projJson.format, 'uml-behavioral-project');
+    assert.equal(projJson.diagrams['state-machine'].nodes.find((n) => n.id === 'state:a').showCompositeIndicator, true);
+    tab.once('dialog', (d) => d.accept());
+    await tab.getByLabel('Open File (Smart)').setInputFiles({ name: 'de-test.project.json', mimeType: 'application/json', buffer: projBytes });
+    await tab.locator('[data-node-id="state:a"] [data-composite-indicator="true"]').waitFor();
+    console.log('PASS [9] Layout-only node/label drags preserve sourceStale & unified .project.json round-trip');
+    await tab.close();
+  }
+
   assert.deepEqual(errors, []);
-  console.log('ALL 8 COMPREHENSIVE BROWSER ACCEPTANCE FLOWS PASSED');
+  console.log('ALL 9 COMPREHENSIVE BROWSER ACCEPTANCE FLOWS PASSED');
 } finally {
   try {
     await browser?.close();

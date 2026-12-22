@@ -1,0 +1,1822 @@
+{
+  "format": "uml-behavioral-project",
+  "version": 2,
+  "activeDiagram": "state-machine",
+  "projectId": "f4a2cd38-8b1b-4cfb-8924-61f91d2257d5",
+  "diagrams": {
+    "state-machine": {
+      "kind": "state-machine",
+      "diagramId": "fdec5aac-e4d7-46ce-9c36-f85e003d018b",
+      "revisionId": "fde73eac-0835-47ed-a98a-c1d6acf2cefd",
+      "display": {
+        "rootId": "recovery",
+        "depth": 2,
+        "expansion": {
+          "telemetry": false
+        }
+      },
+      "camera": {
+        "scale": 1.770000038755403,
+        "pan": {
+          "x": -979.729963893536,
+          "y": -598.5800093802757
+        },
+        "canvas": {
+          "width": 1400,
+          "height": 809
+        },
+        "scroll": [],
+        "center": {
+          "x": 948.9999588218419,
+          "y": 566.7118572978131
+        }
+      }
+    },
+    "sequence": {
+      "kind": "sequence",
+      "diagramId": "9eeea5be-b271-4883-a74b-b3ebe57fd484",
+      "revisionId": "591a4f70-2711-4c8a-bcde-157325bc50a9",
+      "display": {
+        "focusPath": [
+          [
+            "diagram",
+            "demo-sequence-1"
+          ]
+        ],
+        "frames": [],
+        "depth": null,
+        "externalContext": true,
+        "showFrame": true
+      },
+      "camera": null
+    },
+    "activity": {
+      "kind": "activity",
+      "diagramId": "8096f483-03f2-46c1-8d80-1c1d1ce1bf19",
+      "revisionId": "ce659536-63dc-4256-afdc-f2dd2968eeb5",
+      "display": {
+        "rootId": null,
+        "depth": null,
+        "expansion": {}
+      },
+      "camera": null
+    },
+    "block-definition": {
+      "format": "block-definition-diagram",
+      "version": 1,
+      "blocks": [],
+      "relationships": []
+    },
+    "interaction-overview": {
+      "format": "interaction-overview-diagram",
+      "version": 1,
+      "nodes": [],
+      "flows": []
+    },
+    "internal-block": {
+      "format": "internal-block-diagram",
+      "version": 1,
+      "blockName": "System",
+      "parts": [],
+      "ports": [],
+      "connectors": [],
+      "mnsUseLegacy": false
+    }
+  },
+  "revisions": [
+    {
+      "kind": "state-machine",
+      "diagramId": "fdec5aac-e4d7-46ce-9c36-f85e003d018b",
+      "revisionId": "d6d738e0-8234-4cc2-bdd1-74719993d5f6",
+      "drawing": {
+        "format": "state-machine-diagram",
+        "version": 2,
+        "schemaVersion": "1.1",
+        "layoutApplied": true,
+        "nodes": [
+          {
+            "anonymous": true,
+            "umlKind": "pseudostate",
+            "pseudostateKind": "initial",
+            "id": "initial",
+            "label": "",
+            "x": 36,
+            "y": 328,
+            "width": 24,
+            "height": 24,
+            "regionId": null,
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "ready",
+            "label": "Ready",
+            "x": 185,
+            "y": 312,
+            "width": 122,
+            "height": 56,
+            "regionId": "controller",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "metric",
+            "label": "Report",
+            "x": 216,
+            "y": 580,
+            "width": 134,
+            "height": 56,
+            "regionId": "telemetry",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "send",
+            "label": "Send request",
+            "x": 575,
+            "y": 312,
+            "width": 152,
+            "height": 56,
+            "regionId": "attempt",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "stop",
+            "label": "Exhausted",
+            "x": 1165,
+            "y": 312,
+            "width": 158,
+            "height": 56,
+            "regionId": "attempt",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "append",
+            "label": "Append log",
+            "x": 768,
+            "y": 575,
+            "width": 134,
+            "height": 56,
+            "regionId": "logging",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "flush",
+            "label": "Flush",
+            "x": 1040,
+            "y": 575,
+            "width": 126,
+            "height": 56,
+            "regionId": "logging",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "drain",
+            "label": "Drain",
+            "x": 1700,
+            "y": 312,
+            "width": 128,
+            "height": 56,
+            "regionId": "shutdown",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "closed",
+            "label": "Closed",
+            "x": 1890,
+            "y": 312,
+            "width": 130,
+            "height": 56,
+            "regionId": "shutdown",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": true,
+            "umlKind": "final",
+            "id": "end",
+            "label": "",
+            "x": 2165,
+            "y": 328,
+            "width": 24,
+            "height": 24,
+            "regionId": null,
+            "isUserCreated": true
+          }
+        ],
+        "edges": [
+          {
+            "id": "start",
+            "source": "initial",
+            "target": "controller",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "fail",
+            "triggers": [
+              "failure"
+            ],
+            "labelAnchor": {
+              "t": 0.5,
+              "normalOffset": -20
+            },
+            "source": "ready",
+            "target": "recovery",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "poll",
+            "triggers": [
+              "poll"
+            ],
+            "source": "ready",
+            "target": "telemetry",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "last",
+            "triggers": [
+              "timeout"
+            ],
+            "guard": "last attempt",
+            "effect": "stop()",
+            "labelAnchor": {
+              "t": 0.5287356321807253,
+              "normalOffset": -50.499999998615465
+            },
+            "source": "send",
+            "target": "stop",
+            "waypoints": [
+              {
+                "x": 790,
+                "y": 340
+              },
+              {
+                "x": 790,
+                "y": 382
+              },
+              {
+                "x": 1100,
+                "y": 382
+              },
+              {
+                "x": 1100,
+                "y": 340
+              }
+            ],
+            "isUserCreated": true
+          },
+          {
+            "id": "log",
+            "source": "retry",
+            "target": "logging",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "persist",
+            "triggers": [
+              "write"
+            ],
+            "labelAnchor": {
+              "t": 0.5,
+              "normalOffset": -20
+            },
+            "source": "append",
+            "target": "flush",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "shutdown-request",
+            "triggers": [
+              "shutdown"
+            ],
+            "labelAnchor": {
+              "t": 0.5,
+              "normalOffset": -21
+            },
+            "source": "controller",
+            "target": "shutdown",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "done",
+            "source": "drain",
+            "target": "closed",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "finish",
+            "source": "shutdown",
+            "target": "end",
+            "waypoints": [],
+            "isUserCreated": true
+          }
+        ],
+        "regions": [
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "controller",
+            "label": "Controller",
+            "parentId": null,
+            "x": 138,
+            "y": 35,
+            "width": 1370,
+            "height": 730,
+            "collapsed": false,
+            "collapsedRadius": 43
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "telemetry",
+            "label": "Telemetry",
+            "parentId": "controller",
+            "x": 170,
+            "y": 510,
+            "width": 225,
+            "height": 185,
+            "collapsed": false,
+            "collapsedRadius": 54
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "recovery",
+            "label": "Recovery",
+            "parentId": "controller",
+            "x": 440,
+            "y": 113,
+            "width": 1018,
+            "height": 598,
+            "collapsed": false,
+            "collapsedRadius": 43
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "retry",
+            "label": "Retry",
+            "parentId": "recovery",
+            "x": 485,
+            "y": 175,
+            "width": 928,
+            "height": 306,
+            "collapsed": false,
+            "collapsedRadius": 43
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "attempt",
+            "label": "Attempt",
+            "parentId": "retry",
+            "x": 525,
+            "y": 235,
+            "width": 848,
+            "height": 202,
+            "collapsed": false,
+            "collapsedRadius": 43
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "logging",
+            "label": "Logging",
+            "parentId": "recovery",
+            "x": 730,
+            "y": 512,
+            "width": 480,
+            "height": 165,
+            "collapsed": false,
+            "collapsedRadius": 53
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "shutdown",
+            "label": "Shutdown",
+            "parentId": null,
+            "x": 1665,
+            "y": 207,
+            "width": 390,
+            "height": 294,
+            "collapsed": false,
+            "collapsedRadius": 43
+          }
+        ],
+        "metadata": {
+          "modelId": "recovery-controller",
+          "referenceDefinitions": [
+            {
+              "name": "Audit",
+              "processAlgebra": "receive >> record >> finish"
+            }
+          ]
+        },
+        "meta": {
+          "name": "Recovery controller"
+        }
+      },
+      "process": {},
+      "resources": []
+    },
+    {
+      "kind": "sequence",
+      "diagramId": "9eeea5be-b271-4883-a74b-b3ebe57fd484",
+      "revisionId": "591a4f70-2711-4c8a-bcde-157325bc50a9",
+      "drawing": {
+        "format": "sequence-diagram",
+        "version": 1,
+        "diagramId": "demo-sequence-1",
+        "lifelines": [
+          {
+            "id": "E",
+            "x": 100
+          },
+          {
+            "id": "C",
+            "x": 260
+          },
+          {
+            "id": "D",
+            "x": 420
+          },
+          {
+            "id": "A",
+            "x": 580
+          },
+          {
+            "id": "B",
+            "x": 740
+          },
+          {
+            "id": "F",
+            "x": 900
+          }
+        ],
+        "messages": [
+          {
+            "id": "occ1",
+            "interaction": "i1",
+            "sender": "A",
+            "receiver": "B",
+            "y": 172
+          },
+          {
+            "id": "occ2",
+            "interaction": "i2",
+            "sender": "B",
+            "receiver": "F",
+            "y": 232
+          },
+          {
+            "id": "occ3",
+            "interaction": "i3",
+            "sender": "C",
+            "receiver": "D",
+            "y": 368
+          },
+          {
+            "id": "occ4",
+            "interaction": "i4",
+            "sender": "D",
+            "receiver": "E",
+            "y": 428
+          },
+          {
+            "id": "occ5",
+            "interaction": "i1",
+            "sender": "A",
+            "receiver": "F",
+            "y": 530
+          },
+          {
+            "id": "occ6",
+            "interaction": "i7",
+            "sender": "C",
+            "receiver": "E",
+            "y": 620
+          }
+        ],
+        "fragments": [
+          {
+            "id": "frag_alt_1",
+            "type": "alt",
+            "origin": "generated",
+            "x": 528,
+            "y": 88,
+            "width": 424,
+            "height": 466,
+            "messageIds": [
+              "occ1",
+              "occ2",
+              "occ5"
+            ],
+            "interactions": []
+          },
+          {
+            "id": "frag_par_1",
+            "type": "par",
+            "origin": "generated",
+            "x": 60,
+            "y": 318,
+            "width": 400,
+            "height": 134,
+            "messageIds": [
+              "occ3",
+              "occ4"
+            ],
+            "interactions": []
+          },
+          {
+            "id": "frag_ignore_1",
+            "type": "ignore",
+            "origin": "generated",
+            "x": 48,
+            "y": 284,
+            "width": 424,
+            "height": 360,
+            "messageIds": [
+              "occ3",
+              "occ4",
+              "occ6"
+            ],
+            "interactions": [
+              "i3",
+              "i7"
+            ]
+          },
+          {
+            "id": "frag_consider_1",
+            "type": "consider",
+            "origin": "generated",
+            "x": 540,
+            "y": 122,
+            "width": 400,
+            "height": 134,
+            "messageIds": [
+              "occ1",
+              "occ2"
+            ],
+            "interactions": [
+              "i1",
+              "i2"
+            ]
+          }
+        ],
+        "layoutMeta": {
+          "orderingMethod": "exhaustive",
+          "cost": {
+            "total": 24,
+            "fragmentWidth": 8,
+            "messageLength": 8,
+            "unwantedLifelines": 0
+          }
+        }
+      },
+      "process": {},
+      "resources": [],
+      "localLayouts": {}
+    },
+    {
+      "kind": "activity",
+      "diagramId": "8096f483-03f2-46c1-8d80-1c1d1ce1bf19",
+      "revisionId": "ce659536-63dc-4256-afdc-f2dd2968eeb5",
+      "drawing": {
+        "format": "activity-diagram-layout",
+        "version": 2,
+        "meta": {
+          "name": "order-fulfilment",
+          "title": "訂單處理 Order Fulfilment（輸入泳道順序刻意打亂）",
+          "lastAutoLayout": {
+            "algorithm": "swimlane-sugiyama",
+            "layers": 13,
+            "reversedEdges": 1,
+            "dummyNodes": 1,
+            "laneOrderInput": [
+              "finance",
+              "warehouse",
+              "customer",
+              "sales"
+            ],
+            "laneOrder": [
+              "warehouse",
+              "customer",
+              "sales",
+              "finance"
+            ],
+            "laneSearch": "exhaustive",
+            "candidatesEvaluated": 9,
+            "layeredCrossings": 0,
+            "laneSpan": 15,
+            "timeMs": 5.3
+          },
+          "layoutState": "auto",
+          "autoMetrics": {
+            "nodes": 19,
+            "edges": 21,
+            "lanes": 4,
+            "crossings": 0,
+            "edgeNodeIntersections": 0,
+            "nodeOverlaps": 0,
+            "nodesOutsideLane": 0,
+            "totalEdgeLength": 4693,
+            "bends": 24,
+            "upwardEdges": 1,
+            "laneSpan": 15,
+            "area": 871010
+          }
+        },
+        "lanes": [
+          {
+            "id": "warehouse",
+            "name": "Warehouse",
+            "order": 0,
+            "x": 0,
+            "width": 200,
+            "height": 1180
+          },
+          {
+            "id": "customer",
+            "name": "Customer",
+            "order": 1,
+            "x": 200,
+            "width": 200,
+            "height": 1180
+          },
+          {
+            "id": "sales",
+            "name": "Sales",
+            "order": 2,
+            "x": 400,
+            "width": 333,
+            "height": 1180
+          },
+          {
+            "id": "finance",
+            "name": "Finance",
+            "order": 3,
+            "x": 733,
+            "width": 200,
+            "height": 1180
+          }
+        ],
+        "nodes": [
+          {
+            "id": "start",
+            "lane": "customer",
+            "label": "",
+            "type": "initial",
+            "x": 299,
+            "y": 58,
+            "width": 18,
+            "height": 18
+          },
+          {
+            "id": "browse",
+            "lane": "customer",
+            "label": "Browse catalogue",
+            "type": "action",
+            "x": 242,
+            "y": 124,
+            "width": 132,
+            "height": 40
+          },
+          {
+            "id": "place",
+            "lane": "customer",
+            "label": "Place order",
+            "type": "action",
+            "x": 260,
+            "y": 212,
+            "width": 96,
+            "height": 40
+          },
+          {
+            "id": "receive",
+            "lane": "sales",
+            "label": "Receive order",
+            "type": "action",
+            "x": 475,
+            "y": 300,
+            "width": 109,
+            "height": 40
+          },
+          {
+            "id": "check",
+            "lane": "sales",
+            "label": "In stock?",
+            "type": "decision",
+            "x": 515.5,
+            "y": 406,
+            "width": 28,
+            "height": 28
+          },
+          {
+            "id": "backorder",
+            "lane": "sales",
+            "label": "Create back-order",
+            "type": "action",
+            "x": 426,
+            "y": 500,
+            "width": 133,
+            "height": 40
+          },
+          {
+            "id": "notify",
+            "lane": "customer",
+            "label": "Receive delay notice",
+            "type": "action",
+            "x": 226,
+            "y": 588,
+            "width": 148,
+            "height": 40
+          },
+          {
+            "id": "confirm",
+            "lane": "sales",
+            "label": "Confirm order",
+            "type": "action",
+            "x": 599,
+            "y": 500,
+            "width": 108,
+            "height": 40
+          },
+          {
+            "id": "fork",
+            "lane": "sales",
+            "label": "",
+            "type": "fork",
+            "x": 603,
+            "y": 605,
+            "width": 100,
+            "height": 6
+          },
+          {
+            "id": "invoice",
+            "lane": "finance",
+            "label": "Issue invoice",
+            "type": "action",
+            "x": 759,
+            "y": 676,
+            "width": 104,
+            "height": 40
+          },
+          {
+            "id": "pay",
+            "lane": "customer",
+            "label": "Pay invoice",
+            "type": "action",
+            "x": 278,
+            "y": 764,
+            "width": 96,
+            "height": 40
+          },
+          {
+            "id": "record",
+            "lane": "finance",
+            "label": "Record payment",
+            "type": "action",
+            "x": 759,
+            "y": 852,
+            "width": 124,
+            "height": 40
+          },
+          {
+            "id": "pick",
+            "lane": "warehouse",
+            "label": "Pick items",
+            "type": "action",
+            "x": 78,
+            "y": 676,
+            "width": 96,
+            "height": 40
+          },
+          {
+            "id": "pack",
+            "lane": "warehouse",
+            "label": "Pack parcel",
+            "type": "action",
+            "x": 78,
+            "y": 764,
+            "width": 96,
+            "height": 40
+          },
+          {
+            "id": "ship",
+            "lane": "warehouse",
+            "label": "Ship parcel",
+            "type": "action",
+            "x": 78,
+            "y": 852,
+            "width": 96,
+            "height": 40
+          },
+          {
+            "id": "join",
+            "lane": "sales",
+            "label": "",
+            "type": "join",
+            "x": 433,
+            "y": 957,
+            "width": 100,
+            "height": 6
+          },
+          {
+            "id": "getparcel",
+            "lane": "customer",
+            "label": "Receive parcel",
+            "type": "action",
+            "x": 243,
+            "y": 940,
+            "width": 114,
+            "height": 40
+          },
+          {
+            "id": "close",
+            "lane": "sales",
+            "label": "Close order",
+            "type": "action",
+            "x": 426,
+            "y": 1028,
+            "width": 96,
+            "height": 40
+          },
+          {
+            "id": "end",
+            "lane": "sales",
+            "label": "",
+            "type": "activityFinal",
+            "x": 462,
+            "y": 1116,
+            "width": 24,
+            "height": 24
+          }
+        ],
+        "edges": [
+          {
+            "id": "E1",
+            "from": "start",
+            "to": "browse",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "E2",
+            "from": "browse",
+            "to": "place",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "E3",
+            "from": "place",
+            "to": "receive",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 308,
+                "y": 276
+              },
+              {
+                "x": 529.5,
+                "y": 276
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "E4",
+            "from": "receive",
+            "to": "check",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "E5",
+            "from": "check",
+            "to": "confirm",
+            "label": "[yes]",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 653,
+                "y": 420
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "right",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "E6",
+            "from": "check",
+            "to": "backorder",
+            "label": "[no]",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 529.5,
+                "y": 476
+              },
+              {
+                "x": 492.5,
+                "y": 476
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "E7",
+            "from": "backorder",
+            "to": "notify",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 492.5,
+                "y": 564
+              },
+              {
+                "x": 309,
+                "y": 564
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5608108108108109
+            }
+          },
+          {
+            "id": "E8",
+            "from": "notify",
+            "to": "check",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 291,
+                "y": 420
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "top",
+              "ratio": 0.4391891891891892
+            },
+            "targetPort": {
+              "side": "left",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "E9",
+            "from": "confirm",
+            "to": "fork",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "E10",
+            "from": "fork",
+            "to": "invoice",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 673,
+                "y": 652
+              },
+              {
+                "x": 811,
+                "y": 652
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.7
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "E11",
+            "from": "fork",
+            "to": "pick",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 633,
+                "y": 652
+              },
+              {
+                "x": 126,
+                "y": 652
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.3
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "E12",
+            "from": "invoice",
+            "to": "pay",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 811,
+                "y": 740
+              },
+              {
+                "x": 326,
+                "y": 740
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "E13",
+            "from": "pay",
+            "to": "record",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 326,
+                "y": 828
+              },
+              {
+                "x": 821,
+                "y": 828
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "E14",
+            "from": "record",
+            "to": "join",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 821,
+                "y": 908
+              },
+              {
+                "x": 503,
+                "y": 908
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.7
+            }
+          },
+          {
+            "id": "E15",
+            "from": "pick",
+            "to": "pack",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "E16",
+            "from": "pack",
+            "to": "ship",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "E17",
+            "from": "ship",
+            "to": "getparcel",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 117,
+                "y": 924
+              },
+              {
+                "x": 300,
+                "y": 924
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.40625
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "E18",
+            "from": "ship",
+            "to": "join",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 135,
+                "y": 908
+              },
+              {
+                "x": 463,
+                "y": 908
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.59375
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.3
+            }
+          },
+          {
+            "id": "E19",
+            "from": "join",
+            "to": "close",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.59375
+            }
+          },
+          {
+            "id": "E20",
+            "from": "getparcel",
+            "to": "close",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 300,
+                "y": 1004
+              },
+              {
+                "x": 465,
+                "y": 1004
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.40625
+            }
+          },
+          {
+            "id": "E21",
+            "from": "close",
+            "to": "end",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          }
+        ],
+        "regions": [],
+        "notes": []
+      },
+      "process": {},
+      "resources": []
+    },
+    {
+      "kind": "state-machine",
+      "diagramId": "fdec5aac-e4d7-46ce-9c36-f85e003d018b",
+      "revisionId": "fde73eac-0835-47ed-a98a-c1d6acf2cefd",
+      "drawing": {
+        "format": "state-machine-diagram",
+        "version": 2,
+        "schemaVersion": "1.1",
+        "layoutApplied": true,
+        "nodes": [
+          {
+            "anonymous": true,
+            "umlKind": "pseudostate",
+            "pseudostateKind": "initial",
+            "id": "initial",
+            "label": "",
+            "x": 36,
+            "y": 328,
+            "width": 24,
+            "height": 24,
+            "regionId": null,
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "ready",
+            "label": "Ready",
+            "x": 185,
+            "y": 312,
+            "width": 122,
+            "height": 56,
+            "regionId": "controller",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "metric",
+            "label": "Report",
+            "x": 216,
+            "y": 580,
+            "width": 134,
+            "height": 56,
+            "regionId": "telemetry",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "send",
+            "label": "Send request",
+            "x": 575,
+            "y": 312,
+            "width": 152,
+            "height": 56,
+            "regionId": "attempt",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "stop",
+            "label": "Exhausted",
+            "x": 1165,
+            "y": 312,
+            "width": 158,
+            "height": 56,
+            "regionId": "attempt",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "append",
+            "label": "Append log",
+            "x": 782.6892479735221,
+            "y": 579.5197739123358,
+            "width": 134,
+            "height": 56,
+            "regionId": "logging",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "flush",
+            "label": "Flush",
+            "x": 1040,
+            "y": 575,
+            "width": 126,
+            "height": 56,
+            "regionId": "logging",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "drain",
+            "label": "Drain",
+            "x": 1700,
+            "y": 312,
+            "width": 128,
+            "height": 56,
+            "regionId": "shutdown",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "closed",
+            "label": "Closed",
+            "x": 1890,
+            "y": 312,
+            "width": 130,
+            "height": 56,
+            "regionId": "shutdown",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": true,
+            "umlKind": "final",
+            "id": "end",
+            "label": "",
+            "x": 2165,
+            "y": 328,
+            "width": 24,
+            "height": 24,
+            "regionId": null,
+            "isUserCreated": true
+          }
+        ],
+        "edges": [
+          {
+            "id": "start",
+            "source": "initial",
+            "target": "controller",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "fail",
+            "triggers": [
+              "failure"
+            ],
+            "labelAnchor": {
+              "t": 0.5,
+              "normalOffset": -20
+            },
+            "source": "ready",
+            "target": "recovery",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "poll",
+            "triggers": [
+              "poll"
+            ],
+            "source": "ready",
+            "target": "telemetry",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "last",
+            "triggers": [
+              "timeout"
+            ],
+            "guard": "last attempt",
+            "effect": "stop()",
+            "labelAnchor": {
+              "t": 0.5287356321807253,
+              "normalOffset": -50.499999998615465
+            },
+            "source": "send",
+            "target": "stop",
+            "waypoints": [
+              {
+                "x": 790,
+                "y": 340
+              },
+              {
+                "x": 790,
+                "y": 382
+              },
+              {
+                "x": 1100,
+                "y": 382
+              },
+              {
+                "x": 1100,
+                "y": 340
+              }
+            ],
+            "isUserCreated": true
+          },
+          {
+            "id": "log",
+            "source": "retry",
+            "target": "logging",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "persist",
+            "triggers": [
+              "write"
+            ],
+            "labelAnchor": {
+              "t": 0.5,
+              "normalOffset": -20
+            },
+            "source": "append",
+            "target": "flush",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "shutdown-request",
+            "triggers": [
+              "shutdown"
+            ],
+            "labelAnchor": {
+              "t": 0.5,
+              "normalOffset": -21
+            },
+            "source": "controller",
+            "target": "shutdown",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "done",
+            "source": "drain",
+            "target": "closed",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "finish",
+            "source": "shutdown",
+            "target": "end",
+            "waypoints": [],
+            "isUserCreated": true
+          }
+        ],
+        "regions": [
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "controller",
+            "label": "Controller",
+            "parentId": null,
+            "x": 138,
+            "y": 35,
+            "width": 1370,
+            "height": 730,
+            "collapsed": false,
+            "collapsedRadius": 43
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "telemetry",
+            "label": "Telemetry",
+            "parentId": "controller",
+            "x": 170,
+            "y": 510,
+            "width": 225,
+            "height": 185,
+            "collapsed": false,
+            "collapsedRadius": 54
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "recovery",
+            "label": "Recovery",
+            "parentId": "controller",
+            "x": 440,
+            "y": 113,
+            "width": 1018,
+            "height": 598,
+            "collapsed": false,
+            "collapsedRadius": 43
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "retry",
+            "label": "Retry",
+            "parentId": "recovery",
+            "x": 485,
+            "y": 175,
+            "width": 928,
+            "height": 306,
+            "collapsed": false,
+            "collapsedRadius": 43
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "attempt",
+            "label": "Attempt",
+            "parentId": "retry",
+            "x": 525,
+            "y": 235,
+            "width": 848,
+            "height": 202,
+            "collapsed": false,
+            "collapsedRadius": 43
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "logging",
+            "label": "Logging",
+            "parentId": "recovery",
+            "x": 730,
+            "y": 512,
+            "width": 480,
+            "height": 165,
+            "collapsed": false,
+            "collapsedRadius": 53
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "shutdown",
+            "label": "Shutdown",
+            "parentId": null,
+            "x": 1665,
+            "y": 207,
+            "width": 390,
+            "height": 294,
+            "collapsed": false,
+            "collapsedRadius": 43
+          }
+        ],
+        "metadata": {
+          "modelId": "recovery-controller",
+          "referenceDefinitions": [
+            {
+              "name": "Audit",
+              "processAlgebra": "receive >> record >> finish"
+            }
+          ]
+        },
+        "meta": {
+          "name": "Recovery controller"
+        }
+      },
+      "process": {},
+      "resources": []
+    }
+  ],
+  "views": [
+    {
+      "kind": "state-machine",
+      "diagramId": "fdec5aac-e4d7-46ce-9c36-f85e003d018b",
+      "revisionId": "d6d738e0-8234-4cc2-bdd1-74719993d5f6",
+      "display": {
+        "rootId": null,
+        "depth": null,
+        "expansion": {
+          "telemetry": false,
+          "logging": false
+        }
+      },
+      "camera": {
+        "scale": 0.8000000000886092,
+        "pan": {
+          "x": 19.999999901422257,
+          "y": 84.49998760823428
+        },
+        "canvas": {
+          "width": 1400,
+          "height": 809
+        },
+        "scroll": [],
+        "center": {
+          "x": 850.000000029075,
+          "y": 400.0000154454026
+        }
+      },
+      "version": 1,
+      "id": "8ea7b067-7b6d-48d5-af8a-96e7e758da3d",
+      "name": "01 • Overview",
+      "projectId": "f4a2cd38-8b1b-4cfb-8924-61f91d2257d5"
+    },
+    {
+      "kind": "state-machine",
+      "diagramId": "fdec5aac-e4d7-46ce-9c36-f85e003d018b",
+      "revisionId": "d6d738e0-8234-4cc2-bdd1-74719993d5f6",
+      "display": {
+        "rootId": "recovery",
+        "depth": 2,
+        "expansion": {
+          "telemetry": false,
+          "logging": false
+        }
+      },
+      "camera": {
+        "scale": 1.1300000038240887,
+        "pan": {
+          "x": -373.5000085118727,
+          "y": -62.190024748568476
+        },
+        "canvas": {
+          "width": 1400,
+          "height": 809
+        },
+        "scroll": [],
+        "center": {
+          "x": 950.0000043176889,
+          "y": 413.0000205037343
+        }
+      },
+      "version": 1,
+      "id": "db377c5f-e3bc-4081-b085-c6f84c9fd92a",
+      "name": "02 • Recovery",
+      "projectId": "f4a2cd38-8b1b-4cfb-8924-61f91d2257d5"
+    },
+    {
+      "kind": "state-machine",
+      "diagramId": "fdec5aac-e4d7-46ce-9c36-f85e003d018b",
+      "revisionId": "d6d738e0-8234-4cc2-bdd1-74719993d5f6",
+      "display": {
+        "rootId": "recovery",
+        "depth": 2,
+        "expansion": {
+          "telemetry": false,
+          "logging": false
+        }
+      },
+      "camera": {
+        "scale": 1.770000038755403,
+        "pan": {
+          "x": -979.729963893536,
+          "y": -133.58000938027567
+        },
+        "canvas": {
+          "width": 1400,
+          "height": 809
+        },
+        "scroll": [],
+        "center": {
+          "x": 948.9999588218419,
+          "y": 303.9999986432956
+        }
+      },
+      "version": 1,
+      "id": "4a07c356-55b4-4888-bc24-570157e95936",
+      "name": "03 • Last attempt",
+      "projectId": "f4a2cd38-8b1b-4cfb-8924-61f91d2257d5"
+    },
+    {
+      "kind": "state-machine",
+      "diagramId": "fdec5aac-e4d7-46ce-9c36-f85e003d018b",
+      "revisionId": "fde73eac-0835-47ed-a98a-c1d6acf2cefd",
+      "display": {
+        "rootId": "recovery",
+        "depth": 2,
+        "expansion": {
+          "telemetry": false
+        }
+      },
+      "camera": {
+        "scale": 1.770000038755403,
+        "pan": {
+          "x": -979.729963893536,
+          "y": -598.5800093802757
+        },
+        "canvas": {
+          "width": 1400,
+          "height": 809
+        },
+        "scroll": [],
+        "center": {
+          "x": 948.9999588218419,
+          "y": 566.7118572978131
+        }
+      },
+      "version": 1,
+      "id": "cb11f116-884a-4b53-ad26-bc0d0c72a7f8",
+      "name": "04 • Logging",
+      "projectId": "f4a2cd38-8b1b-4cfb-8924-61f91d2257d5"
+    }
+  ],
+  "parked": []
+}
