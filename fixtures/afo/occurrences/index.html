@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<title>F3 執行區間</title>
+<style>
+body {font: 16px system-ui; margin: 2rem}
+button {padding: .5rem; margin: .25rem}
+#editor {height: 70vh}
+</style>
+<h1>F3 執行區間</h1>
+<p>藍點為收發事件，白點為執行起訖。選取執行條或白點後可重接或刪除。</p>
+<div id="toolbar"></div>
+<button id="save">儲存</button><button id="load">重開</button><button id="regen">重新排版</button>
+<div id="editor"></div>
+<script type="module">
+import "../../../src/sequence/editor/editor.css";
+import { install, bindControls } from "../../../src/sequence/features/occurrences/index.js";
+import { mountEditor } from "../../../src/sequence/editor/svgEditor.js";
+import { saveLayout, loadLayout } from "../../../src/sequence/persistence/storage.js";
+import { project } from "../../../src/sequence/contracts/foundation.js";
+import { computeInitialLayout } from "../../../src/sequence/layout/layoutEngine.js";
+import { native, inputs } from "./native.js";
+const uninstall = install();
+const raw = native();
+const host = document.querySelector("#editor");
+const editor = mountEditor(host, computeInitialLayout(project(raw, inputs(raw))));
+const unbind = bindControls(host, document.querySelector("#toolbar"), editor);
+document.querySelector("#save").onclick = () => saveLayout(editor.getModel());
+document.querySelector("#load").onclick = () => {
+  const saved = loadLayout(raw.diagramId);
+  if (saved) editor.setModel(saved);
+};
+document.querySelector("#regen").onclick = () => {
+  const { meta, activations } = editor.getModel();
+  editor.setModel(computeInitialLayout(project({ ...raw, meta, activations }, {})));
+};
+if (import.meta.hot) import.meta.hot.dispose(() => { unbind(); editor.destroy(); uninstall(); });
+</script>
+</html>

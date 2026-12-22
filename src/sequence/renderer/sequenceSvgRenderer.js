@@ -176,9 +176,9 @@ export function renderSequenceModel(svg, model, options = {}) {
       const mode = fragmentMode(chain, i);
       if (mode === 'hidden' || mode === 'collapsed') return null;
       if (mode === 'faded') opacity *= 0.25;
-      if (mode === 'compact') transforms.push(transformString(compactTransform(chain[i])));
+      if (mode === 'compact') transforms.push(compactTransform(chain[i]));
     }
-    return { opacity, transform: transforms.join(' ') };
+    return { opacity, transforms, transform: transforms.map(transformString).join(' ') };
   }
   function applyPresentation(node, view) {
     if (view.opacity !== 1) node.setAttribute('opacity', view.opacity);
@@ -542,7 +542,8 @@ export function renderSequenceModel(svg, model, options = {}) {
     if (!view.transform) elements.notes.set(note.id, group);
   }
   svg.appendChild(noteLayer);
-  renderFeatures(model, { svg, doc, elements, interactive, hierarchy, presentation, createSvgElement });
+  renderFeatures(model, { svg, doc, elements, interactive, hierarchy, presentation, createSvgElement,
+    activationLayer, compactActivationLayer });
 
   return elements;
 }
