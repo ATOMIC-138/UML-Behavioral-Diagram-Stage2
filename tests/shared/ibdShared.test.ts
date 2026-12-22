@@ -252,4 +252,23 @@ describe('persistence', () => {
   it('rejects edits to the context identity', () => {
     expect(() => B.editIBDContext(fresh(), 'IBD1', { subjectId: 'B2' })).toThrow('Immutable context identity');
   });
+
+  it('validates top-level reference and type-owned nested port connectors uniformly', () => {
+    // 1. Top-level reference property wired directly and via its port.
+    let lib = fresh();
+    const refAdded = addProperty(lib, 'B1', 'reference', 'backup', 'B2');
+    lib = addConnector(refAdded.lib, 'B1', [refAdded.id], ['R2'], 'IBD1').lib;
+    lib = addConnector(lib, 'B1', [refAdded.id, 'P1'], ['R3', 'P2'], 'IBD1').lib;
+    const roundTripped = B.read(B.write(lib));
+    expect(generateIbd(toIbdModel(roundTripped), view(roundTripped)).connectors).toHaveLength(4);
+    expect(B.projectIBD(roundTripped, 'IBD1').connectors).toHaveLength(2);
+
+    // 2. Type-owned nested port on SampleLink (I1, the type of P1).
+    let nestedLib = fresh();
+    const subPort = addPort(nestedLib, 'I1', 'sub', 'I1');
+    nestedLib = addConnector(subPort.lib, 'B1', ['R1', 'P1', subPort.id], ['R3', 'P2'], 'IBD1').lib;
+    const nestedRoundTripped = B.read(B.write(nestedLib));
+    expect(nestedRoundTripped.ibdContexts[0].connectors).toHaveLength(3);
+    expect(() => addConnector(subPort.lib, 'B1', ['R1', 'P1', 'MissingSub'], ['R3', 'P2'], 'IBD1')).toThrow(/Dangling IBD endpoint port/);
+  });
 });

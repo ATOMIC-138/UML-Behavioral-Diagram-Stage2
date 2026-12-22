@@ -103,6 +103,8 @@ interface Gesture {
   start: Point;
   view: Viewport;
   base: IbdView;
+  baseScene?: ReturnType<typeof generateIbd>;
+  next?: IbdView;
   target?: { kind: 'part' | 'port' | 'connector' | 'flow'; key: string; origin: Point };
   moved: boolean;
 }
@@ -307,7 +309,7 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
     const origin = kind === 'part'
       ? (() => { const b = scene.parts.find((p) => p.key === key)!.box; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()
       : kind === 'port' ? scene.ports.find((p) => p.key === key)!.point : { x: 0, y: 0 };
-    gesture.current = { pointerId: event.pointerId, start: localPoint(canvas.current, event), view: viewport, base: view, target: { kind, key, origin }, moved: false };
+    gesture.current = { pointerId: event.pointerId, start: localPoint(canvas.current, event), view: viewport, base: view, baseScene: scene, target: { kind, key, origin }, moved: false };
     canvas.current.setPointerCapture?.(event.pointerId);
   }
 
@@ -320,21 +322,26 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
     if (!g.moved && Math.hypot(dx, dy) < 3) return;
     g.moved = true;
     if (!g.target) return setViewport({ ...g.view, x: g.view.x + (pt.x - g.start.x), y: g.view.y + (pt.y - g.start.y) });
-    const baseScene = generateIbd(model, g.base);
-    if (g.target.kind === 'part') setPreview(movePart(g.base, baseScene, g.target.key, { x: g.target.origin.x + dx, y: g.target.origin.y + dy }));
-    else if (g.target.kind === 'port') setPreview(movePort(g.base, baseScene, g.target.key, { x: g.target.origin.x + dx, y: g.target.origin.y + dy }));
-    else if (g.target.kind === 'connector') setPreview(setBends(g.base, g.target.key, [screenToWorld(g.view, pt)]));
-    else {
-      const old = g.base.labels[g.target.key] ?? { dx: 0, dy: 0 };
-      setPreview(moveLabel(g.base, g.target.key, old.dx + dx, old.dy + dy));
-    }
+    const baseScene = g.baseScene ?? generateIbd(model, g.base);
+    const next = g.target.kind === 'part'
+      ? movePart(g.base, baseScene, g.target.key, { x: g.target.origin.x + dx, y: g.target.origin.y + dy })
+      : g.target.kind === 'port'
+        ? movePort(g.base, baseScene, g.target.key, { x: g.target.origin.x + dx, y: g.target.origin.y + dy })
+        : g.target.kind === 'connector'
+          ? setBends(g.base, g.target.key, [screenToWorld(g.view, pt)])
+          : (() => {
+            const old = g.base.labels[g.target.key] ?? { dx: 0, dy: 0 };
+            return moveLabel(g.base, g.target.key, old.dx + dx, old.dy + dy);
+          })();
+    g.next = next;
+    setPreview(next);
   }
 
   function endGesture(event: PointerEvent<SVGSVGElement>) {
     const g = gesture.current;
     if (!g || g.pointerId !== event.pointerId) return;
     gesture.current = null;
-    const next = preview;
+    const next = g.next;
     setPreview(null);
     if (g.moved && g.target && next) run((l) => saveView(l, next));
   }

@@ -96,13 +96,17 @@ export function projectIBD(lib,contextId){
  for(const p of parts){const role=byId(n.features,p.id);addPorts(p.id,role.localTypeId??role.typeId)}
  const endpoints=new Set([...parts,...ports].map(p=>p.id));
  const key=e=>e.portPath?.length?occurrenceId(e.roleId??null,e.portPath):e.roleId;
- const nested=c=>(c.source.rolePath?.length??0)>1||(c.target.rolePath?.length??0)>1;
  for(const c of context.connectors??[]){
-  if(nested(c)){const a=resolveIBDEndpoint(lib,n,subject.id,c.source),b=resolveIBDEndpoint(lib,n,subject.id,c.target);check(a!==b,"Dangling IBD connector "+c.id)}
+  const a=resolveIBDEndpoint(lib,n,subject.id,c.source),b=resolveIBDEndpoint(lib,n,subject.id,c.target);
+  check(a!==b,"Dangling IBD connector "+c.id);
   const flowIds=new Set();
   for(const f of c.itemFlows??[]){check(typeof f.id==="string"&&f.id&&!flowIds.has(f.id),"Duplicate item flow on "+c.id);flowIds.add(f.id);check(f.sourceEnd===0||f.sourceEnd===1,"Invalid item flow direction "+f.id);for(const t of f.conveyedIds??[])check(byId(lib.definitions,t),"Unknown conveyed type "+t)}
  }
- const connectors=(context.connectors??[]).filter(c=>!nested(c)).map(c=>{const source=key(c.source),target=key(c.target);check(endpoints.has(source)&&endpoints.has(target)&&source!==target,"Dangling IBD connector "+c.id);return {id:c.id,name:c.name??"",source,target}});
+ const connectors=(context.connectors??[]).flatMap(c=>{
+  if((c.source.rolePath?.length??0)>1||(c.target.rolePath?.length??0)>1)return [];
+  const source=key(c.source),target=key(c.target);
+  return endpoints.has(source)&&endpoints.has(target)?[{id:c.id,name:c.name??"",source,target}]:[];
+ });
  return {format:"internal-block-diagram",version:1,blockName:subject.name,parts,ports,connectors};
 }
 export function validateIntegrated(lib){
@@ -177,10 +181,11 @@ export function svg(lib,viewId){const p=projectS(lib,viewId);return engine.expor
 const IBD_CONTEXT_KEYS=["partGeometry","portSides","connectors","portGeometry","name","hidden","expanded","compartments","bends","labels"];
 /** Resolves a connector endpoint inside `subjectId` (nested role path, then port path); throws when dangling. */
 function resolveIBDEndpoint(lib,n,subjectId,e){
+ check(e&&typeof e==="object","Dangling IBD endpoint");
  const roles=e.rolePath?.length?e.rolePath:e.roleId?[e.roleId]:[];
  check(!e.rolePath?.length||e.rolePath[0]===e.roleId,"Endpoint roleId must start its rolePath");
  let typeId=subjectId;
- for(const r of roles){const f=N.effective(n,typeId).find(x=>x.id===r&&["part","reference"].includes(x.kind)&&x.state!=="proposed");check(f,"Dangling IBD endpoint role "+r);typeId=f.localTypeId??f.typeId}
+ for(const r of roles){const f=N.effective(n,typeId).find(x=>x.id===r&&["part","reference","boundReference"].includes(x.kind)&&x.state!=="proposed");check(f,"Dangling IBD endpoint role "+r);typeId=f.localTypeId??f.typeId}
  let ports=N.effective(n,typeId);
  for(const id of e.portPath??[]){const p=ports.find(x=>x.id===id&&x.kind==="port"&&x.state!=="proposed");check(p,"Dangling IBD endpoint port "+id);ports=[...n.features.filter(f=>f.ownerId===p.id),...N.effective(n,p.typeId)]}
  check(roles.length||(e.portPath??[]).length,"Empty IBD endpoint");
