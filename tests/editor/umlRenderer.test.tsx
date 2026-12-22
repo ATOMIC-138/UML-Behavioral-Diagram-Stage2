@@ -1,7 +1,7 @@
 /** The UML layers, SVG export and inspector, checked as static markup (no DOM). */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { CanvasHandlers } from '../../src/editor/DiagramCanvas';
+import { DiagramCanvas, type CanvasHandlers } from '../../src/editor/DiagramCanvas';
 import { backend } from '../../src/editor/backend';
 import { fitOutputPage, viewportBounds } from '../../src/editor/diagramOutput';
 import { diagramBounds, exportSvg } from '../../src/editor/exportSvg';
@@ -477,5 +477,30 @@ describe('D&E visual markers and typed Inspector controls', () => {
     );
     expect(inspectorHtml).toContain('顯示複合狀態指標 (⊕)');
     expect(inspectorHtml).toContain('Open do definition: Work');
+  });
+
+  it('omits the machine frame when machineName is undefined and renders it when provided', () => {
+    const graph = backend.projectVisibleGraph(umlDoc());
+    const handlers: CanvasHandlers = {
+      onBackgroundPointerDown() {},
+      onBackgroundContextMenu() {},
+      onRegionContextMenu() {},
+      onNodePointerDown() {},
+      onNodeContextMenu() {},
+      onEdgePointerDown() {},
+      onEdgeDoubleClick() {},
+      onWaypointPointerDown() {},
+      onWaypointContextMenu() {},
+    };
+    const withoutFrame = renderToStaticMarkup(
+      <DiagramCanvas graph={graph} viewport={{ x: 0, y: 0, scale: 1 }} selection={null} mode="select" pendingSource={null} handlers={handlers} />,
+    );
+    expect(withoutFrame).not.toContain('data-machine-frame');
+
+    const withFrame = renderToStaticMarkup(
+      <DiagramCanvas graph={graph} viewport={{ x: 0, y: 0, scale: 1 }} selection={null} mode="select" pendingSource={null} handlers={handlers} machineName="Order" />,
+    );
+    expect(withFrame).toContain('data-machine-frame="true"');
+    expect(withFrame).toContain('stm Order');
   });
 });

@@ -1,4 +1,5 @@
 import { analyzeSource } from '../conversion/core/application/workflow';
+import { analyzeProgram } from '../conversion/core/semantic/analyzer';
 import type { ExpressionNode } from '../conversion/core/language/ast';
 import type { ProcessDefinition } from '../references/referenceRegistry';
 import type { ExternalEdgeInput, ExternalNodeInput, PseudostateKind } from '../types/graph';
@@ -27,7 +28,9 @@ export function sequenceReferenceGraph(definition: ProcessDefinition, modelId: s
     const firstError = analysis.diagnostics.find((d) => d.severity !== 'information');
     throw new Error(firstError ? `Unsupported PA expression: ${firstError.message}` : 'Unsupported PA expression.');
   }
-  const entry = analysis.ast.equations[0].expression;
+  const entryName = analyzeProgram(analysis.ast).entryEquation;
+  const entry = (entryName ? analysis.ast.equations.find((eq) => eq.name === entryName) : undefined)?.expression
+    ?? analysis.ast.equations[0].expression;
   const nodes: ExternalNodeInput[] = [];
   const edges: ExternalEdgeInput[] = [];
   let stateCounter = 0;
@@ -43,6 +46,10 @@ export function sequenceReferenceGraph(definition: ProcessDefinition, modelId: s
   const build = (node: ExpressionNode, from: string, to?: string, guard?: string): string => {
     switch (node.kind) {
       case 'Continuation':
+        if (to && to !== from) {
+          edges.push({ id: `e${edgeCounter++}`, source: from, target: to, ...(guard ? { guard } : {}) });
+          return to;
+        }
         return from;
       case 'Terminal': {
         const end = `term${stateCounter++}`;
@@ -80,9 +87,11 @@ export function sequenceReferenceGraph(definition: ProcessDefinition, modelId: s
         return build(node.expression, from, to, guard);
       case 'Sequence':
       case 'ContinuationChain': {
+        const items = node.elements.filter((item) => item.kind !== 'Continuation');
+        if (!items.length) return build({ kind: 'Continuation', span: node.span }, from, to, guard);
         let current = from;
-        node.elements.forEach((item, index) => {
-          const isLast = index === node.elements.length - 1;
+        items.forEach((item, index) => {
+          const isLast = index === items.length - 1;
           current = build(item, current, isLast ? to : undefined, index === 0 ? guard : undefined);
         });
         return current;

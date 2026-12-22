@@ -3,6 +3,7 @@ import { convertDiagram, generateProcessDiagram } from '../../src/conversion/con
 import { readProcessAlgebra } from '../../src/conversion/source';
 import { openSmdDefinition } from '../../src/conversion/smdDefinitions';
 import { synchronizeSmdRecords } from '../../src/conversion/smdRecords';
+import { sequenceReferenceGraph } from '../../src/editor/sequenceReferenceGraph';
 import { backend } from '../../src/editor/backend';
 import { exportSvg } from '../../src/editor/exportSvg';
 import { formatTransitionLabelLines, getAvailableBehaviorModes } from '../../src/model/interactionLabel';
@@ -428,5 +429,20 @@ describe('SMD record-backed projection', () => {
     expect(laneFinal.umlKind).toBe('final');
     expect(laneFinal.regionId).toBe(laneA.id);
     expect(doc.nodes.some(({ pseudostateKind, regionId }) => pseudostateKind === 'initial' && regionId === laneA.id)).toBe(true);
+  });
+
+  it('selects semantic entry equation and joins trailing C branches in sequenceReferenceGraph', () => {
+    const multi = JSON.parse(
+      sequenceReferenceGraph({ name: 'Multi', processAlgebra: 'Helper = i1 >> C\nMain = ref Helper >> C' }, 'm1'),
+    ) as { edges: Array<{ label?: string }> };
+    expect(multi.edges.map((e) => e.label)).toEqual(['ref Helper']);
+
+    const alt = JSON.parse(
+      sequenceReferenceGraph({ name: 'Branch', processAlgebra: '(i1 >> C) alt (i2 >> C)' }, 'm1'),
+    ) as { edges: Array<{ source: string; target: string; label?: string }> };
+    expect(alt.edges).toHaveLength(2);
+    expect(alt.edges[0].source).toBe(alt.edges[1].source);
+    expect(alt.edges[0].target).toBe(alt.edges[1].target);
+    expect(alt.edges.map((e) => e.label)).toEqual(['i1', 'i2']);
   });
 });

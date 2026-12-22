@@ -691,7 +691,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
               handlers={labels.canvasHandlers}
               activeRegionId={modification.activeRegionId}
               eligibility={modification.eligibility}
-              machineName={docName}
+              machineName={doc ? docName : undefined}
               protocol={doc?.meta?.protocol}
             />
             {labels.canvasOverlay}
