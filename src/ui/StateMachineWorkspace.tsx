@@ -1,4 +1,8 @@
 import { useTransitionLabels } from './useTransitionLabels';
+import { captureCamera } from '../shared/namedViews/store';
+import { readScope, restoreScope } from '../shared/hierarchy/adapters/smd/scope';
+import { useSmdCamera } from './useSmdCamera';
+import type { Working } from '../shared/namedViews/types';
 /** The whole state machine editor, adapted for the Stage 2 unified shell. */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { backend } from '../editor/backend';
@@ -87,6 +91,7 @@ interface OutputRequest {
 
 export interface StateMachineWorkspaceProps {
   isActive?: boolean;
+  onNewDocument?: () => void;
 }
 
 export interface StateMachineWorkspaceHandle extends DiagramWorkspaceHandle {
@@ -118,7 +123,7 @@ function layoutShape(doc: StateMachineDocument) {
 }
 
 export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, StateMachineWorkspaceProps>(
-  function StateMachineWorkspace({ isActive = true }, ref) {
+  function StateMachineWorkspace({ isActive = true, onNewDocument }, ref) {
     const [doc, replaceDoc] = useState<StateMachineDocument | null>(null);
     const [view, setView] = useState<HierarchyViewState>({ currentId: null, selectedId: null, expansion: {} });
     const setDoc: typeof replaceDoc = useCallback((value) => {
@@ -153,6 +158,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
     const [referenceExpression, setReferenceExpression] = useState('');
     const [referenceOpen, setReferenceOpen] = useState(false);
     const [referenceDefinitions, setReferenceDefinitions] = useState<ProcessDefinition[]>([]);
+    const projectRegistry = useRef<ReferenceRegistry | null>(null);
 
     const notify = useCallback((text: string) => setStatus({ text, isError: false }), []);
     const downloadDocument = (candidate: StateMachineDocument, name = docName) => {
@@ -175,7 +181,8 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
     const labels = useTransitionLabels({ doc, setDoc, editor, notify, isModifying });
     const lastMetrics = useRef<LayoutMetrics | null>(null);
     const didInit = useRef(false);
-    const fitPendingRef = useRef(false);
+    const { area, frame, mode: framing, setMode: setFraming, restore: restoreCamera } = useSmdCamera(editor, doc, isActive);
+    const focus = doc?.regions.find(r => r.id === view.visibleRoot);
 
     const metrics = useMemo(() => {
       if (!doc) {
@@ -202,19 +209,16 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
       else apply();
     }, []);
 
-    const showOpened = useCallback((opened: OpenedDocument, message: string, nextView: HierarchyViewState) => {
+    const showOpened = useCallback((opened: OpenedDocument, message: string, nextView: HierarchyViewState, work?: Working) => {
       // Opening a document is not an edit: it must not mark its process algebra stale.
       replaceDoc(opened.doc);
       setView(nextView);
       setComparison(opened.comparison);
       modification.clear();
       editor.reset();
-      fitPendingRef.current = true;
-      requestAnimationFrame(() => {
-        if (editor.fitToView(opened.doc, nextView)) fitPendingRef.current = false;
-      });
+      restoreCamera({ camera: work?.camera ?? null });
       notify(opened.notice ?? message);
-    }, [editor, modification, notify]);
+    }, [editor, modification, notify, restoreCamera]);
 
     const open = useCallback(
       (action: string, produce: () => OpenedDocument, nextName: string, isClean = true, afterOpen?: () => void) => {
@@ -223,18 +227,20 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
           const name = sanitizeDiagramName(nextName);
           confirmReplacement(() => {
             const nextDoc = prepareReferences(opened.doc);
+            projectRegistry.current = null;
             setReferenceDefinitions(new ReferenceRegistry(String(nextDoc.metadata?.modelId)).list());
             setDocName(name);
             const nextView = smdViewAdapter.read(nextDoc);
             setSaved(isClean ? { doc: nextDoc, name, expansion: nextView.expansion } : null);
             showOpened({ ...opened, doc: nextDoc }, `${action}完成。`, nextView);
+            onNewDocument?.();
             afterOpen?.();
           });
         } catch (error) {
           fail(action, error);
         }
       },
-      [confirmReplacement, fail, showOpened],
+      [confirmReplacement, fail, showOpened, onNewDocument],
     );
 
     const [startOpenRequest] = useState(trackLatestRequest);
@@ -292,6 +298,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
       confirmReplacement(() => {
         setDoc(null);
         setDocName('');
+        onNewDocument?.();
         setReferenceDefinitions([]);
         setReferenceOpen(false);
         setSaved(null);
@@ -302,25 +309,28 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
       });
     };
 
-    // Refit nicely when returning to an active tab after resize/load
-    useEffect(() => {
-      if (isActive && doc) {
-        const raf = requestAnimationFrame(() => {
-          if (
-            fitPendingRef.current ||
-            (editor.viewport.scale === 1 && editor.viewport.x === 0 && editor.viewport.y === 0)
-          ) {
-            if (editor.fitToView(doc)) fitPendingRef.current = false;
-          }
-        });
-        return () => cancelAnimationFrame(raf);
-      }
-    }, [isActive, doc, editor]);
-
     useImperativeHandle(
       ref,
       () => ({
         getVisibleHierarchy: () => editor.visibleHierarchy,
+        captureEditorState() {
+          const unsaved = currentDirty.current;
+          return () => { if (unsaved) setSaved(null); };
+        },
+        getLiveView() {
+          if (editor.isDragging) throw new Error('請先完成拖曳。');
+          const { x, y, scale } = editor.viewport;
+          return { camera: captureCamera(editor.svgRef.current, x, y, scale),
+            hierarchy: doc ? readScope(doc, view) : undefined };
+        },
+        applyPresentation(_snapshot, work) {
+          if (work.kind !== 'state-machine' || !work.camera) throw new Error('找不到狀態機取景。');
+          if (!doc) throw new Error('請先開啟狀態機圖。');
+          const next = restoreScope(doc, work.display);
+          editor.reset();
+          setView(next);
+          restoreCamera({ camera: work.camera });
+        },
         reconcileHierarchyView: editor.reconcileHierarchyView,
         markProjectSaved() {
           setSaved(doc ? { doc, name: docName, expansion: view.expansion } : null);
@@ -334,7 +344,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
             : (doc.metadata?.referenceDefinitions ?? []);
           if (typeof modelId === 'string' && modelId.trim()) {
             try {
-              exportedDefinitions = new ReferenceRegistry(modelId).list();
+              exportedDefinitions = (projectRegistry.current ?? new ReferenceRegistry(modelId)).list();
             } catch {
               // Keep in-memory definitions when localStorage is unavailable.
             }
@@ -345,7 +355,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
             metadata: { ...doc.metadata, referenceDefinitions: exportedDefinitions },
           }));
         },
-        prepareProjectSnapshot(snapshot) {
+        prepareProjectSnapshot(snapshot, work) {
           if (isModifying) throw new Error('Accept or reject the current State Machine hierarchy edit before opening a project.');
           if (snapshot.closed === true && Object.keys(snapshot).length === 1) {
             return () => {
@@ -375,10 +385,12 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
             metadata?.referenceDefinitions === undefined ? [] : metadata.referenceDefinitions,
           );
           const name = opened.doc.meta?.name || 'state-machine';
+          const nextView = work?.kind === 'state-machine' ? restoreScope(opened.doc, work.display) : smdViewAdapter.read(opened.doc);
           return () => {
-            const nextDefinitions = new ReferenceRegistry(modelId).replaceAll(validatedDefinitions);
+            const registry = work ? ReferenceRegistry.isolated(modelId) : new ReferenceRegistry(modelId);
+            const nextDefinitions = registry.replaceAll(validatedDefinitions);
+            projectRegistry.current = work ? registry : null;
             const nextDoc = { ...opened.doc, metadata: { ...metadata, referenceDefinitions: nextDefinitions } };
-            const nextView = smdViewAdapter.read(nextDoc);
             startOpenRequest();
             setSavedModalOpen(false);
             setFileDialog(null);
@@ -386,7 +398,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
             setReferenceDefinitions(nextDefinitions);
             setDocName(name);
             setSaved({ doc: nextDoc, name, expansion: nextView.expansion });
-            showOpened({ ...opened, doc: nextDoc }, 'State Machine diagram restored from project.', nextView);
+            showOpened({ ...opened, doc: nextDoc }, 'State Machine diagram restored from project.', nextView, work);
           };
         },
         getProcessAlgebra() {
@@ -505,7 +517,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
     const getRegistry = () => {
       const modelId = doc?.metadata?.modelId;
       if (typeof modelId !== 'string') throw new Error('No active model.');
-      return new ReferenceRegistry(modelId);
+      return projectRegistry.current ?? new ReferenceRegistry(modelId);
     };
     const saveReference = () => {
       try {
@@ -629,9 +641,29 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
           onModeChange={editor.setMode}
           onElementChange={editor.setElement}
           onDirectionChange={setDirection}
-        />
+        >
+          <div className="toolbar-group smd-scope">
+            <select aria-label="聚焦區域" title="聚焦區域" disabled={!doc || isModifying} value={focus?.id ?? ''}
+              onChange={event => editor.changeScope(event.target.value || null)}>
+              <option value="">整張圖</option>
+              {doc?.regions.map(r => <option key={r.id} value={r.id}>{r.label || r.id}</option>)}
+            </select>
+            <button type="button" title="返回上層" disabled={!focus || isModifying}
+              onClick={() => editor.changeScope(focus?.parentId ?? null)}>↑ 上層</button>
+            <select aria-label="展開深度" title="從可見根節點計算，個別分支設定優先" disabled={!doc || isModifying}
+              value={view.depth ?? ''} onChange={event => editor.changeScope(focus?.id ?? null, Number(event.target.value) || null)}>
+              <option value="">不限深度</option>
+              {[...new Set([1, 2, 3, 4, ...(view.depth ? [view.depth] : [])])].map(n =>
+                <option key={n} value={n}>展開 {n} 層</option>)}
+            </select>
+            <button type="button" disabled={!doc || isModifying} aria-pressed={framing === 'original-extent'}
+              title="保留原本的可見範圍，比例不同時留白。關閉後保留倍率與中心。"
+              onClick={() => setFraming(framing === 'original-extent' ? 'keep-center' : 'original-extent')}>原始取景</button>
+          </div>
+        </Toolbar>
         <main className="app-main">
-          <section className="canvas-area">
+          <section className="canvas-area smd-area" ref={area}>
+            <div className="smd-frame" ref={frame}>
             <DiagramCanvas
               svgRef={editor.svgRef}
               graph={editor.graph}
@@ -676,6 +708,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
                 onOpenReference={openNamedReference}
               />
             )}
+            </div>
           </section>
           <div className="side-panel">
             <section className="panel-card">

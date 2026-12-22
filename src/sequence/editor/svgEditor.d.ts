@@ -1,6 +1,8 @@
 import type { SequenceEditorHandle, SequenceLayoutModel } from '../types';
 
 export interface MountSequenceEditorOptions {
+  onFocusChange?: (path: import('../../shared/namedViews/types').Occurrence) => void;
+  onFramesChange?: (paths: import('../../shared/namedViews/types').Occurrence[]) => void;
   onOpenFrame?: (handle: import("./windowView.js").FrameHandle, model: SequenceLayoutModel) => void;
   onViewChange?: () => void;
   onChange?: (model: SequenceLayoutModel) => void;

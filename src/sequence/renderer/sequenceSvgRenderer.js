@@ -469,7 +469,7 @@ export function renderSequenceModel(svg, model, options = {}) {
             const annotation = createSvgElement(doc, 'text', { x: target.lifelines.find(l => l.id === childId).x,
               y: target.showFrame === false ? 66 : 82, 'font-size': 9, 'text-anchor': 'middle', fill: '#475569' });
             annotation.textContent = `Parent: ${parent.label || parent.id}`;
-            ll.group.appendChild(annotation);
+            if (nav?.externalContext !== false) ll.group.appendChild(annotation);
           }
           rendered.group.appendChild(local);
         } else {

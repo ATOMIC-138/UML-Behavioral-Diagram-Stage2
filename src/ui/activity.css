@@ -20,6 +20,20 @@
   white-space: nowrap;
 }
 
+.activity-workspace #activity-depth {
+  align-self: stretch;
+  padding-block: 0.2rem;
+}
+
+.activity-workspace #activity-root {
+  display: inline-block;
+  max-width: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--act-accent);
+}
+.activity-workspace #activity-root:empty { display: none; }
+
 .activity-workspace button.active {
   background: var(--act-accent-soft);
   border-color: var(--act-accent);
