@@ -9,6 +9,9 @@ import { publishActivityHierarchyBridge } from '../shared/hierarchy/adapters/act
 import { shareActivityNodeEdit } from '../shared/interaction/diagrams';
 import type { ActivityInteractionEditRequest } from '../ui/useInteractionEditors';
 import { installActivityParser } from './processAlgebra';
+import type {
+  ActivityProjection, ActivityProjectionEngine, drawSemanticActivity, generateActivityProjection, verifyActivityPreview,
+} from './semanticIntegration';
 import type { Working } from '../shared/namedViews/types';
 
 type ActivityView = Extract<Working, { kind: 'activity' }>;
@@ -19,6 +22,11 @@ export interface ActivityEditorOptions {
   isActive?: () => boolean;
   /** Edit a node in the shared interaction editor (Task 4); adds "Edit Interaction" to the node panel. */
   editInteraction?: (request: ActivityInteractionEditRequest) => void;
+  semantic?: {
+    generate: typeof generateActivityProjection;
+    draw: typeof drawSemanticActivity;
+    verifyPreview: typeof verifyActivityPreview;
+  };
 }
 
 export interface ActivityEditorInstance {
@@ -30,7 +38,7 @@ export interface ActivityEditorInstance {
   prepareProjectSnapshot: (snapshot: Record<string, unknown>) => (work?: ActivityView) => void;
   render: () => void;
   fit: () => void;
-  importJsonText: (text: string, filename: string) => boolean;
+  importJsonText: (text: string, filename: string, projection?: ActivityProjection) => boolean;
   getProcessAlgebra: () => { name: string; meta: unknown; hasNativeObjectFlows: boolean } | null;
   destroy: () => void;
 }
@@ -42,6 +50,7 @@ declare global {
     UMLLayoutCore?: typeof layoutCore;
     mountActivityEditor?: (rootEl: HTMLElement, options?: ActivityEditorOptions) => ActivityEditorInstance;
     PrettyAD?: Parameters<typeof installActivityParser>[0]['PrettyAD'];
+    ActivityUML?: ActivityProjectionEngine;
   }
 }
 

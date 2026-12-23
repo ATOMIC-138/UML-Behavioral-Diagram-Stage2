@@ -383,6 +383,7 @@
       doc.notes.push(o);
     }
     if (Array.isArray(model.warnings) && model.warnings.length) doc.meta.importWarnings = model.warnings.slice();
+    if (Array.isArray(model.diagnostics) && model.diagnostics.length) doc.importDiagnostics = model.diagnostics.slice();
     return doc;
   }
 

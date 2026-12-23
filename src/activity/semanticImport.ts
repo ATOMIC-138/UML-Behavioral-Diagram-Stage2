@@ -352,4 +352,3 @@ export function reconcileActivitySemantics(
   validateActivitySemantics(result);
   return result;
 }
-

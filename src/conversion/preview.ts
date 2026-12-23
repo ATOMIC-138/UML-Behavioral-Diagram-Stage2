@@ -36,7 +36,10 @@ export function readConversionPreview(browser: Window): DiagramConversion | null
         browser.sessionStorage.setItem(key, transient);
         browser.localStorage.removeItem(key);
       }
-      return { kind: value.kind, name: value.name, file: value.file };
+      return {
+        kind: value.kind, name: value.name, file: value.file,
+        ...(value.kind === 'activity' && value.activityProjection && { activityProjection: value.activityProjection }),
+      };
     }
   } catch {
     // An unavailable or invalid preview has no document to import.

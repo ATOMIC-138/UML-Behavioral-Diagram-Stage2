@@ -45,7 +45,11 @@
   };
 
   class BuildError extends Error {
-    constructor(message) { super(message); this.name = 'BuildError'; }
+    constructor(message, diagnostic) {
+      super(message);
+      this.name = 'BuildError';
+      Object.assign(this, diagnostic);
+    }
   }
   const fail = (message) => { throw new BuildError(message); };
 
@@ -622,6 +626,7 @@
       }
       this.model.layoutTree = whole.tree;
       this.resolveInlineObjectFlows();
+      this.bindInteractionGuards();
       this.addMetadataObjectFlows();
       this.addMetadataNotes();
       this.orderDimensionPartitions();
@@ -650,10 +655,38 @@
       }
     }
 
-    nodeForInteraction(ref, what) {
+    /** Apply interaction defaults once control and inline object edges are distinguishable. */
+    bindInteractionGuards() {
+      const incoming = new Map();
+      for (const edge of this.model.edges) {
+        if (edge.kind !== 'control') continue;
+        const edges = incoming.get(edge.target) || [];
+        edges.push(edge);
+        incoming.set(edge.target, edges);
+      }
+      for (const node of this.model.nodes) {
+        if (!node.guard) continue;
+        const edges = incoming.get(node.id) || [];
+        if (edges.length !== 1) {
+          throw new BuildError(`Interaction ${node.interaction}: guard needs one incoming control edge (found ${edges.length}).`, {
+            code: 'INVALID_CONDITION_REFERENCE', path: `$.context.interactions.${node.interaction}.guard`,
+          });
+        }
+        // Preserve explicit alt / loop / exit labels and guards already resolved by the branch.
+        edges[0].guard ??= `[${stripBrackets(node.guard)}]`;
+      }
+    }
+
+    nodeForInteraction(ref, what, field) {
       const list = this.byInteraction.get(ref);
       if (list && list.length) {
-        if (list.length > 1) this.warn(`${what}: interaction ${ref} occurs ${list.length} times; its first occurrence is used.`);
+        if (list.length > 1) {
+          const message = `${what}: interaction ${ref} occurs ${list.length} times; its first occurrence is used.`;
+          this.warn(message);
+          (this.model.diagnostics ??= []).push({
+            code: 'AMBIGUOUS_INTERACTION_OCCURRENCE', path: `$.context.${what}.${field}`, interaction: ref, message,
+          });
+        }
         return this.nodeById.get(list[0]);
       }
       if (this.nodeById.has(ref)) return this.nodeById.get(ref);
@@ -678,8 +711,8 @@
       this.ctx.objectFlows.forEach((flow, i) => {
         const what = `objectFlows[${i}]`;
         if (!flow || typeof flow !== 'object') fail(`${what} must be an object`);
-        const from = this.nodeForInteraction(flow.from, what);
-        const to = this.nodeForInteraction(flow.to, what);
+        const from = this.nodeForInteraction(flow.from, what, 'from');
+        const to = this.nodeForInteraction(flow.to, what, 'to');
         const outPin = this.findPin(from, flow.fromPin, 'out', what);
         const inPin = this.findPin(to, flow.toPin, 'in', what);
         if (flow.object == null) {
@@ -701,7 +734,7 @@
     addMetadataNotes() {
       this.ctx.notes.forEach((note, i) => {
         if (!note || typeof note.text !== 'string' || !note.text.trim()) fail(`notes[${i}] needs a "text"`);
-        const attachTo = note.attachTo ? this.nodeForInteraction(note.attachTo, `notes[${i}]`).id : undefined;
+        const attachTo = note.attachTo ? this.nodeForInteraction(note.attachTo, `notes[${i}]`, 'attachTo').id : undefined;
         this.model.notes.push({ id: this.nextId('q'), text: note.text, attachTo });
       });
     }
@@ -731,6 +764,7 @@
   }
 
   AD.BuildError = BuildError;
+  AD.parseInteractionPin = parsePin;
   AD.buildActivityDiagram = buildActivityDiagram;
   AD.kinds = { ACTION_KINDS, OBJECT_KINDS, CONTROL_KINDS };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

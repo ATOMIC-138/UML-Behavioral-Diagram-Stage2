@@ -16,7 +16,7 @@ import type { NamedView, ProjectV2, Session } from './shared/namedViews/types';
 import { applyWorking, NamedViews } from './ui/NamedViews';
 import { ImportView } from './ui/ImportView';
 import { InteractionOverviewWorkspace } from './ui/InteractionOverviewWorkspace';
-import { ActivityWorkspace } from './ui/ActivityWorkspace';
+import { ActivityWorkspace, type ActivityWorkspaceHandle } from './ui/ActivityWorkspace';
 import { StructureProvider, SharedBlockDefinitionWorkspace, SharedInternalBlockWorkspace } from './ui/mns/SharedWorkspaces.jsx';
 import type { StructureHandle } from './ui/mns/structureContext';
 import { collectBehaviorEvidence } from './ui/mns/behaviorEvidence';
@@ -73,7 +73,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const shellRef = useRef<HTMLDivElement>(null);
   const smRef = useRef<StateMachineWorkspaceHandle>(null);
   const seqRef = useRef<DiagramWorkspaceHandle>(null);
-  const actRef = useRef<DiagramWorkspaceHandle>(null);
+  const actRef = useRef<ActivityWorkspaceHandle>(null);
   const iodRef = useRef<DiagramWorkspaceHandle>(null);
   const bddRef = useRef<DiagramWorkspaceHandle>(null);
   const ibdRef = useRef<DiagramWorkspaceHandle>(null);
@@ -83,6 +83,10 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   useEffect(() => {
     if (!preview) return;
     document.title = `${preview.name} — ${KIND_LABELS[preview.kind]}`;
+    if (preview.kind === 'activity' && preview.activityProjection) {
+      actRef.current?.importGeneratedPreview(preview.file, `${preview.name}.json`, preview.activityProjection);
+      return;
+    }
     const ref = preview.kind === 'state-machine' ? smRef : preview.kind === 'sequence' ? seqRef : actRef;
     ref.current?.importJsonText(preview.file, `${preview.name}.json`);
   }, [preview]);

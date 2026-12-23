@@ -1,6 +1,9 @@
 /** Unified Activity Diagram workspace (Groups Q&T Stage 1 3813259 + scoped mount + UI bugfixes). */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { loadActivityEngine, type ActivityEditorInstance } from '../activity/loadActivityEngine';
+import {
+  drawSemanticActivity, generateActivityProjection, verifyActivityPreview, type ActivityProjection,
+} from '../activity/semanticIntegration';
 import { readProcessAlgebra } from '../conversion/source';
 import { captureCamera } from '../shared/namedViews/store';
 import { createCanvasFraming } from '../shared/namedViews/framing';
@@ -13,11 +16,15 @@ export interface ActivityWorkspaceProps {
   onNewDocument?: () => void;
 }
 
-export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWorkspaceProps>(
+export interface ActivityWorkspaceHandle extends DiagramWorkspaceHandle {
+  importGeneratedPreview(text: string, filename: string, projection: ActivityProjection): void;
+}
+
+export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWorkspaceProps>(
   function ActivityWorkspace({ isActive = true, onNewDocument }, ref) {
     const rootRef = useRef<HTMLDivElement>(null);
     const instanceRef = useRef<ActivityEditorInstance | null>(null);
-    const pendingImportRef = useRef<{ text: string; filename: string } | null>(null);
+    const pendingImportRef = useRef<{ text: string; filename: string; projection?: ActivityProjection } | null>(null);
     const isActiveRef = useRef(isActive);
     isActiveRef.current = isActive;
 
@@ -38,14 +45,15 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
             frame: createCanvasFraming(),
             isActive: () => isActiveRef.current,
             editInteraction: interactions.editInteraction,
+            semantic: { generate: generateActivityProjection, draw: drawSemanticActivity, verifyPreview: verifyActivityPreview },
           });
           instanceRef.current = instance;
           setReady(true);
 
           if (pendingImportRef.current) {
-            const { text, filename } = pendingImportRef.current;
+            const { text, filename, projection } = pendingImportRef.current;
             pendingImportRef.current = null;
-            instance.importJsonText(text, filename);
+            instance.importJsonText(text, filename, projection);
           }
         })
         .catch((err: unknown) => {
@@ -62,18 +70,20 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
     }, []);
 
     const canvas = () => rootRef.current?.querySelector<SVGSVGElement>('svg#canvas') ?? null;
+    function importDocument(text: string, filename: string, projection?: ActivityProjection) {
+      interactions.close();
+      if (instanceRef.current) {
+        instanceRef.current.importJsonText(text, filename, projection);
+      } else {
+        pendingImportRef.current = { text, filename, projection };
+      }
+    }
 
     useImperativeHandle(
       ref,
       () => ({
-        importJsonText(text: string, filename: string) {
-          interactions.close();
-          if (instanceRef.current) {
-            instanceRef.current.importJsonText(text, filename);
-          } else {
-            pendingImportRef.current = { text, filename };
-          }
-        },
+        importJsonText: importDocument,
+        importGeneratedPreview: importDocument,
         markProjectSaved() { instanceRef.current?.markProjectSaved?.(); },
         captureEditorState() {
           if (!instanceRef.current) throw new Error('活動圖尚未載入。');

@@ -27,7 +27,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   let destroyed = false;
 
   const state = {
-    doc: null, name: 'untitled',
+    doc: null, name: 'untitled', projection: null,
     sel: null,               // {kind: 'node'|'edge'|'lane'|'region'|'note'|'hierarchy', id}
     mode: 'select',          // 'select' | 'addNode' | 'connect'
     connectFrom: null,
@@ -89,10 +89,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const changeKind = window.umlGraphicalEditing?.classifyEdit(
       previous, state.doc, activityBehavior, activityLayout,
     );
-    if (state.doc.meta.source && (changeKind
+    if (changeKind
       ? changeKind === 'behavior' || changeKind === 'mixed'
-      : activityBehavior(previous) !== activityBehavior(state.doc))) {
-      state.doc.meta.sourceStale = true;
+      : activityBehavior(previous) !== activityBehavior(state.doc)) {
+      markSourceStale();
     }
     state.undo.push(before);
     if (state.undo.length > 150) state.undo.shift();
@@ -101,18 +101,27 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!(opts && opts.keepState)) state.doc.meta.layoutState = 'modified';
     afterChange();
   }
+  function markSourceStale() {
+    if (state.doc.meta.source) state.doc.meta.sourceStale = true;
+    if (state.projection?.path === 'semantic' && !state.projection.stale) {
+      state.projection = { ...state.projection, stale: true };
+    }
+  }
   function activityBehavior(doc) {
     return JSON.stringify([
       doc.nodes.map(({ x, y, width, height, ...node }) => node),
-      doc.edges.map(({ waypoints, manual, ...edge }) => edge),
+      doc.edges.map(({ waypoints, manual, sourcePort, targetPort, ...edge }) => edge),
       doc.regions || [],
+      (doc.notes || []).map(({ x, y, width, height, ...note }) => note),
+      doc.lanes.map(({ id, name, implicit }) => [id, name, implicit]).sort(),
+      doc.meta?.source?.context ?? doc.meta?.context,
       HL.semanticSignature(doc),
     ]);
   }
   function activityLayout(doc) {
     return [
       doc.nodes.map(({ x, y, width, height }) => [x, y, width, height]),
-      doc.edges.map(({ waypoints, manual }) => [waypoints, manual]),
+      doc.edges.map(({ waypoints, manual, sourcePort, targetPort }) => [waypoints, manual, sourcePort, targetPort]),
       doc.lanes.map(({ x, width, order }) => [x, width, order]),
       (doc.notes || []).map(({ x, y, width, height }) => [x, y, width, height]),
     ];
@@ -128,7 +137,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (HU.active() || !state.undo.length) return;
     HU.reset();
     state.redo.push(snapshot());
-    state.doc = JSON.parse(state.undo.pop());
+    restoreHistoryDocument(state.undo.pop());
     state.dirty = true;
     validateSelection(); afterChange(); renderProps();
   }
@@ -136,9 +145,16 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (HU.active() || !state.redo.length) return;
     HU.reset();
     state.undo.push(snapshot());
-    state.doc = JSON.parse(state.redo.pop());
+    restoreHistoryDocument(state.redo.pop());
     state.dirty = true;
     validateSelection(); afterChange(); renderProps();
+  }
+  function restoreHistoryDocument(saved) {
+    const next = JSON.parse(saved);
+    const stale = state.projection?.path === 'semantic' &&
+      (state.projection.stale || activityBehavior(state.doc) !== activityBehavior(next));
+    state.doc = next;
+    if (stale) markSourceStale();
   }
   function validateSelection() {
     const s = state.sel;
@@ -1043,7 +1059,13 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   function updateStatus() {
     const doc = state.doc;
     const st = { auto: '智慧排版結果', structured: '結構化排版結果（PrettyAD）', modified: '已手動調整', restored: '由儲存檔還原' }[doc.meta.layoutState] || '';
-    $('#doc-status').textContent = `${st}${state.dirty ? ' · 有未儲存的變更' : ' · 已儲存'}`;
+    const status = $('#doc-status');
+    const semantic = state.projection?.path === 'semantic' ? state.projection : null;
+    status.dataset.projectionPath = state.projection?.path ?? 'none';
+    status.dataset.projectionReason = state.projection?.path === 'legacy' ? state.projection.reason : '';
+    status.dataset.semanticStatus = semantic ? (semantic.stale ? 'stale' : 'synced') : 'none';
+    status.dataset.processId = semantic?.document.processId ?? '';
+    status.textContent = `${st}${state.dirty ? ' · 有未儲存的變更' : ' · 已儲存'}${semantic?.stale ? ' · 語意模型尚未同步' : ''}`;
     if (document.activeElement !== $('#doc-name')) $('#doc-name').value = state.name;
   }
 
@@ -1063,6 +1085,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (HU.active()) { toast('請先 Accept 或 Reject 目前的子活動修改。'); return false; }
     let res;
     try {
+      if (loadOpts?.projection) opts.semantic?.verifyPreview(data, loadOpts.projection);
       res = prepareInput(data);
     } catch (err) { toast('無法載入：' + err.message, 5000); return false; }
     const applied = applyInput(res, name, quiet, loadOpts);
@@ -1074,6 +1097,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     HU.reset();
     HU.resetView();
     state.doc = res.doc;
+    state.projection = loadOpts?.projection ?? null;
     state.name = name || (res.doc.meta && res.doc.meta.name) || 'untitled';
     state.undo = []; state.redo = []; state.sel = null; state.mode = 'select';
     state.dirty = loadOpts && loadOpts.clean ? false : res.mode !== 'restored';
@@ -1166,8 +1190,18 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   function runStructuredLayout() {
     const src = state.doc.meta.source;
     if (!src || !src.processAlgebra) return;
+    const projection = state.projection?.path === 'semantic' ? state.projection : null;
+    if (projection?.stale) {
+      toast('語意模型尚未同步，請使用智慧排版保留目前圖形。', 5000);
+      return;
+    }
     let fresh;
-    try { fresh = M.prepare(UML.fromProcessAlgebra(src.processAlgebra, src.context, 'structured')).doc; } catch (err) { toast('結構化排版失敗：' + err.message, 5000); return; }
+    try {
+      const input = projection
+        ? opts.semantic.draw(projection.document, src.processAlgebra, src.context, 'structured', UML)
+        : UML.fromProcessAlgebra(src.processAlgebra, src.context, 'structured');
+      fresh = M.prepare(input).doc;
+    } catch (err) { toast('結構化排版失敗：' + err.message, 5000); return; }
     const doc = state.doc;
     const ids = list => list.map(o => o.id).sort().join('\u0001');
     const same = ids(doc.nodes) === ids(fresh.nodes) && ids(doc.edges) === ids(fresh.edges) && ids(doc.lanes) === ids(fresh.lanes);
@@ -1218,11 +1252,18 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   /** Builds a document from process algebra; returns false (and shows why) on errors. */
   function loadProcessAlgebra(source, context, layout, name, loadOpts) {
     let input;
-    try { input = UML.fromProcessAlgebra(source, context, layout); } catch (err) {
+    let projection;
+    try {
+      if (opts.semantic) {
+        ({ input, projection } = opts.semantic.generate({ name, source, context }, layout, UML, { previous: state.projection }));
+      } else {
+        input = UML.fromProcessAlgebra(source, context, layout);
+      }
+    } catch (err) {
       const where = err.line ? `（第 ${err.line} 行第 ${err.column} 欄）` : '';
       return { error: `${err.stage === 'parse' || err.line ? '語法錯誤' : '語意錯誤'}${where}：${err.message}` };
     }
-    if (!loadInput(input, name, true, loadOpts)) return { error: '無法載入（請先完成子活動修改）' };
+    if (!loadInput(input, name, true, { ...loadOpts, projection })) return { error: '無法載入活動圖，請查看工作區訊息。' };
     state.doc.meta.layoutState = layout === 'structured' ? 'structured' : 'auto';
     // Built from process algebra: the (empty) subactivity hierarchy matches the source.
     state.doc.meta.processAlgebraSynchronized = true;
@@ -1340,10 +1381,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     loadInput(SAMPLES.get('order-fulfilment'), 'order-fulfilment', true, { clean: true });
   }());
 
-  function importJsonText(text, filename) {
+  function importJsonText(text, filename, projection) {
     const data = JSON.parse(text);
     const baseName = ST.safeName(String(filename || 'activity').replace(/\.json$/i, ''));
-    const ok = loadInput(data, baseName);
+    const ok = loadInput(data, baseName, false, { projection });
     if (ok) {
       sampleSel.value = '';
       lastSampleValue = '';

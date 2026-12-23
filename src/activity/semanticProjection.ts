@@ -7,7 +7,7 @@ import {
 export { materializeActivitySemantics, type ActivityImportOptions, type ProvisionalActivityUsage } from './semanticImport';
 
 /** Minimal structural type for the existing classic UMLBridge.fromPadModel API. */
-interface BridgeInput {
+export interface ActivityPadInput {
   version: 1;
   nodes: {
     id: string; kind: ActivitySemanticNode['kind']; label: string;
@@ -29,13 +29,13 @@ interface BridgeOutput {
 /** Prepare an unpositioned editor input. The normal Activity layout pipeline places it. */
 export function projectActivitySemantics<Drawing extends BridgeOutput>(
   document: ActivitySemanticDocument,
-  fromPadModel: (model: BridgeInput) => Drawing,
+  fromPadModel: (model: ActivityPadInput) => Drawing,
   options?: ActivityValidationOptions,
 ): Drawing {
   validateActivitySemantics(document, options);
   const definitions = new Map(document.interactions.map(definition => [definition.id, definition]));
   const conditions = new Map(document.conditions.map(({ id, expression }) => [id, expression]));
-  const model: BridgeInput = {
+  const model: ActivityPadInput = {
     version: 1,
     nodes: document.nodes.map(node => {
       const { id, kind } = node;
