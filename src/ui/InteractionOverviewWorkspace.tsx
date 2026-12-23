@@ -18,6 +18,7 @@ import { downloadFile } from '../shared/download';
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
 import {
   sizes,
+  checkStructure,
   format,
   parseDrawing,
   type Drawing,
@@ -120,6 +121,7 @@ export function InteractionOverviewWorkspace({
   function target(n: Node) {
     return linked.get(n.id);
   }
+  const problems = checkStructure(doc);
   const frame = bounds(doc),
     boxes = doc.nodes.map(box);
   useEffect(() => {
@@ -217,11 +219,14 @@ export function InteractionOverviewWorkspace({
   }
   function remove() {
     if (!node && !edge) return;
-    commit({
-      ...doc,
-      nodes: doc.nodes.filter((n) => n.id !== selected),
-      flows: doc.flows.filter((f) => ![f.id, f.from, f.to].includes(selected)),
-    });
+    commit(
+      {
+        ...doc,
+        nodes: doc.nodes.filter((n) => n.id !== selected),
+        flows: doc.flows.filter((f) => ![f.id, f.from, f.to].includes(selected)),
+      },
+      node?.kind !== 'Note',
+    );
     clear();
   }
   useEffect(() => {
@@ -352,7 +357,8 @@ export function InteractionOverviewWorkspace({
         n.target = key;
         n.label = key ?? 'Interaction';
       }
-      commit({ ...doc, nodes: [...doc.nodes, n] });
+      if (tool === 'Note') n.label = 'Note';
+      commit({ ...doc, nodes: [...doc.nodes, n] }, tool !== 'Note');
       select(id);
       setTool('Select');
     } catch (e) {
@@ -368,6 +374,7 @@ export function InteractionOverviewWorkspace({
     }
     select(n.id);
     if (tool === 'Control Flow') {
+      if (n.kind === 'Note') return;
       if (!source) setSource(n.id);
       else if (source !== n.id) {
         const id = crypto.randomUUID();
@@ -735,7 +742,18 @@ export function InteractionOverviewWorkspace({
                     onDoubleClick={() => open(n)}
                     style={{ cursor: 'pointer' }}
                   >
-                    {isFrame ? (
+                    {n.kind === 'Note' ? (
+                      <>
+                        <path
+                          d={`M${-w / 2} ${-h / 2} H${w / 2 - 12} L${w / 2} ${-h / 2 + 12} V${h / 2} H${-w / 2} Z M${w / 2 - 12} ${-h / 2} v12 h12`}
+                          stroke="#17283c"
+                          fill="#fffbe6"
+                        />
+                        <text textAnchor="middle" y={5}>
+                          {n.label}
+                        </text>
+                      </>
+                    ) : isFrame ? (
                       <>
                         <rect
                           x={-w / 2}
@@ -839,7 +857,10 @@ export function InteractionOverviewWorkspace({
               value={node?.label ?? edge?.label ?? ''}
               onChange={(e) =>
                 node
-                  ? changeNode({ label: e.target.value }, !node.target)
+                  ? changeNode(
+                      { label: e.target.value },
+                      !node.target && node.kind !== 'Note',
+                    )
                   : changeEdge({ label: e.target.value })
               }
             />
@@ -853,7 +874,7 @@ export function InteractionOverviewWorkspace({
                     value={edge[side]}
                     onChange={(e) => changeEdge({ [side]: e.target.value })}
                   >
-                    {doc.nodes.map((n) => (
+                    {doc.nodes.filter((n) => n.kind !== 'Note').map((n) => (
                       <option
                         key={n.id}
                         disabled={
@@ -944,6 +965,9 @@ export function InteractionOverviewWorkspace({
       </div>
       <footer role={error ? 'alert' : 'status'}>
         {error ||
+          (tool === 'Select' && problems.length
+            ? `${problems.length} structure issue(s): ${problems[0]}`
+            : '') ||
           (tool === 'Control Flow'
             ? source
               ? 'Choose destination'
