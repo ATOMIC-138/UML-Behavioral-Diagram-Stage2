@@ -38,6 +38,7 @@
       id: n.id, kind: AL.normType(n.type), label: n.label == null ? '' : String(n.label),
       x: n.x + n.width / 2, y: n.y + n.height / 2, w: n.width, h: n.height,
     };
+    if (n.boundary) m.boundary = n.boundary;
     if (n.objectType) m.type = n.objectType;
     for (const k of UML_FIELDS) if (n[k] != null && n[k] !== '') m[k] = n[k];
     if (n.lane != null) m.lane = n.lane;
@@ -55,6 +56,7 @@
 
   /** Size of the UML symbol of a document node (installed into the layout engine). */
   function symbolSize(n) {
+    if (n.boundary) return { width: 56, height: 14 };
     const kind = AL.normType(n.type);
     if (kind === 'fork' || kind === 'join') {
       const t = AD.STYLE.barThickness;
@@ -115,6 +117,7 @@
    * the region around it.
    */
   function regionBox(doc, region, seen) {
+    if (region.collapsedBox) return region.collapsedBox;
     seen = seen || new Set();
     if (seen.has(region.id)) return null;
     seen.add(region.id);
@@ -130,6 +133,11 @@
       l = Math.min(l, box.x); t = Math.min(t, box.y); r = Math.max(r, box.x + box.width); b = Math.max(b, box.y + box.height);
     }
     if (!Number.isFinite(l)) return null;
+    if (region.kind === 'expansion') {
+      const margin = 56 + Math.max(0, Number(region.padding) || 0);
+      const width = Math.max(360, r - l + 112) + 2 * (margin - 56);
+      return { x: (l + r - width) / 2, y: t - margin, width, height: b - t + 2 * margin };
+    }
     const top = REGION_PAD + (region.label ? REGION_LABEL : 0);
     return { x: l - REGION_PAD, y: t - top, width: r - l + 2 * REGION_PAD, height: b - t + top + REGION_PAD };
   }
@@ -170,7 +178,7 @@
       const b = regionBox(doc, r);
       if (!b) continue;
       model.regions.push({
-        id: r.id, kind: r.kind === 'structured' ? 'structured' : 'interruptible', label: r.label || '',
+        id: r.id, kind: r.kind, label: r.kind === 'expansion' ? '«' + r.mode + '» ' + (r.label || '') : r.label || '',
         x: b.x, y: b.y, w: b.width, h: b.height, members: (r.members || []).slice(),
         pins: (r.pins || []).map(cleanPin),
       });
@@ -191,6 +199,8 @@
         id: e.id, kind: ['object', 'interrupt', 'exception'].includes(e.kind) ? e.kind : 'control',
         source: e.from, target: e.to, points: pts.map(p => [p.x, p.y]),
       };
+      if (pe.kind === 'interrupt' && e.interruptRegionId) pe.interruptRegionId = e.interruptRegionId;
+      if (pe.kind === 'exception' && e.targetPin) pe.targetPin = e.targetPin;
       if (e.label) pe.guard = e.label;
       if (e.constraint) pe.constraint = e.constraint;
       if (e.name) pe.label = e.name;
@@ -352,9 +362,12 @@
     });
 
     const doc = { lanes, nodes, regions, edges: [], notes: [], meta: Object.assign({}, meta || {}) };
+    if (model.branchGroups && !model.hasLoop) doc.branchGroups = clone(model.branchGroups);
     const tmp = { nodes, regions };
     for (const e of model.edges) {
       const o = { id: e.id, from: e.source, to: e.target, kind: e.kind || 'control' };
+      if (o.kind === 'interrupt' && e.interruptRegionId) o.interruptRegionId = e.interruptRegionId;
+      if (e.handler) o.handler = clone(e.handler);
       if (e.guard) o.label = e.guard;
       if (e.constraint) o.constraint = e.constraint;
       if (e.label) o.name = e.label;

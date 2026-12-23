@@ -32,6 +32,9 @@ export interface ActivityEditorOptions {
     restore: typeof restoreActivity;
     fresh: typeof freshActivity;
     editProperty: typeof editActivityProperty;
+    dataExample: typeof import('./dataExample').dataExample;
+    editData: typeof import('./semanticData').editData;
+    editBranches: typeof import('./semanticBranches').editBranches;
   };
 }
 

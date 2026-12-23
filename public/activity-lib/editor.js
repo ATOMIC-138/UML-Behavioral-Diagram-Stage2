@@ -75,21 +75,56 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   // -------------------------------------------------------- undo / commit --
-  function commit(before, opts) {
-    const doc = opts?.doc ?? state.doc;
-    let projection = opts?.projection ?? state.projection;
+  function commit(before, change) {
+    const doc = change?.doc ?? state.doc;
+    let projection = change?.projection ?? state.projection;
     if (before.doc === JSON.stringify(doc) && before.projection === JSON.stringify(projection)) return;
     const previous = JSON.parse(before.doc);
+    if (projection?.path === 'data') {
+      try {
+        M.attachBoundaries(doc);
+        for (const edge of doc.edges) {
+          if (!edge.manual && M.nodeById(doc, edge.to)?.type === 'centralBuffer') M.resetEdge(doc, edge);
+        }
+        projection = opts.semantic.editData(projection, doc);
+        opts.semantic.verifyPreview(doc, projection);
+      } catch (error) {
+        state.doc = previous;
+        validateSelection(); afterChange(); renderProps();
+        toast(error.message, 5000);
+        return false;
+      }
+    }
+    if (projection?.path === 'branches') {
+      try {
+        projection = opts.semantic.editBranches(projection, doc);
+        opts.semantic.verifyPreview(doc, projection);
+      } catch (error) {
+        state.doc = previous;
+        validateSelection(); afterChange(); renderProps();
+        toast('分支變更遭拒，請保留終止節點與延續路徑。' + error.message, 5000);
+        return;
+      }
+    }
+    if (projection?.path === 'handlers') {
+      try { opts.semantic.verifyPreview(doc, projection); }
+      catch (err) {
+        state.doc = previous;
+        validateSelection(); afterChange(); renderProps();
+        toast('此操作會破壞處理範圍，請使用處理器設定或修改 PA。', 5000);
+        return;
+      }
+    }
     const wasSynced = projection?.path === 'semantic' && !projection.stale;
     if (doc.hierarchies && doc.hierarchies.length) {
       // Edits must keep every subactivity valid (single entry, no split fork/join, ...).
       const validation = HL.validateDocument(doc);
       if (!validation.ok) {
         const message = '子活動保護（Hierarchy protected）：' + validation.message;
-        if (opts?.doc) throw new Error(message);
+        if (change?.doc) throw new Error(message);
         state.doc = previous;
         validateSelection(); afterChange(); renderProps();
-        if (opts && opts.hierarchyEdit) throw new Error(message);
+        if (change && change.hierarchyEdit) throw new Error(message);
         toast(message, 5000);
         return;
       }
@@ -102,12 +137,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const changeKind = window.umlGraphicalEditing?.classifyEdit(
       previous, doc, activityBehavior, activityLayout,
     );
-    if (!opts?.fresh && (opts?.projection || (changeKind
+    if (!change?.fresh && (change?.projection || (changeKind
       ? changeKind === 'behavior' || changeKind === 'mixed'
       : activityBehavior(previous) !== activityBehavior(doc)))) {
       if (doc.meta.source) doc.meta.sourceStale = true;
       // Hierarchy commands only change validated membership records, not the underlying graph.
-      if (!opts?.projection && !opts?.hierarchyEdit && projection?.path === 'semantic' && !projection.stale) {
+      if (!change?.projection && !change?.hierarchyEdit && projection?.path === 'semantic' && !projection.stale) {
         projection = { ...projection, stale: true };
       }
     }
@@ -117,7 +152,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (state.undo.length > 150) state.undo.shift();
     state.redo = [];
     state.revision = ++nextRevision;
-    if (!opts?.keepState) doc.meta.layoutState = 'modified';
+    if (!change?.keepState) doc.meta.layoutState = 'modified';
     afterChange();
     if (wasSynced && projection.stale) renderProps();
   }
@@ -125,7 +160,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     return JSON.stringify([
       doc.nodes.map(({ x, y, width, height, ...node }) => node),
       doc.edges.map(({ waypoints, manual, sourcePort, targetPort, ...edge }) => edge),
-      doc.regions || [],
+      (doc.regions || []).map(({ padding, ...region }) => region),
       (doc.notes || []).map(({ x, y, width, height, ...note }) => note),
       doc.lanes.map(({ id, name, implicit }) => [id, name, implicit]).sort(),
       doc.meta?.source?.context ?? doc.meta?.context,
@@ -136,6 +171,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     return [
       doc.nodes.map(({ x, y, width, height }) => [x, y, width, height]),
       doc.edges.map(({ waypoints, manual, sourcePort, targetPort }) => [waypoints, manual, sourcePort, targetPort]),
+      (doc.regions || []).map(r => r.padding),
       doc.lanes.map(({ x, width, order }) => [x, width, order]),
       (doc.notes || []).map(({ x, y, width, height }) => [x, y, width, height]),
     ];
@@ -240,7 +276,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     for (const r of doc.regions || []) {
       const b = UML.regionBox(doc, r);
       if (!b) continue;
-      s += `<rect class="region-hit" data-kind="region" data-id="${esc(r.id)}" x="${r1(b.x)}" y="${r1(b.y)}" width="${r1(b.width)}" height="${r1(b.height)}" rx="14"><title>${r.kind === 'structured' ? '結構化節點' : '可中斷區域'}（點選邊框）</title></rect>`;
+      s += `<rect class="region-hit" data-kind="region" data-id="${esc(r.id)}" x="${r1(b.x)}" y="${r1(b.y)}" width="${r1(b.width)}" height="${r1(b.height)}" rx="14"><title>${r.kind === 'expansion' ? '擴展區域' : r.kind === 'structured' ? '結構化節點' : '可中斷區域'}（點選邊框）</title></rect>`;
     }
     for (const e of doc.edges) {
       const pts = M.edgePoints(doc, e);
@@ -331,10 +367,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!doc) return;
     const v = state.view;
     const view = HU.project(doc);
-    const shown = view ? visibleDocument(doc, view) : doc;
+    const shown = M.handlerView(view ? visibleDocument(doc, view) : doc, state.projection?.collapsed);
     let drawing = '';
     try {
-      const model = view ? UML.toPadModel(shown, e => M.edgePoints(shown, e)) : M.toDrawing(doc);
+      const model = view ? UML.toPadModel(shown, e => M.edgePoints(shown, e)) : M.toDrawing(shown);
       drawing = UML.drawingMarkup(model);
     } catch (err) { console.error(err); drawing = ''; toast('繪圖錯誤：' + err.message, 5000); }
     const frames = HU.frames(doc, view);
@@ -450,7 +486,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     catch (error) { toast(error.message, 5000); }
   }
   function exportSVGText() {
-    const text = UML.exportSVG(M.toDrawing(state.doc), state.name);
+    const text = UML.exportSVG(M.toDrawing(M.handlerView(state.doc, state.projection?.collapsed)), state.name);
     const frames = HU.frameMarkup(HU.frames(state.doc), true);
     return frames ? text.replace(/<\/svg>$/, `<g class="hierarchies">${frames}</g></svg>`) : text;
   }
@@ -517,6 +553,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     render();
   }
 
+  const dataMode = () => state.projection?.path === 'data';
   function synced() {
     return state.projection?.path === 'semantic' && !state.projection.stale;
   }
@@ -602,7 +639,29 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!pins[Number(index) - 1]) throw new Error('無效的 pin 編號');
     return pins[Number(index) - 1].id;
   }
+  function dataEndpoint(doc, edge, field, id) {
+    const key = field === 'from' ? 'sourcePin' : 'targetPin';
+    const node = M.nodeById(doc, id);
+    let pin;
+    if (edge.kind === 'object' && !OBJECT_KINDS.includes(node.type)) {
+      pin = choosePin(doc, id, field === 'from' ? 'out' : 'in');
+      if (!pin) throw Error('已取消連線');
+    }
+    edge[field] = id;
+    if (pin) edge[key] = pin;
+    else delete edge[key];
+  }
   function connect(from, to, object = false) {
+    if (dataMode() && object) {
+      try {
+        const props = { kind: 'object' };
+        dataEndpoint(state.doc, props, 'from', from);
+        dataEndpoint(state.doc, props, 'to', to);
+        const edge = mutate(() => M.addEdge(state.doc, from, to, props));
+        if (state.doc.edges.includes(edge)) select('edge', edge.id);
+      } catch (error) { toast(error.message, 5000); }
+      return;
+    }
     let id;
     if (synced()) {
       id = crypto.randomUUID();
@@ -673,6 +732,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       case 'node': {
         const n = M.nodeById(doc, t.id);
         select('node', t.id);
+        if (n.boundary) break;
         state.drag = { type: 'node', id: t.id, dx: p.x - n.x, dy: p.y - n.y, start: p, moved: false, before: snapshot(), origLane: n.lane };
         break;
       }
@@ -684,6 +744,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       }
       case 'region':
         select('region', t.id);
+        if (M.regionById(doc, t.id).kind === 'expansion') {
+          const members = M.regionById(doc, t.id).members.map(id => ({ ...M.nodeById(doc, id) }));
+          state.drag = { type: 'expansion', members, start: p, before: snapshot() };
+        }
         break;
       case 'connector':
         state.drag = { type: 'connect', from: t.id, p };
@@ -728,6 +792,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       return;
     }
     switch (d.type) {
+      case 'expansion':
+        d.moved = true;
+        for (const n of d.members) M.moveNode(doc, n.id, n.x + p.x - d.start.x, n.y + p.y - d.start.y);
+        M.attachBoundaries(doc);
+        for (const edge of doc.edges) {
+          if (!edge.manual && M.nodeById(doc, edge.to)?.type === 'centralBuffer') M.resetEdge(doc, edge);
+        }
+        requestRender();
+        break;
       case 'pan':
         {
           const delta = window.umlGraphicalEditing?.pointerDelta({ x: d.sx, y: d.sy }, { x: e.clientX, y: e.clientY });
@@ -756,6 +829,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           void cx;
         }
         M.moveNode(doc, d.id, nx, ny);
+        if (dataMode()) M.attachBoundaries(doc);
         M.syncLanes(doc);
         requestRender();
         break;
@@ -815,6 +889,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (d.moved) commit(d.before);
         break;
       }
+      case 'expansion':
       case 'note':
         if (d.moved) commit(d.before);
         break;
@@ -912,7 +987,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     } else if (s.kind === 'node') mutate(() => M.deleteNode(doc, s.id));
     else if (s.kind === 'edge') mutate(() => M.deleteEdge(doc, s.id));
     else if (s.kind === 'note') mutate(() => M.deleteNote(doc, s.id));
-    else if (s.kind === 'region') mutate(() => M.deleteRegion(doc, s.id));
+    else if (s.kind === 'region') mutate(() => {
+      M.removeNodes(doc, doc.nodes.filter(n => n.boundary?.regionId === s.id).map(n => n.id));
+      M.deleteRegion(doc, s.id);
+    });
     else if (s.kind === 'hierarchy') { HU.run('hierarchy-remove', s.id); return; }
     else if (s.kind === 'lane') {
       const count = doc.nodes.filter(n => n.lane === s.id).length;
@@ -936,7 +1014,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const node = semanticNode(selection.id);
       if (node?.kind === 'call' && field === 'label') return { type: 'call-label', nodeId: node.id, value };
       if (node?.kind === 'action' && field === 'label') return { type: 'occurrence-label', nodeId: node.id, value };
-      if (field === 'pin-name' || field === 'pin-type') return { type: field, nodeId: selection.id, pinId, value };
+      if (node && (field === 'pin-name' || field === 'pin-type')) return { type: field, nodeId: selection.id, pinId, value };
     }
     const projection = state.projection;
     if (selection.kind === 'edge' && field === 'label' && projection?.path === 'semantic' && !projection.stale &&
@@ -1028,7 +1106,87 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const n = M.nodeById(doc, id);
     if (n) return n.label || TYPE_NAME[n.type] || n.type;
     const r = M.regionById(doc, id);
-    return r ? (r.label || (r.kind === 'structured' ? '結構化節點' : '可中斷區域')) + ` (${r.id})` : id;
+    return r ? (r.label || (r.kind === 'expansion' ? '擴展區域' : r.kind === 'structured' ? '結構化節點' : '可中斷區域')) + ` (${r.id})` : id;
+  }
+
+  // A single structural commit owns both region creation and exit assignment.
+  function interruptInspector(create) {
+    if (!synced() || HU.active()) return;
+    const { nodes, edges, interruptibleRegions: regions = [], interruptBindings: bindings = [] } = state.projection.document;
+    const selectedId = state.sel.id;
+    const counts = new Map();
+    const names = new Map(nodes.map(node => {
+      const label = shapeName(state.doc, node.id);
+      if (!node.occurrence) return [node.id, label + ' · ' + node.id];
+      const id = node.occurrence.interactionId;
+      const nth = (counts.get(id) || 0) + 1;
+      counts.set(id, nth);
+      return [node.id, label + ' · 第 ' + nth + ' 次 · ' + node.occurrence.usageId];
+    }));
+    const current = bindings.find(b => b.exitEdgeId === selectedId);
+    const initial = current?.regionId || regions.find(r => r.id === selectedId || r.memberNodeIds.includes(selectedId))?.id;
+    const panel = $('#props');
+    panel.innerHTML = `<h2>中斷設定</h2>
+      ${create ? `<fieldset><legend>受保護節點</legend>${nodes.map(n =>
+        `<label style="display:block;overflow-wrap:anywhere"><input type="checkbox" data-member value="${esc(n.id)}" ${n.id === selectedId ? 'checked' : ''}> ${esc(names.get(n.id))}</label>`).join('')}</fieldset>`
+        : `<div class="row"><label for="interrupt-region">保護區域</label><select id="interrupt-region">${regions.map((r,i) =>
+          opt(r.id, '區域 ' + (i+1) + ' · ' + r.memberNodeIds.map(id => shapeName(state.doc, id)).join('、'), initial)).join('')}</select></div>`}
+      <div class="row"><label for="interrupt-trigger">觸發位置</label><select id="interrupt-trigger"></select></div>
+      <div class="row"><label for="interrupt-exit">中斷出口</label><select id="interrupt-exit"></select></div>
+      <p class="muted small" aria-live="polite"></p>
+      <div class="btn-row"><button type="button" id="interrupt-apply">套用中斷</button><button type="button" id="interrupt-cancel">取消</button></div>`;
+    const region = panel.querySelector('#interrupt-region');
+    const trigger = panel.querySelector('#interrupt-trigger');
+    const exit = panel.querySelector('#interrupt-exit');
+    const apply = panel.querySelector('#interrupt-apply');
+    const hint = panel.querySelector('p');
+    let members, binding;
+    function refresh() {
+      const existing = regions.find(r => r.id === region?.value);
+      binding = current?.regionId === existing?.id ? current : bindings.find(b => b.regionId === existing?.id);
+      members = new Set(existing?.memberNodeIds ?? Array.from(panel.querySelectorAll('[data-member]:checked'), el => el.value));
+      const chosen = existing ? binding?.triggerUsageId : trigger.value || semanticNode(selectedId)?.occurrence?.usageId;
+      trigger.innerHTML = nodes.filter(n => n.occurrence && members.has(n.id))
+        .map(n => opt(n.occurrence.usageId, names.get(n.id), chosen)).join('');
+      const preferred = existing ? binding?.exitEdgeId : exit.value;
+      exit.innerHTML = edges.filter(e => e.kind === 'control' && members.has(e.source.nodeId) && !members.has(e.target.nodeId)
+        && !bindings.some(b => b !== binding && b.exitEdgeId === e.id))
+        .map(e => opt(e.id, shapeName(state.doc, e.source.nodeId) + ' → ' + shapeName(state.doc, e.target.nodeId) + ' · ' + e.id, preferred)).join('');
+      apply.disabled = !trigger.value || !exit.value;
+      hint.textContent = !trigger.value ? '請選取至少一個互動節點。' : !exit.value ? '需要一條從區域內通往區域外的控制流。'
+        : '出口的終點將成為處理節點。其他出口保留原有連線。';
+    }
+    for (const control of panel.querySelectorAll('[data-member], #interrupt-region')) control.onchange = refresh;
+    refresh();
+    panel.querySelector('#interrupt-cancel').onclick = renderProps;
+    apply.onclick = () => {
+      if (!synced() || apply.disabled) return;
+      const regionId = region?.value ?? crypto.randomUUID();
+      const triggerUsageId = trigger.value, exitEdgeId = exit.value;
+      if (binding?.triggerUsageId === triggerUsageId && binding.exitEdgeId === exitEdgeId) return renderProps();
+      const ok = structural(draft => {
+        const commands = [];
+        if (create) {
+          commands.push({ type: 'create-interruptible-region', region: { id: regionId, memberNodeIds: [...members] } });
+          draft.regions ??= [];
+          draft.regions.push({ id: regionId, kind: 'interruptible', members: [...members] });
+        }
+        const edge = draft.edges.find(e => e.id === exitEdgeId);
+        if (binding) {
+          const old = draft.edges.find(e => e.id === binding.exitEdgeId);
+          old.kind = 'control';
+          delete old.interruptRegionId;
+          commands.push({ type: 'rebind-interrupt', bindingId: binding.id, triggerUsageId, exitEdgeId });
+        } else {
+          commands.push({ type: 'bind-interrupt', binding: { id: crypto.randomUUID(), regionId,
+            triggerUsageId, exitEdgeId, handlerNodeId: edge.to } });
+        }
+        edge.kind = 'interrupt';
+        edge.interruptRegionId = regionId;
+        return commands;
+      });
+      if (ok) { select('region', regionId); renderProps(); render(); }
+    };
   }
 
   function renderProps() {
@@ -1047,7 +1205,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const isObj = OBJECT_KINDS.includes(n.type), isBar = n.type === 'fork' || n.type === 'join';
       const actionLike = !['initial', 'activityFinal', 'flowFinal', 'decision', 'merge', 'fork', 'join', 'connector'].includes(n.type);
       const regionOf = (doc.regions || []).find(r => r.members.includes(n.id));
-      h = `<h2>節點 ${esc(n.id)}${n.interaction ? ` <span class="muted">· ${esc(n.interaction)}</span>` : ''}</h2>
+      if (n.boundary) h = `<h2>Expansion Node · ${esc(n.boundary.dir)}</h2>
+        <div class="row"><label>集合</label><input data-field="collection" value="${esc(n.boundary.collection)}"></div>
+        <div class="row"><label>元素型別</label><input data-field="elementType" value="${esc(n.boundary.elementType)}"></div>
+        <p>Region · ${esc(n.boundary.regionId)}</p>`;
+      else h = `<h2>節點 ${esc(n.id)}${n.interaction ? ` <span class="muted">· ${esc(n.interaction)}</span>` : ''}</h2>
         <div class="row"><label>類型</label><select data-field="type">${TYPES.map(([v, t]) => opt(v, t, n.type)).join('')}</select></div>
         <div class="row"><label>${occurrence ? '此 occurrence 的標籤' : isObj ? '名稱' : '文字'}</label><textarea data-field="label" rows="2">${esc(n.label)}</textarea></div>
         ${occurrence ? `<div class="btn-row"><button data-cmd="clear-local-label" ${occurrence.local?.label === undefined ? 'disabled' : ''}>恢復共用名稱</button></div>` : ''}
@@ -1056,14 +1218,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         ${n.type === 'join' ? `<div class="row"><label>joinSpec</label><input type="text" data-field="joinSpec" value="${esc(n.joinSpec || '')}" placeholder="例如 ready"></div>` : ''}
         ${isBar ? `<div class="row"><label>方向</label><select data-field="orientation">${opt('', '水平', n.orientation || '')}${opt('vertical', '垂直', n.orientation || '')}</select></div>` : ''}
         ${actionLike && !isObj ? `<div class="row"><label>關鍵字</label><input type="text" data-field="keyword" value="${esc(n.keyword || '')}" placeholder="例如 «iterative»"></div>` : ''}
-        ${actionLike ? pinFields(n, semantic) : ''}
+        ${actionLike ? pinFields(n, semantic || dataMode()) : ''}
         <div class="row"><label>泳道</label><select data-field="lane">${doc.lanes.map(l => opt(l.id, l.implicit ? '（無泳道）' : l.name, n.lane)).join('')}</select></div>
-        <div class="row"><label>區域</label><select data-field="region">${opt('', '（無）', regionOf ? regionOf.id : '')}${(doc.regions || []).map(r => opt(r.id, `${r.kind === 'structured' ? '結構化' : '可中斷'} ${r.label || ''} (${r.id})`, regionOf ? regionOf.id : '')).join('')}</select></div>
+        <div class="row"><label>區域</label><select data-field="region">${opt('', '（無）', regionOf ? regionOf.id : '')}${(doc.regions || []).map(r => opt(r.id, `${r.kind === 'expansion' ? '擴展' : r.kind === 'structured' ? '結構化' : '可中斷'} ${r.label || ''} (${r.id})`, regionOf ? regionOf.id : '')).join('')}</select></div>
         <div class="row"><label>X / Y</label><div class="pair"><input type="number" data-field="x" value="${r1(n.x)}"><input type="number" data-field="y" value="${r1(n.y)}"></div></div>
         <div class="row"><label>寬 / 高</label><div class="pair"><input type="number" data-field="width" min="4" value="${r1(n.width)}"><input type="number" data-field="height" min="4" value="${r1(n.height)}"></div></div>
         <div class="muted small">進入 ${ins} 條、離開 ${outs} 條連線</div>
         ${actionLike && typeof opts.editInteraction === 'function' ? `<div class="btn-row"><button data-cmd="edit-interaction">${occurrence ? 'Edit Interaction（編輯共用定義）…' : 'Edit Interaction（編輯互動）…'}</button></div>` : ''}
         <div class="btn-row"><button data-cmd="connect-from">從此節點連線</button><button data-cmd="autosize">自動大小</button><button data-cmd="add-note">附加註解</button></div>
+        ${dataMode() && n.type === 'action' && !regionOf ? '<button data-cmd="new-expansion">建立 Expansion Region</button>' : ''}
         <div class="btn-row"><button data-cmd="new-region" data-kind="interruptible">建立可中斷區域</button><button data-cmd="new-region" data-kind="structured">建立結構化節點</button><button class="danger" data-cmd="delete">刪除節點</button></div>
         <div class="btn-row"><button data-cmd="hierarchy-root" title="以此節點為入口，沿連線計算合法區域">Create Subactivity Rooted Here</button></div>`;
     } else if (s.kind === 'hierarchy') {
@@ -1077,7 +1240,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (!pins.length) return '';
         return `<div class="row"><label>${field === 'sourcePin' ? '起點 pin' : '終點 pin'}</label><select data-field="${field}">${opt('', '（節點外框）', e[field] || '')}${pins.map(p => opt(p.id, p.name || p.role || p.id, e[field] || '')).join('')}</select></div>`;
       };
-      const endpointField = field => synced()
+      const decision = state.projection?.path === 'branches' &&
+        state.projection.graph.branches.find(g => g.kind === 'alt' && g.head === e.from && g.operands.some(o => o.entry === e.to));
+      const endpointField = field => decision && field === 'to'
+        ? `<select data-field="branchTarget" title="交換同一決策的兩個分支目標">${decision.operands.filter(o => o.entry)
+          .map(o => opt(o.entry, shapeName(doc, o.entry) + ' · ' + o.entry, e.to)).join('')}</select>`
+        : synced() || dataMode()
         ? `<select data-field="${field}">${doc.nodes.map(n => opt(n.id, (n.label || n.type) + ' · ' + n.id, e[field])).join('')}</select>`
         : `<span>${esc(shapeName(doc, e[field]))}</span>`;
       h = `<h2>連線 ${esc(e.id)}</h2>
@@ -1096,7 +1264,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const r = M.regionById(doc, s.id);
       const used = doc.edges.filter(e => e.from === r.id || e.to === r.id).length;
       h = `<h2>區域 ${esc(r.id)}</h2>
-        <div class="row"><label>類型</label><select data-field="kind">${opt('interruptible', '可中斷區域 Interruptible', r.kind)}${opt('structured', '結構化節點 «structured»', r.kind)}</select></div>
+        ${r.kind === 'expansion' ? `<div class="row"><label>模式</label><select data-field="mode">${['iterative','parallel','stream'].map(v => opt(v,v,r.mode)).join('')}</select></div>
+        <div class="row"><label>額外邊距</label><input type="number" min="0" max="300" data-field="padding" value="${r.padding || 0}"></div>`
+          : `<div class="row"><label>類型</label><select data-field="kind">${opt('interruptible', '可中斷區域 Interruptible', r.kind)}${opt('structured', '結構化節點 «structured»', r.kind)}</select></div>`}
         <div class="row"><label>標籤</label><input type="text" data-field="label" value="${esc(r.label || '')}"></div>
         <div class="row"><label>成員</label><span>${r.members.map(m => esc(shapeName(doc, m))).join('、') || '—'}</span></div>
         <p class="muted small">區域的大小會跟著成員節點自動調整。在節點的屬性中選擇「區域」即可加入或移出。${used ? `有 ${used} 條連線以此區域為端點。` : ''}</p>
@@ -1115,6 +1285,27 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>寬度</label><input type="number" data-field="width" min="${M.minLaneWidth(doc, l.id)}" value="${r1(l.width)}"></div>
         <div class="row"><label>順序</label><span>第 ${l.order + 1} / ${doc.lanes.length} 條，${count} 個節點</span></div>
         <div class="btn-row"><button data-cmd="lane-left">◀ 左移</button><button data-cmd="lane-right">右移 ▶</button><button class="danger" data-cmd="delete">刪除泳道</button></div>`;
+    }
+    if (s && synced() && !HU.active() && state.projection.document.interruptibleRegions?.length &&
+        ['region', 'node', 'edge'].includes(s.kind)) {
+      h = '<div class="btn-row"><button data-cmd="edit-interrupt">中斷設定</button></div>' + h;
+    }
+    if (state.projection?.path === 'handlers' && !HU.active()) {
+      const controls = doc.regions.map(r => {
+        const folded = state.projection.collapsed.includes(r.id);
+        return `<button data-cmd="toggle-scope" data-region-id="${esc(r.id)}">${folded ? '展開' : '摺疊'} ${r.kind === 'structured' ? '結構區域' : '中斷區域'} ${esc(r.id)}</button>`;
+      }).join('');
+      const fields = doc.edges.filter(edge => edge.handler).map(edge => {
+        const { kind, event, conditionId } = edge.handler;
+        const target = esc(shapeName(doc, edge.to));
+        if (kind === 'accept') return `<p>普通接收 ${esc(event)} → ${target}</p>`;
+        if (!['region', 'catch'].includes(kind)) return '';
+        const title = kind === 'region' ? '區域條件 ID' : '例外型別';
+        return `<label>${title} · ${esc(edge.from)} → ${target}
+          <input type="text" data-handler-id="${esc(edge.id)}" value="${esc(conditionId ?? edge.name)}"></label>`;
+      }).join('');
+      h = `<h2>巢狀區域與處理器</h2><div class="btn-row">${controls}</div>${fields}
+        <div class="btn-row"><button data-cmd="apply-handlers">套用處理器設定</button></div>` + h;
     }
     box.innerHTML = h;
   }
@@ -1145,6 +1336,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const f = e.target.dataset.field;
     const s = state.sel;
     if (!f || !s) return;
+    if (dataMode() || state.projection?.path === 'branches') return;
     if (synced() && s.kind === 'edge' && ['name', 'constraint'].includes(f)) return;
     if (semanticProperty(s, f, e.target.value, e.target.dataset.pinId)) return;
     // live preview for text
@@ -1159,8 +1351,27 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const s = state.sel;
     if (!f || !s) return;
     const doc = state.doc;
-    const before = fieldBefore || snapshot();
-    const val = e.target.value;
+    const before = dataMode() ? snapshot() : fieldBefore || snapshot();
+    let val = e.target.value;
+    if (state.projection?.path === 'branches' && s.kind === 'edge') {
+      const selectedEdge = doc.edges.find(edge => edge.id === s.id);
+      if (f === 'branchTarget') {
+        const other = doc.edges.find(edge => edge.from === selectedEdge.from && edge.to === val);
+        if (!other || other === selectedEdge) return;
+        // Preserve the port and route to each destination, including hand-routed segments.
+        for (const key of ['to', 'sourcePort', 'targetPort', 'waypoints', 'manual']) {
+          [selectedEdge[key], other[key]] = [other[key], selectedEdge[key]];
+        }
+        commit(before);
+        renderProps();
+        return;
+      }
+      if (f === 'label') {
+        val = val.trim();
+        if (val && !val.startsWith('[')) val = '[' + val + ']';
+        e.target.value = val;
+      }
+    }
     try {
       if (synced() && s.kind === 'edge' && ['from', 'to', 'sourcePin', 'targetPin', 'name', 'constraint'].includes(f)) {
         structural(draft => {
@@ -1188,16 +1399,22 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       }
       if (s.kind === 'node') {
         const n = M.nodeById(doc, s.id);
-        if (f === 'x' || f === 'y') M.moveNode(doc, s.id, f === 'x' ? +val : n.x, f === 'y' ? +val : n.y);
+        if (dataMode() && ['pin-name', 'pin-type'].includes(f)) {
+          const pins = structuredClone(n.pins);
+          const pin = pins.find(p => p.id === e.target.dataset.pinId);
+          pin[f === 'pin-name' ? 'name' : 'type'] = val.trim();
+          M.setPins(doc, n.id, pins);
+        } else if (n.boundary && ['collection', 'elementType'].includes(f)) n.boundary[f] = val.trim();
+        else if (f === 'x' || f === 'y') M.moveNode(doc, s.id, f === 'x' ? +val : n.x, f === 'y' ? +val : n.y);
         else if (f === 'width' || f === 'height') { n[f] = Math.max(4, +val || n[f]); M.updateEdgesForNode(doc, s.id); }
         else if (f === 'pins') {
           const base = e.target.dataset.base ?? e.target.defaultValue;
-          if (semanticNode(n.id) && base !== (n.pins || []).map(pinLine).join('\n')) {
+          if ((semanticNode(n.id) || dataMode()) && base !== (n.pins || []).map(pinLine).join('\n')) {
             toast('Pin 已更新，請先複製草稿並重新選取節點後合併。', 5000);
             return;
           }
-          const pins = parsePins(val, n.pins, synced());
-          if (semanticNode(n.id) && doc.edges.some(edge => [[edge.from, edge.sourcePin], [edge.to, edge.targetPin]]
+          const pins = parsePins(val, n.pins, synced() || dataMode());
+          if ((semanticNode(n.id) || dataMode()) && doc.edges.some(edge => [[edge.from, edge.sourcePin], [edge.to, edge.targetPin]]
             .some(([owner, pinId]) => owner === n.id && pinId && !pins.some(pin => pin.id === pinId)))) {
             throw new Error('此 pin 仍有連線。改名時請使用對應的 pin 名稱欄位。');
           }
@@ -1219,7 +1436,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         } else M.updateNode(doc, s.id, { [f]: val });
       } else if (s.kind === 'edge') {
         const ed = doc.edges.find(x => x.id === s.id);
-        if (val) ed[f] = val; else delete ed[f];
+        if (dataMode() && ['from', 'to'].includes(f)) {
+          dataEndpoint(doc, ed, f, val);
+          M.resetEdge(doc, ed);
+        } else if (val) ed[f] = val; else delete ed[f];
         if (f === 'sourcePin' || f === 'targetPin') M.resetEdge(doc, ed);
       } else if (s.kind === 'lane') {
         if (f === 'name') M.laneById(doc, s.id).name = val || '(unnamed)';
@@ -1227,16 +1447,60 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       } else if (s.kind === 'note') {
         M.updateNote(doc, s.id, { [f]: val });
       } else if (s.kind === 'region') {
-        M.updateRegion(doc, s.id, { [f]: val });
+        M.updateRegion(doc, s.id, { [f]: f === 'padding' ? Math.min(300, Math.max(0, +val || 0)) : val });
       }
     } catch (err) { toast(err.message, 5000); renderProps(); return; }
     commit(before);
     fieldBefore = snapshot();
-    if (['type', 'lane', 'region', 'pins', 'kind', 'orientation'].includes(f)) renderProps();
+    if (dataMode() && f.startsWith('pin-')) refreshSemanticFields();
+    if (['type', 'lane', 'region', 'pins', 'kind', 'orientation', 'from', 'to'].includes(f)) renderProps();
   });
   propsBox.addEventListener('click', e => {
     const cmd = e.target.dataset && e.target.dataset.cmd;
     const s = state.sel;
+    if (state.projection?.path === 'handlers' && !HU.active()) {
+      if (cmd === 'toggle-scope') {
+        const id = e.target.dataset.regionId;
+        const collapsed = new Set(state.projection.collapsed);
+        if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id);
+        const before = snapshot();
+        select(null);
+        commit(before, { projection: { ...state.projection, collapsed: [...collapsed] }, fresh: true });
+        renderProps(); render();
+        return;
+      }
+      if (cmd === 'apply-handlers') {
+        try {
+          const { source, contextKey, collapsed } = state.projection;
+          const context = JSON.parse(contextKey);
+          for (const field of propsBox.querySelectorAll('[data-handler-id]')) {
+            const edge = state.doc.edges.find(e => e.id === field.dataset.handlerId);
+            const value = field.value.trim();
+            if (!value) throw Error('請填寫條件 ID 和例外型別。');
+            if (edge.handler.kind === 'region') context.options.regionConditions[edge.handler.event] = value;
+            else (context.options.exceptionTypes ??= {})[edge.id] = value;
+          }
+          const { input, projection } = opts.semantic.generate({ name: state.name, source, context }, 'smart', UML);
+          if (projection.path !== 'handlers') throw Error('無法重建處理器。');
+          projection.collapsed = [...collapsed];
+          const doc = structuredClone(state.doc);
+          doc.meta.source = input.meta.source;
+          for (const edge of doc.edges.filter(e => e.handler)) {
+            const next = input.edges.find(e => e.id === edge.id);
+            edge.handler = next.handler;
+            if (edge.kind === 'exception') {
+              edge.name = next.name;
+              const target = M.nodeById(doc, edge.to) || M.regionById(doc, edge.to);
+              target.pins.find(pin => pin.id === edge.targetPin).type = next.name;
+            }
+          }
+          opts.semantic.verifyPreview(doc, projection);
+          commit(snapshot(), { doc, projection, fresh: true });
+          renderProps();
+        } catch (error) { toast(error.message, 5000); }
+        return;
+      }
+    }
     if (!cmd || !s) return;
     if (HU.run(cmd, s.id)) return;
     const doc = state.doc;
@@ -1280,7 +1544,23 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         select('note', q.id); render(); focusField('text');
         break;
       }
+      case 'edit-interrupt': return interruptInspector(false);
+      case 'new-expansion': {
+        const n = M.nodeById(doc, s.id);
+        const region = mutate(() => {
+          const r = M.addRegion(doc, { kind: 'expansion', mode: 'iterative', members: [n.id] });
+          for (const dir of ['in', 'out']) {
+            const elementType = n.pins?.find(p => p.dir === dir)?.type || 'Object';
+            M.addNode(doc, { type: 'object', label: '', lane: n.lane, x: n.x, y: n.y,
+              boundary: { regionId: r.id, dir, collection: dir === 'in' ? 'inputs' : 'outputs', elementType } });
+          }
+          return r;
+        });
+        select('region', region.id); render();
+        break;
+      }
       case 'new-region': {
+        if (synced() && !HU.active() && e.target.dataset.kind === 'interruptible') return interruptInspector(true);
         const r = mutate(() => { const reg = M.addRegion(doc, { kind: e.target.dataset.kind, members: [] }); M.setNodeRegion(doc, s.id, reg.id); return reg; });
         select('region', r.id); render();
         toast('已建立區域；在其他節點的屬性中選擇此區域即可加入');
@@ -1346,10 +1626,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const st = { auto: '智慧排版結果', structured: '結構化排版結果（PrettyAD）', modified: '已手動調整', restored: '由儲存檔還原' }[doc.meta.layoutState] || '';
     const status = $('#doc-status');
     const semantic = state.projection?.path === 'semantic' ? state.projection : null;
-    for (const control of $$('#semantic-kind, [data-action="object-flow"]')) control.hidden = !synced();
+    for (const control of $$('#semantic-kind, [data-action="object-flow"]')) control.hidden = !synced() && !(dataMode() && control.dataset.action === 'object-flow');
     status.dataset.projectionPath = state.projection?.path ?? 'none';
     status.dataset.projectionReason = state.projection?.path === 'legacy' ? state.projection.reason : '';
-    status.dataset.semanticStatus = semantic ? (semantic.stale ? 'stale' : 'synced') : 'none';
+    status.dataset.semanticStatus = ['handlers', 'branches', 'data'].includes(state.projection?.path) ? 'synced' : semantic ? (semantic.stale ? 'stale' : 'synced') : 'none';
     status.dataset.processId = semantic?.document.processId ?? '';
     status.dataset.sourceStale = String(doc.meta.sourceStale === true);
     status.dataset.dirty = String(isDirty());
@@ -1371,12 +1651,19 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     return result;
   }
 
+  function verifyProjectionWarnings(warnings, projection) {
+    // Native PA can report an unguarded choice or local termination without losing any records.
+    const errors = warnings.filter(warning => projection?.path !== 'branches' ||
+      !/^(alt without guards:|par: a branch that terminates)/.test(warning));
+    if (errors.length) throw Error(errors.join('\n'));
+  }
+
   function prepareSaved(data, strict, preview) {
-    const projection = preview ?? opts.semantic?.restore?.(data);
+    const projection = preview ?? opts.semantic?.restore?.(data, UML);
     if (preview) opts.semantic.verifyPreview(data, preview);
     const result = prepareInput(data, strict);
-    if (projection?.path === 'semantic' && !projection.stale) {
-      if (result.warnings.length) throw Error(result.warnings.join('\n'));
+    if (['handlers', 'branches', 'data'].includes(projection?.path) || (projection?.path === 'semantic' && !projection.stale)) {
+      verifyProjectionWarnings(result.warnings, projection);
       opts.semantic.verifyPreview(result.doc, projection);
     }
     return { ...result, projection };
@@ -1495,7 +1782,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   function freshProjection() {
     if (HU.active()) return toast('請先完成子活動編輯。');
-    if (!synced()) return toast('此圖缺少同步語意，請使用一般排版。', 5000);
+    if (!['handlers', 'branches', 'data'].includes(state.projection?.path) && !synced()) return toast('此圖缺少同步語意，請使用一般排版。', 5000);
     try {
       const layout = $('#fresh-layout').value;
       const input = opts.semantic.fresh(state.projection, layout, UML);
@@ -1503,8 +1790,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const { doc, warnings } = prepareInput(input);
       // PrettyAD can route across the target when the input pin faces away.
       // Keep its node placement and route against the final editor obstacles.
-      if (layout === 'structured') for (const edge of doc.edges) M.resetEdge(doc, edge);
-      if (warnings.length) throw Error(warnings.join('\n'));
+      // Branch diagrams have no pins. Keep the builder's separate decision ports.
+      if (layout === 'structured' && state.projection.path !== 'branches') {
+        for (const edge of doc.edges) M.resetEdge(doc, edge);
+      }
+      verifyProjectionWarnings(warnings, state.projection);
       opts.semantic.verifyPreview(doc, state.projection);
       doc.meta.name = state.name;
       if (state.doc.meta.sourceStale) doc.meta.sourceStale = true;
@@ -1527,8 +1817,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     }
     let fresh;
     try {
-      const input = projection
-        ? opts.semantic.draw(projection.document, src.processAlgebra, src.context, 'structured', UML)
+      const input = dataMode() || state.projection?.path === 'branches'
+        ? opts.semantic.fresh(state.projection, 'structured', UML)
+        : projection ? opts.semantic.draw(projection.document, src.processAlgebra, src.context, 'structured', UML)
         : UML.fromProcessAlgebra(src.processAlgebra, src.context, 'structured');
       fresh = M.prepare(input).doc;
     } catch (err) { toast('結構化排版失敗：' + err.message, 5000); return; }
@@ -1557,6 +1848,17 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   // ------------------------------------------------- process algebra --
+  const branchingExample = {
+    name: 'Branching and joins',
+    pa: '((i1 . C) alt (i2 . 0) alt (i3 . C)) >> fork(i4 . C, i5 . C, i6 . 0) >> join[ready] >> ([activityFinal]: i7 . 0)',
+    context: { interactions: { i1: { guard: 'yes' }, i2: { guard: 'no' }, i3: { guard: 'else' } } },
+  };
+  const nestedExample = {
+    name: 'Nested region handlers',
+    pa: '([interrupt[iCancel: iRecover . C]]: ([accept[iEvent: iHandle . C]]: ([catch["PaymentError": iRefund . C]]: iCheck . iPay . C)))',
+    context: { interactions: {}, options: { regionConditions: { iCancel: 'orderExpired' } } },
+  };
+  const paExample = value => value === 'data' ? opts.semantic.dataExample : value === 'branches' ? branchingExample : value === 'nested' ? nestedExample : UML.examples()[+value];
   const PA_EXAMPLES = UML.examples().filter(ex => !/^Invalid/.test(ex.category));
   const paDialog = $('#pa-dialog');
   function fillPA(ex) {
@@ -1572,13 +1874,13 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (ex.category !== cat) { if (cat !== null) h += '</optgroup>'; cat = ex.category; h += `<optgroup label="${esc(cat)}">`; }
         h += `<option value="${i}">${esc(ex.name)}</option>`;
       });
-      sel.innerHTML = h + '</optgroup>';
+      sel.innerHTML = h + '</optgroup><option value="nested">B · 巢狀區域與例外處理</option><option value="branches">C · 分支與匯合</option><option value="data">D · 資料與擴展（本機 AD 綁定）</option>';
     }
     if (index != null) { sel.value = String(index); fillPA(UML.examples()[index]); }
     else if (!$('#pa-source').value) { sel.value = '0'; fillPA(UML.examples()[0]); }
     paDialog.showModal();
   }
-  $('#pa-example').addEventListener('change', e => { if (e.target.value !== '') fillPA(UML.examples()[+e.target.value]); });
+  $('#pa-example').addEventListener('change', e => { if (e.target.value !== '') fillPA(paExample(e.target.value)); });
   /** Builds a document from process algebra; returns false (and shows why) on errors. */
   function loadProcessAlgebra(source, context, layout, name, loadOpts) {
     let input;
@@ -1617,7 +1919,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!confirmDiscard()) return;
     const layout = ($('input[name=pa-layout]:checked') || {}).value || 'structured';
     const sel = $('#pa-example');
-    const name = sel.value !== '' ? 'pa-' + ST.safeName(UML.examples()[+sel.value].name).toLowerCase() : 'process-algebra';
+    const name = sel.value !== '' ? 'pa-' + ST.safeName(paExample(sel.value).name).toLowerCase() : 'process-algebra';
     const res = loadProcessAlgebra($('#pa-source').value, context, layout, name);
     if (res.error) { $('#pa-error').textContent = res.error; return; }
     paDialog.close();

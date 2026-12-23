@@ -1,0 +1,751 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "source": {
+      "processAlgebra": "((i1 . C) alt (i2 . 0) alt (i3 . C)) >> fork(i4 . C, i5 . C, i6 . 0) >> join[ready] >> ([activityFinal]: i7 . 0)",
+      "context": {
+        "interactions": {
+          "i1": {
+            "guard": "yes"
+          },
+          "i2": {
+            "guard": "no"
+          },
+          "i3": {
+            "guard": "else"
+          }
+        }
+      }
+    },
+    "layoutState": "structured",
+    "processAlgebraSynchronized": true,
+    "savedAt": "2026-12-23T16:26:58.158Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "name": "",
+      "implicit": true,
+      "order": 0,
+      "width": 474,
+      "x": 0,
+      "height": 784
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "label": "i1",
+      "interaction": "i1",
+      "width": 96,
+      "height": 40,
+      "x": 30,
+      "y": 192,
+      "lane": "main"
+    },
+    {
+      "id": "n2",
+      "type": "action",
+      "label": "i2",
+      "interaction": "i2",
+      "width": 96,
+      "height": 40,
+      "x": 174,
+      "y": 192,
+      "lane": "main"
+    },
+    {
+      "id": "n3",
+      "type": "flowFinal",
+      "label": "",
+      "width": 24,
+      "height": 24,
+      "x": 210,
+      "y": 272,
+      "lane": "main"
+    },
+    {
+      "id": "n4",
+      "type": "action",
+      "label": "i3",
+      "interaction": "i3",
+      "width": 96,
+      "height": 40,
+      "x": 318,
+      "y": 192,
+      "lane": "main"
+    },
+    {
+      "id": "n5",
+      "type": "decision",
+      "label": "",
+      "width": 28,
+      "height": 28,
+      "x": 208,
+      "y": 112,
+      "lane": "main"
+    },
+    {
+      "id": "n6",
+      "type": "merge",
+      "label": "",
+      "width": 28,
+      "height": 28,
+      "x": 208,
+      "y": 336,
+      "lane": "main"
+    },
+    {
+      "id": "n7",
+      "type": "action",
+      "label": "i4",
+      "interaction": "i4",
+      "width": 96,
+      "height": 40,
+      "x": 30,
+      "y": 450,
+      "lane": "main"
+    },
+    {
+      "id": "n8",
+      "type": "action",
+      "label": "i5",
+      "interaction": "i5",
+      "width": 96,
+      "height": 40,
+      "x": 174,
+      "y": 450,
+      "lane": "main"
+    },
+    {
+      "id": "n9",
+      "type": "action",
+      "label": "i6",
+      "interaction": "i6",
+      "width": 96,
+      "height": 40,
+      "x": 318,
+      "y": 450,
+      "lane": "main"
+    },
+    {
+      "id": "n10",
+      "type": "flowFinal",
+      "label": "",
+      "width": 24,
+      "height": 24,
+      "x": 354,
+      "y": 530,
+      "lane": "main"
+    },
+    {
+      "id": "n11",
+      "type": "fork",
+      "label": "",
+      "width": 336,
+      "height": 6,
+      "x": 54,
+      "y": 404,
+      "lane": "main"
+    },
+    {
+      "id": "n12",
+      "type": "join",
+      "label": "",
+      "joinSpec": "ready",
+      "width": 192,
+      "height": 6,
+      "x": 54,
+      "y": 594,
+      "lane": "main"
+    },
+    {
+      "id": "n13",
+      "type": "action",
+      "label": "i7",
+      "interaction": "i7",
+      "width": 96,
+      "height": 40,
+      "x": 174,
+      "y": 640,
+      "lane": "main"
+    },
+    {
+      "id": "n14",
+      "type": "activityFinal",
+      "label": "",
+      "width": 24,
+      "height": 24,
+      "x": 210,
+      "y": 720,
+      "lane": "main"
+    },
+    {
+      "id": "n15",
+      "type": "initial",
+      "label": "",
+      "width": 18,
+      "height": 18,
+      "x": 213,
+      "y": 54,
+      "lane": "main"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n2",
+      "to": "n3",
+      "kind": "control",
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      },
+      "waypoints": [],
+      "manual": true
+    },
+    {
+      "id": "e2",
+      "from": "n5",
+      "to": "n1",
+      "kind": "control",
+      "label": "[yes]",
+      "sourcePort": {
+        "side": "left",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      },
+      "waypoints": [
+        {
+          "x": 78,
+          "y": 126
+        }
+      ],
+      "manual": true
+    },
+    {
+      "id": "e3",
+      "from": "n5",
+      "to": "n2",
+      "kind": "control",
+      "label": "[no]",
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      },
+      "waypoints": [],
+      "manual": true
+    },
+    {
+      "id": "e4",
+      "from": "n5",
+      "to": "n4",
+      "kind": "control",
+      "label": "[else]",
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      },
+      "waypoints": [
+        {
+          "x": 366,
+          "y": 126
+        }
+      ],
+      "manual": true
+    },
+    {
+      "id": "e5",
+      "from": "n1",
+      "to": "n6",
+      "kind": "control",
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5
+      },
+      "waypoints": [
+        {
+          "x": 78,
+          "y": 350
+        }
+      ],
+      "manual": true
+    },
+    {
+      "id": "e6",
+      "from": "n4",
+      "to": "n6",
+      "kind": "control",
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "right",
+        "ratio": 0.5
+      },
+      "waypoints": [
+        {
+          "x": 366,
+          "y": 350
+        }
+      ],
+      "manual": true
+    },
+    {
+      "id": "e7",
+      "from": "n9",
+      "to": "n10",
+      "kind": "control",
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      },
+      "waypoints": [],
+      "manual": true
+    },
+    {
+      "id": "e8",
+      "from": "n11",
+      "to": "n7",
+      "kind": "control",
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.07142857142857142
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      },
+      "waypoints": [],
+      "manual": true
+    },
+    {
+      "id": "e9",
+      "from": "n11",
+      "to": "n8",
+      "kind": "control",
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      },
+      "waypoints": [],
+      "manual": true
+    },
+    {
+      "id": "e10",
+      "from": "n11",
+      "to": "n9",
+      "kind": "control",
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.9285714285714286
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      },
+      "waypoints": [],
+      "manual": true
+    },
+    {
+      "id": "e11",
+      "from": "n13",
+      "to": "n14",
+      "kind": "control",
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      },
+      "waypoints": [],
+      "manual": true
+    },
+    {
+      "id": "e12",
+      "from": "n6",
+      "to": "n11",
+      "kind": "control",
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      },
+      "waypoints": [],
+      "manual": true
+    },
+    {
+      "id": "e13",
+      "from": "n7",
+      "to": "n12",
+      "kind": "control",
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.125
+      },
+      "waypoints": [],
+      "manual": true
+    },
+    {
+      "id": "e14",
+      "from": "n8",
+      "to": "n12",
+      "kind": "control",
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.875
+      },
+      "waypoints": [],
+      "manual": true
+    },
+    {
+      "id": "e15",
+      "from": "n12",
+      "to": "n13",
+      "kind": "control",
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.875
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      },
+      "waypoints": [],
+      "manual": true
+    },
+    {
+      "id": "e16",
+      "from": "n15",
+      "to": "n5",
+      "kind": "control",
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      },
+      "waypoints": [],
+      "manual": true
+    }
+  ],
+  "regions": [],
+  "notes": [],
+  "activityBranches": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "kind": "action",
+          "label": "i1",
+          "interaction": "i1"
+        },
+        {
+          "id": "n10",
+          "kind": "flowFinal",
+          "label": ""
+        },
+        {
+          "id": "n11",
+          "kind": "fork",
+          "label": ""
+        },
+        {
+          "id": "n12",
+          "kind": "join",
+          "label": "",
+          "joinSpec": "ready",
+          "incoming": [
+            "e13",
+            "e14"
+          ]
+        },
+        {
+          "id": "n13",
+          "kind": "action",
+          "label": "i7",
+          "interaction": "i7"
+        },
+        {
+          "id": "n14",
+          "kind": "activityFinal",
+          "label": ""
+        },
+        {
+          "id": "n15",
+          "kind": "initial",
+          "label": ""
+        },
+        {
+          "id": "n2",
+          "kind": "action",
+          "label": "i2",
+          "interaction": "i2"
+        },
+        {
+          "id": "n3",
+          "kind": "flowFinal",
+          "label": ""
+        },
+        {
+          "id": "n4",
+          "kind": "action",
+          "label": "i3",
+          "interaction": "i3"
+        },
+        {
+          "id": "n5",
+          "kind": "decision",
+          "label": ""
+        },
+        {
+          "id": "n6",
+          "kind": "merge",
+          "label": ""
+        },
+        {
+          "id": "n7",
+          "kind": "action",
+          "label": "i4",
+          "interaction": "i4"
+        },
+        {
+          "id": "n8",
+          "kind": "action",
+          "label": "i5",
+          "interaction": "i5"
+        },
+        {
+          "id": "n9",
+          "kind": "action",
+          "label": "i6",
+          "interaction": "i6"
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n2",
+          "to": "n3"
+        },
+        {
+          "id": "e10",
+          "from": "n11",
+          "to": "n9"
+        },
+        {
+          "id": "e11",
+          "from": "n13",
+          "to": "n14"
+        },
+        {
+          "id": "e12",
+          "from": "n6",
+          "to": "n11"
+        },
+        {
+          "id": "e13",
+          "from": "n7",
+          "to": "n12"
+        },
+        {
+          "id": "e14",
+          "from": "n8",
+          "to": "n12"
+        },
+        {
+          "id": "e15",
+          "from": "n12",
+          "to": "n13"
+        },
+        {
+          "id": "e16",
+          "from": "n15",
+          "to": "n5"
+        },
+        {
+          "id": "e2",
+          "from": "n5",
+          "to": "n1",
+          "guard": "[yes]"
+        },
+        {
+          "id": "e3",
+          "from": "n5",
+          "to": "n2",
+          "guard": "[no]"
+        },
+        {
+          "id": "e4",
+          "from": "n5",
+          "to": "n4",
+          "guard": "[else]"
+        },
+        {
+          "id": "e5",
+          "from": "n1",
+          "to": "n6"
+        },
+        {
+          "id": "e6",
+          "from": "n4",
+          "to": "n6"
+        },
+        {
+          "id": "e7",
+          "from": "n9",
+          "to": "n10"
+        },
+        {
+          "id": "e8",
+          "from": "n11",
+          "to": "n7"
+        },
+        {
+          "id": "e9",
+          "from": "n11",
+          "to": "n8"
+        }
+      ],
+      "branches": [
+        {
+          "kind": "alt",
+          "head": "n5",
+          "tail": "n6",
+          "operands": [
+            {
+              "id": "n5#0",
+              "entry": "n1",
+              "members": [
+                "n1"
+              ],
+              "exits": [
+                "n1"
+              ],
+              "entryEdgeId": "e2",
+              "exitIds": [
+                "e5"
+              ]
+            },
+            {
+              "id": "n5#1",
+              "entry": "n2",
+              "members": [
+                "n2",
+                "n3"
+              ],
+              "exits": [],
+              "entryEdgeId": "e3",
+              "exitIds": []
+            },
+            {
+              "id": "n5#2",
+              "entry": "n4",
+              "members": [
+                "n4"
+              ],
+              "exits": [
+                "n4"
+              ],
+              "entryEdgeId": "e4",
+              "exitIds": [
+                "e6"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "fork",
+          "head": "n11",
+          "operands": [
+            {
+              "id": "n11#0",
+              "entry": "n7",
+              "members": [
+                "n7"
+              ],
+              "exits": [
+                "n7"
+              ],
+              "entryEdgeId": "e8",
+              "exitIds": [
+                "e13"
+              ]
+            },
+            {
+              "id": "n11#1",
+              "entry": "n8",
+              "members": [
+                "n8"
+              ],
+              "exits": [
+                "n8"
+              ],
+              "entryEdgeId": "e9",
+              "exitIds": [
+                "e14"
+              ]
+            },
+            {
+              "id": "n11#2",
+              "entry": "n9",
+              "members": [
+                "n9",
+                "n10"
+              ],
+              "exits": [],
+              "entryEdgeId": "e10",
+              "exitIds": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

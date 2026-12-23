@@ -1,0 +1,127 @@
+import { contextIdentity } from './semanticDocument';
+import type { ActivityEditorInput, ActivityProjectionEngine, ActivityLayoutMode } from './semanticIntegration';
+
+interface BranchGroup {
+  kind: 'alt' | 'par' | 'fork';
+  head: string;
+  tail?: string;
+  operands: { id: string; entry: string | null; members: string[]; exits: string[] }[];
+}
+
+export interface BranchProjection {
+  path: 'branches';
+  source: string;
+  contextKey: string;
+  graph: ReturnType<typeof branchGraph>;
+}
+
+function text(value: unknown) {
+  if (value == null || value === '') return undefined;
+  if (typeof value !== 'string' || !value.trim()) throw Error('Invalid branch text.');
+  return value;
+}
+
+const byId = (a: {id: string}, b: {id: string}) => a.id.localeCompare(b.id);
+const kinds = new Set(['initial', 'action', 'connector', 'decision', 'merge', 'fork', 'join', 'flowFinal', 'activityFinal']);
+
+export function supportsBranches(input: ActivityEditorInput) {
+  return Array.isArray(input.branchGroups) && input.branchGroups.length > 0 &&
+    ![input.notes, input.regions].some(items => Array.isArray(items) && items.length) &&
+    !(Array.isArray(input.lanes) && input.lanes.some(lane => !lane.implicit)) &&
+    input.nodes.every(n => kinds.has(String(n.type)) && !(Array.isArray(n.pins) && n.pins.length)) &&
+    input.edges.every(e => e.kind === 'control');
+}
+
+// Extract identities and behavior, never editor coordinates or routing points.
+export function branchGraph(input: ActivityEditorInput, groups: BranchGroup[]) {
+  if (!supportsBranches({ ...input, branchGroups: groups })) throw Error('Unsupported branch structure.');
+  const edges = input.edges.map(e => {
+    if (typeof e.from !== 'string' || typeof e.to !== 'string' || e.sourcePin || e.targetPin) throw Error('Invalid control flow.');
+    return { id: e.id, from: e.from, to: e.to, guard: text(e.label), name: text(e.name), constraint: text(e.constraint) };
+  }).sort(byId);
+  const nodes = input.nodes.map(n => {
+    const kind = String(n.type);
+    if ((kind === 'flowFinal' || kind === 'activityFinal') && edges.some(e => e.from === n.id)) {
+      throw Error('A terminal path cannot continue.');
+    }
+    return { id: n.id, kind, label: n.label, interaction: n.interaction, joinSpec: text(n.joinSpec),
+      incoming: kind === 'join' ? edges.filter(e => e.to === n.id).map(e => e.id) : undefined };
+  }).sort(byId);
+  const branches = groups.map(group => {
+    const outgoing = edges.filter(e => e.from === group.head);
+    if (group.kind === 'alt' && outgoing.some(e => e.guard && !/^\[.+\]$/.test(e.guard))) {
+      throw Error('A guard must be a bracketed condition.');
+    }
+    if (outgoing.filter(e => e.guard?.slice(1, -1).trim().toLowerCase() === 'else').length > 1) throw Error('Duplicate else guard.');
+    const available = new Set(outgoing);
+    const operands = group.operands.map(({ id, entry, members, exits }) => {
+      const edge = [...available].find(e => entry ? e.to === entry : !group.operands.some(p => p.entry === e.to));
+      if (!edge) throw Error('Missing branch entry.');
+      available.delete(edge);
+      const exitIds = entry ? edges.filter(e => exits.includes(e.from) && !members.includes(e.to)).map(e => e.id) : [edge.id];
+      return { id, entry, members, exits, entryEdgeId: edge.id, exitIds };
+    });
+    if (available.size) throw Error('Unexpected branch entry.');
+    return { kind: group.kind, head: group.head, tail: group.tail, operands };
+  });
+  return { nodes, edges, branches };
+}
+
+type Graph = ReturnType<typeof branchGraph>;
+
+// Only allow changes to text, or a permutation of existing targets within a decision.
+// Compare against a known graph so a saved file cannot invent a continuation.
+export function validateBranchChange(base: Graph, next: Graph) {
+  const expected = structuredClone(base);
+  for (const node of expected.nodes) {
+    if (node.kind === 'join') node.joinSpec = next.nodes.find(n => n.id === node.id)?.joinSpec;
+  }
+  for (const edge of expected.edges) {
+    const changed = next.edges.find(e => e.id === edge.id);
+    if (!changed) throw Error('Missing control flow.');
+    edge.name = changed.name;
+    edge.constraint = changed.constraint;
+    edge.guard = changed.guard;
+    if (edge.from !== changed.from || edge.to === changed.to) continue;
+    const group = expected.branches.find(g => g.head === edge.from && g.kind === 'alt');
+    if (!group?.operands.some(o => o.entry === edge.to) || !group.operands.some(o => o.entry === changed.to)) {
+      throw Error('Only decision targets within the same choice can be exchanged.');
+    }
+    edge.to = changed.to;
+  }
+  for (const group of expected.branches) {
+    for (const operand of group.operands) {
+      if (!operand.entry) continue;
+      const entry = expected.edges.find(e => e.from === group.head && e.to === operand.entry);
+      if (!entry) throw Error('A branch cannot lose its entry.');
+      operand.entryEdgeId = entry.id;
+    }
+  }
+  if (contextIdentity(expected) !== contextIdentity(next)) throw Error('Invalid branch topology or terminal flow.');
+}
+
+export function editBranches(projection: BranchProjection, drawing: ActivityEditorInput): BranchProjection {
+  const graph = branchGraph(drawing, projection.graph.branches);
+  validateBranchChange(projection.graph, graph);
+  return { ...projection, graph };
+}
+
+export function freshBranches(projection: BranchProjection, layout: ActivityLayoutMode, engine: ActivityProjectionEngine) {
+  const input = engine.fromProcessAlgebra(projection.source, JSON.parse(projection.contextKey), layout);
+  const base = branchGraph(input, input.branchGroups as BranchGroup[]);
+  validateBranchChange(base, projection.graph);
+  for (const n of input.nodes) {
+    if (n.type === 'join') n.joinSpec = projection.graph.nodes.find(node => node.id === n.id)?.joinSpec;
+  }
+  // Follow the route to the desired target. The edge ID and guard travel together.
+  const fields = projection.graph.edges;
+  for (const e of input.edges) {
+    const original = base.edges.find(item => item.id === e.id)!;
+    const group = base.branches.find(g => g.head === original.from && g.kind === 'alt');
+    const updated = group?.operands.some(o => o.entry === original.to)
+      ? fields.find(item => item.from === original.from && item.to === original.to)!
+      : fields.find(item => item.id === original.id)!;
+    Object.assign(e, { id: updated.id, name: updated.name, label: updated.guard, constraint: updated.constraint });
+  }
+  return input;
+}

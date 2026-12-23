@@ -1,6 +1,8 @@
+import { freshData, type DataProjection } from './semanticData';
+import { freshBranches, type BranchProjection } from './semanticBranches';
 import { readActivitySemantics, writeActivitySemantics } from './semanticDocument';
-import { contextIdentity, drawSemanticActivity, verifyActivityPreview,
-  type ActivityEditorInput, type ActivityLayoutMode, type ActivityProjection, type ActivityProjectionEngine } from './semanticIntegration';
+import { contextIdentity, drawSemanticActivity, generateActivityProjection, verifyActivityPreview,
+  type HandlerProjection, type ActivityEditorInput, type ActivityLayoutMode, type ActivityProjection, type ActivityProjectionEngine } from './semanticIntegration';
 
 type Semantic = Extract<ActivityProjection, { path: 'semantic' }>;
 type Fields = Record<string, unknown>;
@@ -37,6 +39,19 @@ function checkBindings(projection: Semantic) {
 
 /** The surrounding v2 layout owns coordinates. Never persist editor history or callbacks. */
 export function saveActivity(snapshot: ActivityEditorInput, projection: ActivityProjection | null) {
+  if (projection?.path === 'data') {
+    verifyActivityPreview(snapshot, projection);
+    return { ...snapshot, activityData: { version: 1, graph: structuredClone(projection.graph) } };
+  }
+  if (projection?.path === 'branches') {
+    verifyActivityPreview(snapshot, projection);
+    return { ...snapshot, activityBranches: { version: 1, graph: structuredClone(projection.graph) } };
+  }
+  if (projection?.path === 'handlers') {
+    verifyActivityPreview(snapshot, projection);
+    return { ...snapshot, activityHandlers: { version: 1, graph: structuredClone(projection.graph),
+      collapsed: [...projection.collapsed] } };
+  }
   if (projection?.path !== 'semantic') return snapshot;
   if (!projection.stale) verifyActivityPreview(snapshot, projection);
   checkBindings(projection);
@@ -65,7 +80,55 @@ export function readActivityPayload(data: unknown, source: unknown): Semantic {
   return projection;
 }
 
-export function restoreActivity(snapshot: ActivityEditorInput): Semantic | null {
+export function restoreActivity(snapshot: ActivityEditorInput, engine?: ActivityProjectionEngine): Semantic | HandlerProjection | BranchProjection | DataProjection | null {
+  if (Object.hasOwn(snapshot, 'activityData')) {
+    const data = snapshot.activityData, source = snapshot.meta?.source;
+    if (!record(data) || data.version !== 1 || !record(source) || typeof source.processAlgebra !== 'string' ||
+        !record(source.context) || snapshot.activityBranches || snapshot.activityHandlers || snapshot.activitySemantic)
+      throw Error('Invalid Activity data document');
+    const projection: DataProjection = { path: 'data', source: source.processAlgebra,
+      contextKey: contextIdentity(source.context), graph: structuredClone(data.graph) as DataProjection['graph'] };
+    verifyActivityPreview(snapshot, projection);
+    return projection;
+  }
+  if (Object.hasOwn(snapshot, 'activityBranches')) {
+    const data = snapshot.activityBranches;
+    const origin = snapshot.meta?.source;
+    if (!engine || snapshot.format !== 'activity-diagram-layout' || snapshot.version !== 2 ||
+        Object.hasOwn(snapshot, 'activitySemantic') || Object.hasOwn(snapshot, 'activityHandlers') ||
+        !record(data) || data.version !== 1 || !record(data.graph) ||
+        !record(origin) || typeof origin.processAlgebra !== 'string' || !record(origin.context)) {
+      throw Error('Invalid branch document.');
+    }
+    const projection: BranchProjection = {
+      path: 'branches', source: origin.processAlgebra, contextKey: contextIdentity(origin.context),
+      graph: data.graph as BranchProjection['graph'],
+    };
+    verifyActivityPreview(snapshot, projection);
+    freshActivity(projection, 'smart', engine);
+    return projection;
+  }
+  if (Object.hasOwn(snapshot, 'activityHandlers')) {
+    const data = snapshot.activityHandlers;
+    const origin = snapshot.meta?.source;
+    if (!engine || snapshot.format !== 'activity-diagram-layout' || snapshot.version !== 2 ||
+        Object.hasOwn(snapshot, 'activitySemantic') || !record(data) || data.version !== 1 ||
+        !record(origin) || typeof origin.processAlgebra !== 'string' || !record(origin.context) ||
+        !record(origin.context.options) || !record(origin.context.options.regionConditions)) {
+      throw Error('Invalid handler layout or source.');
+    }
+    // Rebuild from the source, even when the stored drawing and records agree with each other.
+    const { projection } = generateActivityProjection({
+      name: 'Handlers', source: origin.processAlgebra, context: origin.context,
+    }, 'smart', engine);
+    if (projection.path !== 'handlers' || !Array.isArray(data.collapsed) ||
+        contextIdentity(data.graph) !== contextIdentity(projection.graph)) {
+      throw Error('Invalid handler bindings.');
+    }
+    projection.collapsed = [...data.collapsed];
+    verifyActivityPreview(snapshot, projection);
+    return projection;
+  }
   if (!Object.hasOwn(snapshot, 'activitySemantic')) return null;
   if (snapshot.format !== 'activity-diagram-layout' || snapshot.version !== 2 ||
       !Array.isArray(snapshot.nodes) || !Array.isArray(snapshot.edges)) {
@@ -73,7 +136,9 @@ export function restoreActivity(snapshot: ActivityEditorInput): Semantic | null 
   }
   const projection = readActivityPayload(snapshot.activitySemantic, snapshot.meta?.source);
   if (!projection.stale) {
-    if ([snapshot.notes, snapshot.regions].some(items => Array.isArray(items) && items.length) ||
+    // verifyActivityPreview checks each interruptible region and its exit against the semantic document.
+    if ((Array.isArray(snapshot.notes) && snapshot.notes.length) ||
+        (snapshot.regions !== undefined && !Array.isArray(snapshot.regions)) ||
         (Array.isArray(snapshot.lanes) && snapshot.lanes.some(lane => !lane.implicit))) {
       throw Error('Unsupported annotations, regions or partitions on a synchronized Activity.');
     }
@@ -83,6 +148,17 @@ export function restoreActivity(snapshot: ActivityEditorInput): Semantic | null 
 }
 
 export function freshActivity(projection: ActivityProjection | null, layout: ActivityLayoutMode, engine: ActivityProjectionEngine) {
+  if (projection?.path === 'data') return freshData(projection, layout);
+  if (projection?.path === 'branches') {
+    const input = freshBranches(projection, layout, engine);
+    verifyActivityPreview(input, projection);
+    return input;
+  }
+  if (projection?.path === 'handlers') {
+    const input = engine.fromProcessAlgebra(projection.source, JSON.parse(projection.contextKey), layout);
+    verifyActivityPreview(input, projection);
+    return input;
+  }
   if (projection?.path !== 'semantic' || projection.stale) throw Error('請先開啟已同步的語意活動圖。');
   const input = drawSemanticActivity(projection.document, projection.source, JSON.parse(projection.contextKey), layout, engine);
   verifyActivityPreview(input, projection);

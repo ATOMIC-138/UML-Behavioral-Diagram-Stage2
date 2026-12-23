@@ -1,8 +1,10 @@
+import { expandBody, bindData, dataGraph, freshData, type DataProjection } from './semanticData';
+import { branchGraph, supportsBranches, freshBranches, type BranchProjection } from './semanticBranches';
 import { readDefinition } from '../shared/interaction/adapters';
 import { formatProcessDiagnostic, type ProcessCheck } from '../conversion/processCompatibility';
 import { checkProcessDocument, diagramCheckOptions } from '../conversion/processDocument';
 import type { ProcessNode } from '../conversion/processLanguage';
-import { ActivitySemanticError, validateActivitySemantics, type ActivityPin, type ActivitySemanticDocument } from './semanticDocument';
+import { contextIdentity, ActivitySemanticError, validateActivitySemantics, type ActivityPin, type ActivitySemanticDocument } from './semanticDocument';
 import { applyActivityTransaction, type ActivityEdit } from './semanticEditing';
 import { materializeActivitySemantics, reconcileActivitySemantics, type ProvisionalActivityUsage } from './semanticImport';
 import { projectActivitySemantics, type ActivityPadInput } from './semanticProjection';
@@ -33,7 +35,36 @@ export interface ActivityProjectionEngine {
   fromProcessAlgebra(source: string, context: RecordData, layout: ActivityLayoutMode): ActivityEditorInput;
 }
 
+// Handler records are derived from the PA and explicit condition/type overrides.
+// Keep layout, routing and collapse state out of the behavioral comparison.
+export function handlerGraph(input: ActivityEditorInput) {
+  const regions = input.regions;
+  if (Array.isArray(input.notes) && input.notes.length) throw Error('Handler views do not support notes.');
+  if (!Array.isArray(regions)) throw Error('Missing handler regions.');
+  const pins = (value: unknown) => Array.isArray(value)
+    ? value.map(({ id, role, dir, type, name }) => ({ id, role, dir, type, name })) : [];
+  return {
+    nodes: input.nodes.map(({ id, type, interaction, label, pins: ports }) =>
+      ({ id, type, interaction, label, pins: pins(ports) })),
+    regions: regions.map(({ id, kind, label, members, pins: ports }) =>
+      ({ id, kind, label, members, pins: pins(ports) })),
+    edges: input.edges.map(({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, interruptRegionId }) =>
+      ({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, interruptRegionId })),
+  };
+}
+
+export type HandlerProjection = {
+  path: 'handlers';
+  source: string;
+  contextKey: string;
+  graph: ReturnType<typeof handlerGraph>;
+  collapsed: string[];
+};
+
 export type ActivityProjection =
+  | DataProjection
+  | BranchProjection
+  | HandlerProjection
   | { path: 'legacy'; reason: string }
   | {
     path: 'semantic';
@@ -56,12 +87,7 @@ function isRecord(value: unknown): value is RecordData {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** Compare JSON objects by key while retaining the order of every array. */
-export function contextIdentity(context: unknown) {
-  return JSON.stringify(context, (_key, value: unknown) => isRecord(value)
-    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
-    : value);
-}
+export { contextIdentity } from './semanticDocument';
 
 const checkFields = new Set(['definitions', 'sourceMap', 'inlineInteractions', 'structureLibrary']);
 const nativeFields = new Set(['interactions', 'objectFlows', 'notes', 'options']);
@@ -106,7 +132,14 @@ function inspectContext(value: unknown) {
     if (key === 'objectFlows' && data.every(isNamedPinFlow)) directFlows = data;
     else if (data.length) legacyReason ??= `Context contains ${key}.`;
   }
-  if (context.options != null && (!isRecord(context.options) || Object.keys(context.options).length)) {
+  const opts = context.options;
+  if (isRecord(opts) && opts.dataBindings && Object.keys(opts).length === 1) {
+    legacyReason = 'Local Activity data bindings';
+  } else if (isRecord(opts) && isRecord(opts.regionConditions) && Object.keys(opts.regionConditions).length &&
+      Object.keys(opts).every(k => k === 'regionConditions' || k === 'exceptionTypes') &&
+      (opts.exceptionTypes === undefined || isRecord(opts.exceptionTypes))) {
+    legacyReason = 'Native region handlers';
+  } else if (opts != null && (!isRecord(opts) || Object.keys(opts).length)) {
     activityError('UNSUPPORTED_CONTEXT', '$.context.options', 'Activity generation cannot apply the supplied layout/behavior options.');
   }
   for (const [id, definition] of Object.entries(entries)) {
@@ -239,11 +272,55 @@ export function generateActivityProjection(
   if (legacyReason || !simple) {
     const named = /^\s*[A-Za-z_][A-Za-z_0-9]*[ \t]*=(?!=)/.test(source);
     if (named && legacyReason) activityError('UNSUPPORTED_CONTEXT', '$.context', `Named Activity compatibility cannot preserve this context. ${legacyReason}`);
+    const expansion = !named && checked.ast?.kind === 'region' && checked.ast.attributes?.length === 1 &&
+      checked.ast.attributes[0].text === 'expansion' ? checked.ast : undefined;
+    const body = expansion?.children[0];
+    const nativeSource = body ? source.slice(body.span.start.offset, body.span.end.offset) : source;
     const input = named && options.sharedNamedPreview
       ? options.sharedNamedPreview()
-      : engine.fromProcessAlgebra(source, context, layout);
+      : engine.fromProcessAlgebra(nativeSource, context, expansion ? 'smart' : layout);
     const ambiguous = input.importDiagnostics?.find(item => item.code === 'AMBIGUOUS_INTERACTION_OCCURRENCE');
     if (ambiguous) activityError('UNRESOLVED_IDENTITY', ambiguous.path, ambiguous.message);
+    if (isRecord(context.options) && context.options.regionConditions) {
+      if (named || !input.edges.some(e => isRecord(e.handler) && e.handler.kind === 'region')) {
+        throw Error('Expected a region condition on a native interrupt handler.');
+      }
+      const projection: HandlerProjection = {
+        path: 'handlers', source, contextKey, graph: structuredClone(handlerGraph(input)), collapsed: [],
+      };
+      verifyActivityPreview(input, projection);
+      return { input, projection };
+    }
+    const overlay = isRecord(context.options) && context.options.dataBindings;
+    if (expansion) {
+      const ref = body?.kind === 'ref' && body.reference?.text;
+      if (ref) {
+        const call = input.nodes.find(n => n.type === 'call');
+        if (!call || !checked.compatible) throw Error('Missing expansion process definition');
+        call.ref = ref;
+        call.pins = contextPins.get(ref)?.map(({direction, ...pin}, index) =>
+          ({ ...pin, id: call.id + '.parameter.' + index, dir: direction }));
+      }
+      expandBody(input, expansion);
+    }
+    const basicData = input.nodes.some(n => n.type === 'centralBuffer') &&
+      !input.nodes.some(n => ['decision','merge','join','fork'].includes(String(n.type))) &&
+      !(Array.isArray(input.lanes) && input.lanes.some(lane => !lane.implicit));
+    if (!named && (expansion || overlay || basicData) &&
+        (expansion || !(input.regions as unknown[])?.length) && input.edges.every(e => ['control', 'object'].includes(String(e.kind)))) {
+      if (overlay) bindData(input, overlay);
+      const projection: DataProjection = previous?.path === 'data' && previous.source === source &&
+        previous.contextKey === contextKey ? previous : { path: 'data', source, contextKey, graph: dataGraph(input) };
+      return { input: freshData(projection, layout), projection };
+    }
+    if (expansion || overlay) throw Error('Unsupported combined Activity data scope');
+    if (!named && supportsBranches(input)) {
+      if (previous?.path === 'branches' && previous.source === source && previous.contextKey === contextKey) {
+        return { input: freshBranches(previous, layout, engine), projection: previous };
+      }
+      const graph = branchGraph(input, input.branchGroups as Parameters<typeof branchGraph>[1]);
+      return { input, projection: { path: 'branches', source, contextKey, graph } };
+    }
     return {
       input, projection: { path: 'legacy', reason: legacyReason ?? (checked.ast
         ? `Accepted Activity constructs require compatibility.` : 'Source uses the native Activity syntax path.') },
@@ -317,8 +394,40 @@ export function generateActivityProjection(
 /** The preview handoff is separate from normal file/project import. */
 export function verifyActivityPreview(input: ActivityEditorInput, projection: ActivityProjection) {
   if (projection.path === 'legacy') return;
+  if (projection.path === 'data') {
+    const source = input.meta?.source;
+    if (!isRecord(source) || source.processAlgebra !== projection.source ||
+        contextIdentity(source.context) !== projection.contextKey ||
+        contextIdentity(dataGraph(input)) !== contextIdentity(projection.graph)) {
+      throw Error('Data bindings do not match the diagram.');
+    }
+    return;
+  }
+  if (projection.path === 'branches') {
+    const source = input.meta?.source;
+    if (!isRecord(source) || source.processAlgebra !== projection.source ||
+        contextIdentity(source.context) !== projection.contextKey ||
+        contextIdentity(branchGraph(input, projection.graph.branches)) !== contextIdentity(projection.graph)) {
+      throw Error('Branch structure or source does not match the diagram.');
+    }
+    return;
+  }
+  if (projection.path === 'handlers') {
+    const source = input.meta?.source;
+    const graph = handlerGraph(input);
+    if (!isRecord(source) || source.processAlgebra !== projection.source ||
+        contextIdentity(source.context) !== projection.contextKey ||
+        contextIdentity(graph) !== contextIdentity(projection.graph) ||
+        !Array.isArray(projection.collapsed) || new Set(projection.collapsed).size !== projection.collapsed.length ||
+        projection.collapsed.some(id => !graph.regions.some(region => region.id === id))) {
+      throw Error('Handler scope, pin or source does not match the diagram.');
+    }
+    return;
+  }
   validateActivitySemantics(projection.document);
-  const { nodes, edges } = projection.document;
+  const { nodes, edges, interruptibleRegions = [], interruptBindings = [] } = projection.document;
+  const exits = new Map(interruptBindings.map(binding => [binding.exitEdgeId, binding.regionId]));
+  const regions = Array.isArray(input.regions) ? input.regions : [];
   const source = input.meta?.source;
   const indexedNodes = new Map(input.nodes.map(node => [node.id, node]));
   const indexedEdges = new Map(input.edges.map(edge => [edge.id, edge]));
@@ -326,6 +435,15 @@ export function verifyActivityPreview(input: ActivityEditorInput, projection: Ac
   const conditions = new Map(projection.document.conditions.map(condition => [condition.id, condition.expression]));
   if (projection.path !== 'semantic' || projection.stale || !isRecord(source) || source.processAlgebra !== projection.source ||
     contextIdentity(source.context) !== projection.contextKey ||
+    regions.length !== interruptibleRegions.length ||
+    interruptibleRegions.some(region => {
+      const drawn = regions.find(item => item?.id === region.id);
+      const members = new Set(drawn && Array.isArray(drawn.members) ? drawn.members : []);
+      return drawn?.kind !== 'interruptible' ||
+        (drawn.pins !== undefined && (!Array.isArray(drawn.pins) || drawn.pins.length > 0)) ||
+        members.size !== region.memberNodeIds.length ||
+        drawn.members.length !== members.size || region.memberNodeIds.some(id => !members.has(id));
+    }) ||
     nodes.length !== input.nodes.length || edges.length !== input.edges.length ||
     nodes.some(node => {
       const drawing = indexedNodes.get(node.id);
@@ -350,7 +468,10 @@ export function verifyActivityPreview(input: ActivityEditorInput, projection: Ac
     }) ||
     edges.some(edge => {
       const drawing = indexedEdges.get(edge.id);
-      if (!drawing || drawing.from !== edge.source.nodeId || drawing.to !== edge.target.nodeId || drawing.kind !== edge.kind) return true;
+      const interruptRegionId = exits.get(edge.id);
+      if (!drawing || drawing.from !== edge.source.nodeId || drawing.to !== edge.target.nodeId ||
+        drawing.kind !== (interruptRegionId ? 'interrupt' : edge.kind) ||
+        drawing.interruptRegionId !== interruptRegionId) return true;
       if ((edge.name !== undefined && drawing.name !== edge.name) ||
         (edge.constraint !== undefined && drawing.constraint !== edge.constraint)) return true;
       if (edge.kind === 'object') return drawing.sourcePin !== edge.source.pinId || drawing.targetPin !== edge.target.pinId;

@@ -88,6 +88,9 @@
     constructor(context) {
       this.ctx = normalizeContext(context);
       this.model = AD.model.emptyModel();
+      this.regionConditions = this.ctx.options.regionConditions;
+      this.usedConditions = new Set();
+      this.usedTypes = new Set();
       this.counters = { n: 0, e: 0, r: 0, p: 0, q: 0 };
       this.nodeById = new Map();
       this.byInteraction = new Map();
@@ -407,6 +410,14 @@
           exits = [{ ref: tail.id }];
         }
       }
+      // Capture membership while the PA operands are still separate, before layout.
+      (this.model.branchGroups ||= []).push({
+        kind: ast.type, head: head.id, tail: tail?.id,
+        operands: parts.map((part, index) => ({
+          id: head.id + '#' + index, entry: part.entry, members: [...part.nodes],
+          exits: part.exits.map(exit => exit.ref),
+        })),
+      });
       return {
         tree: { t: 'branch', head: head.id, tail: tail && tail.id, branches: trees },
         entry: head.id, exits, pending: explicitFork && exits.length > 1, nodes, regions
@@ -414,6 +425,7 @@
     }
 
     loop(ast, scope) {
+      this.model.hasLoop = true;
       const body = this.build(ast.body, scope);
       if (body.empty) fail('A loop body must contain at least one action.');
       if (!body.exits.length) fail('The loop body always terminates, so it can never repeat. End the body with C.');
@@ -523,14 +535,31 @@
       const regions = [...body.regions];
       let exits = [...body.exits];
       const accepts = [];
+      const wide = [];
       for (const h of at.handlers) {
+        if (interrupt && this.regionConditions && Object.hasOwn(this.regionConditions, h.event)) {
+          const conditionId = this.regionConditions[h.event];
+          if (this.usedConditions.has(h.event)) fail('Ambiguous region trigger: ' + h.event);
+          if (typeof conditionId !== 'string' || !conditionId.trim()) fail('Missing region condition ID');
+          this.usedConditions.add(h.event);
+          const handler = this.build(h.body, scope);
+          if (handler.empty || handler.pending) fail('A region condition needs a complete handler');
+          nodes.push(...handler.nodes);
+          regions.push(...handler.regions);
+          exits.push(...handler.exits);
+          wide.push({ event: h.event, conditionId, target: handler.entry });
+          triggers.push({ handler: handler.tree });
+          continue;
+        }
         const accept = this.interaction(h.event, scope, 'accept');
         accepts.push(accept.id);
         const handler = this.build(h.body, scope);
         if (handler.pending) fail(`A fork(...) in the ${at.kind} handler must be joined`);
         if (handler.empty) exits.push({ ref: accept.id, kind: interrupt ? 'interrupt' : 'control' });
         else {
-          this.addEdge(accept.id, handler.entry, { kind: interrupt ? 'interrupt' : 'control' });
+          const edge = this.addEdge(accept.id, handler.entry, { kind: interrupt ? 'interrupt' : 'control' });
+          if (this.regionConditions) edge.handler = { kind: at.kind, event: h.event,
+            protectedNodes: [...body.nodes], protectedRegions: [...body.regions] };
           exits.push(...handler.exits);
           nodes.push(...handler.nodes);
           regions.push(...handler.regions);
@@ -541,6 +570,11 @@
       let region = null;
       if (interrupt) {
         region = this.addRegion('interruptible', '', [...body.nodes, ...accepts], [...body.regions]);
+        for (const { event, conditionId, target } of wide) {
+          const edge = this.addEdge(region.id, target, { kind: 'interrupt' });
+          edge.handler = { kind: 'region', event, conditionId };
+          edge.interruptRegionId = region.id;
+        }
         regions.push(region.id);
       }
       let tail = null;
@@ -596,7 +630,15 @@
           target = r.id;
           tree = { t: 'region', region: r.id, body: f.tree };
         }
-        this.addEdge(protectedRef, target, { kind: 'exception', label: h.event, targetPin: pin.id });
+        const edge = this.addEdge(protectedRef, target, { kind: 'exception', label: h.event, targetPin: pin.id });
+        if (this.regionConditions) {
+          const types = this.ctx.options.exceptionTypes || {};
+          const type = Object.hasOwn(types, edge.id) ? types[edge.id] : h.event;
+          if (typeof type !== 'string' || !type.trim()) fail('Missing exception type');
+          this.usedTypes.add(edge.id);
+          edge.handler = { kind: 'catch', event: h.event };
+          edge.label = pin.type = type;
+        }
         handlers.push({ tree, target, continues: f.exits.length > 0 });
       }
       // The protected node completes normally if its body continues, or if a handler finishes
@@ -623,6 +665,14 @@
         // says it must not be drawn as a final node, so the open flow ends in a labelled
         // UML connector instead of an Activity Final.
         whole = this.seq(whole, this.single(this.addNode('connector', 'C', { continuation: true }, null)));
+      }
+      if (this.regionConditions) {
+        for (const event of Object.keys(this.regionConditions)) {
+          if (!this.usedConditions.has(event)) fail('Unknown interrupt event: ' + event);
+        }
+        for (const id of Object.keys(this.ctx.options.exceptionTypes || {})) {
+          if (!this.usedTypes.has(id)) fail('Unknown exception edge: ' + id);
+        }
       }
       this.model.layoutTree = whole.tree;
       this.resolveInlineObjectFlows();

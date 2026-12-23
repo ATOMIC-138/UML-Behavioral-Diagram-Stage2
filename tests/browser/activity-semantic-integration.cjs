@@ -28,7 +28,7 @@ chrome.stdio[4].on('data', chunk => {
   }
 });
 chrome.on('error', error => { console.error(error); process.exit(1); });
-const timeout = setTimeout(() => { chrome.kill(); console.error('CDP verification timed out'); process.exit(124); }, 180000);
+const timeout = setTimeout(() => { chrome.kill(); console.error('CDP verification timed out'); process.exit(124); }, 300000);
 const command = (method, params = {}, sessionId = session) => new Promise((resolve, reject) => {
   const id = ++nextId;
   pending.set(id, { resolve, reject });
@@ -315,6 +315,8 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   assert.equal((await state()).nodes.length, 30);
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS Shared Inspector semantic preview, opener unchanged, zero runtime exceptions');
+
+  const interruptFile = await require('./activity-scenario-a.cjs')({ generate, state, click, scope, selectNode, exportData, evaluate, valueOf, undo, redo, download, setField, prop, selectEdge, moveEdgeRoute });
 
   // A. Occurrence and shared labels use the same existing Inspector and shared dialog.
   assert.equal(await generate('iCancel . iCancel . iCheck . C', 'smart'), null);
@@ -662,7 +664,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
 
   const upload = await require('./activity-semantic-persistence.cjs')({
     command, evaluate, attach, targetId, preview, artifacts, tab, tool, selectNode, selectEdge,
-    state, waitFor, exportData, download, prop, setField, click, undo, redo, choose, scope, existing, created,
+    state, waitFor, exportData, download, prop, setField, click, undo, redo, choose, scope, existing, created, interruptFile,
   });
   await evaluate(() => {
     const select = document.querySelector('.activity-workspace #sample-select');
@@ -690,7 +692,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   const examples = await evaluate(() => window.ActivityUML.examples().filter(item => !/^Invalid/.test(item.category)));
   assert.equal(examples.length, 30);
   for (const layout of ['smart', 'structured']) {
-    const routes = { semantic: 0, legacy: 0 };
+    const routes = { semantic: 0, branches: 0, data: 0, legacy: 0 };
     for (const [i, sample] of examples.entries()) {
       const key = layout + '-' + (i + 1);
       assert.equal(await generate(sample.pa, layout, sample.context), null, key + ' ' + sample.name);
@@ -713,10 +715,22 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
         await tool('fresh-projection');
         assert.match(await toastText(), /已從語意模型/);
         assert.deepEqual((await exportData(key + '-rebuilt')).activitySemantic, data.activitySemantic);
+      } else if (current.projectionPath === 'branches') {
+        assert.ok(data.activityBranches.graph.branches.length);
+        await evaluate(mode => { document.querySelector('#fresh-layout').value = mode; }, layout);
+        await tool('fresh-projection');
+        assert.ok((await toastText()).endsWith(' ' + layout));
+        assert.deepEqual((await exportData(key + '-rebuilt')).activityBranches, data.activityBranches);
+      } else if (current.projectionPath === 'data') {
+        assert.ok(data.activityData.graph.nodes.some(n => n.type === 'centralBuffer'));
+        await evaluate(mode => { document.querySelector('#fresh-layout').value = mode; }, layout);
+        await tool('fresh-projection');
+        assert.ok((await toastText()).endsWith(' ' + layout));
+        assert.deepEqual((await exportData(key + '-rebuilt')).activityData, data.activityData);
       } else assert.equal(data.activitySemantic, undefined);
       console.log('LAYOUT', key, current.projectionPath, sample.name);
     }
-    assert.deepEqual(routes, { semantic: 3, legacy: 27 });
+    assert.deepEqual(routes, { semantic: 3, branches: 8, data: 1, legacy: 18 });
   }
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS 60 Chrome layouts with JSON and SVG downloads');

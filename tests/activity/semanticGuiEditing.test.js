@@ -253,7 +253,7 @@ describe('Production Activity Inspector adapter', () => {
     expect(edit(current, { type: 'guard', edgeId, value: 'pending' }).doc.nodes.find(item => item.id === node.id).x).toBe(node.x);
     expect(() => edit({ ...current, projection: { ...current.projection, stale: true } },
       { type: 'guard', edgeId, value: 'pending' })).toThrow(expect.objectContaining({ code: 'STALE_ACTIVITY' }));
-    const legacy = generate('(iStart . C) alt (iWork . C)');
+    const legacy = generate('(loop[retry]: iStart . C) >> iWork . C');
     expect(legacy.projection.path).toBe('legacy');
     expect(() => edit(legacy, { type: 'occurrence-label', nodeId: action(legacy, 'iWork').id, value: 'Legacy' }))
       .toThrow(expect.objectContaining({ code: 'STALE_ACTIVITY' }));

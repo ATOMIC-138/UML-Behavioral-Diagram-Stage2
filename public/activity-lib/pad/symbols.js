@@ -331,6 +331,14 @@
   }
 
   function drawNode(node) {
+    if (node.boundary) {
+      const { dir, collection, elementType, regionId } = node.boundary;
+      const cells = [0, 1, 2, 3].map(i =>
+        `<rect ${attrs({ x: node.x - 28 + i * 14, y: node.y - 7, width: 14, height: 14, ...outline })}/>`).join('');
+      return `<g ${attrs({ 'data-id': node.id, 'data-kind': 'expansionNode', 'data-owner': regionId, 'data-dir': dir })}>` +
+        cells + text(node.x + 36, node.y + (dir === 'in' ? 16 : -16), collection + ' : ' + elementType,
+          { size: STYLE.pinLabelSize, anchor: 'start', halo: true }) + '</g>';
+    }
     const def = get(node.kind);
     return `<g ${attrs({ 'data-id': node.id, 'data-kind': node.kind })}>${def.draw(node)}${drawPins(node)}</g>`;
   }

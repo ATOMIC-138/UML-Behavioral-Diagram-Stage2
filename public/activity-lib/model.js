@@ -27,7 +27,7 @@
     if (k === 'exceptionhandler') return 'exception';
     return null;
   }
-  const REGION_KINDS = ['interruptible', 'structured'];
+  const REGION_KINDS = ['interruptible', 'structured', 'expansion'];
   const HEADER_H = AL.DEFAULTS.laneHeaderHeight;
   const MIN_LANE_W = 100;
 
@@ -119,7 +119,7 @@
       const o = Object.assign({}, r, { id });
       o.kind = REGION_KINDS.includes(r.kind) ? r.kind : (r.type === 'structured' ? 'structured' : 'interruptible');
       o.members = (r.members || []).concat(r.children || []).map(String);
-      delete o.children; delete o.type;
+      delete o.children; delete o.type; delete o.collapsedBox;
       for (const k of ['x', 'y', 'w', 'h', 'width', 'height']) delete o[k];
       if (Array.isArray(o.pins) && UML) o.pins = o.pins.map(UML.cleanPin); else delete o.pins;
       regions.push(o);
@@ -244,6 +244,10 @@
     for (const n of doc.nodes) if (Number.isFinite(n.x)) maxX = Math.max(maxX, UML.extentBox(n).x + UML.extentBox(n).width);
     for (const e of doc.edges) for (const p of e.waypoints || []) maxX = Math.max(maxX, p.x);
     for (const q of doc.notes || []) if (Number.isFinite(q.x)) maxX = Math.max(maxX, q.x + q.width);
+    for (const region of doc.regions || []) if (region.kind === 'expansion') {
+      const box = UML.regionBox(doc, region);
+      if (box) maxX = Math.max(maxX, box.x + box.width);
+    }
     return maxX;
   }
   /** Node, or region used as an edge endpoint (structured node). */
@@ -281,7 +285,45 @@
     const [sp, tp] = edgePorts(doc, edge, s, t);
     return AL.edgePolyline(Object.assign({}, edge, { sourcePort: sp, targetPort: tp }), s, t);
   }
-  /** PrettyAD Diagram Model of the document (what the canvas and the export draw). */
+  // Remap only the display copy. The saved graph retains all members and pin endpoints.
+  function handlerView(doc, collapsed) {
+    if (!collapsed?.length) return doc;
+    const view = clone(doc);
+    const hidden = new Map();
+    const hide = (region, owner) => {
+      for (const id of region.members) {
+        if (hidden.has(id)) continue;
+        hidden.set(id, owner);
+        const child = regionById(doc, id);
+        if (child) hide(child, owner);
+      }
+    };
+    // A folded ancestor wins over any folded descendants.
+    const folded = view.regions.filter(r => collapsed.includes(r.id));
+    for (const region of folded) {
+      if (view.regions.some(parent => parent.id !== region.id && collapsed.includes(parent.id) &&
+        parent.members.includes(region.id))) continue;
+      const box = UML.regionBox(doc, region);
+      if (!box) continue;
+      hide(region, region.id);
+      region.collapsedBox = { ...box, height: Math.min(54, box.height) };
+      region.label = '▸ ' + (region.label || region.id);
+      region.members = [];
+    }
+    view.nodes = view.nodes.filter(n => !hidden.has(n.id));
+    view.regions = view.regions.filter(r => !hidden.has(r.id));
+    for (const r of view.regions) r.members = r.members.filter(id => !hidden.has(id));
+    view.edges = view.edges.filter(edge => {
+      const from = hidden.get(edge.from), to = hidden.get(edge.to);
+      if ((from || to) && (from || edge.from) === (to || edge.to)) return false;
+      if (from) { edge.from = from; delete edge.sourcePin; }
+      if (to) { edge.to = to; delete edge.targetPin; }
+      if (from || to || regionById(view, edge.from) || regionById(view, edge.to)) resetEdge(view, edge);
+      return true;
+    });
+    return view;
+  }
+
   function toDrawing(doc, opts) {
     syncLanes(doc);
     return UML.toPadModel(doc, e => edgePoints(doc, e), opts);
@@ -294,9 +336,66 @@
    *  - Partially positioned               -> only the missing nodes are placed
    *  - Pure logical data                  -> smart initial layout
    */
+  // Boundary boxes are derived from the current body, never independent layout anchors.
+  function attachBoundaries(doc) {
+    for (const n of doc.nodes) {
+      if (!n.boundary) continue;
+      const owner = regionById(doc, n.boundary.regionId);
+      const box = owner && UML.regionBox(doc, owner);
+      if (!box) continue;
+      const x = box.x + box.width / 2 - 28;
+      const y = box.y + (n.boundary.dir === 'in' ? 0 : box.height) - 7;
+      if (n.x === x && n.y === y && n.width === 56 && n.height === 14) continue;
+      Object.assign(n, { x, y, width: 56, height: 14 });
+      for (const e of doc.edges) if (e.from === n.id || e.to === n.id) resetEdge(doc, e);
+    }
+  }
+
+  // Reserve the left side for control markers. Collection traffic uses top and bottom.
+  function placeExpansionControls(doc) {
+    for (const r of doc.regions.filter(r => r.kind === 'expansion')) {
+      const box = UML.regionBox(doc, r);
+      if (!box) continue;
+      const shift = Math.max(0, 96 - box.x);
+      if (shift && isImplicit(doc)) {
+        for (const n of doc.nodes) n.x += shift;
+        box.x += shift;
+      }
+      for (const edge of doc.edges.filter(e => e.kind === 'control')) {
+        const start = nodeById(doc, edge.from), end = nodeById(doc, edge.to);
+        if (start?.type === 'initial' && r.members.includes(edge.to)) {
+          start.x = box.x - 64;
+          start.y = end.y - 38;
+        }
+        if (end && ['connector', 'activityFinal', 'flowFinal'].includes(end.type) && r.members.includes(edge.from)) {
+          end.x = box.x - 64;
+          end.y = start.y + start.height + 26;
+        }
+      }
+    }
+  }
+
   function prepare(input, layoutOptions, restoreEmpty = false) {
     const { doc, warnings } = normalize(input);
     let mode;
+    if (!hasLayout(doc) && doc.meta.dataLayout === 'structured' && isImplicit(doc) && doc.nodes.length) {
+      // Use PrettyAD rank placement for edited graphs without a parser layout tree.
+      const placed = UML.PrettyAD.layoutDiagram({
+        version: 1,
+        nodes: doc.nodes.map(n => ({ ...n, kind: n.type, type: n.objectType, x: undefined, y: undefined })),
+        edges: doc.edges.map(e => ({ id: e.id, kind: e.kind, source: e.from, target: e.to })),
+      });
+      for (const point of placed.nodes) {
+        const n = nodeById(doc, point.id);
+        Object.assign(n, AL.nodeSize(n, true));
+        n.x = point.x + 170 - n.width / 2;
+        n.y = point.y + HEADER_H - n.height / 2;
+      }
+      placeExpansionControls(doc);
+      attachBoundaries(doc);
+      for (const edge of doc.edges) resetEdge(doc, edge);
+      placeNotes(doc, true);
+    }
     if (hasLayout(doc) || (restoreEmpty && doc.nodes.length === 0)) {
       mode = 'restored';
       doc.nodes.forEach(n => {
@@ -317,6 +416,7 @@
       mode = 'auto';
       smartLayout(doc, layoutOptions);
     }
+    attachBoundaries(doc);
     if (mode === 'restored') doc.meta.layoutState = doc.meta.layoutState || 'restored';
     if (doc.meta.importWarnings) { warnings.push(...doc.meta.importWarnings); delete doc.meta.importWarnings; }
     return { doc, mode, warnings };
@@ -349,6 +449,17 @@
       if (from && to) edges.push(Object.assign({}, e, { from, to }));
     }
     const opts = Object.assign({}, layoutOptions, { nodeMargin: n => UML.layoutMargin(n, regionsOf(doc, n.id).length) });
+    if (doc.meta.dataLayout) {
+      const margin = opts.nodeMargin;
+      opts.nodeMargin = n => {
+        const base = margin(n);
+        return n.boundary ? { x: 160, y: 0 } : regionsOf(doc, n.id).length ? { x: 150, y: 28 } : base;
+      };
+      if (doc.meta.dataLayout === 'structured') {
+        opts.layerGap = 74;
+        opts.laneOrder = 'keep';
+      }
+    }
     const laid = AL.layout({ lanes: sortedLanes(doc), nodes: doc.nodes, edges }, opts);
     const laidEdges = new Map(laid.edges.map(e => [e.id, e]));
     doc.lanes = laid.lanes;
@@ -357,6 +468,9 @@
     syncLanes(doc);
     for (const id of clearRegions(doc)) for (const e of doc.edges) if (e.from === id || e.to === id) special.add(e.id);
     for (const e of doc.edges) if (special.has(e.id)) resetEdge(doc, e);
+    placeExpansionControls(doc);
+    attachBoundaries(doc);
+    if (doc.regions.some(r => r.kind === 'expansion')) for (const edge of doc.edges) resetEdge(doc, edge);
     placeNotes(doc, true);
     doc.meta = Object.assign({}, doc.meta, { lastAutoLayout: laid.layout, layoutState: 'auto' });
     syncLanes(doc);
@@ -418,7 +532,7 @@
   }
 
   /** Applies the smart layout to an existing document (keeps ids and extra fields). */
-  function autoLayout(doc, layoutOptions) { return smartLayout(doc, layoutOptions); }
+  function autoLayout(doc, layoutOptions) { if (doc.meta.dataLayout) doc.meta.dataLayout = 'smart'; return smartLayout(doc, layoutOptions); }
 
   /** Puts notes without a position (or all notes, with `all`) next to what they annotate. */
   function placeNotes(doc, all) {
@@ -468,11 +582,28 @@
       opts.ports = [sp || a, tp || b];
       opts.selfLoop = false;
     }
+    if (edge.kind === 'control' && doc.meta.dataLayout) {
+      const body = id => doc.regions.some(r => r.kind === 'expansion' && r.members.includes(id));
+      if (s.type === 'initial' && body(t.id)) opts.ports = [{side:'bottom', ratio:0.5}, {side:'left', ratio:0.3}];
+      if (body(s.id) && ['connector','activityFinal','flowFinal'].includes(t.type))
+        opts.ports = [{side:'left', ratio:0.7}, {side:'top', ratio:0.5}];
+    }
+    if (doc.meta.dataLayout && t.type === 'centralBuffer' && edge.kind === 'object') {
+      const incoming = doc.edges.filter(e => e.kind === 'object' && e.to === t.id)
+        .sort((a, b) => nodeById(doc, a.from).x - nodeById(doc, b.from).x);
+      if (incoming.length > 1) {
+        const [start, end] = opts.ports || AL.choosePorts(s, t);
+        opts.ports = [start, { ...end, side: 'top', ratio: (incoming.indexOf(edge) + 1) / (incoming.length + 1) }];
+      }
+    }
     // members of a region that is an endpoint are inside it: not obstacles for this edge
     const inside = new Set();
     for (const id of [edge.from, edge.to]) if (regionById(doc, id)) for (const n of doc.nodes) if (regionsOf(doc, n.id).includes(id)) inside.add(n.id);
     const obstacles = inside.size ? obstaclesFor(doc).filter(n => !inside.has(n.id)) : obstaclesFor(doc);
-    const r = AL.routeEdge(s, t, obstacles, opts);
+    // Include other pins' labels in the routing obstacles for converging producer flows.
+    const shapes = doc.meta.dataLayout && t.type === 'centralBuffer'
+      ? obstacles.map(n => n === s || n === t ? n : UML.extentBox(n)) : obstacles;
+    const r = AL.routeEdge(s, t, shapes, opts);
     edge.sourcePort = r.sourcePort; edge.targetPort = r.targetPort; edge.waypoints = r.waypoints;
     return edge;
   }
@@ -869,7 +1000,7 @@
   function deleteNote(doc, id) { doc.notes = (doc.notes || []).filter(q => q.id !== id); }
 
   return {
-    FORMAT, VERSION, EDGE_KINDS, REGION_KINDS, normalize, isImplicit, shapeById, regionById, noteById, regionsOf, toDrawing,
+    attachBoundaries, FORMAT, VERSION, EDGE_KINDS, REGION_KINDS, normalize, isImplicit, shapeById, regionById, noteById, regionsOf, toDrawing, handlerView,
     smartLayout, placeNotes, setPins, addRegion, updateRegion, setNodeRegion, deleteRegion, removeNodes,
     addNote, moveNote, updateNote, deleteNote, contentRight, hasLayout, prepare, autoLayout, serialize, syncLanes, sortedLanes,
     contentHeight, laneById, nodeById, laneAtX, edgePoints, routeEdge, updateEdgesForNode,

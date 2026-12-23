@@ -15,8 +15,9 @@ export interface ActivityPadInput {
     pins?: { id: string; name: string; dir: 'in' | 'out'; type?: string }[];
     continuation?: boolean;
   }[];
+  regions?: { id: string; kind: 'interruptible'; members: string[] }[];
   edges: {
-    id: string; kind: 'control' | 'object'; source: string; target: string;
+    id: string; kind: 'control' | 'object' | 'interrupt'; interruptRegionId?: string; source: string; target: string;
     sourcePin?: string; targetPin?: string; guard?: string; flowStyle?: 'side';
   }[];
 }
@@ -33,10 +34,16 @@ export function projectActivitySemantics<Drawing extends BridgeOutput>(
   options?: ActivityValidationOptions,
 ): Drawing {
   validateActivitySemantics(document, options);
+  const exits = new Map(document.interruptBindings?.map(binding => [binding.exitEdgeId, binding.regionId]));
   const definitions = new Map(document.interactions.map(definition => [definition.id, definition]));
   const conditions = new Map(document.conditions.map(({ id, expression }) => [id, expression]));
   const model: ActivityPadInput = {
     version: 1,
+    ...(document.interruptibleRegions && {
+      regions: document.interruptibleRegions.map(region => ({
+        id: region.id, kind: 'interruptible' as const, members: [...region.memberNodeIds],
+      })),
+    }),
     nodes: document.nodes.map(node => {
       const { id, kind } = node;
       if (kind === 'connector') return { id, kind, label: 'C', continuation: true };
@@ -50,11 +57,13 @@ export function projectActivitySemantics<Drawing extends BridgeOutput>(
     }),
     edges: document.edges.map(edge => {
       const { id, kind, source, target } = edge;
+      const interruptRegionId = exits.get(id);
       const flow = { id, kind, source: source.nodeId, target: target.nodeId,
         ...(edge.name && { label: edge.name }), ...(edge.constraint && { constraint: edge.constraint }) };
       return kind === 'object'
         ? { ...flow, sourcePin: source.pinId, targetPin: target.pinId, flowStyle: 'side' }
-        : { ...flow, ...(edge.conditionId && { guard: `[${conditions.get(edge.conditionId)}]` }) };
+        : { ...flow, ...(interruptRegionId && { kind: 'interrupt' as const, interruptRegionId }),
+          ...(edge.conditionId && { guard: `[${conditions.get(edge.conditionId)}]` }) };
     }),
   };
   const drawing = fromPadModel(model);

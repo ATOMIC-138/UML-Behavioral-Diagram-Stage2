@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import { loadActivityLib } from './loadActivityLib';
+import { generateActivityProjection, verifyActivityPreview } from '../../src/activity/semanticIntegration';
+import { freshActivity, restoreActivity, saveActivity } from '../../src/activity/semanticPersistence';
+
+const uml = loadActivityLib('uml-bridge.js');
+const model = loadActivityLib('model.js');
+const source = '([interrupt[iCancel: iRecover . C]]: ([accept[iEvent: iHandle . C]]: ([catch["PaymentError": iRefund . C]]: iCheck . iPay . C)))';
+const context = { interactions: {}, options: { regionConditions: { iCancel: 'orderExpired' } } };
+const generate = (layout, options = context) => generateActivityProjection({ source, context: options, name: 'Nested' }, layout, uml);
+
+describe('nested handlers', () => {
+  it.each(['smart', 'structured'])('keeps independent scopes in %s', layout => {
+    const { input, projection } = generate(layout);
+    expect(projection.path).toBe('handlers');
+    const doc = model.prepare(input).doc;
+    verifyActivityPreview(doc, projection);
+    const outer = doc.regions.find(r => r.kind === 'interruptible');
+    const inner = doc.regions.find(r => r.kind === 'structured');
+    expect(outer.members).toContain(inner.id);
+    const interrupt = doc.edges.find(e => e.kind === 'interrupt');
+    expect(interrupt.from).toBe(outer.id);
+    expect(outer.members).not.toContain(interrupt.to);
+    expect(doc.nodes.some(n => n.interaction === 'iCancel')).toBe(false);
+    const accept = doc.nodes.find(n => n.interaction === 'iEvent');
+    expect(doc.edges.find(e => e.from === accept.id).kind).toBe('control');
+    const exception = doc.edges.find(e => e.kind === 'exception');
+    expect(exception.from).toBe(inner.id);
+    expect(doc.nodes.find(n => n.id === exception.to).pins).toContainEqual(
+      expect.objectContaining({ id: exception.targetPin, type: 'PaymentError', role: 'exception' }));
+    const saved = JSON.parse(JSON.stringify(saveActivity(model.serialize(doc), projection)));
+    const restored = restoreActivity(saved, uml);
+    const fresh = model.prepare(freshActivity(restored, layout, uml)).doc;
+    verifyActivityPreview(fresh, restored);
+    expect(uml.exportSVG(model.toDrawing(fresh))).toContain('PaymentError');
+  });
+});
+
+describe('nested region integrity', () => {
+  const savedDiagram = () => {
+    const { input, projection } = generate('structured');
+    const doc = model.prepare(input).doc;
+    return JSON.parse(JSON.stringify(saveActivity(model.serialize(doc), projection)));
+  };
+
+  it.each(['smart', 'structured'])('folds inner and outer scopes without changing the graph (%s)', layout => {
+    const { input, projection } = generate(layout);
+    const doc = model.prepare(input).doc;
+    const outer = doc.regions.find(r => r.kind === 'interruptible');
+    const inner = doc.regions.find(r => r.kind === 'structured');
+    const wide = doc.edges.find(e => e.handler?.kind === 'region');
+    const caught = doc.edges.find(e => e.handler?.kind === 'catch');
+    const ordinary = doc.edges.find(e => e.handler?.kind === 'accept');
+    expect(ordinary.handler.protectedRegions).toContain(inner.id);
+    const original = JSON.stringify(doc);
+    for (const folded of [[inner.id], [inner.id, outer.id], [outer.id], []]) {
+      const view = model.handlerView(doc, folded);
+      const drawing = uml.PrettyAD.renderer.complete(model.toDrawing(view));
+      const edge = drawing.edges.find(e => e.id === wide.id);
+      const region = drawing.regions.find(r => r.id === outer.id);
+      const [x, y] = edge.lightning;
+      expect(Math.min(Math.abs(x-region.x), Math.abs(x-region.x-region.w),
+        Math.abs(y-region.y), Math.abs(y-region.y-region.h))).toBeCloseTo(0);
+      const svg = uml.exportSVG(drawing);
+      expect(svg.includes('iPay')).toBe(!folded.length);
+      expect(svg.includes('iEvent')).toBe(!folded.includes(outer.id));
+      if (!folded.includes(outer.id)) {
+        expect(drawing.edges.find(e => e.id === ordinary.id).lightning).toBeUndefined();
+        expect(drawing.edges.find(e => e.id === caught.id).targetPin).toBe(caught.targetPin);
+        expect(svg).toContain('PaymentError');
+      }
+    }
+    expect(JSON.stringify(doc)).toBe(original);
+    verifyActivityPreview(doc, projection);
+  });
+
+  it('distinguishes single-action and structured handler pins for two exception types', () => {
+    const pair = source.replace('iRefund . C', 'iRefund . C, "Timeout": iRetry . iReport . C');
+    const { input } = generateActivityProjection({ name: 'Pair', source: pair, context }, 'structured', uml);
+    const handlers = input.edges.filter(e => e.kind === 'exception');
+    expect(handlers.map(e => e.name)).toEqual(['PaymentError', 'Timeout']);
+    for (const e of handlers) {
+      const target = [...input.nodes, ...input.regions].find(n => n.id === e.to);
+      expect(target.pins.find(p => p.id === e.targetPin)).toMatchObject({ role: 'exception', type: e.name });
+    }
+  });
+
+  it.each([
+    ['unknown scope', d => d.activityHandlers.collapsed.push('missing')],
+    ['duplicate scope', d => d.activityHandlers.collapsed.push(d.regions[0].id, d.regions[0].id)],
+    ['membership cycle', d => d.regions[0].members.push(d.regions[0].id)],
+    ['unknown type', d => d.edges.find(e => e.kind === 'exception').name = 'Other'],
+    ['wrong target pin', d => d.edges.find(e => e.kind === 'exception').targetPin = 'bad'],
+    ['ordinary accept changed to interrupt', d => d.edges.find(e => e.handler?.kind === 'accept').kind = 'interrupt'],
+    ['condition mismatch', d => d.meta.source.context.options.regionConditions.iCancel = 'other'],
+    ['forged scope', d => {
+      d.regions[0].members.pop();
+      d.activityHandlers.graph.regions[0].members.pop();
+    }],
+  ])('rejects %s', (_, corrupt) => {
+    const saved = savedDiagram();
+    corrupt(saved);
+    expect(() => restoreActivity(saved, uml)).toThrow();
+  });
+
+  it('requires the configured condition to match a single event', () => {
+    expect(() => generate('smart', { options: { regionConditions: { iUnknown: 'timeout' } } })).toThrow();
+    expect(() => generate('smart', { options: { regionConditions: { iCancel: ' ' } } })).toThrow();
+    const repeated = '([interrupt[iCancel: iStop . C]]: ' + source + ')';
+    expect(() => generateActivityProjection({ name: 'Ambiguous', source: repeated, context }, 'smart', uml))
+      .toThrow(/Ambiguous/);
+  });
+});

@@ -1,6 +1,9 @@
 /** Unified Activity Diagram workspace (Groups Q&T Stage 1 3813259 + scoped mount + UI bugfixes). */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { loadActivityEngine, type ActivityEditorInstance } from '../activity/loadActivityEngine';
+import { dataExample } from '../activity/dataExample';
+import { editData } from '../activity/semanticData';
+import { editBranches } from '../activity/semanticBranches';
 import { saveActivity, restoreActivity, freshActivity } from '../activity/semanticPersistence';
 import { editActivityProperty } from '../activity/semanticGuiEditing';
 import {
@@ -49,7 +52,7 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
             editInteraction: interactions.editInteraction,
             semantic: {
               generate: generateActivityProjection, draw: drawSemanticActivity, verifyPreview: verifyActivityPreview,
-              editProperty: editActivityProperty, save: saveActivity, restore: restoreActivity, fresh: freshActivity,
+              dataExample, editData, editBranches, editProperty: editActivityProperty, save: saveActivity, restore: restoreActivity, fresh: freshActivity,
             },
           });
           instanceRef.current = instance;

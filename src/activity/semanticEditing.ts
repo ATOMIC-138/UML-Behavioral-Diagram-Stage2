@@ -1,6 +1,6 @@
 import {
   ACTIVITY_SEMANTIC_FORMAT, ActivitySemanticError, validateActivitySemantics,
-  type ActivityCondition, type ActivityInteractionDefinition, type ActivityPin, type ActivityProcessReference,
+  type ActivityInterruptBinding, type ActivityInterruptibleRegion, type ActivityCondition, type ActivityInteractionDefinition, type ActivityPin, type ActivityProcessReference,
   type ActivitySemanticDocument, type ActivitySemanticEdge, type ActivitySemanticNode, type ActivityValidationOptions,
 } from './semanticDocument';
 
@@ -8,6 +8,9 @@ type EditableEndpoint = { nodeId: string; pinId?: string };
 
 /** Commands carry model IDs so a batch can refer to elements created earlier in the batch. */
 export type ActivityEdit =
+  | { type: 'create-interruptible-region'; region: ActivityInterruptibleRegion }
+  | { type: 'bind-interrupt'; binding: ActivityInterruptBinding }
+  | { type: 'rebind-interrupt'; bindingId: string; exitEdgeId: string; triggerUsageId?: string }
   | { type: 'create-interaction'; interaction: ActivityInteractionDefinition }
   | { type: 'rename-interaction'; interactionId: string; name: string }
   | { type: 'create-node'; node: ActivitySemanticNode }
@@ -70,6 +73,8 @@ export function applyActivityTransaction(
     const conditions = [...document.conditions];
     const nodes = [...document.nodes];
     const edges = [...document.edges];
+    const regions = [...(document.interruptibleRegions ?? [])];
+    const bindings = [...(document.interruptBindings ?? [])];
     const retiredElements = new Set(document.retiredIds?.elements);
     const retiredUsages = new Set(document.retiredIds?.usages);
     const elementIds = new Set(edges.map(edge => edge.id));
@@ -85,6 +90,8 @@ export function applyActivityTransaction(
       }
     }
     for (const node of nodes) reserveNode(node);
+    for (const region of regions) reserve(region.id, elementIds, '$.interruptibleRegions', retiredElements);
+    for (const binding of bindings) reserve(binding.id, elementIds, '$.interruptBindings', retiredElements);
 
     function occurrence(usageId: string) {
       const index = nodes.findIndex(node => node.kind === 'action' && node.occurrence.usageId === usageId);
@@ -106,6 +113,23 @@ export function applyActivityTransaction(
 
     function apply(edit: ActivityEdit) {
       switch (edit.type) {
+        case 'create-interruptible-region':
+          reserve(edit.region.id, elementIds, '$.interruptibleRegions', retiredElements);
+          regions.push(structuredClone(edit.region));
+          return;
+        case 'bind-interrupt':
+          reserve(edit.binding.id, elementIds, '$.interruptBindings', retiredElements);
+          bindings.push({ ...edit.binding });
+          return;
+        case 'rebind-interrupt': {
+          const index = bindings.findIndex(binding => binding.id === edit.bindingId);
+          if (index < 0) throw new ActivitySemanticError('UNKNOWN_BINDING', '$.interruptBindings', 'Unknown interrupt binding.');
+          const exit = edges.find(edge => edge.id === edit.exitEdgeId);
+          if (!exit) throw new ActivitySemanticError('INVALID_EXIT', '$.edges', 'Unknown interrupting exit.');
+          bindings[index] = { ...bindings[index], exitEdgeId: exit.id, handlerNodeId: exit.target.nodeId,
+            triggerUsageId: edit.triggerUsageId ?? bindings[index].triggerUsageId };
+          return;
+        }
         case 'create-interaction':
           reserve(edit.interaction.id, interactionIds, '$.interactions');
           interactions.push({ ...edit.interaction });
@@ -254,6 +278,8 @@ export function applyActivityTransaction(
     operationIndex = undefined;
     const updated: ActivitySemanticDocument = {
       ...document, interactions, conditions, nodes, edges,
+      ...(regions.length && { interruptibleRegions: regions }),
+      ...(bindings.length && { interruptBindings: bindings }),
       ...(retiredElements.size || retiredUsages.size
         ? { retiredIds: { elements: [...retiredElements], usages: [...retiredUsages] } } : {}),
     };
