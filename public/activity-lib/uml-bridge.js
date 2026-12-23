@@ -38,6 +38,7 @@
       id: n.id, kind: AL.normType(n.type), label: n.label == null ? '' : String(n.label),
       x: n.x + n.width / 2, y: n.y + n.height / 2, w: n.width, h: n.height,
     };
+    if (n.boundary) m.boundary = n.boundary;
     if (n.objectType) m.type = n.objectType;
     for (const k of UML_FIELDS) if (n[k] != null && n[k] !== '') m[k] = n[k];
     if (n.lane != null) m.lane = n.lane;
@@ -55,6 +56,7 @@
 
   /** Size of the UML symbol of a document node (installed into the layout engine). */
   function symbolSize(n) {
+    if (n.boundary) return { width: 56, height: 14 };
     const kind = AL.normType(n.type);
     if (kind === 'fork' || kind === 'join') {
       const t = AD.STYLE.barThickness;
@@ -131,6 +133,11 @@
       l = Math.min(l, box.x); t = Math.min(t, box.y); r = Math.max(r, box.x + box.width); b = Math.max(b, box.y + box.height);
     }
     if (!Number.isFinite(l)) return null;
+    if (region.kind === 'expansion') {
+      const margin = 56 + Math.max(0, Number(region.padding) || 0);
+      const width = Math.max(360, r - l + 112) + 2 * (margin - 56);
+      return { x: (l + r - width) / 2, y: t - margin, width, height: b - t + 2 * margin };
+    }
     const top = REGION_PAD + (region.label ? REGION_LABEL : 0);
     return { x: l - REGION_PAD, y: t - top, width: r - l + 2 * REGION_PAD, height: b - t + top + REGION_PAD };
   }
@@ -171,7 +178,7 @@
       const b = regionBox(doc, r);
       if (!b) continue;
       model.regions.push({
-        id: r.id, kind: r.kind === 'structured' ? 'structured' : 'interruptible', label: r.label || '',
+        id: r.id, kind: r.kind, label: r.kind === 'expansion' ? '«' + r.mode + '» ' + (r.label || '') : r.label || '',
         x: b.x, y: b.y, w: b.width, h: b.height, members: (r.members || []).slice(),
         pins: (r.pins || []).map(cleanPin),
       });

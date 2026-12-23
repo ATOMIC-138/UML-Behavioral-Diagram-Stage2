@@ -43,7 +43,7 @@
   const AD = (root.PrettyAD = root.PrettyAD || {});
 
   const EDGE_KINDS = ['control', 'object', 'interrupt', 'exception'];
-  const REGION_KINDS = ['interruptible', 'structured'];
+  const REGION_KINDS = ['interruptible', 'structured', 'expansion'];
   const PIN_SIDES = ['left', 'right', 'top', 'bottom'];
 
   function emptyModel() {
