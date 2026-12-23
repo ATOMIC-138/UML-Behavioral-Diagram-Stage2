@@ -1,6 +1,7 @@
 /** Unified Activity Diagram workspace (Groups Q&T Stage 1 3813259 + scoped mount + UI bugfixes). */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { loadActivityEngine, type ActivityEditorInstance } from '../activity/loadActivityEngine';
+import { saveActivity, restoreActivity, freshActivity } from '../activity/semanticPersistence';
 import { editActivityProperty } from '../activity/semanticGuiEditing';
 import {
   drawSemanticActivity, generateActivityProjection, verifyActivityPreview, type ActivityProjection,
@@ -48,7 +49,7 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
             editInteraction: interactions.editInteraction,
             semantic: {
               generate: generateActivityProjection, draw: drawSemanticActivity, verifyPreview: verifyActivityPreview,
-              editProperty: editActivityProperty,
+              editProperty: editActivityProperty, save: saveActivity, restore: restoreActivity, fresh: freshActivity,
             },
           });
           instanceRef.current = instance;
@@ -77,7 +78,7 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
     function importDocument(text: string, filename: string, projection?: ActivityProjection) {
       interactions.close();
       if (instanceRef.current) {
-        instanceRef.current.importJsonText(text, filename, projection);
+        if (!instanceRef.current.importJsonText(text, filename, projection)) throw Error('無法載入活動圖，請檢查檔案格式及語意綁定。');
       } else {
         pendingImportRef.current = { text, filename, projection };
       }
@@ -180,6 +181,11 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
             >
               結構化排版
             </button>
+            <select id="fresh-layout" aria-label="重新投影排版">
+              <option value="smart">Smart</option>
+              <option value="structured">Structured</option>
+            </select>
+            <button type="button" data-action="fresh-projection" title="從已同步的語意模型重新計算版面">Fresh Projection</button>
             <label className="act-check" title="自動排版時一併搜尋最佳泳道順序">
               <input type="checkbox" id="opt-lanes" defaultChecked /> 最佳化泳道
             </label>
