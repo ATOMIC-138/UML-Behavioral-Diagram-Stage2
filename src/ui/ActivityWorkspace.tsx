@@ -1,6 +1,10 @@
 /** Unified Activity Diagram workspace (Groups Q&T Stage 1 3813259 + scoped mount + UI bugfixes). */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { loadActivityEngine, type ActivityEditorInstance } from '../activity/loadActivityEngine';
+import { useOptionalStructure } from './mns/structureContext';
+import { editFeature } from '../bdd/integration.mjs';
+import { partitionExample, objectExample, structuralParts } from '../activity/partitionExample';
+import { editPartitions, changePartition } from '../activity/semanticPartitions';
 import { dataExample } from '../activity/dataExample';
 import { editData } from '../activity/semanticData';
 import { editBranches } from '../activity/semanticBranches';
@@ -36,6 +40,10 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
     const [loadError, setLoadError] = useState<string | null>(null);
     const [ready, setReady] = useState(false);
     const interactions = useActivityInteractionEditor(isActive);
+    const structure = useOptionalStructure();
+    const structureRef = useRef(structure);
+    structureRef.current = structure;
+    useEffect(() => { instanceRef.current?.refreshPartitionTargets?.(); }, [structure?.lib,isActive]);
 
     useEffect(() => {
       let cancelled = false;
@@ -52,6 +60,17 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
             editInteraction: interactions.editInteraction,
             semantic: {
               generate: generateActivityProjection, draw: drawSemanticActivity, verifyPreview: verifyActivityPreview,
+              partitionExample, objectExample, editPartitions, changePartition,
+              structuralParts: () => {
+                const lib = structureRef.current?.current();
+                return lib ? structuralParts(lib) : null;
+              },
+              renamePart: (id, from, name) => {
+                const store = structureRef.current;
+                const feature = store?.current()?.features.find((f: {id:string}) => f.id === id);
+                if (!store || feature?.kind !== 'part' || feature.name !== from) throw Error('結構目標已變更，請先同步');
+                store.update(lib => editFeature(lib,{type:'update',id,patch:{name}}));
+              },
               dataExample, editData, editBranches, editProperty: editActivityProperty, save: saveActivity, restore: restoreActivity, fresh: freshActivity,
             },
           });
