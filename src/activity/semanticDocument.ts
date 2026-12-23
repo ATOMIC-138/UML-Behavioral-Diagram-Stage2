@@ -32,10 +32,10 @@ export type ActivityAction = {
 export type ActivitySemanticNode =
   | ActivityAction
   | { id: string; kind: 'call'; processReference: ActivityProcessReference; pins?: readonly ActivityPin[] }
-  | { id: string; kind: 'initial' | 'connector' | 'flowFinal' };
+  | { id: string; kind: 'initial' | 'connector' | 'flowFinal' | 'activityFinal' };
 
-type NodeEndpoint = { nodeId: string };
-type PinEndpoint = NodeEndpoint & { pinId: string };
+export type NodeEndpoint = { nodeId: string };
+export type PinEndpoint = NodeEndpoint & { pinId: string };
 
 export type ActivitySemanticEdge =
   | { id: string; kind: 'control'; source: NodeEndpoint; target: NodeEndpoint; conditionId?: string }
@@ -47,6 +47,12 @@ export interface ActivityCondition {
   expression: string;
 }
 
+/** Last accepted source bindings. Independent of current editor edges and pins. */
+export interface ActivityPaBaseline {
+  controlEdges: readonly { id: string; sourceNodeId: string; targetNodeId: string }[];
+  usagePins: readonly { usageId: string; pins: readonly ActivityPin[] }[];
+}
+
 /** Semantic v1. The existing Activity layout document owns the drawing and view state. */
 export interface ActivitySemanticDocument {
   format: typeof ACTIVITY_SEMANTIC_FORMAT;
@@ -56,7 +62,31 @@ export interface ActivitySemanticDocument {
   nodes: readonly ActivitySemanticNode[];
   edges: readonly ActivitySemanticEdge[];
   conditions: readonly ActivityCondition[];
+  paBaseline?: ActivityPaBaseline;
+  /** IDs deleted in this document's edit lineage, retained across save and reopen. */
+  retiredIds?: { readonly elements: readonly string[]; readonly usages: readonly string[] };
 }
+
+export interface ActivityValidationOptions {
+  mode?: 'draft' | 'complete';
+  /** A complete catalog of valid external process targets when the caller has one. */
+  processIds?: ReadonlySet<string>;
+}
+
+export class ActivitySemanticError extends Error {
+  constructor(readonly code: string, readonly path: string, message: string) {
+    super(message);
+    this.name = 'ActivitySemanticError';
+  }
+}
+
+// Recognized presentation-only fields can arrive on records supplied by an editor.
+// Unknown semantic fields require an explicit schema change instead of silent loss.
+const presentationFields = new Set([
+  'x', 'y', 'width', 'height', 'w', 'h', 'waypoints', 'points', 'route', 'routing',
+  'sourcePort', 'targetPort', 'manual', 'zoom', 'pan', 'selection', 'geometry',
+  'layout', 'layoutSnapshot', 'camera', 'viewport',
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -66,14 +96,64 @@ function hasText(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
-function check(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new Error(message);
+function check(condition: unknown, code: string, path: string, message: string): asserts condition {
+  if (!condition) throw new ActivitySemanticError(code, path, message);
 }
 
-function claim(ids: Set<string>, id: unknown, kind: string): asserts id is string {
-  check(hasText(id), `Missing ${kind} ID.`);
-  check(!ids.has(id), `Duplicate ${kind} ID "${id}".`);
+function claim(ids: Set<string>, id: unknown, kind: string, path: string, retired?: ReadonlySet<string>): asserts id is string {
+  check(hasText(id), 'INVALID_ID', path, `Missing ${kind} ID.`);
+  check(!ids.has(id), 'DUPLICATE_ID', path, `Duplicate ${kind} ID "${id}".`);
+  check(!retired?.has(id), 'RETIRED_ID', path, `Retired ${kind} ID "${id}" cannot be reused.`);
   ids.add(id);
+}
+
+function fields(record: Record<string, unknown>, allowed: readonly string[], path: string) {
+  for (const key of Object.keys(record)) {
+    check(allowed.includes(key) || presentationFields.has(key), 'UNKNOWN_FIELD', `${path}.${key}`,
+      `Unknown Activity semantic field "${key}".`);
+  }
+}
+
+function pinFields(pin: unknown, path: string): asserts pin is ActivityPin {
+  check(isRecord(pin) && hasText(pin.name) && (pin.direction === 'in' || pin.direction === 'out') &&
+    (pin.type === undefined || typeof pin.type === 'string'), 'INVALID_PIN', path, 'Invalid Activity pin.');
+  fields(pin, ['id', 'name', 'direction', 'type'], path);
+  check(hasText(pin.id), 'INVALID_ID', `${path}.id`, 'Missing pin ID.');
+}
+
+// These are historical IDs, so the referenced edge or pin may have been deleted locally.
+function validatePaBaseline(value: unknown) {
+  check(isRecord(value) && Array.isArray(value.controlEdges) && Array.isArray(value.usagePins),
+    'INVALID_COLLECTION', '$.paBaseline', 'Invalid PA source baseline.');
+  fields(value, ['controlEdges', 'usagePins'], '$.paBaseline');
+  const edgeIds = new Set<string>();
+  for (const [index, edge] of value.controlEdges.entries()) {
+    const path = `$.paBaseline.controlEdges[${index}]`;
+    check(isRecord(edge) && hasText(edge.sourceNodeId) && hasText(edge.targetNodeId),
+      'INVALID_EDGE', path, 'Invalid source control-flow baseline.');
+    fields(edge, ['id', 'sourceNodeId', 'targetNodeId'], path);
+    claim(edgeIds, edge.id, 'source edge', `${path}.id`);
+  }
+  const usageIds = new Set<string>();
+  const pinIds = new Set<string>();
+  for (const [index, usage] of value.usagePins.entries()) {
+    const path = `$.paBaseline.usagePins[${index}]`;
+    check(isRecord(usage) && Array.isArray(usage.pins), 'INVALID_COLLECTION', path, 'Invalid source usage pin baseline.');
+    fields(usage, ['usageId', 'pins'], path);
+    claim(usageIds, usage.usageId, 'source usage', `${path}.usageId`);
+    for (const [pinIndex, pin] of usage.pins.entries()) {
+      const pinPath = `${path}.pins[${pinIndex}]`;
+      pinFields(pin, pinPath);
+      claim(pinIds, pin.id, 'source pin', `${pinPath}.id`);
+    }
+  }
+}
+
+function retiredSet(value: unknown, path: string): Set<string> {
+  check(Array.isArray(value), 'INVALID_COLLECTION', path, 'Expected retired IDs to be an array.');
+  const ids = new Set<string>();
+  value.forEach((id, index) => claim(ids, id, 'retired', `${path}[${index}]`));
+  return ids;
 }
 
 export function getActivityOccurrence(document: ActivitySemanticDocument, usageId: string): ActivityAction | undefined {
@@ -86,8 +166,9 @@ export function updateActivityCondition(
   conditionId: string,
   expression: string,
 ): ActivitySemanticDocument {
-  check(hasText(expression), 'A condition expression is required.');
-  check(document.conditions.some(({ id }) => id === conditionId), `Unknown condition "${conditionId}".`);
+  check(hasText(expression), 'INVALID_CONDITION', `conditions.${conditionId}.expression`, 'A condition expression is required.');
+  check(document.conditions.some(({ id }) => id === conditionId), 'UNKNOWN_CONDITION',
+    `conditions.${conditionId}`, `Unknown condition "${conditionId}".`);
   return {
     ...document,
     conditions: document.conditions.map(condition => condition.id === conditionId
@@ -95,90 +176,148 @@ export function updateActivityCondition(
   };
 }
 
-export function validateActivitySemantics(value: unknown): asserts value is ActivitySemanticDocument {
+export function validateActivitySemantics(
+  value: unknown,
+  options: ActivityValidationOptions = {},
+): asserts value is ActivitySemanticDocument {
   check(isRecord(value) && value.format === ACTIVITY_SEMANTIC_FORMAT && value.version === 1,
-    'Unsupported Activity semantic document format or version.');
-  check(hasText(value.processId), 'Missing process ID.');
+    'UNSUPPORTED_FORMAT', '$', 'Unsupported Activity semantic document format or version.');
+  fields(value, ['format', 'version', 'processId', 'interactions', 'conditions', 'nodes', 'edges', 'retiredIds', 'paBaseline'], '$');
+  check(hasText(value.processId), 'INVALID_ID', '$.processId', 'Missing process ID.');
   check(Array.isArray(value.interactions) && Array.isArray(value.conditions) &&
-    Array.isArray(value.nodes) && Array.isArray(value.edges), 'Missing Activity semantic collections.');
+    Array.isArray(value.nodes) && Array.isArray(value.edges),
+  'INVALID_COLLECTION', '$', 'Missing Activity semantic collections.');
+  if (value.paBaseline !== undefined) validatePaBaseline(value.paBaseline);
+
+  let retiredElements: Set<string> | undefined;
+  let retiredUsages: Set<string> | undefined;
+  if (value.retiredIds !== undefined) {
+    check(isRecord(value.retiredIds), 'INVALID_COLLECTION', '$.retiredIds', 'Invalid retired IDs.');
+    fields(value.retiredIds, ['elements', 'usages'], '$.retiredIds');
+    retiredElements = retiredSet(value.retiredIds.elements, '$.retiredIds.elements');
+    retiredUsages = retiredSet(value.retiredIds.usages, '$.retiredIds.usages');
+  }
 
   const interactionIds = new Set<string>();
-  for (const interaction of value.interactions) {
+  for (const [index, interaction] of value.interactions.entries()) {
+    const path = `$.interactions[${index}]`;
     check(isRecord(interaction) && (interaction.name === undefined || typeof interaction.name === 'string'),
-      'Invalid interaction definition.');
-    claim(interactionIds, interaction.id, 'interaction');
+      'INVALID_INTERACTION', path, 'Invalid interaction definition.');
+    fields(interaction, ['id', 'name'], path);
+    claim(interactionIds, interaction.id, 'interaction', `${path}.id`);
   }
   const conditionIds = new Set<string>();
-  for (const condition of value.conditions) {
-    check(isRecord(condition) && hasText(condition.expression), 'Invalid condition expression.');
-    claim(conditionIds, condition.id, 'condition');
+  const usableConditions = new Set<string>();
+  for (const [index, condition] of value.conditions.entries()) {
+    const path = `$.conditions[${index}]`;
+    check(isRecord(condition) && typeof condition.expression === 'string', 'INVALID_CONDITION',
+      `${path}.expression`, 'Invalid condition expression.');
+    fields(condition, ['id', 'expression'], path);
+    claim(conditionIds, condition.id, 'condition', `${path}.id`);
+    if (hasText(condition.expression)) usableConditions.add(condition.id);
+    else check(options.mode === 'draft', 'INVALID_CONDITION', `${path}.expression`,
+      `Condition "${condition.id}" needs an expression.`);
   }
 
   const elementIds = new Set<string>();
   const usageIds = new Set<string>();
-  const nodeIds = new Set<string>();
+  const nodeKinds = new Map<string, string>();
   const pins = new Map<string, { owner: string; direction: ActivityPin['direction'] }>();
-  for (const node of value.nodes) {
-    check(isRecord(node), 'Invalid Activity semantic node.');
-    claim(elementIds, node.id, 'element');
-    nodeIds.add(node.id);
+  for (const [index, node] of value.nodes.entries()) {
+    const path = `$.nodes[${index}]`;
+    check(isRecord(node), 'INVALID_NODE', path, 'Invalid Activity semantic node.');
+    claim(elementIds, node.id, 'element', `${path}.id`, retiredElements);
     switch (node.kind) {
       case 'action': {
+        fields(node, ['id', 'kind', 'occurrence', 'pins'], path);
         const usage = node.occurrence;
         check(isRecord(usage) && hasText(usage.interactionId) && interactionIds.has(usage.interactionId),
-          `Node "${node.id}" has an unknown interaction definition.`);
-        claim(usageIds, usage.usageId, 'usage');
+          'UNKNOWN_INTERACTION', `${path}.occurrence.interactionId`, `Node "${node.id}" has an unknown interaction definition.`);
+        fields(usage, ['usageId', 'interactionId', 'local'], `${path}.occurrence`);
+        claim(usageIds, usage.usageId, 'usage', `${path}.occurrence.usageId`, retiredUsages);
         check(usage.local === undefined || (isRecord(usage.local) &&
-          (usage.local.label === undefined || typeof usage.local.label === 'string')), 'Invalid usage-local properties.');
+          (usage.local.label === undefined || typeof usage.local.label === 'string')),
+        'INVALID_USAGE', `${path}.occurrence.local`, 'Invalid usage-local properties.');
+        if (usage.local) fields(usage.local, ['label'], `${path}.occurrence.local`);
         break;
       }
-      case 'call':
+      case 'call': {
+        fields(node, ['id', 'kind', 'processReference', 'pins'], path);
         check(isRecord(node.processReference) && hasText(node.processReference.processId) &&
-          typeof node.processReference.label === 'string', `Node "${node.id}" needs a process reference.`);
+          typeof node.processReference.label === 'string', 'INVALID_PROCESS_REFERENCE', `${path}.processReference`,
+        `Node "${node.id}" needs a process reference.`);
+        fields(node.processReference, ['processId', 'label'], `${path}.processReference`);
+        const target = node.processReference.processId;
+        check(!options.processIds || options.processIds.has(target), 'UNKNOWN_PROCESS',
+          `${path}.processReference.processId`, `Call "${node.id}" refers to unknown process "${target}".`);
         break;
-      case 'initial': case 'connector': case 'flowFinal':
-        check(node.pins === undefined, `Node "${node.id}" does not own action pins.`);
+      }
+      case 'initial': case 'connector': case 'flowFinal': case 'activityFinal':
+        check(node.pins === undefined, 'INVALID_PIN_OWNER', `${path}.pins`, `Node "${node.id}" does not own action pins.`);
+        fields(node, ['id', 'kind'], path);
         break;
-      default: throw new Error(`Unsupported Activity semantic node kind "${node.kind}".`);
+      default: throw new ActivitySemanticError('INVALID_NODE', `${path}.kind`, `Unsupported Activity semantic node kind "${node.kind}".`);
     }
+    nodeKinds.set(node.id, node.kind);
     if (node.pins === undefined) continue;
-    check(Array.isArray(node.pins), `Invalid pins on node "${node.id}".`);
-    for (const pin of node.pins) {
-      check(isRecord(pin) && hasText(pin.name) && (pin.direction === 'in' || pin.direction === 'out') &&
-        (pin.type === undefined || typeof pin.type === 'string'), `Invalid pin on node "${node.id}".`);
-      claim(elementIds, pin.id, 'element');
+    check(Array.isArray(node.pins), 'INVALID_COLLECTION', `${path}.pins`, `Invalid pins on node "${node.id}".`);
+    for (const [pinIndex, pin] of node.pins.entries()) {
+      const pinPath = `${path}.pins[${pinIndex}]`;
+      pinFields(pin, pinPath);
+      claim(elementIds, pin.id, 'element', `${pinPath}.id`, retiredElements);
       pins.set(pin.id, { owner: node.id, direction: pin.direction });
     }
   }
 
-  for (const edge of value.edges) {
-    check(isRecord(edge), 'Invalid Activity semantic edge.');
-    claim(elementIds, edge.id, 'element');
-    check(edge.kind === 'control' || edge.kind === 'object', `Unsupported edge kind on "${edge.id}".`);
+  for (const [index, edge] of value.edges.entries()) {
+    const path = `$.edges[${index}]`;
+    check(isRecord(edge), 'INVALID_EDGE', path, 'Invalid Activity semantic edge.');
+    claim(elementIds, edge.id, 'element', `${path}.id`, retiredElements);
+    check(edge.kind === 'control' || edge.kind === 'object', 'INVALID_EDGE', `${path}.kind`, `Unsupported edge kind on "${edge.id}".`);
+    fields(edge, ['id', 'kind', 'source', 'target', 'conditionId'], path);
     check(edge.kind === 'control'
-      ? edge.conditionId === undefined || (hasText(edge.conditionId) && conditionIds.has(edge.conditionId))
-      : edge.conditionId === undefined, `Invalid condition reference on edge "${edge.id}".`);
-    for (const [endpoint, direction] of [[edge.source, 'out'], [edge.target, 'in']] as const) {
-      check(isRecord(endpoint) && hasText(endpoint.nodeId) && nodeIds.has(endpoint.nodeId),
-        `Unknown endpoint node on edge "${edge.id}".`);
+      ? edge.conditionId === undefined || (hasText(edge.conditionId) && usableConditions.has(edge.conditionId))
+      : edge.conditionId === undefined, 'INVALID_CONDITION_REFERENCE', `${path}.conditionId`,
+    `Invalid condition reference on edge "${edge.id}".`);
+    for (const [side, direction] of [['source', 'out'], ['target', 'in']] as const) {
+      const endpoint = edge[side];
+      const endpointPath = `${path}.${side}`;
+      check(isRecord(endpoint) && hasText(endpoint.nodeId) && nodeKinds.has(endpoint.nodeId),
+        'UNKNOWN_ENDPOINT', `${endpointPath}.nodeId`, `Unknown ${side} endpoint node on edge "${edge.id}".`);
+      fields(endpoint, ['nodeId', 'pinId'], endpointPath);
+      const kind = nodeKinds.get(endpoint.nodeId);
+      check(side !== 'source' || (kind !== 'flowFinal' && kind !== 'activityFinal'), 'FINAL_OUTGOING',
+        endpointPath, `Final node "${endpoint.nodeId}" cannot have outgoing flow "${edge.id}".`);
+      check(side !== 'target' || kind !== 'initial', 'INITIAL_INCOMING',
+        endpointPath, `Initial node "${endpoint.nodeId}" cannot have incoming flow "${edge.id}".`);
       if (edge.kind === 'control') {
-        check(endpoint.pinId === undefined, `Control edge "${edge.id}" needs node endpoints.`);
+        check(endpoint.pinId === undefined, 'CONTROL_PIN_ENDPOINT', `${endpointPath}.pinId`,
+          `Control edge "${edge.id}" needs node endpoints.`);
       } else {
         const pin = hasText(endpoint.pinId) ? pins.get(endpoint.pinId) : undefined;
         check(pin && pin.owner === endpoint.nodeId && pin.direction === direction,
-          `Invalid ${direction} pin endpoint on object edge "${edge.id}".`);
+          'INVALID_PIN_ENDPOINT', `${endpointPath}.pinId`, `Invalid ${direction} pin endpoint on object edge "${edge.id}".`);
       }
     }
   }
 }
 
-export function readActivitySemantics(json: string): ActivitySemanticDocument {
-  const value: unknown = JSON.parse(json);
-  validateActivitySemantics(value);
-  return value;
+function withoutPresentation(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutPresentation);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key]) => !presentationFields.has(key))
+    .map(([key, item]) => [key, withoutPresentation(item)]));
 }
 
-export function writeActivitySemantics(document: ActivitySemanticDocument): string {
-  validateActivitySemantics(document);
-  return JSON.stringify(document, null, 2);
+export function readActivitySemantics(json: string, options?: ActivityValidationOptions): ActivitySemanticDocument {
+  const value: unknown = JSON.parse(json);
+  const semantic = withoutPresentation(value);
+  validateActivitySemantics(semantic, options);
+  return semantic;
+}
+
+export function writeActivitySemantics(document: ActivitySemanticDocument, options?: ActivityValidationOptions): string {
+  validateActivitySemantics(document, options);
+  return JSON.stringify(withoutPresentation(document), null, 2);
 }

@@ -1,0 +1,239 @@
+import {
+  ACTIVITY_SEMANTIC_FORMAT, ActivitySemanticError, validateActivitySemantics,
+  type ActivityCondition, type ActivityInteractionDefinition, type ActivityPin, type ActivityProcessReference,
+  type ActivitySemanticDocument, type ActivitySemanticEdge, type ActivitySemanticNode, type ActivityValidationOptions,
+} from './semanticDocument';
+
+type EditableEndpoint = { nodeId: string; pinId?: string };
+
+/** Commands carry model IDs so a batch can refer to elements created earlier in the batch. */
+export type ActivityEdit =
+  | { type: 'create-interaction'; interaction: ActivityInteractionDefinition }
+  | { type: 'rename-interaction'; interactionId: string; name: string }
+  | { type: 'create-node'; node: ActivitySemanticNode }
+  | { type: 'set-occurrence-label'; usageId: string; label?: string }
+  | { type: 'delete-occurrence'; usageId: string }
+  | { type: 'create-condition'; condition: ActivityCondition }
+  | { type: 'update-condition'; conditionId: string; expression: string }
+  | { type: 'set-edge-guard'; edgeId: string; conditionId?: string }
+  | { type: 'create-pin'; nodeId: string; pin: ActivityPin }
+  | { type: 'rename-pin'; pinId: string; name: string }
+  | { type: 'set-pin-type'; pinId: string; pinType?: string }
+  | { type: 'delete-pin'; pinId: string }
+  | { type: 'create-edge'; edge: ActivitySemanticEdge }
+  | { type: 'reconnect-edge'; edgeId: string; source: EditableEndpoint; target: EditableEndpoint }
+  | { type: 'delete-edge'; edgeId: string }
+  | { type: 'rebind-process'; nodeId: string; processReference: ActivityProcessReference };
+
+export type ActivityTransactionResult =
+  | { ok: true; document: ActivitySemanticDocument }
+  | { ok: false; document: ActivitySemanticDocument; error: ActivitySemanticError; operationIndex?: number };
+
+export function createActivitySemanticDocument(processId: string = crypto.randomUUID()): ActivitySemanticDocument {
+  const document: ActivitySemanticDocument = {
+    format: ACTIVITY_SEMANTIC_FORMAT, version: 1, processId, interactions: [], conditions: [], nodes: [], edges: [],
+  };
+  validateActivitySemantics(document, { mode: 'draft' });
+  return document;
+}
+
+function position<T extends { id: string }>(items: readonly T[], id: string, collection: string): number {
+  const index = items.findIndex(item => item.id === id);
+  if (index < 0) throw new ActivitySemanticError('UNKNOWN_ID', collection, `No record with ID "${id}" in ${collection}.`);
+  return index;
+}
+
+function reserve(id: string, active: Set<string>, path: string, retired?: ReadonlySet<string>) {
+  if (retired?.has(id)) throw new ActivitySemanticError('RETIRED_ID', path, `Retired ID "${id}" cannot be reused.`);
+  if (active.has(id)) throw new ActivitySemanticError('DUPLICATE_ID', path, `Duplicate ID "${id}".`);
+  active.add(id);
+}
+
+/**
+ * Apply an ordered batch to a private working copy. Structural checks on the
+ * final graph allow commands in the batch to establish references together.
+ * Callers can retain the previous and next documents for undo and redo.
+ */
+export function applyActivityTransaction(
+  document: ActivitySemanticDocument,
+  edits: readonly ActivityEdit[],
+  options: ActivityValidationOptions = {},
+): ActivityTransactionResult {
+  let operationIndex: number | undefined;
+  try {
+    // Allow a draft to be completed or rebound to a newer process catalog.
+    validateActivitySemantics(document, { mode: 'draft' });
+    const interactions = [...document.interactions];
+    const conditions = [...document.conditions];
+    const nodes = [...document.nodes];
+    const edges = [...document.edges];
+    const retiredElements = new Set(document.retiredIds?.elements);
+    const retiredUsages = new Set(document.retiredIds?.usages);
+    const elementIds = new Set(edges.map(edge => edge.id));
+    const usageIds = new Set<string>();
+    const interactionIds = new Set(interactions.map(interaction => interaction.id));
+    const conditionIds = new Set(conditions.map(condition => condition.id));
+
+    function reserveNode(node: ActivitySemanticNode) {
+      reserve(node.id, elementIds, '$.nodes', retiredElements);
+      if (node.kind === 'action') reserve(node.occurrence.usageId, usageIds, '$.nodes.occurrence', retiredUsages);
+      if ('pins' in node) {
+        for (const pin of node.pins ?? []) reserve(pin.id, elementIds, '$.nodes.pins', retiredElements);
+      }
+    }
+    for (const node of nodes) reserveNode(node);
+
+    function occurrence(usageId: string) {
+      const index = nodes.findIndex(node => node.kind === 'action' && node.occurrence.usageId === usageId);
+      const node = nodes[index];
+      if (node?.kind !== 'action') throw new ActivitySemanticError('UNKNOWN_USAGE', '$.nodes.occurrence',
+        `Unknown usage "${usageId}".`);
+      return { index, node };
+    }
+
+    function pinLocation(pinId: string) {
+      for (const [nodeIndex, node] of nodes.entries()) {
+        if (node.kind !== 'action' && node.kind !== 'call') continue;
+        const pins = node.pins ?? [];
+        const pinIndex = pins.findIndex(pin => pin.id === pinId);
+        if (pinIndex >= 0) return { nodeIndex, node, pins, pinIndex };
+      }
+      throw new ActivitySemanticError('UNKNOWN_PIN', '$.nodes.pins', `Unknown pin "${pinId}".`);
+    }
+
+    function apply(edit: ActivityEdit) {
+      switch (edit.type) {
+        case 'create-interaction':
+          reserve(edit.interaction.id, interactionIds, '$.interactions');
+          interactions.push({ ...edit.interaction });
+          return;
+        case 'rename-interaction': {
+          const index = position(interactions, edit.interactionId, '$.interactions');
+          interactions[index] = { ...interactions[index], name: edit.name };
+          return;
+        }
+        case 'create-node':
+          reserveNode(edit.node);
+          nodes.push(structuredClone(edit.node));
+          return;
+        case 'set-occurrence-label': {
+          const { index, node } = occurrence(edit.usageId);
+          const updated = { ...node.occurrence };
+          if (edit.label === undefined) delete updated.local;
+          else updated.local = { label: edit.label };
+          nodes[index] = { ...node, occurrence: updated };
+          return;
+        }
+        case 'delete-occurrence': {
+          const { index, node } = occurrence(edit.usageId);
+          const attached = edges.find(edge => edge.source.nodeId === node.id || edge.target.nodeId === node.id);
+          if (attached) throw new ActivitySemanticError('ELEMENT_IN_USE', '$.nodes',
+            `Node "${node.id}" is still connected to edge "${attached.id}".`);
+          retiredElements.add(node.id);
+          for (const pin of node.pins ?? []) retiredElements.add(pin.id);
+          retiredUsages.add(edit.usageId);
+          nodes.splice(index, 1);
+          return;
+        }
+        case 'create-condition':
+          reserve(edit.condition.id, conditionIds, '$.conditions');
+          conditions.push({ ...edit.condition });
+          return;
+        case 'update-condition': {
+          const index = position(conditions, edit.conditionId, '$.conditions');
+          conditions[index] = { ...conditions[index], expression: edit.expression };
+          return;
+        }
+        case 'set-edge-guard': {
+          const index = position(edges, edit.edgeId, '$.edges');
+          const edge = edges[index];
+          if (edge.kind !== 'control') throw new ActivitySemanticError('INVALID_CONDITION_REFERENCE', '$.edges',
+            `Object edge "${edge.id}" cannot bind a control guard.`);
+          const updated = { ...edge };
+          if (edit.conditionId === undefined) delete updated.conditionId;
+          else updated.conditionId = edit.conditionId;
+          edges[index] = updated;
+          return;
+        }
+        case 'create-pin': {
+          const index = position(nodes, edit.nodeId, '$.nodes');
+          const node = nodes[index];
+          if (node.kind !== 'action' && node.kind !== 'call') throw new ActivitySemanticError('INVALID_PIN_OWNER', '$.nodes',
+            `Node "${node.id}" does not own action pins.`);
+          reserve(edit.pin.id, elementIds, '$.nodes.pins', retiredElements);
+          nodes[index] = { ...node, pins: [...(node.pins ?? []), { ...edit.pin }] };
+          return;
+        }
+        case 'rename-pin':
+        case 'set-pin-type': {
+          const { nodeIndex, node, pins, pinIndex } = pinLocation(edit.pinId);
+          const pin = { ...pins[pinIndex] };
+          if (edit.type === 'rename-pin') pin.name = edit.name;
+          else if (edit.pinType === undefined) delete pin.type;
+          else pin.type = edit.pinType;
+          nodes[nodeIndex] = { ...node, pins: pins.map((item, index) => index === pinIndex ? pin : item) };
+          return;
+        }
+        case 'delete-pin': {
+          const { nodeIndex, node, pins } = pinLocation(edit.pinId);
+          const attached = edges.find(edge => edge.kind === 'object' &&
+            (edge.source.pinId === edit.pinId || edge.target.pinId === edit.pinId));
+          if (attached) throw new ActivitySemanticError('ELEMENT_IN_USE', '$.nodes.pins',
+            `Pin "${edit.pinId}" is still connected to edge "${attached.id}".`);
+          retiredElements.add(edit.pinId);
+          nodes[nodeIndex] = { ...node, pins: pins.filter(pin => pin.id !== edit.pinId) };
+          return;
+        }
+        case 'create-edge':
+          reserve(edit.edge.id, elementIds, '$.edges', retiredElements);
+          edges.push(structuredClone(edit.edge));
+          return;
+        case 'reconnect-edge': {
+          const index = position(edges, edit.edgeId, '$.edges');
+          const edge = edges[index];
+          const { source, target } = edit;
+          if (edge.kind === 'object') {
+            if (!source.pinId || !target.pinId) throw new ActivitySemanticError('INVALID_PIN_ENDPOINT', '$.edges',
+              `Object edge "${edge.id}" needs two pin endpoints.`);
+            edges[index] = { ...edge, source: { ...source, pinId: source.pinId }, target: { ...target, pinId: target.pinId } };
+          } else {
+            edges[index] = { ...edge, source: { ...source }, target: { ...target } };
+          }
+          return;
+        }
+        case 'delete-edge': {
+          const index = position(edges, edit.edgeId, '$.edges');
+          edges.splice(index, 1);
+          retiredElements.add(edit.edgeId);
+          return;
+        }
+        case 'rebind-process': {
+          const index = position(nodes, edit.nodeId, '$.nodes');
+          const node = nodes[index];
+          if (node.kind !== 'call') throw new ActivitySemanticError('INVALID_PROCESS_REFERENCE', '$.nodes',
+            `Node "${node.id}" is not a process call.`);
+          nodes[index] = { ...node, processReference: { ...edit.processReference } };
+          return;
+        }
+        default:
+          throw new ActivitySemanticError('UNKNOWN_EDIT', '$.edits', 'Unknown Activity edit command.');
+      }
+    }
+
+    for (const [index, edit] of edits.entries()) {
+      operationIndex = index;
+      apply(edit);
+    }
+    operationIndex = undefined;
+    const updated: ActivitySemanticDocument = {
+      ...document, interactions, conditions, nodes, edges,
+      ...(retiredElements.size || retiredUsages.size
+        ? { retiredIds: { elements: [...retiredElements], usages: [...retiredUsages] } } : {}),
+    };
+    validateActivitySemantics(updated, { ...options, mode: options.mode ?? 'draft' });
+    return { ok: true, document: updated };
+  } catch (error) {
+    if (!(error instanceof ActivitySemanticError)) throw error;
+    return { ok: false, document, error, ...(operationIndex !== undefined && { operationIndex }) };
+  }
+}
