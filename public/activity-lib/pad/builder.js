@@ -201,8 +201,22 @@
       }
       if (d.keyword) props.keyword = d.keyword;
       if (d.guard) props.guard = d.guard;
-      const laneScope = { lane: this.resolveLane(d.lane, scope, id) };
+      const laneScope = { lane: this.resolveLane((scope.objectLanes && d.receiverRoleId) || d.lane, scope, id) };
       const node = this.addNode(kind, d.label, props, laneScope);
+      // Carry resolved IDs across the bridge before layout flattens the partition tree.
+      if (scope.dims) {
+        const dims = scope.dims.dims;
+        node.partitionFacts = {
+          explicit: dims.flatMap((dim, i) => scope.dimSelected[dim.name]
+            ? [dim.ids[dim.lanes.indexOf(scope.dimSelected[dim.name])]] : []),
+          excluded: dims.flatMap(dim => (scope.dimExcluded[dim.name] || []).map(label => dim.ids[dim.lanes.indexOf(label)])),
+        };
+      } else if (scope.groups.length) {
+        node.partitionFacts = {
+          explicit: scope.assignments || [],
+          excluded: scope.excludes.flatMap(ex => ex.group.lanes.filter(id => ex.names.includes(this.partitionById.get(id).label))),
+        };
+      }
       if (pins.length) node.pins = pins.map((p) => ({ id: `${node.id}.${p.dir}.${p.name}`, ...p }));
       if (d.note) this.model.notes.push({ id: this.nextId('q'), text: String(d.note), attachTo: node.id });
       if (!this.byInteraction.has(id)) this.byInteraction.set(id, []);
@@ -258,6 +272,7 @@
       const names = lanesAttrs.map((a) => a.group);
       if (new Set(names).size !== names.length) fail('Two partition dimensions have the same name');
       const set = { parent: scope.lane || null, dims: lanesAttrs.map((a) => ({ name: a.group, lanes: a.names })), cells: new Map(), made: [] };
+      set.dims.forEach((dim, i) => { dim.ids = dim.lanes.map((_, j) => 'd' + (i+1) + '-p' + (j+1)); });
       this.dimensionSets.push(set);
       scope.dims = set;
       scope.dimSelected = Object.create(null);
@@ -312,6 +327,7 @@
         }
         parent = set.cells.get(k);
       }
+      this.partitionById.get(parent).axes = path.map(([dim, lane]) => dim.ids[dim.lanes.indexOf(lane)]);
       return parent;
     }
 
@@ -468,17 +484,25 @@
         let names = at.names;
         if (at.object) {
           names = [];
+          scope.objectLanes = new Set();
           for (const d of Object.values(this.ctx.interactions)) {
-            if (d && typeof d === 'object' && d.lane && !names.includes(d.lane)) names.push(d.lane);
+            const key = d?.receiverRoleId || d?.lane;
+            if (key && !names.includes(key)) names.push(key);
+            if (d?.receiverRoleId) scope.objectLanes.add(key);
           }
           if (!names.length) fail('swimlanes[object] needs "lane" values in the interaction definitions.');
         }
         const parent = at.group ? this.addPartition(at.group, scope.lane).id : scope.lane;
         const lanes = names.map((name) => this.addPartition(name, parent).id);
+        if (at.object) for (const id of lanes) {
+          const p = this.partitionById.get(id);
+          p.objectDerived = true;
+          if (scope.objectLanes.has(p.label)) p.roleId = p.label;
+        }
         scope.groups.push({ name: at.group, lanes });
       }
       for (const at of ast.attrs.filter((a) => a.kind === 'inlane')) {
-        if (at.names.length !== 1) fail('inlane[...] with several partitions (multiple membership) is not supported; give one partition.');
+        if (!at.names.length || (scope.dims && at.names.length !== 1)) fail('Choose one lane per dimension.');
         if (lanesAttrs.length > 1 && at.group && !dimensionNames.has(at.group)) continue;
         const dim = this.dimensionOf(scope, at.group, at.names[0], 'inlane');
         if (dim) {
@@ -487,7 +511,9 @@
           scope.dimSelected[dim.name] = at.names[0];
           continue;
         }
-        scope.lane = this.findLane(at.names[0], at.group, scope, 'inlane');
+        const assigned = at.names.map(name => this.findLane(name, at.group, scope, 'inlane'));
+        scope.assignments = [...new Set([...(scope.assignments || []), ...assigned])];
+        scope.lane = assigned[0];
       }
       for (const at of ast.attrs.filter((a) => a.kind === 'notinlane')) {
         const dimNames = at.names.map((name) => this.dimensionOf(scope, at.group, name, 'notinlane'));
@@ -679,6 +705,7 @@
       this.bindInteractionGuards();
       this.addMetadataObjectFlows();
       this.addMetadataNotes();
+      if (this.dimensionSets.length === 1) this.model.axes = this.dimensionSets[0].dims;
       this.orderDimensionPartitions();
       this.checkPartitions();
       return this.model;

@@ -1,3 +1,4 @@
+import { freshPartitions, verifyPartitions, type PartitionProjection } from './semanticPartitions';
 import { expandBody, bindData, dataGraph, freshData, type DataProjection } from './semanticData';
 import { branchGraph, supportsBranches, freshBranches, type BranchProjection } from './semanticBranches';
 import { readDefinition } from '../shared/interaction/adapters';
@@ -62,6 +63,7 @@ export type HandlerProjection = {
 };
 
 export type ActivityProjection =
+  | PartitionProjection
   | DataProjection
   | BranchProjection
   | HandlerProjection
@@ -133,7 +135,9 @@ function inspectContext(value: unknown) {
     else if (data.length) legacyReason ??= `Context contains ${key}.`;
   }
   const opts = context.options;
-  if (isRecord(opts) && opts.dataBindings && Object.keys(opts).length === 1) {
+  if (isRecord(opts) && opts.partitionBindings && Object.keys(opts).length === 1) {
+    legacyReason = 'Activity partition bindings';
+  } else if (isRecord(opts) && opts.dataBindings && Object.keys(opts).length === 1) {
     legacyReason = 'Local Activity data bindings';
   } else if (isRecord(opts) && isRecord(opts.regionConditions) && Object.keys(opts.regionConditions).length &&
       Object.keys(opts).every(k => k === 'regionConditions' || k === 'exceptionTypes') &&
@@ -291,6 +295,12 @@ export function generateActivityProjection(
       verifyActivityPreview(input, projection);
       return { input, projection };
     }
+    if (input.partitionSeed && !named) {
+      const projection: PartitionProjection = previous?.path === 'partitions' && previous.source === source &&
+        previous.contextKey === contextKey ? previous :
+        {path:'partitions',source,contextKey,graph:input.partitionSeed as PartitionProjection['graph']};
+      return {input:freshPartitions(projection,layout),projection};
+    }
     const overlay = isRecord(context.options) && context.options.dataBindings;
     if (expansion) {
       const ref = body?.kind === 'ref' && body.reference?.text;
@@ -394,6 +404,7 @@ export function generateActivityProjection(
 /** The preview handoff is separate from normal file/project import. */
 export function verifyActivityPreview(input: ActivityEditorInput, projection: ActivityProjection) {
   if (projection.path === 'legacy') return;
+  if (projection.path === 'partitions') return verifyPartitions(input,projection);
   if (projection.path === 'data') {
     const source = input.meta?.source;
     if (!isRecord(source) || source.processAlgebra !== projection.source ||

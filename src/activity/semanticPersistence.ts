@@ -1,3 +1,4 @@
+import { freshPartitions, type PartitionProjection } from './semanticPartitions';
 import { freshData, type DataProjection } from './semanticData';
 import { freshBranches, type BranchProjection } from './semanticBranches';
 import { readActivitySemantics, writeActivitySemantics } from './semanticDocument';
@@ -39,6 +40,10 @@ function checkBindings(projection: Semantic) {
 
 /** The surrounding v2 layout owns coordinates. Never persist editor history or callbacks. */
 export function saveActivity(snapshot: ActivityEditorInput, projection: ActivityProjection | null) {
+  if (projection?.path === 'partitions') {
+    verifyActivityPreview(snapshot, projection);
+    return { ...snapshot, activityPartitions:{version:1,graph:structuredClone(projection.graph)} };
+  }
   if (projection?.path === 'data') {
     verifyActivityPreview(snapshot, projection);
     return { ...snapshot, activityData: { version: 1, graph: structuredClone(projection.graph) } };
@@ -80,7 +85,19 @@ export function readActivityPayload(data: unknown, source: unknown): Semantic {
   return projection;
 }
 
-export function restoreActivity(snapshot: ActivityEditorInput, engine?: ActivityProjectionEngine): Semantic | HandlerProjection | BranchProjection | DataProjection | null {
+export function restoreActivity(snapshot: ActivityEditorInput, engine?: ActivityProjectionEngine): Semantic | HandlerProjection | BranchProjection | DataProjection | PartitionProjection | null {
+  if (Object.hasOwn(snapshot,'activityPartitions')) {
+    const data = snapshot.activityPartitions, source = snapshot.meta?.source;
+    if (snapshot.format !== 'activity-diagram-layout' || snapshot.version !== 2 ||
+        !record(data) || data.version !== 1 || !record(data.graph) ||
+        !record(source) || typeof source.processAlgebra !== 'string' || !record(source.context) ||
+        ['activityData','activityBranches','activityHandlers','activitySemantic'].some(k => Object.hasOwn(snapshot,k)))
+      throw Error('Invalid Activity partition document');
+    const projection: PartitionProjection = {path:'partitions',source:source.processAlgebra,
+      contextKey:contextIdentity(source.context),graph:structuredClone(data.graph) as PartitionProjection['graph']};
+    verifyActivityPreview(snapshot,projection);
+    return projection;
+  }
   if (Object.hasOwn(snapshot, 'activityData')) {
     const data = snapshot.activityData, source = snapshot.meta?.source;
     if (!record(data) || data.version !== 1 || !record(source) || typeof source.processAlgebra !== 'string' ||
@@ -148,6 +165,7 @@ export function restoreActivity(snapshot: ActivityEditorInput, engine?: Activity
 }
 
 export function freshActivity(projection: ActivityProjection | null, layout: ActivityLayoutMode, engine: ActivityProjectionEngine) {
+  if (projection?.path === 'partitions') return freshPartitions(projection,layout);
   if (projection?.path === 'data') return freshData(projection, layout);
   if (projection?.path === 'branches') {
     const input = freshBranches(projection, layout, engine);
