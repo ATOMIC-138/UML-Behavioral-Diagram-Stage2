@@ -352,7 +352,7 @@ function notation(svg) {
 
 const examples = uml.examples().filter(example => !/^Invalid/.test(example.category));
 const modes = ['smart', 'structured'];
-const routes = { smart: { semantic: 0, branches: 0, legacy: 0 }, structured: { semantic: 0, branches: 0, legacy: 0 } };
+const routes = { smart: { semantic: 0, branches: 0, partitions: 0, data: 0, legacy: 0 }, structured: { semantic: 0, branches: 0, partitions: 0, data: 0, legacy: 0 } };
 describe('D: production regression across all existing PrettyAD examples', () => {
   it('includes all 30 valid examples and both layout modes', () => {
     expect(examples).toHaveLength(30);

@@ -692,7 +692,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   const examples = await evaluate(() => window.ActivityUML.examples().filter(item => !/^Invalid/.test(item.category)));
   assert.equal(examples.length, 30);
   for (const layout of ['smart', 'structured']) {
-    const routes = { semantic: 0, branches: 0, data: 0, legacy: 0 };
+    const routes = { semantic: 0, branches: 0, data: 0, partitions: 0, legacy: 0 };
     for (const [i, sample] of examples.entries()) {
       const key = layout + '-' + (i + 1);
       assert.equal(await generate(sample.pa, layout, sample.context), null, key + ' ' + sample.name);
@@ -721,6 +721,12 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
         await tool('fresh-projection');
         assert.ok((await toastText()).endsWith(' ' + layout));
         assert.deepEqual((await exportData(key + '-rebuilt')).activityBranches, data.activityBranches);
+      } else if (current.projectionPath === 'partitions') {
+        assert.ok(data.activityPartitions.graph.plan.parts.length);
+        await evaluate(mode => { document.querySelector('#fresh-layout').value = mode; }, layout);
+        await tool('fresh-projection');
+        assert.ok((await toastText()).endsWith(' ' + layout));
+        assert.deepEqual((await exportData(key + '-rebuilt')).activityPartitions, data.activityPartitions);
       } else if (current.projectionPath === 'data') {
         assert.ok(data.activityData.graph.nodes.some(n => n.type === 'centralBuffer'));
         await evaluate(mode => { document.querySelector('#fresh-layout').value = mode; }, layout);
@@ -730,7 +736,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
       } else assert.equal(data.activitySemantic, undefined);
       console.log('LAYOUT', key, current.projectionPath, sample.name);
     }
-    assert.deepEqual(routes, { semantic: 3, branches: 8, data: 1, legacy: 18 });
+    assert.deepEqual(routes, { semantic: 3, branches: 8, data: 1, partitions: 7, legacy: 11 });
   }
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS 60 Chrome layouts with JSON and SVG downloads');
