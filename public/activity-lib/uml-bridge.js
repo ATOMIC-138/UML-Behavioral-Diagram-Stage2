@@ -191,6 +191,7 @@
         id: e.id, kind: ['object', 'interrupt', 'exception'].includes(e.kind) ? e.kind : 'control',
         source: e.from, target: e.to, points: pts.map(p => [p.x, p.y]),
       };
+      if (pe.kind === 'interrupt' && e.interruptRegionId) pe.interruptRegionId = e.interruptRegionId;
       if (e.label) pe.guard = e.label;
       if (e.constraint) pe.constraint = e.constraint;
       if (e.name) pe.label = e.name;
@@ -355,6 +356,7 @@
     const tmp = { nodes, regions };
     for (const e of model.edges) {
       const o = { id: e.id, from: e.source, to: e.target, kind: e.kind || 'control' };
+      if (o.kind === 'interrupt' && e.interruptRegionId) o.interruptRegionId = e.interruptRegionId;
       if (e.guard) o.label = e.guard;
       if (e.constraint) o.constraint = e.constraint;
       if (e.label) o.name = e.label;

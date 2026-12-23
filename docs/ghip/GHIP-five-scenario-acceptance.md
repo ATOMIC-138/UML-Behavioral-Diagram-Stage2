@@ -8,9 +8,15 @@
 
 **期望**　同一互動第二次使用觸發中斷。移動區域及重接後只有指定出口在邊界顯示閃電。更換綁定再生成也應正確。
 
-**實測**　輸入 `([interrupt[iCancel: iRecover . C]]: iWork . iWork . C)`。兩個 iWork 都存在，interrupt 來源為另建的 accept。另以 `iCancel . iCancel . C` 驗證不同 usageId。T8 Interruptible region 的兩條出口分別為 control 與 interrupt。測試平移所有區內成員、重算兩條路徑、重開及匯出 SVG，只有一條 interrupt 路徑。交換兩邊 kind 後 layout 保留指定邊 ID。這無法證明閃電精確落在指定區域邊界。
+**目前狀態為 PARTIAL。** 本機語意圖已能指定第二次使用、重綁兩條既有出口、復原與重做。正式 IUT 及老師的 interrupt PA 尚待整合。下列步驟使用本機使用位置。
 
-**第一個缺口**　無法用第二次使用的 ID 指定既有中斷出口。下一步在 src/activity/semanticDocument.ts 定義 regionId、triggerUsageId、exitEdgeId 和 handler，串接 public/activity-lib/pad/builder.js 的 events 與 pad/renderer.js、pad/geometry.js。測試區域移動前後的實際交點。
+1. 在 Activity Diagram 以 Smart 生成 `iWork . iWork . iCheck . iRecover . C`，將 iRecover 的 X 設為 300，從第二個 iWork 連至 iRecover，保留通往 iCheck 的原線。
+2. 選第一個 iWork，按「建立可中斷區域」，勾選兩個 iWork。觸發位置選第二次，出口選通往 iRecover 的控制流，按「套用中斷」。
+3. 將兩個 iWork 的 X 各增加 24，拖曳兩條線的方形把手。確認只有通往 iRecover 的線在區域邊界顯示閃電。
+4. 選第二個 iWork，按「中斷設定」，將出口換成 iCheck。依序 Undo、Redo，確認標記來回切換。將兩條線各自重設為自動路徑，重做移動和改線。
+5. 匯出 JSON，以新瀏覽器工作階段的 Smart Open 載入，依序執行 Smart、Structured Fresh Projection。確認只有 iCheck 出口有閃電，並比對模型和 SVG。
+
+可直接下載[切換前](scenario-a/scenario-a-before.json)及[切換後](scenario-a/scenario-a-after.json)的範例。詳見[驗證報告及重跑指令](scenario-a-verification.md)。
 
 ## B　巢狀區域
 

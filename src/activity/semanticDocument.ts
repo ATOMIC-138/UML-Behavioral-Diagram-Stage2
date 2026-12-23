@@ -56,6 +56,21 @@ export interface ActivityPaBaseline {
   usagePins: readonly { usageId: string; pins: readonly ActivityPin[] }[];
 }
 
+export interface ActivityInterruptibleRegion {
+  id: string;
+  memberNodeIds: readonly string[];
+}
+
+/** GHIP-local binding. The existing control edge retains its ID and endpoints. */
+export interface ActivityInterruptBinding {
+  id: string;
+  regionId: string;
+  triggerUsageId: string;
+  observedUsageId?: string;
+  exitEdgeId: string;
+  handlerNodeId: string;
+}
+
 /** Semantic v1. The existing Activity layout document owns the drawing and view state. */
 export interface ActivitySemanticDocument {
   format: typeof ACTIVITY_SEMANTIC_FORMAT;
@@ -65,6 +80,8 @@ export interface ActivitySemanticDocument {
   nodes: readonly ActivitySemanticNode[];
   edges: readonly ActivitySemanticEdge[];
   conditions: readonly ActivityCondition[];
+  interruptibleRegions?: readonly ActivityInterruptibleRegion[];
+  interruptBindings?: readonly ActivityInterruptBinding[];
   paBaseline?: ActivityPaBaseline;
   /** IDs deleted in this document's edit lineage, retained across save and reopen. */
   retiredIds?: { readonly elements: readonly string[]; readonly usages: readonly string[] };
@@ -188,7 +205,8 @@ export function validateActivitySemantics(
 ): asserts value is ActivitySemanticDocument {
   check(isRecord(value) && value.format === ACTIVITY_SEMANTIC_FORMAT && value.version === 1,
     'UNSUPPORTED_FORMAT', '$', 'Unsupported Activity semantic document format or version.');
-  fields(value, ['format', 'version', 'processId', 'interactions', 'conditions', 'nodes', 'edges', 'retiredIds', 'paBaseline'], '$');
+  fields(value, ['format', 'version', 'processId', 'interactions', 'conditions', 'nodes', 'edges',
+    'retiredIds', 'paBaseline', 'interruptibleRegions', 'interruptBindings'], '$');
   check(hasText(value.processId), 'INVALID_ID', '$.processId', 'Missing process ID.');
   check(Array.isArray(value.interactions) && Array.isArray(value.conditions) &&
     Array.isArray(value.nodes) && Array.isArray(value.edges),
@@ -307,6 +325,60 @@ export function validateActivitySemantics(
           'INVALID_PIN_ENDPOINT', `${endpointPath}.pinId`, `Invalid ${direction} pin endpoint on object edge "${edge.id}".`);
       }
     }
+  }
+  if (value.interruptibleRegions !== undefined || value.interruptBindings !== undefined) {
+    validateInterrupts(value.interruptibleRegions, value.interruptBindings, value.nodes, value.edges,
+      elementIds, retiredElements);
+  }
+}
+
+function validateInterrupts(
+  regions: unknown = [], bindings: unknown = [],
+  nodes: ActivitySemanticNode[], edges: ActivitySemanticEdge[],
+  elementIds: Set<string>, retired?: ReadonlySet<string>,
+) {
+  check(Array.isArray(regions), 'INVALID_COLLECTION', '$.interruptibleRegions', 'Expected interruptible regions.');
+  check(Array.isArray(bindings), 'INVALID_COLLECTION', '$.interruptBindings', 'Expected interrupt bindings.');
+  const nodeIds = new Set(nodes.map(node => node.id));
+  const usages = new Map(nodes.filter((node): node is ActivityAction => node.kind === 'action')
+    .map(node => [node.occurrence.usageId, node.id]));
+  const membersByRegion = new Map<string, Set<string>>();
+  for (const [index, region] of regions.entries()) {
+    const path = `$.interruptibleRegions[${index}]`;
+    check(isRecord(region), 'INVALID_REGION', path, 'Invalid interruptible region.');
+    fields(region, ['id', 'memberNodeIds'], path);
+    claim(elementIds, region.id, 'region', `${path}.id`, retired);
+    check(Array.isArray(region.memberNodeIds) && region.memberNodeIds.length > 0,
+      'INVALID_REGION', `${path}.memberNodeIds`, 'A protected region needs members.');
+    const members = new Set<string>();
+    for (const [i, id] of region.memberNodeIds.entries()) {
+      const memberPath = `${path}.memberNodeIds[${i}]`;
+      claim(members, id, 'region member', memberPath);
+      check(nodeIds.has(id), 'UNKNOWN_MEMBER', memberPath, 'Unknown protected node.');
+    }
+    membersByRegion.set(region.id, members);
+  }
+
+  const byEdge = new Map(edges.map(edge => [edge.id, edge]));
+  const assigned = new Set<string>();
+  for (const [index, binding] of bindings.entries()) {
+    const path = `$.interruptBindings[${index}]`;
+    check(isRecord(binding), 'INVALID_INTERRUPT', path, 'Invalid interrupt binding.');
+    fields(binding, ['id', 'regionId', 'triggerUsageId', 'observedUsageId', 'exitEdgeId', 'handlerNodeId'], path);
+    claim(elementIds, binding.id, 'interrupt binding', `${path}.id`, retired);
+    const members = hasText(binding.regionId) && membersByRegion.get(binding.regionId);
+    check(members, 'UNKNOWN_REGION', `${path}.regionId`, 'Unknown protected region.');
+    const trigger = hasText(binding.triggerUsageId) && usages.get(binding.triggerUsageId);
+    check(trigger && members.has(trigger), 'INVALID_TRIGGER', `${path}.triggerUsageId`,
+      'Expected a trigger usage in the protected region.');
+    check(binding.observedUsageId === undefined || (hasText(binding.observedUsageId) && usages.has(binding.observedUsageId)),
+      'UNKNOWN_OBSERVATION', `${path}.observedUsageId`, 'Unknown observed usage.');
+    const edge = hasText(binding.exitEdgeId) && byEdge.get(binding.exitEdgeId);
+    check(edge && edge.kind === 'control' && members.has(edge.source.nodeId) && !members.has(edge.target.nodeId),
+      'INVALID_EXIT', `${path}.exitEdgeId`, 'Expected an existing control flow leaving the protected region.');
+    check(binding.handlerNodeId === edge.target.nodeId, 'INVALID_HANDLER', `${path}.handlerNodeId`,
+      'The handler must be the target of the interrupting exit.');
+    claim(assigned, edge.id, 'interrupting exit', `${path}.exitEdgeId`);
   }
 }
 

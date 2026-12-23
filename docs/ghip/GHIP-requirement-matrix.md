@@ -15,6 +15,8 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 
 ## 證據索引
 
+- A6 為[情境 A 驗證報告](scenario-a-verification.md)，涵蓋本機使用位置、GUI、跨工作階段及兩種語意投影。正式 IUT 與事件語法尚待串接。
+
 - S 為 src/activity/ 下的 semanticDocument.ts、semanticIntegration.ts、semanticEditing.ts、semanticGuiEditing.ts、semanticPersistence.ts、semanticProjection.ts，以及 public/activity-lib/editor.js 和 src/ui/ActivityWorkspace.tsx。
 - L 為 public/activity-lib/ 下的 pad/builder.js、pad/symbols.js、pad/renderer.js、pad/layout.js、uml-bridge.js、editor.js、model.js。H 為同目錄 hierarchy.js、hierarchy-ui.js 與 src/shared/hierarchy/adapters/activity/。
 - P 為 [semanticPersistence.test.js](../../tests/activity/semanticPersistence.test.js)，G 為 [semanticGuiEditing.test.js](../../tests/activity/semanticGuiEditing.test.js)，E 為 [semanticEditing.test.js](../../tests/activity/semanticEditing.test.js)，H 為 [hierarchy.test.js](../../tests/activity/hierarchy.test.js)。
@@ -95,9 +97,9 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 
 | ID | 原功能名 | Required result | 語意 | 生成 | 繪製 | GUI | 儲存 | Fresh | 整列 | 測試 | 來源 | 限制與範圍 | 下一步 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 8.1 | Interruptible region | Use the rounded dashed boundary. Enclose the protected nodes and keep the external handler outside. | M | P | V | P | P | M | PARTIAL | A,L25 | L | 邊界及成員在 layout，無獨立 protected scope 語意。 | 建立 region ID 與受保護集合。 |
-| 8.2 | Event-triggered interrupt | Reuse the accept node and interrupting exit. Bind the event, handler and protected region explicitly. | M | P | V | P | P | M | PARTIAL | A,L25 | L | 會建立 accept，未綁定觸發 use。 | 以 usageId 連接 trigger、region、handler。 |
-| 8.3 | Existing edge as interrupt | The editor can mark an edge interrupting. Map the actual triggering use and its region without adding a second edge. | M | P | P | P | P | M | PARTIAL | A | L | 切換圖形 edge kind 不會更新 trigger binding。 | 以 edgeId 重用現有出口並保存 scope。 |
+| 8.1 | Interruptible region | Use the rounded dashed boundary. Enclose the protected nodes and keep the external handler outside. | P | P | V | P | V | V | PARTIAL | A6,L25 | S,L | 已保存區域 ID、節點集合與區外處理節點，測試涵蓋兩次使用。 | 核對正式輸入與複雜排版的區域範圍。 |
+| 8.2 | Event-triggered interrupt | Reuse the accept node and interrupting exit. Bind the event, handler and protected region explicitly. | P | P | V | P | P | P | PARTIAL | A6,A,L25 | S,L | 已綁定本機使用位置、區域、出口及處理節點。PA 的 accept 仍由舊流程建立。 | 串接正式事件紀錄及重用 accept。 |
+| 8.3 | Existing edge as interrupt | The editor can mark an edge interrupting. Map the actual triggering use and its region without adding a second edge. | P | V | V | V | V | V | PARTIAL | A6,A | S,L | GUI 重用既有控制流，兩條出口切換後 ID、端點與數量不變。觸發來源使用本機 usageId。 | 以正式 IUT 對照第二次使用及來源版本。 |
 | 8.4 | Region-level indicator | When requested by the model or view, show a bolt at the region boundary for a region-wide trigger. Preserve its scope. | M | M | M | M | M | M | MISSING | — | L | 無區域層級 bolt。 | 新增 region trigger 類型及邊界記號。 |
 | 8.5 | Noninterrupting accept | Project accept with an ordinary handler flow. Leave the protected work and ordinary exits unmarked. | M | P | V | P | P | M | PARTIAL | B2,L24 | L | 可顯示普通 accept，無獨立 handler scope。 | 建立非中斷 handler 連結。 |
 | 8.6 | Exception handler | Keep catch, protected action or region, exception type, handler input pin and handler body associated. | M | P | V | P | P | M | PARTIAL | B2,L26,L27 | L | 有例外名稱、handler pin 與路徑，無完整 catch 語意。 | 綁定 protected scope、型別和 handler body。 |

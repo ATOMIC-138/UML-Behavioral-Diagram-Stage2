@@ -316,6 +316,8 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS Shared Inspector semantic preview, opener unchanged, zero runtime exceptions');
 
+  const interruptFile = await require('./activity-scenario-a.cjs')({ generate, state, click, scope, selectNode, exportData, evaluate, valueOf, undo, redo, download, setField, prop, selectEdge, moveEdgeRoute });
+
   // A. Occurrence and shared labels use the same existing Inspector and shared dialog.
   assert.equal(await generate('iCancel . iCancel . iCheck . C', 'smart'), null);
   const [firstCancel, secondCancel] = (await state()).nodes.filter(node => node.label === 'iCancel');
@@ -662,7 +664,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
 
   const upload = await require('./activity-semantic-persistence.cjs')({
     command, evaluate, attach, targetId, preview, artifacts, tab, tool, selectNode, selectEdge,
-    state, waitFor, exportData, download, prop, setField, click, undo, redo, choose, scope, existing, created,
+    state, waitFor, exportData, download, prop, setField, click, undo, redo, choose, scope, existing, created, interruptFile,
   });
   await evaluate(() => {
     const select = document.querySelector('.activity-workspace #sample-select');

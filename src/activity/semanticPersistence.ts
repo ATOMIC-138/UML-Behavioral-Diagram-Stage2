@@ -73,7 +73,9 @@ export function restoreActivity(snapshot: ActivityEditorInput): Semantic | null 
   }
   const projection = readActivityPayload(snapshot.activitySemantic, snapshot.meta?.source);
   if (!projection.stale) {
-    if ([snapshot.notes, snapshot.regions].some(items => Array.isArray(items) && items.length) ||
+    // verifyActivityPreview checks each interruptible region and its exit against the semantic document.
+    if ((Array.isArray(snapshot.notes) && snapshot.notes.length) ||
+        (snapshot.regions !== undefined && !Array.isArray(snapshot.regions)) ||
         (Array.isArray(snapshot.lanes) && snapshot.lanes.some(lane => !lane.implicit))) {
       throw Error('Unsupported annotations, regions or partitions on a synchronized Activity.');
     }

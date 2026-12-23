@@ -24,7 +24,21 @@
   }
 
   /** Polyline with a lightning (zig-zag) symbol inserted at point `at`. */
-  function lightningPath(points, at) {
+  function lightningPath(points, at, segment) {
+    // Keep the centre on the crossing, even at a bend or on a diagonal.
+    // Only shorten the lead-in and lead-out when the segment is short.
+    if (segment !== undefined) {
+      const p = points[segment], q = points[segment + 1];
+      const dx = q[0] - p[0], dy = q[1] - p[1];
+      const length = Math.hypot(dx, dy);
+      const ux = dx / length, uy = dy / length;
+      const offset = (along, across) => [
+        at[0] + ux * along - uy * across, at[1] + uy * along + ux * across,
+      ];
+      const reach = end => Math.min(10, Math.hypot(end[0] - at[0], end[1] - at[1]));
+      const zig = [offset(-reach(p), 0), offset(1, -8), offset(-1, 8), offset(reach(q), 0)];
+      return pathData([...points.slice(0, segment + 1), ...zig, ...points.slice(segment + 1)]);
+    }
     for (let i = 0; i < points.length - 1; i++) {
       const [p, q] = [points[i], points[i + 1]];
       const vertical = Math.abs(p[0] - q[0]) < 0.5;
@@ -151,7 +165,7 @@
     const labelParts = [];
     parts.push('<g data-layer="edges">');
     for (const e of m.edges) {
-      const d = e.lightning && (e.kind === 'interrupt' || e.kind === 'exception') ? lightningPath(e.points, e.lightning) : pathData(e.points);
+      const d = e.lightning && (e.kind === 'interrupt' || e.kind === 'exception') ? lightningPath(e.points, e.lightning, e.lightningSegment) : pathData(e.points);
       parts.push(`<path ${attrs({ d, ...line, 'marker-end': `url(#${id}-arrow)`, 'data-edge': e.id, 'data-kind': e.kind, 'data-source': e.source, 'data-target': e.target })}/>`);
       for (const l of edgeLabels(e)) labelParts.push(text(l.x, l.y, l.text, { size: STYLE.labelSize, anchor: l.anchor, halo: true }));
     }

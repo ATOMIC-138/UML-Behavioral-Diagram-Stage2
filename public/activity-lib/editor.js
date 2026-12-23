@@ -1031,6 +1031,86 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     return r ? (r.label || (r.kind === 'structured' ? '結構化節點' : '可中斷區域')) + ` (${r.id})` : id;
   }
 
+  // A single structural commit owns both region creation and exit assignment.
+  function interruptInspector(create) {
+    if (!synced() || HU.active()) return;
+    const { nodes, edges, interruptibleRegions: regions = [], interruptBindings: bindings = [] } = state.projection.document;
+    const selectedId = state.sel.id;
+    const counts = new Map();
+    const names = new Map(nodes.map(node => {
+      const label = shapeName(state.doc, node.id);
+      if (!node.occurrence) return [node.id, label + ' · ' + node.id];
+      const id = node.occurrence.interactionId;
+      const nth = (counts.get(id) || 0) + 1;
+      counts.set(id, nth);
+      return [node.id, label + ' · 第 ' + nth + ' 次 · ' + node.occurrence.usageId];
+    }));
+    const current = bindings.find(b => b.exitEdgeId === selectedId);
+    const initial = current?.regionId || regions.find(r => r.id === selectedId || r.memberNodeIds.includes(selectedId))?.id;
+    const panel = $('#props');
+    panel.innerHTML = `<h2>中斷設定</h2>
+      ${create ? `<fieldset><legend>受保護節點</legend>${nodes.map(n =>
+        `<label style="display:block;overflow-wrap:anywhere"><input type="checkbox" data-member value="${esc(n.id)}" ${n.id === selectedId ? 'checked' : ''}> ${esc(names.get(n.id))}</label>`).join('')}</fieldset>`
+        : `<div class="row"><label for="interrupt-region">保護區域</label><select id="interrupt-region">${regions.map((r,i) =>
+          opt(r.id, '區域 ' + (i+1) + ' · ' + r.memberNodeIds.map(id => shapeName(state.doc, id)).join('、'), initial)).join('')}</select></div>`}
+      <div class="row"><label for="interrupt-trigger">觸發位置</label><select id="interrupt-trigger"></select></div>
+      <div class="row"><label for="interrupt-exit">中斷出口</label><select id="interrupt-exit"></select></div>
+      <p class="muted small" aria-live="polite"></p>
+      <div class="btn-row"><button type="button" id="interrupt-apply">套用中斷</button><button type="button" id="interrupt-cancel">取消</button></div>`;
+    const region = panel.querySelector('#interrupt-region');
+    const trigger = panel.querySelector('#interrupt-trigger');
+    const exit = panel.querySelector('#interrupt-exit');
+    const apply = panel.querySelector('#interrupt-apply');
+    const hint = panel.querySelector('p');
+    let members, binding;
+    function refresh() {
+      const existing = regions.find(r => r.id === region?.value);
+      binding = current?.regionId === existing?.id ? current : bindings.find(b => b.regionId === existing?.id);
+      members = new Set(existing?.memberNodeIds ?? Array.from(panel.querySelectorAll('[data-member]:checked'), el => el.value));
+      const chosen = existing ? binding?.triggerUsageId : trigger.value || semanticNode(selectedId)?.occurrence?.usageId;
+      trigger.innerHTML = nodes.filter(n => n.occurrence && members.has(n.id))
+        .map(n => opt(n.occurrence.usageId, names.get(n.id), chosen)).join('');
+      const preferred = existing ? binding?.exitEdgeId : exit.value;
+      exit.innerHTML = edges.filter(e => e.kind === 'control' && members.has(e.source.nodeId) && !members.has(e.target.nodeId)
+        && !bindings.some(b => b !== binding && b.exitEdgeId === e.id))
+        .map(e => opt(e.id, shapeName(state.doc, e.source.nodeId) + ' → ' + shapeName(state.doc, e.target.nodeId) + ' · ' + e.id, preferred)).join('');
+      apply.disabled = !trigger.value || !exit.value;
+      hint.textContent = !trigger.value ? '請選取至少一個互動節點。' : !exit.value ? '需要一條從區域內通往區域外的控制流。'
+        : '出口的終點將成為處理節點。其他出口保留原有連線。';
+    }
+    for (const control of panel.querySelectorAll('[data-member], #interrupt-region')) control.onchange = refresh;
+    refresh();
+    panel.querySelector('#interrupt-cancel').onclick = renderProps;
+    apply.onclick = () => {
+      if (!synced() || apply.disabled) return;
+      const regionId = region?.value ?? crypto.randomUUID();
+      const triggerUsageId = trigger.value, exitEdgeId = exit.value;
+      if (binding?.triggerUsageId === triggerUsageId && binding.exitEdgeId === exitEdgeId) return renderProps();
+      const ok = structural(draft => {
+        const commands = [];
+        if (create) {
+          commands.push({ type: 'create-interruptible-region', region: { id: regionId, memberNodeIds: [...members] } });
+          draft.regions ??= [];
+          draft.regions.push({ id: regionId, kind: 'interruptible', members: [...members] });
+        }
+        const edge = draft.edges.find(e => e.id === exitEdgeId);
+        if (binding) {
+          const old = draft.edges.find(e => e.id === binding.exitEdgeId);
+          old.kind = 'control';
+          delete old.interruptRegionId;
+          commands.push({ type: 'rebind-interrupt', bindingId: binding.id, triggerUsageId, exitEdgeId });
+        } else {
+          commands.push({ type: 'bind-interrupt', binding: { id: crypto.randomUUID(), regionId,
+            triggerUsageId, exitEdgeId, handlerNodeId: edge.to } });
+        }
+        edge.kind = 'interrupt';
+        edge.interruptRegionId = regionId;
+        return commands;
+      });
+      if (ok) { select('region', regionId); renderProps(); render(); }
+    };
+  }
+
   function renderProps() {
     fieldBefore = null;
     const box = $('#props');
@@ -1115,6 +1195,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>寬度</label><input type="number" data-field="width" min="${M.minLaneWidth(doc, l.id)}" value="${r1(l.width)}"></div>
         <div class="row"><label>順序</label><span>第 ${l.order + 1} / ${doc.lanes.length} 條，${count} 個節點</span></div>
         <div class="btn-row"><button data-cmd="lane-left">◀ 左移</button><button data-cmd="lane-right">右移 ▶</button><button class="danger" data-cmd="delete">刪除泳道</button></div>`;
+    }
+    if (s && synced() && !HU.active() && state.projection.document.interruptibleRegions?.length &&
+        ['region', 'node', 'edge'].includes(s.kind)) {
+      h = '<div class="btn-row"><button data-cmd="edit-interrupt">中斷設定</button></div>' + h;
     }
     box.innerHTML = h;
   }
@@ -1280,7 +1364,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         select('note', q.id); render(); focusField('text');
         break;
       }
+      case 'edit-interrupt': return interruptInspector(false);
       case 'new-region': {
+        if (synced() && !HU.active() && e.target.dataset.kind === 'interruptible') return interruptInspector(true);
         const r = mutate(() => { const reg = M.addRegion(doc, { kind: e.target.dataset.kind, members: [] }); M.setNodeRegion(doc, s.id, reg.id); return reg; });
         select('region', r.id); render();
         toast('已建立區域；在其他節點的屬性中選擇此區域即可加入');

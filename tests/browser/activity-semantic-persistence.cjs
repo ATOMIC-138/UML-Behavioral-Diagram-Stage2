@@ -5,7 +5,7 @@ const { normalized, notation } = require('../activity/semanticSnapshot.cjs');
 
 module.exports = async function persistence({
   command, evaluate, attach, targetId, preview, artifacts, tab, tool, selectNode, selectEdge,
-  state, waitFor, exportData, download, prop, setField, click, undo, redo, choose, scope, existing, created,
+  state, waitFor, exportData, download, prop, setField, click, undo, redo, choose, scope, existing, created, interruptFile,
 }) {
   const upload = async (file, selector = 'input[aria-label="Open File (Smart)"]') => {
     const { root } = await command('DOM.getDocument');
@@ -156,6 +156,54 @@ module.exports = async function persistence({
   const saved = JSON.parse(readFileSync(again, 'utf8'));
   assert.equal(saved.nodes.find(n => n.id === existing.id).label, 'Reopened');
   await command('Target.disposeBrowserContext', { browserContextId: isolated }, null);
+  const scenarioContext = await newSession();
+  const scenario = JSON.parse(readFileSync(interruptFile, 'utf8'));
+  const semantic = scenario.activitySemantic;
+  const [binding] = semantic.document.interruptBindings;
+  await upload(interruptFile);
+  await waitFor('Scenario A Smart Open', async () => (await state()).processId === semantic.document.processId);
+  await undo();
+  let reference;
+  for (const layout of ['reopen', 'smart', 'structured']) {
+    if (layout !== 'reopen') {
+      await evaluate(mode => { document.querySelector('#fresh-layout').value = mode; }, layout);
+      await tool('fresh-projection');
+      await waitFor('Scenario A ' + layout, () => evaluate(mode =>
+        document.querySelector('.activity-workspace #toast').textContent.endsWith(' ' + mode), layout));
+    }
+    const current = await exportData('scenario-a-' + layout);
+    assert.deepEqual(normalized(current.activitySemantic), normalized(semantic));
+    assert.deepEqual(current.edges.filter(e => e.kind === 'interrupt').map(e => e.id), [binding.exitEdgeId]);
+    assert.deepEqual(current.regions, scenario.regions);
+    if (layout === 'reopen') {
+      assert.deepEqual(current.nodes.map(n => [n.id, n.x, n.y]), scenario.nodes.map(n => [n.id, n.x, n.y]));
+      assert.deepEqual(current.edges, scenario.edges);
+    }
+    const markup = await svg('scenario-a-' + layout);
+    reference ??= notation(markup);
+    assert.deepEqual(notation(markup), reference);
+    const marked = await evaluate((markup, binding) => {
+      const root = new DOMParser().parseFromString(markup, 'image/svg+xml');
+      const region = [...root.querySelectorAll('[data-region]')].find(r => r.dataset.region === binding.regionId);
+      const rect = region.querySelector('rect');
+      const [x,y,w,h] = ['x','y','width','height'].map(key => Number(rect.getAttribute(key)));
+      const paths = [...root.querySelectorAll('path[data-edge][data-kind="interrupt"]')];
+      return paths.filter(path => {
+        const pts = path.getAttribute('d').slice(1).split('L').map(p => p.split(' ').map(Number));
+        return pts.some(([a,b], i) => {
+          if (!i) return false;
+          const [c,d] = pts[i-1];
+          const cx = (a+c)/2, cy = (b+d)/2;
+          return Math.abs(Math.hypot(a-c,b-d) - Math.hypot(16,2)) < 0.1 &&
+            cx >= x-0.1 && cx <= x+w+0.1 && cy >= y-0.1 && cy <= y+h+0.1 &&
+            Math.min(Math.abs(cx-x), Math.abs(cx-x-w), Math.abs(cy-y), Math.abs(cy-y-h)) < 0.1;
+        });
+      }).map(p => p.dataset.edge);
+    }, markup, binding);
+    assert.deepEqual(marked, [binding.exitEdgeId], layout);
+  }
+  await command('Target.disposeBrowserContext', { browserContextId: scenarioContext }, null);
+  console.log('PASS Scenario A isolated Smart Open, both fresh layouts and SVG boundary');
   await newSession();
   // Chrome may remove a private-context download on disposal.
   const secondCopy = join(artifacts, 'second-copy.json');

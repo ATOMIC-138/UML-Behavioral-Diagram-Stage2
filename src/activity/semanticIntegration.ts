@@ -318,7 +318,9 @@ export function generateActivityProjection(
 export function verifyActivityPreview(input: ActivityEditorInput, projection: ActivityProjection) {
   if (projection.path === 'legacy') return;
   validateActivitySemantics(projection.document);
-  const { nodes, edges } = projection.document;
+  const { nodes, edges, interruptibleRegions = [], interruptBindings = [] } = projection.document;
+  const exits = new Map(interruptBindings.map(binding => [binding.exitEdgeId, binding.regionId]));
+  const regions = Array.isArray(input.regions) ? input.regions : [];
   const source = input.meta?.source;
   const indexedNodes = new Map(input.nodes.map(node => [node.id, node]));
   const indexedEdges = new Map(input.edges.map(edge => [edge.id, edge]));
@@ -326,6 +328,15 @@ export function verifyActivityPreview(input: ActivityEditorInput, projection: Ac
   const conditions = new Map(projection.document.conditions.map(condition => [condition.id, condition.expression]));
   if (projection.path !== 'semantic' || projection.stale || !isRecord(source) || source.processAlgebra !== projection.source ||
     contextIdentity(source.context) !== projection.contextKey ||
+    regions.length !== interruptibleRegions.length ||
+    interruptibleRegions.some(region => {
+      const drawn = regions.find(item => item?.id === region.id);
+      const members = new Set(drawn && Array.isArray(drawn.members) ? drawn.members : []);
+      return drawn?.kind !== 'interruptible' ||
+        (drawn.pins !== undefined && (!Array.isArray(drawn.pins) || drawn.pins.length > 0)) ||
+        members.size !== region.memberNodeIds.length ||
+        drawn.members.length !== members.size || region.memberNodeIds.some(id => !members.has(id));
+    }) ||
     nodes.length !== input.nodes.length || edges.length !== input.edges.length ||
     nodes.some(node => {
       const drawing = indexedNodes.get(node.id);
@@ -350,7 +361,10 @@ export function verifyActivityPreview(input: ActivityEditorInput, projection: Ac
     }) ||
     edges.some(edge => {
       const drawing = indexedEdges.get(edge.id);
-      if (!drawing || drawing.from !== edge.source.nodeId || drawing.to !== edge.target.nodeId || drawing.kind !== edge.kind) return true;
+      const interruptRegionId = exits.get(edge.id);
+      if (!drawing || drawing.from !== edge.source.nodeId || drawing.to !== edge.target.nodeId ||
+        drawing.kind !== (interruptRegionId ? 'interrupt' : edge.kind) ||
+        drawing.interruptRegionId !== interruptRegionId) return true;
       if ((edge.name !== undefined && drawing.name !== edge.name) ||
         (edge.constraint !== undefined && drawing.constraint !== edge.constraint)) return true;
       if (edge.kind === 'object') return drawing.sourcePin !== edge.source.pinId || drawing.targetPin !== edge.target.pinId;
