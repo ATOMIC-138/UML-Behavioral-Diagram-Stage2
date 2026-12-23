@@ -30,6 +30,72 @@ function fresh(state, layout = 'smart') {
   return prepare(drawSemanticActivity(document, source, state.doc.meta.source.context, layout, uml));
 }
 
+describe('Structural Activity transactions', () => {
+  it.each(['smart', 'structured'])('projects repeated occurrences, typed pins and rewired edges from semantics (%s)', layout => {
+    const start = generate(repeated);
+    const candidate = structuredClone(start.doc);
+    const uses = candidate.nodes.filter(n => n.interaction === 'iCancel');
+    const edge = candidate.edges.find(e => e.to === uses[1].id);
+    const pins = [{ id: 'in2', direction: 'in', name: 'item', side: 'left', offset: 0.25, type: 'Receipt', role: 'value' }];
+    model.setPins(candidate, uses[1].id, pins.map(({ direction, ...pin }) => ({ ...pin, dir: direction })));
+    model.setPins(candidate, uses[0].id, [{ id: 'out1', dir: 'out', name: 'item' }]);
+    model.addEdge(candidate, uses[0].id, uses[1].id, { id: 'binding', kind: 'object', sourcePin: 'out1', targetPin: 'in2' });
+    edge.name = 'check';
+    edge.constraint = '{limit}';
+    const updated = edit(start, { type: 'structure', candidate, commands: [
+      { type: 'replace-pins', nodeId: uses[1].id, pins },
+      { type: 'create-pin', nodeId: uses[0].id, pin: { id: 'out1', direction: 'out', name: 'item' } },
+      { type: 'create-edge', edge: { id: 'binding', kind: 'object',
+        source: { nodeId: uses[0].id, pinId: 'out1' }, target: { nodeId: uses[1].id, pinId: 'in2' } } },
+      { type: 'edge-text', edgeId: edge.id, field: 'name', value: edge.name },
+      { type: 'edge-text', edgeId: edge.id, field: 'constraint', value: edge.constraint },
+    ] });
+    const projected = fresh(updated, layout);
+    verifyActivityPreview(projected, updated.projection);
+    expect(projected.nodes.find(n => n.id === uses[1].id).pins).toEqual(uses[1].pins);
+    expect(projected.edges.find(e => e.id === 'binding')).toMatchObject({ from: uses[0].id, to: uses[1].id,
+      sourcePin: 'out1', targetPin: 'in2' });
+    expect(updated.projection.bindings).toEqual(start.projection.bindings);
+    expect(updated.projection.document.interactions).toEqual(start.projection.document.interactions);
+    expect(projected.edges.find(e => e.id === edge.id)).toMatchObject({ name: 'check', constraint: '{limit}' });
+  });
+
+  it('rejects connected deletion, invalid owners and mismatched candidates without changing either original', () => {
+    const start = generate(linear, flows);
+    const before = structuredClone(start);
+    const nodeId = action(start, 'iWork').id;
+    for (const commands of [
+      [{ type: 'replace-pins', nodeId, pins: [] }],
+      [{ type: 'replace-pins', nodeId: start.doc.nodes.find(n => n.type === 'initial').id, pins: [] }],
+      [{ type: 'delete-edge', edgeId: start.doc.edges[0].id }],
+    ]) {
+      expect(() => edit(start, { type: 'structure', commands, candidate: structuredClone(start.doc) })).toThrow();
+      expect(start).toEqual(before);
+    }
+  });
+
+  it('rejects removal of a subactivity entry during draft preparation', () => {
+    const hierarchy = loadActivityLib('hierarchy.js');
+    const start = generate(linear);
+    const entry = action(start, 'iStart').id;
+    const group = hierarchy.create(start.doc, entry);
+    hierarchy.accept(start.doc, group, [entry, action(start, 'iWork').id]);
+    expect(hierarchy.validateDocument(start.doc).ok).toBe(true);
+    const before = structuredClone(start);
+    const candidate = structuredClone(start.doc);
+    model.deleteNode(candidate, entry);
+    const commands = start.doc.edges.filter(e => e.from === entry || e.to === entry)
+      .map(e => ({ type: 'delete-edge', edgeId: e.id }));
+    commands.push({ type: 'delete-node', nodeId: entry });
+    expect(() => edit(start, { type: 'structure', candidate, commands }, { ...drawingEditor, prepare(input) {
+      const doc = prepare(input);
+      if (!hierarchy.validateDocument(doc).ok) throw Error('protected hierarchy');
+      return doc;
+    } })).toThrow('protected hierarchy');
+    expect(start).toEqual(before);
+  });
+});
+
 describe('Production Activity Inspector adapter', () => {
   it('maps an occurrence label edit by usage ID and keeps both identities on fresh projection', () => {
     const original = generate(repeated);

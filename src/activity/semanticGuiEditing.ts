@@ -4,6 +4,8 @@ import { verifyActivityPreview, type ActivityEditorInput, type ActivityProjectio
 import { projectActivitySemantics } from './semanticProjection';
 
 export type ActivityPropertyEdit =
+  | { type: 'structure'; commands: ActivityEdit[]; candidate: ActivityEditorInput }
+  | { type: 'call-label'; nodeId: string; value: string }
   | { type: 'occurrence-label'; nodeId: string; value?: string }
   | { type: 'shared-name'; nodeId: string; value: string }
   | { type: 'guard'; edgeId: string; value: string }
@@ -38,6 +40,7 @@ function guardExpression(value: string) {
 }
 
 function propertyCommands(document: ActivitySemanticDocument, edit: ActivityPropertyEdit): ActivityEdit[] {
+  if (edit.type === 'structure') return edit.commands;
   if (edit.type === 'guard') {
     const edge = document.edges.find(item => item.id === edit.edgeId);
     if (edge?.kind !== 'control') throw new ActivitySemanticError('INVALID_CONDITION_REFERENCE', '$.edges', '只有控制流可以編輯語意 Guard。');
@@ -57,6 +60,12 @@ function propertyCommands(document: ActivitySemanticDocument, edit: ActivityProp
   }
 
   const node = document.nodes.find(item => item.id === edit.nodeId);
+  if (edit.type === 'call-label') {
+    if (node?.kind !== 'call') throw new ActivitySemanticError('INVALID_PROCESS_REFERENCE', '$.nodes', 'Invalid call.');
+    return node.processReference.label === edit.value ? [] : [{
+      type: 'rebind-process', nodeId: node.id, processReference: { ...node.processReference, label: edit.value },
+    }];
+  }
   if (edit.type === 'occurrence-label' || edit.type === 'shared-name') {
     if (node?.kind !== 'action') throw new ActivitySemanticError('UNKNOWN_USAGE', '$.nodes', '找不到此動作的 Interaction occurrence。');
     const { interactionId, usageId, local } = node.occurrence;
@@ -99,6 +108,13 @@ export function editActivityProperty(
   // The current document owns geometry, edge names and constraints. Apply only
   // the projected property changes on a copy of that document.
   const projected = projectActivitySemantics(updated.document, model => engine.fromPadModel(model));
+  if (edit.type === 'structure') {
+    const next = { ...projection, document: updated.document, structuralEdits: true };
+    verifyActivityPreview({ ...projected, meta: drawing.meta }, next);
+    const doc = editor.prepare(edit.candidate);
+    verifyActivityPreview(doc, next);
+    return { doc, projection: next };
+  }
   const candidate = structuredClone(drawing);
   if (edit.type === 'guard') {
     const edge = candidate.edges.find(item => item.id === edit.edgeId)!;

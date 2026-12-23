@@ -28,7 +28,7 @@ chrome.stdio[4].on('data', chunk => {
   }
 });
 chrome.on('error', error => { console.error(error); process.exit(1); });
-const timeout = setTimeout(() => { chrome.kill(); console.error('CDP verification timed out'); process.exit(124); }, 35000);
+const timeout = setTimeout(() => { chrome.kill(); console.error('CDP verification timed out'); process.exit(124); }, 180000);
 const command = (method, params = {}, sessionId = session) => new Promise((resolve, reject) => {
   const id = ++nextId;
   pending.set(id, { resolve, reject });
@@ -397,10 +397,40 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
 
   // C. Edit each end of a direct object flow and check the actual layout document.
   const pinContext = {
-    interactions: { iStart: { outputs: ['ticket : Ticket'] }, iWork: { inputs: ['ticket : Ticket'] } },
+    interactions: { iStart: { outputs: ['ticket : Ticket'] }, iWork: { inputs: ['ticket : Ticket', 'unused : Spare'] } },
     objectFlows: [{ from: 'iStart', fromPin: 'ticket', to: 'iWork', toPin: 'ticket' }],
   };
   assert.equal(await generate(guardSource, 'smart', pinContext), null);
+  const initial = await exportData('initial');
+  const flow = initial.edges.find(e => e.kind === 'object');
+  await selectNode(flow.to);
+  const targetField = f => prop(f) + '[data-pin-id="' + flow.targetPin + '"]';
+  await setField(targetField('pin-type'), 'Receipt');
+  await click(scope + '#props details summary');
+  const bulk = await valueOf(prop('pins'));
+  await setField(prop('pins'), bulk + '\nin spare : Extra');
+  const added = await exportData('added');
+  assert.match(bulk, /ticket : Receipt/);
+  assert.equal(added.nodes.find(n => n.id === flow.to).pins.find(p => p.id === flow.targetPin).type, 'Receipt');
+  assert.equal(added.edges.find(e => e.id === flow.id).targetPin, flow.targetPin);
+  await undo();
+  await redo();
+  await undo();
+  await setField(targetField('pin-name'), 'connected');
+  assert.match(await valueOf(prop('pins')), /connected : Receipt/);
+  await undo();
+  await undo();
+  const unused = initial.nodes.find(n => n.id === flow.to).pins.find(p => p.name === 'unused');
+  await setField(prop('pin-name') + '[data-pin-id="' + unused.id + '"]', 'free');
+  assert.match(await valueOf(prop('pins')), /free : Spare/);
+  const draft = await valueOf(prop('pins')) + '\nin pending';
+  await evaluate((selector, text) => { document.querySelector(selector).value = text; }, prop('pins'), draft);
+  await setField(targetField('pin-name'), '');
+  await setField(targetField('pin-name'), 'valid');
+  assert.equal(await valueOf(prop('pins')), draft);
+  assert.equal(await valueOf(targetField('pin-name')), 'valid');
+  await undo();
+  await undo();
   const pinsState = await state();
   assert.equal(pinsState.projectionPath, 'semantic');
   const pinOriginal = await exportData('semantic-pins-before');
@@ -482,6 +512,149 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   assert.deepEqual(await state(), next);
   console.log('PASS Phase 2B-1 D: route history, structural stale protection and document isolation');
 
+  const tool = name => click(scope + '[data-action="' + name + '"]');
+  const choose = (field, value) => evaluate((selector, value) => {
+    const select = document.querySelector(selector);
+    select.value = value;
+    if (select.value !== value) throw Error('Missing option ' + value);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  }, prop(field), value);
+  const toastText = () => evaluate(() => document.querySelector('.activity-workspace #toast').textContent);
+  const existing = next.nodes.find(n => n.kind === 'action');
+  await tool('mode-add-node');
+  const space = await evaluate(() => {
+    const canvas = document.querySelector('.activity-workspace #canvas').getBoundingClientRect();
+    for (let y = canvas.bottom - 55; y > canvas.top + 60; y -= 20) {
+      for (let x = canvas.left + 90; x < canvas.right - 90; x += 15) {
+        if ([-65, 0, 65].every(dx => [-32, 0, 32].every(dy =>
+          document.elementFromPoint(x + dx, y + dy)?.matches('.lane-body')))) return { x, y };
+      }
+    }
+  });
+  assert.ok(space, 'free lane space');
+  for (const kind of ['call', 'initial', 'flowFinal', 'activityFinal', 'connector', 'action']) {
+    await evaluate(kind => {
+      document.querySelector('.activity-workspace #semantic-kind').value = kind;
+      if (kind === 'call') { const saved = window.prompt; window.prompt = () => { window.prompt = saved; return 'ProcessA'; }; }
+    }, kind);
+    if (kind !== 'call') await tool('mode-add-node');
+    if (kind === 'action') break;
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await command('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...space });
+    }
+    const expanded = await exportData('created-' + kind);
+    const extra = expanded.nodes.find(n => !next.nodes.some(old => old.id === n.id));
+    assert.equal(extra?.type, kind, await toastText());
+    if (kind === 'call') {
+      await setField(prop('label'), 'Call alias');
+      assert.equal((await exportData('call-alias')).nodes.find(n => n.id === extra.id).ref, 'ProcessA');
+    }
+    await tool('delete');
+    assert.equal((await state()).semanticStatus, 'synced', await toastText());
+  }
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await command('Input.dispatchMouseEvent', { type, button: 'left', clickCount: 1, ...space });
+  }
+  const created = await waitFor('new action', async () => (await state()).nodes.find(n => !next.nodes.some(old => old.id === n.id)));
+  await setField(prop('pins'), 'in data : Ticket @left\nout result : Ticket @right');
+  assert.equal((await state()).semanticStatus, 'synced', await toastText());
+  await selectNode(existing.id);
+  await setField(prop('pins'), 'in dest : Ticket\nout start : Ticket\nout unused');
+  await click(scope + '#props details summary');
+  await setField(prop('pins'), 'in dest : Ticket\nout start : Ticket');
+  const withPins = await exportData('with-pins');
+  assert.equal(withPins.nodes.find(n => n.id === existing.id).pins.length, 2);
+  const link = async action => {
+    await tool(action);
+    await selectNode(existing.id);
+    await selectNode(created.id);
+  };
+  await link('mode-connect');
+  await setField(prop('name'), 'handover');
+  await setField(prop('constraint'), '{limit}');
+  await setField(prop('label'), '[ready]');
+  const newControl = (await exportData('control')).edges.find(e => e.name === 'handover');
+  assert.ok(newControl, await toastText());
+  await choose('to', next.nodes.find(n => n.kind === 'initial').id);
+  assert.equal(await valueOf(prop('to')), created.id);
+  await choose('to', next.nodes.find(n => n.kind === 'connector').id);
+  await choose('from', created.id);
+  const rewired = (await exportData('rewired')).edges.find(e => e.id === newControl.id);
+  for (const key of ['name', 'constraint', 'label', 'conditionId', 'kind']) assert.equal(rewired[key], newControl[key]);
+  assert.deepEqual([rewired.from, rewired.to], [created.id, next.nodes.find(n => n.kind === 'connector').id]);
+  await tool('delete');
+  await undo();
+  await redo();
+  await link('object-flow');
+  const linked = await exportData('linked');
+  const object = linked.edges.find(e => e.kind === 'object');
+  assert.ok(object?.sourcePin && object.targetPin, await toastText());
+  assert.equal(linked.edges.some(e => e.id === newControl.id), false);
+  const visibleGeometry = await evaluate(() => {
+    const root = document.querySelector('.activity-workspace #canvas');
+    const boxes = [...root.querySelectorAll('.node-hit')].map(n => n.getBoundingClientRect());
+    return boxes.every((a, i) => boxes.slice(i + 1).every(b =>
+      a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)) &&
+      [...root.querySelectorAll('.edge-hit')].every(path => path.getTotalLength() > 0);
+  });
+  assert.ok(visibleGeometry, await evaluate(() => JSON.stringify([...document.querySelectorAll('.activity-workspace #canvas .node-hit, .activity-workspace #canvas .edge-hit')].map(n => {
+    const { x, y, width, height } = n.getBoundingClientRect();
+    return [x, y, width, height, n.getTotalLength()];
+  }))));
+  await choose('sourcePin', '');
+  assert.equal(await valueOf(prop('sourcePin')), object.sourcePin);
+  await choose('from', created.id);
+  await choose('to', existing.id);
+  const redirected = (await exportData('redirected')).edges.find(e => e.id === object.id);
+  assert.deepEqual([redirected.sourcePin, redirected.targetPin],
+    [created, existing].map((n, i) => linked.nodes.find(node => node.id === n.id).pins.find(p => p.dir === (i ? 'in' : 'out')).id));
+  await undo();
+  await undo();
+  await selectNode(created.id);
+  await click(scope + '#props details summary');
+  await setField(prop('pins'), 'out result : Ticket @right');
+  assert.match(await toastText(), /pin/);
+  await tool('delete');
+  const deleted = await exportData('deleted');
+  assert.ok(!deleted.nodes.some(n => n.id === created.id) && !deleted.edges.some(e => e.id === object.id));
+  await undo();
+  assert.deepEqual((await exportData('restored')).edges, linked.edges);
+  await redo();
+  assert.equal((await state()).semanticStatus, 'synced');
+  await undo();
+  const panel = async () => {
+    if (!await evaluate(() => Boolean(document.querySelector('.nv-panel')))) await click('.nv-trigger');
+    await waitFor('views panel', () => evaluate(() => Boolean(document.querySelector('.nv-panel'))));
+  };
+  const submitView = async () => {
+    await waitFor('view modal', () => evaluate(() => Boolean(document.querySelector('.nv-dialog[open]'))));
+    await click('.nv-dialog button[type=submit]');
+    await waitFor('view applied', () => evaluate(() => !document.querySelector('.nv-dialog[open]')));
+  };
+  await panel();
+  await click('.nv-create');
+  await setField('.nv-dialog input', 'Linked flow');
+  await submitView();
+  await evaluate(() => document.querySelector('.nv-trigger[aria-expanded=true]')?.click());
+  await selectNode(created.id);
+  await tool('delete');
+  const parked = await state();
+  await panel();
+  await click('.nv-open[aria-label$="Linked flow"]');
+  await submitView();
+  await undo();
+  assert.equal((await state()).nodes.length, linked.nodes.length);
+  await panel();
+  await click('.nv-return');
+  await submitView();
+  assert.deepEqual(await state(), parked);
+  await undo();
+  assert.deepEqual((await exportData('resumed')).edges, linked.edges);
+  await evaluate(() => document.querySelector('.nv-trigger[aria-expanded=true]')?.click());
+  assert.equal(await generate('iNextDiagram . C', 'smart'), null);
+  assert.deepEqual((await exportData('fresh')).edges.map(e => e.id), linked.edges.map(e => e.id));
+  console.log('PASS Phase 2B-2 toolbar, pins, reconnect, cascade, history and fresh generation');
+
   await evaluate(() => {
     const select = document.querySelector('.activity-workspace #sample-select');
     select.value = [...select.options].find(option => option.label === 'T8 Interruptible region').value;
@@ -502,6 +675,27 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   assert.equal((await state()).dirty, 'true');
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS Phase 2B-1 legacy Inspector, clean/dirty restoration and zero runtime exceptions');
+  const examples = await evaluate(() => window.ActivityUML.examples().filter(item => !/^Invalid/.test(item.category)));
+  assert.equal(examples.length, 30);
+  for (const layout of ['smart', 'structured']) {
+    const routes = { semantic: 0, legacy: 0 };
+    for (const [i, sample] of examples.entries()) {
+      const key = layout + '-' + (i + 1);
+      assert.equal(await generate(sample.pa, layout, sample.context), null, key + ' ' + sample.name);
+      const current = await state();
+      routes[current.projectionPath]++;
+      const data = await exportData(key);
+      assert.ok(data.nodes.length && data.nodes.length === current.nodes.length, key);
+      assert.equal(data.edges.length, current.edges.length, key);
+      const exported = readFileSync(await download('export-svg', '.svg', key), 'utf8');
+      assert.match(exported, /<svg\b/);
+      assert.doesNotMatch(exported, /\bNaN\b/);
+      console.log('LAYOUT', key, current.projectionPath, sample.name);
+    }
+    assert.deepEqual(routes, { semantic: 3, legacy: 27 });
+  }
+  assert.deepEqual(runtimeErrors, []);
+  console.log('PASS 60 Chrome layouts with JSON and SVG downloads');
   console.log('Downloaded evidence:', basicFile, repeatFile, guardFile, guardSvgFile, svgFile, newGuardSvg, pinsSvg);
 })().catch(error => {
   console.error(error);

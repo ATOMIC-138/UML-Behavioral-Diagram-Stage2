@@ -186,12 +186,21 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
           </div>
 
           <div className="toolbar-group">
+            <select id="semantic-kind" hidden aria-label="新增節點類型">
+              <option value="action">活動</option>
+              <option value="call">呼叫</option>
+              <option value="initial">起始</option>
+              <option value="connector">接續</option>
+              <option value="flowFinal">流程終止</option>
+              <option value="activityFinal">活動終止</option>
+            </select>
             <button type="button" data-action="mode-add-node" data-mode="addNode" title="點擊泳道放置新節點">
               + 節點
             </button>
             <button type="button" data-action="mode-connect" data-mode="connect" title="依序點擊起點與終點節點">
               + 連線
             </button>
+            <button type="button" hidden data-action="object-flow">+ 物件流</button>
             <button type="button" data-action="add-lane" title="新增泳道">
               + 泳道
             </button>
