@@ -498,6 +498,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     return prev.x + prev.width;
   }
   function setMode(mode) {
+    state.objectFlow = false;
     state.mode = mode;
     state.connectFrom = null;
     const hint = $('#mode-hint');
@@ -506,19 +507,108 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     render();
   }
 
+  function synced() {
+    return state.projection?.path === 'semantic' && !state.projection.stale;
+  }
+
+  // Only publish the draft after semantic, projection and hierarchy checks pass.
+  function structural(change) {
+    if (HU.active()) return false;
+    const candidate = structuredClone(state.doc);
+    try {
+      const commands = change(candidate);
+      if (!commands) return false;
+      const result = opts.semantic.editProperty(state.projection, state.doc,
+        { type: 'structure', commands, candidate }, UML, {
+          prepare: data => prepareInput(data, true).doc,
+        });
+      if (result) commit(snapshot(), result);
+      return true;
+    } catch (error) {
+      toast(error.message, 5000);
+      return false;
+    }
+  }
+
   function addNodeAt(p) {
     const lane = M.laneAtX(state.doc, p.x);
     if (!lane) return;
     const view = HU.project(state.doc);
+    const position = { lane: lane.id, cx: p.x, cy: Math.max(HEADER + 40, p.y) };
+    let id;
+    if (synced()) {
+      id = crypto.randomUUID();
+      const kind = $('#semantic-kind').value;
+      if (!structural(doc => {
+        const props = { ...position, id, type: kind, label: '' };
+        const node = { id, kind };
+        const commands = [];
+        if (kind === 'action') {
+          props.label = '新活動';
+          props.interaction = crypto.randomUUID();
+          props.usageId = crypto.randomUUID();
+          node.occurrence = { interactionId: props.interaction, usageId: props.usageId };
+          commands.push({ type: 'create-interaction', interaction: { id: props.interaction, name: props.label } });
+        } else if (kind === 'call') {
+          const ref = prompt('Process ID')?.trim();
+          if (!ref) return;
+          props.ref = props.label = ref;
+          node.processReference = { processId: ref, label: ref };
+        } else if (kind === 'connector') {
+          props.label = 'C';
+          props.continuation = true;
+        }
+        const added = M.addNode(doc, props);
+        // Check the actual symbol after lane clamping, including the pin margin.
+        for (const other of [...doc.nodes].sort((a, b) => a.y - b.y)) {
+          if (other === added || added.x >= other.x + other.width + 12 ||
+              other.x >= added.x + added.width + 12) continue;
+          if (added.y < other.y + other.height + 16 && other.y < added.y + added.height + 16) {
+            M.moveNode(doc, id, added.x, Math.ceil(other.y + other.height + 16));
+          }
+        }
+        return [...commands, { type: 'create-node', node }];
+      })) return;
+    } else {
+      id = mutate(() => M.addNode(state.doc, { ...position, label: '新活動', type: 'action' })).id;
+    }
     if (view && view.currentId !== null) HU.resetView();
-    const node = mutate(() => M.addNode(state.doc, { label: '新活動', type: 'action', lane: lane.id, cx: p.x, cy: Math.max(HEADER + 40, p.y) }));
-    select('node', node.id);
+    select('node', id);
     render();
     focusField('label');
   }
-  function connect(from, to) {
-    const e = mutate(() => M.addEdge(state.doc, from, to));
-    select('edge', e.id);
+  function endpoints(edge) {
+    const source = { nodeId: edge.from }, target = { nodeId: edge.to };
+    if (edge.sourcePin) source.pinId = edge.sourcePin;
+    if (edge.targetPin) target.pinId = edge.targetPin;
+    return { source, target };
+  }
+  function choosePin(doc, id, dir) {
+    const pins = (M.nodeById(doc, id).pins || []).filter(p => p.dir === dir);
+    if (!pins.length) throw new Error('請先建立 ' + dir + ' pin');
+    if (pins.length === 1) return pins[0].id;
+    const index = prompt('選擇 ' + dir + ' pin\n' + pins.map((p, i) => (i + 1) + '. ' + p.name + ' (' + p.id + ')').join('\n'));
+    if (index === null) return;
+    if (!pins[Number(index) - 1]) throw new Error('無效的 pin 編號');
+    return pins[Number(index) - 1].id;
+  }
+  function connect(from, to, object = false) {
+    let id;
+    if (synced()) {
+      id = crypto.randomUUID();
+      if (!structural(doc => {
+        const props = { id, kind: object ? 'object' : 'control' };
+        if (object) {
+          props.sourcePin = choosePin(doc, from, 'out');
+          if (!props.sourcePin) return;
+          props.targetPin = choosePin(doc, to, 'in');
+          if (!props.targetPin) return;
+        }
+        const edge = M.addEdge(doc, from, to, props);
+        return [{ type: 'create-edge', edge: { kind: props.kind, id, ...endpoints(edge) } }];
+      })) return;
+    } else id = mutate(() => M.addEdge(state.doc, from, to)).id;
+    select('edge', id);
     toast('已新增連線');
   }
   function focusField(name) {
@@ -564,7 +654,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (state.mode === 'connect') {
       if (t.kind === 'node') {
         if (!state.connectFrom) { state.connectFrom = t.id; $('#mode-hint').textContent = '再點擊終點節點（Esc 取消）'; render(); }
-        else { const from = state.connectFrom; setMode('select'); connect(from, t.id); }
+        else { const from = state.connectFrom, object = state.objectFlow; setMode('select'); connect(from, t.id, object); }
       }
       return;
     }
@@ -798,7 +888,18 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const s = state.sel;
     if (!s) return;
     const doc = state.doc;
-    if (s.kind === 'node') mutate(() => M.deleteNode(doc, s.id));
+    if (synced() && (s.kind === 'node' || s.kind === 'edge')) {
+      if (!structural(draft => {
+        if (s.kind === 'edge') {
+          M.deleteEdge(draft, s.id);
+          return [{ type: 'delete-edge', edgeId: s.id }];
+        }
+        const cascade = draft.edges.filter(e => e.from === s.id || e.to === s.id)
+          .map(e => ({ type: 'delete-edge', edgeId: e.id }));
+        M.deleteNode(draft, s.id);
+        return [...cascade, { type: 'delete-node', nodeId: s.id }];
+      })) return;
+    } else if (s.kind === 'node') mutate(() => M.deleteNode(doc, s.id));
     else if (s.kind === 'edge') mutate(() => M.deleteEdge(doc, s.id));
     else if (s.kind === 'note') mutate(() => M.deleteNote(doc, s.id));
     else if (s.kind === 'region') mutate(() => M.deleteRegion(doc, s.id));
@@ -823,6 +924,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   function semanticProperty(selection, field, value, pinId) {
     if (selection.kind === 'node') {
       const node = semanticNode(selection.id);
+      if (node?.kind === 'call' && field === 'label') return { type: 'call-label', nodeId: node.id, value };
       if (node?.kind === 'action' && field === 'label') return { type: 'occurrence-label', nodeId: node.id, value };
       if (field === 'pin-name' || field === 'pin-type') return { type: field, nodeId: selection.id, pinId, value };
     }
@@ -883,15 +985,22 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const direction = pin.dir === 'out' ? 'Output' : 'Input';
       return `<div class="row"><label>${direction} pin 名稱</label><input type="text" aria-label="${direction} pin 名稱" data-field="pin-name" data-pin-id="${esc(pin.id)}" value="${esc(pin.name)}"></div>
         <div class="row"><label>${direction} pin 型別</label><input type="text" aria-label="${direction} pin 型別" data-field="pin-type" data-pin-id="${esc(pin.id)}" value="${esc(pin.type)}"></div>`;
-    }).join('') + `<details><summary>編輯 pin 結構（需重新同步語意）</summary>${bulk}</details>`;
+    }).join('') + `<details><summary>編輯 pin 結構（改名請用上方欄位）</summary>${bulk}</details>`;
   }
   const pinLine = p => `${p.dir === 'out' ? 'out' : 'in'} ${p.name || ''}${p.type ? ' : ' + p.type : ''}${p.side ? ' @' + p.side : ''}${p.role === 'exception' ? ' !exception' : ''}`.replace(/\s+/g, ' ').trim();
   /** "in name : Type @left" per line -> pins (existing ids are kept by name and direction). */
-  function parsePins(text, old) {
+  function parsePins(text, old, semantic) {
+    const unique = list => new Set(list.map(pin => pin.dir + ':' + pin.name)).size === list.length;
+    if (semantic && old && !unique(old)) throw new Error('請先用個別欄位區分同方向的同名 pin。');
     const pins = [];
     for (const raw of String(text || '').split('\n')) {
       const line = raw.trim();
       if (!line) continue;
+      const unchanged = semantic && old?.find(pin => pinLine(pin) === line);
+      if (unchanged) {
+        pins.push({ ...unchanged });
+        continue;
+      }
       const m = /^(in|out)\b\s*([^:@!]*?)\s*(?::\s*([^@!]*?))?\s*(?:@(left|right|top|bottom))?\s*(!exception)?$/i.exec(line);
       if (!m) throw new Error(`無法解讀 pin「${line}」，格式：in 名稱 : 型別 @left`);
       const pin = { dir: m[1].toLowerCase(), name: m[2] || '' };
@@ -902,6 +1011,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (prev) { pin.id = prev.id; if (prev.offset != null) pin.offset = prev.offset; if (!pin.role && prev.role) pin.role = prev.role; }
       pins.push(pin);
     }
+    if (semantic && !unique(pins)) throw new Error('同方向的 pin 需要不同名稱。');
     return pins;
   }
   function shapeName(doc, id) {
@@ -957,15 +1067,18 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (!pins.length) return '';
         return `<div class="row"><label>${field === 'sourcePin' ? '起點 pin' : '終點 pin'}</label><select data-field="${field}">${opt('', '（節點外框）', e[field] || '')}${pins.map(p => opt(p.id, p.name || p.role || p.id, e[field] || '')).join('')}</select></div>`;
       };
+      const endpointField = field => synced()
+        ? `<select data-field="${field}">${doc.nodes.map(n => opt(n.id, (n.label || n.type) + ' · ' + n.id, e[field])).join('')}</select>`
+        : `<span>${esc(shapeName(doc, e[field]))}</span>`;
       h = `<h2>連線 ${esc(e.id)}</h2>
-        <div class="row"><label>起點</label><span>${esc(shapeName(doc, e.from))}</span></div>
-        <div class="row"><label>終點</label><span>${esc(shapeName(doc, e.to))}</span></div>
+        <div class="row"><label>起點</label>${endpointField('from')}</div>
+        <div class="row"><label>終點</label>${endpointField('to')}</div>
         <div class="row"><label>類型</label><select data-field="kind">${EDGE_KIND_NAMES.map(([v, t]) => opt(v, t, e.kind || 'control')).join('')}</select></div>
         <div class="row"><label>Guard</label><input type="text" data-field="label" value="${esc(e.label || '')}" placeholder="例如 [approved]"></div>
         ${semanticProperty(s, 'label') ? `<p class="muted small" data-shared-guard ${hasSharedGuard(e) ? '' : 'hidden'}>此欄只修改這條控制流。其他連線會保留原本的共用條件。</p>` : ''}
         <div class="row"><label>限制</label><input type="text" data-field="constraint" value="${esc(e.constraint || '')}" placeholder="例如 {min = 1, max = 3}"></div>
         <div class="row"><label>名稱</label><input type="text" data-field="name" value="${esc(e.name || '')}" placeholder="例外型別 / 中斷名稱"></div>
-        ${pinSel(a, 'sourcePin', 'out')}${pinSel(b, 'targetPin', 'in')}
+        ${synced() && e.kind === 'control' ? '' : pinSel(a, 'sourcePin', 'out') + pinSel(b, 'targetPin', 'in')}
         <div class="row"><label>路徑</label><span>${e.manual ? '手動調整' : '自動'}，${(e.waypoints || []).length} 個控制點</span></div>
         <p class="muted small">拖曳連線上的方形把手可移動該段路徑。</p>
         <div class="btn-row"><button data-cmd="reset-edge">重設為自動路徑</button><button data-cmd="reverse-edge">反轉方向</button><button class="danger" data-cmd="delete">刪除連線</button></div>`;
@@ -1022,6 +1135,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const f = e.target.dataset.field;
     const s = state.sel;
     if (!f || !s) return;
+    if (synced() && s.kind === 'edge' && ['name', 'constraint'].includes(f)) return;
     if (semanticProperty(s, f, e.target.value, e.target.dataset.pinId)) return;
     // live preview for text
     if (s.kind === 'node' && (f === 'label' || f === 'objectType' || f === 'state')) { M.updateNode(state.doc, s.id, { [f]: e.target.value }); afterChange(); }
@@ -1038,6 +1152,24 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const before = fieldBefore || snapshot();
     const val = e.target.value;
     try {
+      if (synced() && s.kind === 'edge' && ['from', 'to', 'sourcePin', 'targetPin', 'name', 'constraint'].includes(f)) {
+        structural(draft => {
+          const edge = draft.edges.find(item => item.id === s.id);
+          if (val) edge[f] = val; else delete edge[f];
+          if (f === 'name' || f === 'constraint') {
+            return [{ type: 'edge-text', edgeId: s.id, field: f, value: val }];
+          }
+          if (edge.kind === 'object' && (f === 'from' || f === 'to')) {
+            const pin = choosePin(draft, val, f === 'from' ? 'out' : 'in');
+            if (!pin) return;
+            edge[f === 'from' ? 'sourcePin' : 'targetPin'] = pin;
+          }
+          M.resetEdge(draft, edge);
+          return [{ type: 'reconnect-edge', edgeId: s.id, ...endpoints(edge) }];
+        });
+        renderProps();
+        return;
+      }
       const edit = semanticProperty(s, f, val, e.target.dataset.pinId);
       if (edit) {
         try { commitSemanticProperty(edit); }
@@ -1054,10 +1186,19 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
             toast('Pin 已更新，請先複製草稿並重新選取節點後合併。', 5000);
             return;
           }
-          const pins = parsePins(val, n.pins);
+          const pins = parsePins(val, n.pins, synced());
           if (semanticNode(n.id) && doc.edges.some(edge => [[edge.from, edge.sourcePin], [edge.to, edge.targetPin]]
             .some(([owner, pinId]) => owner === n.id && pinId && !pins.some(pin => pin.id === pinId)))) {
             throw new Error('此 pin 仍有連線。改名時請使用對應的 pin 名稱欄位。');
+          }
+          if (synced()) {
+            if (structural(draft => {
+              for (const pin of pins) pin.id ||= crypto.randomUUID();
+              M.setPins(draft, s.id, pins);
+              return [{ type: 'replace-pins', nodeId: s.id,
+                pins: pins.map(({ dir, ...pin }) => ({ ...pin, direction: dir })) }];
+            })) renderProps();
+            return;
           }
           M.setPins(doc, s.id, pins);
         }
@@ -1136,7 +1277,23 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         break;
       }
       case 'reset-edge': mutate(() => M.resetEdge(doc, doc.edges.find(x => x.id === s.id))); renderProps(); break;
-      case 'reverse-edge': mutate(() => {
+      case 'reverse-edge': if (synced()) {
+        structural(draft => {
+          const edge = draft.edges.find(item => item.id === s.id);
+          [edge.from, edge.to] = [edge.to, edge.from];
+          if (edge.kind === 'object') {
+            edge.sourcePin = choosePin(draft, edge.from, 'out');
+            if (!edge.sourcePin) return;
+            edge.targetPin = choosePin(draft, edge.to, 'in');
+            if (!edge.targetPin) return;
+          }
+          M.resetEdge(draft, edge);
+          return [{ type: 'reconnect-edge', edgeId: s.id, ...endpoints(edge) }];
+        });
+        renderProps();
+        break;
+      }
+      mutate(() => {
         const ed = doc.edges.find(x => x.id === s.id);
         const t = ed.from; ed.from = ed.to; ed.to = t;
         const sp = ed.sourcePin; if (ed.targetPin) ed.sourcePin = ed.targetPin; else delete ed.sourcePin;
@@ -1179,6 +1336,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const st = { auto: '智慧排版結果', structured: '結構化排版結果（PrettyAD）', modified: '已手動調整', restored: '由儲存檔還原' }[doc.meta.layoutState] || '';
     const status = $('#doc-status');
     const semantic = state.projection?.path === 'semantic' ? state.projection : null;
+    for (const control of $$('#semantic-kind, [data-action="object-flow"]')) control.hidden = !synced();
     status.dataset.projectionPath = state.projection?.path ?? 'none';
     status.dataset.projectionReason = state.projection?.path === 'legacy' ? state.projection.reason : '';
     status.dataset.semanticStatus = semantic ? (semantic.stale ? 'stale' : 'synced') : 'none';
@@ -1438,6 +1596,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       case 'auto-layout': runAutoLayout(); break;
       case 'structured-layout': runStructuredLayout(); break;
       case 'mode-add-node': setMode(state.mode === 'addNode' ? 'select' : 'addNode'); break;
+      case 'object-flow': setMode('connect'); state.objectFlow = true; break;
       case 'mode-connect': setMode(state.mode === 'connect' ? 'select' : 'connect'); break;
       case 'add-lane': {
         const l = mutate(() => M.addLane(state.doc, '新泳道 ' + (state.doc.lanes.length + 1)));

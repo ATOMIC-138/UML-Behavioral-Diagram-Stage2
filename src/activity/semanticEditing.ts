@@ -12,6 +12,9 @@ export type ActivityEdit =
   | { type: 'rename-interaction'; interactionId: string; name: string }
   | { type: 'create-node'; node: ActivitySemanticNode }
   | { type: 'set-occurrence-label'; usageId: string; label?: string }
+  | { type: 'delete-node'; nodeId: string }
+  | { type: 'replace-pins'; nodeId: string; pins: ActivityPin[] }
+  | { type: 'edge-text'; edgeId: string; field: 'name' | 'constraint'; value: string }
   | { type: 'delete-occurrence'; usageId: string }
   | { type: 'create-condition'; condition: ActivityCondition }
   | { type: 'update-condition'; conditionId: string; expression: string }
@@ -124,14 +127,16 @@ export function applyActivityTransaction(
           nodes[index] = { ...node, occurrence: updated };
           return;
         }
+        case 'delete-node':
         case 'delete-occurrence': {
-          const { index, node } = occurrence(edit.usageId);
+          const index = edit.type === 'delete-node' ? position(nodes, edit.nodeId, '$.nodes') : occurrence(edit.usageId).index;
+          const node = nodes[index];
           const attached = edges.find(edge => edge.source.nodeId === node.id || edge.target.nodeId === node.id);
           if (attached) throw new ActivitySemanticError('ELEMENT_IN_USE', '$.nodes',
             `Node "${node.id}" is still connected to edge "${attached.id}".`);
           retiredElements.add(node.id);
-          for (const pin of node.pins ?? []) retiredElements.add(pin.id);
-          retiredUsages.add(edit.usageId);
+          if ('pins' in node) for (const pin of node.pins ?? []) retiredElements.add(pin.id);
+          if (node.kind === 'action') retiredUsages.add(node.occurrence.usageId);
           nodes.splice(index, 1);
           return;
         }
@@ -153,6 +158,28 @@ export function applyActivityTransaction(
           if (edit.conditionId === undefined) delete updated.conditionId;
           else updated.conditionId = edit.conditionId;
           edges[index] = updated;
+          return;
+        }
+        case 'edge-text': {
+          const index = position(edges, edit.edgeId, '$.edges');
+          const edge = { ...edges[index] };
+          if (edit.value) edge[edit.field] = edit.value;
+          else delete edge[edit.field];
+          edges[index] = edge;
+          return;
+        }
+        case 'replace-pins': {
+          const index = position(nodes, edit.nodeId, '$.nodes');
+          const node = nodes[index];
+          if (node.kind !== 'action' && node.kind !== 'call') throw new ActivitySemanticError('INVALID_PIN_OWNER', '$.nodes', 'Invalid pin owner.');
+          const retained = new Set(edit.pins.map(pin => pin.id));
+          for (const pin of node.pins ?? []) {
+            if (!retained.has(pin.id)) apply({ type: 'delete-pin', pinId: pin.id });
+          }
+          for (const pin of edit.pins) {
+            if (!node.pins?.some(old => old.id === pin.id)) reserve(pin.id, elementIds, '$.nodes.pins', retiredElements);
+          }
+          nodes[index] = { ...node, pins: structuredClone(edit.pins) };
           return;
         }
         case 'create-pin': {

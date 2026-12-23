@@ -9,6 +9,9 @@ export interface ActivityPin {
   name: string;
   direction: 'in' | 'out';
   type?: string;
+  side?: 'left' | 'right' | 'top' | 'bottom';
+  role?: string;
+  offset?: number;
 }
 
 export interface ActivityOccurrence {
@@ -37,9 +40,9 @@ export type ActivitySemanticNode =
 export type NodeEndpoint = { nodeId: string };
 export type PinEndpoint = NodeEndpoint & { pinId: string };
 
-export type ActivitySemanticEdge =
+export type ActivitySemanticEdge = { name?: string; constraint?: string } & (
   | { id: string; kind: 'control'; source: NodeEndpoint; target: NodeEndpoint; conditionId?: string }
-  | { id: string; kind: 'object'; source: PinEndpoint; target: PinEndpoint };
+  | { id: string; kind: 'object'; source: PinEndpoint; target: PinEndpoint });
 
 /** AD-local snapshot of an expression. The condition ID is independent of its text. */
 export interface ActivityCondition {
@@ -117,7 +120,10 @@ function fields(record: Record<string, unknown>, allowed: readonly string[], pat
 function pinFields(pin: unknown, path: string): asserts pin is ActivityPin {
   check(isRecord(pin) && hasText(pin.name) && (pin.direction === 'in' || pin.direction === 'out') &&
     (pin.type === undefined || typeof pin.type === 'string'), 'INVALID_PIN', path, 'Invalid Activity pin.');
-  fields(pin, ['id', 'name', 'direction', 'type'], path);
+  fields(pin, ['id', 'name', 'direction', 'type', 'side', 'role', 'offset'], path);
+  check((pin.side === undefined || typeof pin.side === 'string' && ['left', 'right', 'top', 'bottom'].includes(pin.side)) &&
+    (pin.role === undefined || hasText(pin.role)) && (pin.offset === undefined || Number.isFinite(pin.offset)),
+    'INVALID_PIN', path, 'Invalid pin placement or role.');
   check(hasText(pin.id), 'INVALID_ID', `${path}.id`, 'Missing pin ID.');
 }
 
@@ -274,7 +280,9 @@ export function validateActivitySemantics(
     check(isRecord(edge), 'INVALID_EDGE', path, 'Invalid Activity semantic edge.');
     claim(elementIds, edge.id, 'element', `${path}.id`, retiredElements);
     check(edge.kind === 'control' || edge.kind === 'object', 'INVALID_EDGE', `${path}.kind`, `Unsupported edge kind on "${edge.id}".`);
-    fields(edge, ['id', 'kind', 'source', 'target', 'conditionId'], path);
+    fields(edge, ['id', 'kind', 'source', 'target', 'conditionId', 'name', 'constraint'], path);
+    check((edge.name === undefined || hasText(edge.name)) && (edge.constraint === undefined || hasText(edge.constraint)),
+      'INVALID_EDGE', path, 'Invalid edge name or constraint.');
     check(edge.kind === 'control'
       ? edge.conditionId === undefined || (hasText(edge.conditionId) && usableConditions.has(edge.conditionId))
       : edge.conditionId === undefined, 'INVALID_CONDITION_REFERENCE', `${path}.conditionId`,

@@ -41,7 +41,7 @@ export function projectActivitySemantics<Drawing extends BridgeOutput>(
       const { id, kind } = node;
       if (kind === 'connector') return { id, kind, label: 'C', continuation: true };
       if (kind !== 'action' && kind !== 'call') return { id, kind, label: '' };
-      const pins = node.pins?.map(({ id, name, direction, type }) => ({ id, name, dir: direction, type }));
+      const pins = node.pins?.map(({ direction, ...pin }) => ({ ...pin, dir: direction }));
       if (kind === 'call') return { id, kind, label: node.processReference.label, pins };
       const interaction = node.occurrence.interactionId;
       const definition = definitions.get(interaction)!;
@@ -50,7 +50,8 @@ export function projectActivitySemantics<Drawing extends BridgeOutput>(
     }),
     edges: document.edges.map(edge => {
       const { id, kind, source, target } = edge;
-      const flow = { id, kind, source: source.nodeId, target: target.nodeId };
+      const flow = { id, kind, source: source.nodeId, target: target.nodeId,
+        ...(edge.name && { label: edge.name }), ...(edge.constraint && { constraint: edge.constraint }) };
       return kind === 'object'
         ? { ...flow, sourcePin: source.pinId, targetPin: target.pinId, flowStyle: 'side' }
         : { ...flow, ...(edge.conditionId && { guard: `[${conditions.get(edge.conditionId)}]` }) };

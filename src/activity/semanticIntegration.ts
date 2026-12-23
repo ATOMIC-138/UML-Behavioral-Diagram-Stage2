@@ -42,6 +42,7 @@ export type ActivityProjection =
     source: string;
     contextKey: string;
     stale?: boolean;
+    structuralEdits?: boolean;
   };
 
 interface GenerationOptions {
@@ -251,6 +252,10 @@ export function generateActivityProjection(
 
   const reuse = previous?.path === 'semantic' && previous.source === source && previous.contextKey === contextKey
     ? previous : undefined;
+  // The unchanged PA describes the import baseline, not subsequent graph edits.
+  if (reuse?.structuralEdits) {
+    return { input: drawSemanticActivity(reuse.document, source, context, layout, engine), projection: reuse };
+  }
   const bindings = reuse?.bindings ?? uses.map(use => ({
     sourceOffset: use.operator.span.start.offset,
     symbol: use.operator.text,
@@ -338,12 +343,16 @@ export function verifyActivityPreview(input: ActivityEditorInput, projection: Ac
       return pins.length !== drawingPins.length || pins.some((pin, index) => {
         const drawn = drawingPins[index];
         return !isRecord(drawn) || drawn.id !== pin.id || drawn.dir !== pin.direction ||
+          (pin.side !== undefined && drawn.side !== pin.side) || (pin.role !== undefined && drawn.role !== pin.role) ||
+          (pin.offset !== undefined && drawn.offset !== pin.offset) ||
           drawn.name !== pin.name || drawn.type !== (pin.type || undefined);
       });
     }) ||
     edges.some(edge => {
       const drawing = indexedEdges.get(edge.id);
       if (!drawing || drawing.from !== edge.source.nodeId || drawing.to !== edge.target.nodeId || drawing.kind !== edge.kind) return true;
+      if ((edge.name !== undefined && drawing.name !== edge.name) ||
+        (edge.constraint !== undefined && drawing.constraint !== edge.constraint)) return true;
       if (edge.kind === 'object') return drawing.sourcePin !== edge.source.pinId || drawing.targetPin !== edge.target.pinId;
       const label = edge.conditionId ? `[${conditions.get(edge.conditionId)}]` : undefined;
       return drawing.conditionId !== edge.conditionId || drawing.label !== label;

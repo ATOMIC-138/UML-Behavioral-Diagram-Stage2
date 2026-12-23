@@ -364,6 +364,8 @@ describe('D: production regression across all existing PrettyAD examples', () =>
       const { input, projection } = build(example.pa, example.context, layout);
       const doc = prepare(input);
       const svg = svgOf(doc);
+      const serialized = JSON.parse(JSON.stringify(activityModel.serialize(doc)));
+      expect(comparable(prepare(serialized))).toEqual(comparable(doc));
       routes[layout][projection.path]++;
       expect(comparable(doc)).toEqual(comparable(baseline));
       expect(svg).toMatch(/^<svg/);
