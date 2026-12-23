@@ -232,5 +232,7 @@ module.exports = async function persistence({
     download, svg, undo, redo, newSession, upload });
   await require('./activity-scenario-c.cjs')({ tool, evaluate, scope, click, state, waitFor, exportData,
     selectNode, selectEdge, prop, setField, choose, download, svg, undo, redo, newSession, upload });
+  await require('./activity-scenario-d.cjs')({ command, artifacts, screenshot, tool, evaluate, scope, click, state, waitFor,
+    exportData, selectNode, selectEdge, prop, setField, choose, download, svg, undo, redo, newSession, upload });
   return upload;
 };
