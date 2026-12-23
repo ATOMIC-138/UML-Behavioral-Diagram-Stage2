@@ -1,3 +1,4 @@
+import { expandBody, bindData, dataGraph, freshData, type DataProjection } from './semanticData';
 import { branchGraph, supportsBranches, freshBranches, type BranchProjection } from './semanticBranches';
 import { readDefinition } from '../shared/interaction/adapters';
 import { formatProcessDiagnostic, type ProcessCheck } from '../conversion/processCompatibility';
@@ -61,6 +62,7 @@ export type HandlerProjection = {
 };
 
 export type ActivityProjection =
+  | DataProjection
   | BranchProjection
   | HandlerProjection
   | { path: 'legacy'; reason: string }
@@ -131,7 +133,9 @@ function inspectContext(value: unknown) {
     else if (data.length) legacyReason ??= `Context contains ${key}.`;
   }
   const opts = context.options;
-  if (isRecord(opts) && isRecord(opts.regionConditions) && Object.keys(opts.regionConditions).length &&
+  if (isRecord(opts) && opts.dataBindings && Object.keys(opts).length === 1) {
+    legacyReason = 'Local Activity data bindings';
+  } else if (isRecord(opts) && isRecord(opts.regionConditions) && Object.keys(opts.regionConditions).length &&
       Object.keys(opts).every(k => k === 'regionConditions' || k === 'exceptionTypes') &&
       (opts.exceptionTypes === undefined || isRecord(opts.exceptionTypes))) {
     legacyReason = 'Native region handlers';
@@ -268,9 +272,13 @@ export function generateActivityProjection(
   if (legacyReason || !simple) {
     const named = /^\s*[A-Za-z_][A-Za-z_0-9]*[ \t]*=(?!=)/.test(source);
     if (named && legacyReason) activityError('UNSUPPORTED_CONTEXT', '$.context', `Named Activity compatibility cannot preserve this context. ${legacyReason}`);
+    const expansion = !named && checked.ast?.kind === 'region' && checked.ast.attributes?.length === 1 &&
+      checked.ast.attributes[0].text === 'expansion' ? checked.ast : undefined;
+    const body = expansion?.children[0];
+    const nativeSource = body ? source.slice(body.span.start.offset, body.span.end.offset) : source;
     const input = named && options.sharedNamedPreview
       ? options.sharedNamedPreview()
-      : engine.fromProcessAlgebra(source, context, layout);
+      : engine.fromProcessAlgebra(nativeSource, context, expansion ? 'smart' : layout);
     const ambiguous = input.importDiagnostics?.find(item => item.code === 'AMBIGUOUS_INTERACTION_OCCURRENCE');
     if (ambiguous) activityError('UNRESOLVED_IDENTITY', ambiguous.path, ambiguous.message);
     if (isRecord(context.options) && context.options.regionConditions) {
@@ -283,6 +291,29 @@ export function generateActivityProjection(
       verifyActivityPreview(input, projection);
       return { input, projection };
     }
+    const overlay = isRecord(context.options) && context.options.dataBindings;
+    if (expansion) {
+      const ref = body?.kind === 'ref' && body.reference?.text;
+      if (ref) {
+        const call = input.nodes.find(n => n.type === 'call');
+        if (!call || !checked.compatible) throw Error('Missing expansion process definition');
+        call.ref = ref;
+        call.pins = contextPins.get(ref)?.map(({direction, ...pin}, index) =>
+          ({ ...pin, id: call.id + '.parameter.' + index, dir: direction }));
+      }
+      expandBody(input, expansion);
+    }
+    const basicData = input.nodes.some(n => n.type === 'centralBuffer') &&
+      !input.nodes.some(n => ['decision','merge','join','fork'].includes(String(n.type))) &&
+      !(Array.isArray(input.lanes) && input.lanes.some(lane => !lane.implicit));
+    if (!named && (expansion || overlay || basicData) &&
+        (expansion || !(input.regions as unknown[])?.length) && input.edges.every(e => ['control', 'object'].includes(String(e.kind)))) {
+      if (overlay) bindData(input, overlay);
+      const projection: DataProjection = previous?.path === 'data' && previous.source === source &&
+        previous.contextKey === contextKey ? previous : { path: 'data', source, contextKey, graph: dataGraph(input) };
+      return { input: freshData(projection, layout), projection };
+    }
+    if (expansion || overlay) throw Error('Unsupported combined Activity data scope');
     if (!named && supportsBranches(input)) {
       if (previous?.path === 'branches' && previous.source === source && previous.contextKey === contextKey) {
         return { input: freshBranches(previous, layout, engine), projection: previous };
@@ -363,6 +394,15 @@ export function generateActivityProjection(
 /** The preview handoff is separate from normal file/project import. */
 export function verifyActivityPreview(input: ActivityEditorInput, projection: ActivityProjection) {
   if (projection.path === 'legacy') return;
+  if (projection.path === 'data') {
+    const source = input.meta?.source;
+    if (!isRecord(source) || source.processAlgebra !== projection.source ||
+        contextIdentity(source.context) !== projection.contextKey ||
+        contextIdentity(dataGraph(input)) !== contextIdentity(projection.graph)) {
+      throw Error('Data bindings do not match the diagram.');
+    }
+    return;
+  }
   if (projection.path === 'branches') {
     const source = input.meta?.source;
     if (!isRecord(source) || source.processAlgebra !== projection.source ||
