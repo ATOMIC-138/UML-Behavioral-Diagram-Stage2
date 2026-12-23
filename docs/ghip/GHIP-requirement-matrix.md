@@ -4,16 +4,18 @@
 
 | 整列狀態 | 筆數 |
 | --- | ---: |
-| VERIFIED | 15 |
+| VERIFIED | 23 |
 | IMPLEMENTED BUT UNVERIFIED | 0 |
-| PARTIAL | 39 |
-| MISSING | 14 |
+| PARTIAL | 32 |
+| MISSING | 13 |
 | BLOCKED | 0 |
 | 合計 | 68 |
 
 V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有實作但該面向尚無完整測試。P 表示 PARTIAL，僅有子集、一般符號或圖形相容路徑。M 表示 MISSING，缺所需的專用行為。B 代表 BLOCKED。整列依 Required result 判定。一般圖形替代不了專用語意，僅有替代文字或形狀時整列仍可為 MISSING。生成包括從模型投影，未代表所有 PA 語法都支援。儲存的 P 包括只有 layout JSON 能往返的項目。未將部分成功折算為完成率。
 
 ## 證據索引
+
+- E6 為[情境 E 驗證報告](scenario-e-verification.md)、[分區測試](../../tests/activity/semanticPartitions.test.js)、[Chrome 操作](../../tests/browser/activity-scenario-e.cjs)及 src/activity/semanticPartitions.ts。7.6–7.13 的 V 限本專案已實測的 Required result，含 Station V2 結構庫及本機配置對照。外組 IUT、配置交換、任意混合圖仍待驗收。7.5 尚缺正式集合 ID、方向與 pin 對應及元素型別 ID。
 
 - D6 為[情境 D 驗證報告](scenario-d-verification.md)、[語意測試](../../tests/activity/semanticData.test.js)、[Chrome 操作](../../tests/browser/activity-scenario-d.cjs)及 src/activity/semanticData.ts。相較 A～C 的 12／40／16，6.6、6.10 已驗證，7.4 已驗證，7.5 部分完成。外部集合資料尚無正式綁定契約。
 
@@ -90,14 +92,14 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | 7.3 | Conditional Node | Keep clauses, tests, bodies and result bindings. Distinguish this node from an ordinary decision and merge. | M | M | P | P | P | M | PARTIAL | L4（一般選擇） | L | 無獨立 clause、body 和結果綁定。 | 新增條件子句及輸出。 |
 | 7.4 | Expansion Region | Project expansion[mode] on the region. Display and edit iterative, parallel or stream mode. | V | V | V | V | V | V | VERIFIED | D6 | S,L | 已接受的頂層 expansion AST，三種模式及單一動作或 ref 本體。需具型別的 pin。 | 補巢狀與多集合區域。 |
 | 7.5 | Expansion Nodes | Draw input and output collection nodes across the boundary. Preserve element and collection bindings. | P | V | V | V | V | V | PARTIAL | D6 | S,L | 一進一出跨界四格符號、集合、元素型別與端點可重建。輸出集合仍用本機 ID。 | 接正式集合與元素型別 ID。 |
-| 7.6 | Ordinary lanes | Generate labeled partitions and preserve membership through resizing and reordering. | M | P | V | P | P | M | PARTIAL | F,L12 | L | 一般泳道可重排，語意無 partition。 | 保存 partition ID 及成員。 |
-| 7.7 | Named groups | Keep group identity distinct from its printed path. Show the parent header over its children. | M | P | P | P | P | M | PARTIAL | L14 | L | 群組路徑扁平化，缺獨立父層身份。 | 保留父 ID 及群組 header。 |
-| 7.8 | inlane | Project explicit assignments. Support more than one specified membership where the model supplies it. | M | P | V | P | P | M | PARTIAL | F,L17 | L | 單一合成 lane 無法表達多重 membership。 | 改為按維度保存集合。 |
-| 7.9 | notinlane | Retain exclusions even when they leave the drawing unchanged. Expose excluded lanes in the editor. | M | P | P | M | P | M | PARTIAL | F,L18 | L | 排除只在原 PA，沒有可編輯排除記錄。 | 保存 exclusion，即使畫面不變。 |
-| 7.10 | Object-derived lanes | Resolve swimlanes[object] from structural bindings. Retain the derivation when objects are renamed. | M | P | U | P | P | M | PARTIAL | L12（一般泳道） | L | 缺改名後仍有效的 object derivation。 | 用結構物件 ID 生成 lane。 |
-| 7.11 | Multiple dimensions | Preserve each dimension and its assignments. A single generated lane per combination is insufficient for editing. | M | P | V | P | P | M | PARTIAL | F,L17 | L | Role 與 Phase 合併為文字路徑。 | 分開維度、成員及順序。 |
-| 7.12 | Nested partitions | Retain parents, child order and membership at each level. The editor bridge currently flattens paths. | M | P | P | P | P | M | PARTIAL | L14 | L | 父子與排序經 bridge 扁平化。 | 保留 partition 樹並提供重排。 |
-| 7.13 | «allocate» partition | Bind the partition to its structural target. Display the stereotype and allow reassignment. | M | M | M | M | M | M | MISSING | — | L | 無 allocate stereotype 和結構連結。 | 加入 allocation target ID。 |
+| 7.6 | Ordinary lanes | Generate labeled partitions and preserve membership through resizing and reordering. | V | V | V | V | V | V | VERIFIED | E6 | S,L | 依 ID 重排及調寬，成員與流程不變。 | 補區域混合圖 |
+| 7.7 | Named groups | Keep group identity distinct from its printed path. Show the parent header over its children. | V | V | V | V | V | V | VERIFIED | E6 | S,L | 同名群組以 ID 區別，父標題跨子欄。 | 補大量群組壓力測試 |
+| 7.8 | inlane | Project explicit assignments. Support more than one specified membership where the model supplies it. | V | V | V | V | V | V | VERIFIED | E6 | S,L | 支援多重指定，主格顯示節點，其他同軸成員見 Inspector。 | 增加同軸多重標記 |
+| 7.9 | notinlane | Retain exclusions even when they leave the drawing unchanged. Expose excluded lanes in the editor. | V | V | V | V | V | V | VERIFIED | E6 | S,L | 不可見排除仍保存，矛盾指派會回退。 | 串接正式限制來源 |
+| 7.10 | Object-derived lanes | Resolve swimlanes[object] from structural bindings. Retain the derivation when objects are renamed. | V | V | V | V | V | V | VERIFIED | E6 | S,L | Station 的 receiverRoleId 與零件 ID 對應，純文字來源無結構保證。 | 驗證外部物件資料 |
+| 7.11 | Multiple dimensions | Preserve each dimension and its assignments. A single generated lane per combination is insufficient for editing. | V | V | V | V | V | V | VERIFIED | E6 | S,L | 一或兩軸獨立調整，橫列與直欄交叉定位。 | 評估三軸投影 |
+| 7.12 | Nested partitions | Retain parents, child order and membership at each level. The editor bridge currently flattens paths. | V | V | V | V | V | V | VERIFIED | E6 | S,L | 父鏈、同層順序與成員保留，拒絕循環。 | 補深層混合圖 |
+| 7.13 | «allocate» partition | Bind the partition to its structural target. Display the stereotype and allow reassignment. | V | V | V | V | V | V | VERIFIED | E6 | S,L | Station 真實零件可更名、改派及移除，初始配置來自本機對照。 | 接正式配置關聯 |
 
 ## 8　Interruptible regions and exception handling
 

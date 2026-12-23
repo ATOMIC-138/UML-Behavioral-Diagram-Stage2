@@ -232,7 +232,7 @@
     return doc;
   }
   function contentHeight(doc) {
-    let maxY = HEADER_H + 200;
+    let maxY = Math.max(HEADER_H + 200, doc.meta?.partitionBands?.at(-1)?.bottom || 0);
     for (const n of doc.nodes) maxY = Math.max(maxY, n.y + n.height + AL.DEFAULTS.bottomMargin);
     for (const e of doc.edges) for (const p of e.waypoints || []) maxY = Math.max(maxY, p.y + AL.DEFAULTS.bottomMargin);
     for (const q of doc.notes || []) if (Number.isFinite(q.y)) maxY = Math.max(maxY, q.y + q.height + AL.DEFAULTS.bottomMargin);
@@ -428,6 +428,45 @@
    * its member nodes, then routed to the region's outline; pin edges are
    * routed to their pins; notes are put next to what they annotate.
    */
+  // Rank first, then pack each intersection independently in the requested dimension order.
+  function layoutPartitions(doc) {
+    const view = doc.meta.partitionView;
+    const structured = doc.meta.partitionLayout === 'structured';
+    const rank = new Map(doc.nodes.map(n => [n.id,n.y]));
+    if (structured && doc.nodes.length) {
+      const placed = UML.PrettyAD.layoutDiagram({ version:1,
+        nodes:doc.nodes.map(n => ({id:n.id,kind:n.type,label:n.label,pins:n.pins})),
+        edges:doc.edges.map(e => ({id:e.id,source:e.from,target:e.to,kind:e.kind})),
+      });
+      for (const n of placed.nodes) rank.set(n.id,n.y);
+    }
+    for (const l of doc.lanes) l.width = Math.max(l.width, 220, minLaneWidth(doc,l.id));
+    syncLanes(doc);
+    const rows = new Map(view.assignments.map(a => [a.nodeId,a.row]));
+    const bands = doc.meta.partitionBands = [];
+    let y = UML.partitionHeader(doc) + HEADER_H;
+    for (const row of view.rows.length ? view.rows : [{id:null}]) {
+      const top = y, start = y + (row.id ? 48 : 24);
+      let bottom = start + 65;
+      const cursors = new Map();
+      const list = doc.nodes.filter(n => rows.get(n.id) === row.id).sort((a,b) => rank.get(a.id)-rank.get(b.id));
+      let lastRank, level = start;
+      for (const n of list) {
+        const lane = laneById(doc,n.lane);
+        if (lastRank !== undefined && rank.get(n.id) !== lastRank) level += structured ? 96 : 84;
+        lastRank = rank.get(n.id);
+        const extent = UML.extentBox(n);
+        n.x = lane.x + (lane.width - n.width) / 2;
+        n.y = Math.max(level, cursors.get(lane.id) || start) + (n.y - extent.y);
+        cursors.set(lane.id,n.y + extent.height + 42);
+        bottom = Math.max(bottom,n.y + extent.height + 36);
+      }
+      bands.push({id:row.id,top,bottom});
+      y = bottom;
+    }
+    for (const e of doc.edges) resetEdge(doc,e);
+  }
+
   function smartLayout(doc, layoutOptions) {
     ensureCollections(doc);
     const nodeIds = new Set(doc.nodes.map(n => n.id));
@@ -460,6 +499,7 @@
         opts.laneOrder = 'keep';
       }
     }
+    if (doc.meta.partitionView) opts.laneOrder = 'keep';
     const laid = AL.layout({ lanes: sortedLanes(doc), nodes: doc.nodes, edges }, opts);
     const laidEdges = new Map(laid.edges.map(e => [e.id, e]));
     doc.lanes = laid.lanes;
@@ -469,6 +509,7 @@
     for (const id of clearRegions(doc)) for (const e of doc.edges) if (e.from === id || e.to === id) special.add(e.id);
     for (const e of doc.edges) if (special.has(e.id)) resetEdge(doc, e);
     placeExpansionControls(doc);
+    if (doc.meta.partitionView) layoutPartitions(doc);
     attachBoundaries(doc);
     if (doc.regions.some(r => r.kind === 'expansion')) for (const edge of doc.edges) resetEdge(doc, edge);
     placeNotes(doc, true);
@@ -532,7 +573,7 @@
   }
 
   /** Applies the smart layout to an existing document (keeps ids and extra fields). */
-  function autoLayout(doc, layoutOptions) { if (doc.meta.dataLayout) doc.meta.dataLayout = 'smart'; return smartLayout(doc, layoutOptions); }
+  function autoLayout(doc, layoutOptions) { if (doc.meta.partitionView) doc.meta.partitionLayout = 'smart'; if (doc.meta.dataLayout) doc.meta.dataLayout = 'smart'; return smartLayout(doc, layoutOptions); }
 
   /** Puts notes without a position (or all notes, with `all`) next to what they annotate. */
   function placeNotes(doc, all) {
@@ -642,6 +683,11 @@
     const n = nodeById(doc, id);
     if (!n) return null;
     n.x = Math.round(x); n.y = Math.round(Math.max(HEADER_H + 4, y));
+    if (doc.meta.partitionView) {
+      const row = doc.meta.partitionView.assignments.find(a => a.nodeId === id)?.row;
+      const band = doc.meta.partitionBands?.find(b => b.id === row);
+      if (band) n.y = Math.max(band.top + (row ? 34 : 8),Math.min(n.y,band.bottom-n.height-8));
+    }
     if (isImplicit(doc)) n.x = Math.max(4, n.x);
     const lane = isImplicit(doc) ? doc.lanes[0] : laneAtX(doc, n.x + n.width / 2);
     if (lane) {
@@ -701,7 +747,9 @@
   }
 
   function minLaneWidth(doc, id) {
-    let w = MIN_LANE_W;
+    const lane = laneById(doc,id);
+    const caption = lane?.allocation ? lane.name + '  «allocate» ' + lane.target : lane?.name || '';
+    let w = doc.meta.partitionView ? Math.min(440,Math.max(165,Math.ceil(AL.textWidth(caption) * 1.15 + 62))) : MIN_LANE_W;
     for (const n of doc.nodes) if (n.lane === id) w = Math.max(w, n.width + 16);
     return w;
   }

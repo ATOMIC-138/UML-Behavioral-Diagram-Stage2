@@ -1,3 +1,4 @@
+import { importPartitions } from './semanticPartitions';
 import { lex } from "../conversion/core/language/lexer";
 import { parseExpression, type StandaloneExpression } from "../conversion/core/language/standalone-parser";
 import { TOKEN_TYPES } from "../conversion/core/language/token-types";
@@ -75,10 +76,10 @@ const processAlgebraSyntax = {
 };
 
 interface ActivityParserHost {
-  PrettyAD?: { processAlgebraSyntax?: typeof processAlgebraSyntax };
+  PrettyAD?: { importPartitions?: typeof importPartitions; processAlgebraSyntax?: typeof processAlgebraSyntax };
 }
 
 // Register the Vite module before the classic PrettyAD script exposes its API.
 export function installActivityParser(host: ActivityParserHost): void {
-  (host.PrettyAD ??= {}).processAlgebraSyntax = processAlgebraSyntax;
+  Object.assign(host.PrettyAD ??= {}, { processAlgebraSyntax, importPartitions });
 }

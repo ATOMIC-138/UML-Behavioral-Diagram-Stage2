@@ -169,6 +169,51 @@
    * PrettyAD Diagram Model of a document. `pointsOf(edge)` returns the edge's
    * polyline ([{x,y}]) as computed by the editor's model.
    */
+  function partitionHeader(doc) {
+    const view = doc.meta?.partitionView;
+    if (!view) return 0;
+    return (1 + Math.max(0, ...doc.lanes.map(l => l.headings?.length || 0))) * HEADER;
+  }
+  function partitionFrames(doc, model, pointsOf) {
+    const { dimensions, rows } = doc.meta.partitionView;
+    const lanes = doc.lanes, width = lanes.reduce((w,l) => w+l.width,0);
+    const top = partitionHeader(doc);
+    const caption = p => p.allocation ? p.name + '  «allocate» ' + p.target : p.name;
+    const box = (id,label,x,y,w,h,kind,target) => model.partitions.push({
+      id:'partition·'+id, label:fitText(label,w-(kind === 'lane' ? 46 : 20)), fullLabel:label,
+      x,y,w,h,headerH:HEADER,kind,target,
+    });
+    box(dimensions[0].id,dimensions[0].name,0,0,width,HEADER,'dimension');
+    const groups = new Map();
+    for (const l of lanes) {
+      (l.headings || []).forEach((g,i) => {
+        if (!groups.has(g.id)) groups.set(g.id,{g,x:l.x,y:(i+1)*HEADER,w:0});
+        groups.get(g.id).w += l.width;
+      });
+      box(l.id,caption(l),l.x,top,l.width,l.height-top,'lane',l.allocation);
+    }
+    for (const {g,x,y,w} of groups.values()) box(g.id,caption(g),x,y,w,top-y,'group',g.allocation);
+    for (const row of rows) {
+      const band = doc.meta.partitionBands?.find(b => b.id === row.id);
+      if (!band) continue;
+      box(row.id, [dimensions[1].name,...row.headings.map(caption),caption(row)].join(' · '),
+        0,band.top,width,band.bottom-band.top,'row',row.allocation);
+      // Keep row captions clear of vertical flows crossing the horizontal boundary.
+      const cuts = [0,width];
+      for (const edge of doc.edges) {
+        const pts = pointsOf(edge);
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i-1], b = pts[i];
+          if (Math.min(a.y,b.y) <= band.top+HEADER && Math.max(a.y,b.y) >= band.top) cuts.push(a.x,b.x);
+        }
+      }
+      cuts.sort((a,b) => a-b);
+      const frame = model.partitions.at(-1);
+      const space = AD.text.textWidth(frame.label,AD.STYLE.fontSize)+24;
+      const index = cuts.findIndex((v,i) => i && v-cuts[i-1] >= space);
+      frame.labelX = index > 0 ? cuts[index-1]+10 : 10;
+    }
+  }
   function toPadModel(doc, pointsOf, opts) {
     opts = opts || {};
     const model = { version: 1, nodes: [], edges: [], regions: [], partitions: [], notes: [] };
@@ -186,7 +231,8 @@
     }
     const lanes = doc.lanes || [];
     const visibleLanes = !(lanes.length === 1 && lanes[0].implicit);
-    if (visibleLanes && !opts.noLanes) {
+    if (visibleLanes && !opts.noLanes && doc.meta?.partitionView) partitionFrames(doc,model,pointsOf);
+    else if (visibleLanes && !opts.noLanes) {
       for (const l of lanes) {
         model.partitions.push({ id: 'lane·' + l.id, label: fitText(l.name, l.width - 44), x: l.x, y: 0, w: l.width, h: l.height, headerH: HEADER });
       }
@@ -408,6 +454,10 @@
   function fromProcessAlgebra(source, context, layout) {
     const ast = AD.parseProcessAlgebra(source, context);
     const sem = AD.buildActivityDiagram(ast, context);
+    if (sem.partitions.length && !sem.regions.length && !sem.hasLoop && (!sem.axes || sem.axes.length <= 2) && AD.importPartitions) {
+      const input = fromPadModel(sem, { source: { processAlgebra: source, context: context || {} } });
+      return AD.importPartitions(input, sem, layout, context?.options?.partitionBindings);
+    }
     const model = layout === 'structured' ? AD.layoutDiagram(sem) : sem;
     if (layout !== 'structured') for (const n of model.nodes) { delete n.x; delete n.y; }
     return fromPadModel(model, { source: { processAlgebra: source, context: context || {} } });
@@ -420,7 +470,7 @@
   }
 
   return {
-    padNode, symbolSize, extentBox, layoutMargin, regionBox, shapeById, pinPort, toPadModel, drawingMarkup, exportSVG,
+    partitionHeader, padNode, symbolSize, extentBox, layoutMargin, regionBox, shapeById, pinPort, toPadModel, drawingMarkup, exportSVG,
     isPadModel, fromPadModel, fromProcessAlgebra, noteSize, portFromPoint, cleanPin,
     kinds: () => S.kinds(), examples: () => AD.examples || [], PrettyAD: AD, clone,
   };

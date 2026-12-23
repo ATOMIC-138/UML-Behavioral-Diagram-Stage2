@@ -382,3 +382,10 @@
   padding: 16px;
   text-align: center;
 }
+
+.activity-workspace .partition-rule { display:flex; gap:8px; align-items:center; margin:6px 0; font-size:12px; }
+.activity-workspace .partition-rule span { flex:1; overflow-wrap:anywhere; }
+.activity-workspace .partition-rule input { width:auto; }
+.activity-workspace .partition-item { margin:8px 0; border-top:1px solid #cbd5e1; padding:8px 0; }
+.activity-workspace .partition-item summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; }
+.activity-workspace .partition-item .btn-row { flex-wrap:wrap; }

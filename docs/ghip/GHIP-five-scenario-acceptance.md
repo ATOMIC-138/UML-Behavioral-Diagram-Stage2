@@ -1,6 +1,6 @@
 # GHIP 第 10 節五組示範初驗
 
-情境 C 的整合示範已通過本機驗收。A、B 的跨組輸入仍待確認，D 已通過本機驗收，集合與型別的跨組綁定待確認。E 部分完成。測試檔 [ghipScenarios.test.js](../../tests/activity/ghipScenarios.test.js) 中 A 至 E 各一項。用 `npm.cmd test -- tests/activity/ghipScenarios.test.js` 重跑。測試從 PA 生成後用既有 model API 操作，沒有自製替代圖。reopen 在這五項中指 layout JSON 往返。獨立的語意重建證據見[驗證報告](phase-2c-verification.md)。
+A～E 均通過本機整合示範。A、B 的外部輸入、C 的正式流程交換、D 的集合型別與 E 的配置交換仍待跨組確認。各項作業判定見[68 項矩陣](GHIP-requirement-matrix.md)。測試檔 [ghipScenarios.test.js](../../tests/activity/ghipScenarios.test.js) 中 A 至 E 各一項。用 `npm.cmd test -- tests/activity/ghipScenarios.test.js` 重跑。測試從 PA 生成後用既有 model API 操作，沒有自製替代圖。reopen 在這五項中指 layout JSON 往返。獨立的語意重建證據見[驗證報告](phase-2c-verification.md)。
 
 手動重現時進入 Activity Diagram 的 PA 對話框選取以下範例。自訂 PA 使用空 context，另有註明者除外。選擇 Smart 或 Structured。相容路徑圖按 Fresh Projection 應提示缺少同步語意並保留原圖。
 
@@ -67,6 +67,6 @@
 
 **期望**　兩個維度、排除泳道與配置分區，重新排序並更名結構元素後仍保留排除規則及結構連結。
 
-**實測**　選 Partition dimensions with notinlane。Role、Phase 產生組合泳道，將第一條向右移一位，重開仍保持排序與節點 lane ID。notinlane 仍在原始 PA 字串，並無獨立可編輯排除記錄。
+**實測**　在 BDD 載入 Station，再從 Activity Diagram 產生 Object partitions，將 R1 改名並重建。產生 Partitioned activity，將 Company 下的 Finance 左移並改名 Billing。把 R1 改名 orderSensor，改派 R2 後復原。禁止付款節點進入 Logistics，改派至已排除的 Sales 應失敗。將報價移到 Kaohsiung，調寬、拖曳後儲存。
 
-**第一個缺口**　維度、排除和配置沒有獨立語意記錄，不能對配置目標更名後驗證。下一步在 uml-bridge.js 的 fromPadModel 扁平化之前取得分區樹，建立 dimension、membership、exclusion、allocation target ID，再接上結構庫及 Inspector。
+在獨立工作階段重開專案，兩種 Fresh 投影均保留 Billing → R1、兩項排除、交叉成員與流程。再將 Location 改成 Site 並儲存。詳見[實測與限制](scenario-e-verification.md)。初始 Company 與配置對照由本機範例提供，跨組驗收仍需正式關聯記錄。

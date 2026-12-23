@@ -80,6 +80,17 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     let projection = change?.projection ?? state.projection;
     if (before.doc === JSON.stringify(doc) && before.projection === JSON.stringify(projection)) return;
     const previous = JSON.parse(before.doc);
+    if (projection?.path === 'partitions') {
+      try {
+        if (!change?.projection) projection = opts.semantic.editPartitions(projection,doc);
+        opts.semantic.verifyPreview(doc,projection);
+      } catch (err) {
+        state.doc = previous;
+        validateSelection(); afterChange(); renderProps();
+        toast(err.message,5000);
+        return false;
+      }
+    }
     if (projection?.path === 'data') {
       try {
         M.attachBoundaries(doc);
@@ -186,14 +197,14 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   function undo() {
     if (HU.active() || !state.undo.length) return;
     HU.reset();
-    state.redo.push(snapshot());
+    if (!restorePartName(state.undo.at(-1),state.redo)) return;
     restoreHistoryDocument(state.undo.pop());
     validateSelection(); afterChange(); renderProps();
   }
   function redo() {
     if (HU.active() || !state.redo.length) return;
     HU.reset();
-    state.undo.push(snapshot());
+    if (!restorePartName(state.redo.at(-1),state.undo)) return;
     restoreHistoryDocument(state.redo.pop());
     validateSelection(); afterChange(); renderProps();
   }
@@ -252,9 +263,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     let s = '';
     lanes.forEach((l, i) => {
       const sel = selected('lane', l.id);
+      s += `<g transform="translate(0 ${UML.partitionHeader(doc)})">`;
       s += `<rect class="lane-header ${sel ? 'selected' : ''}" data-kind="lane-header" data-id="${esc(l.id)}" x="${l.x}" y="0" width="${l.width}" height="${HEADER}"><title>${esc(l.name)}：拖曳可改變泳道順序，雙擊改名</title></rect>`;
       if (i > 0) s += `<g class="lane-btn" data-kind="lane-left" data-id="${esc(l.id)}"><title>左移泳道</title><rect x="${l.x + 2}" y="4" width="18" height="22"/><text x="${l.x + 11}" y="19" text-anchor="middle">◀</text></g>`;
       if (i < lanes.length - 1) s += `<g class="lane-btn" data-kind="lane-right" data-id="${esc(l.id)}"><title>右移泳道</title><rect x="${l.x + l.width - 20}" y="4" width="18" height="22"/><text x="${l.x + l.width - 11}" y="19" text-anchor="middle">▶</text></g>`;
+      s += '</g>';
     });
     // resize handles last, so the next lane does not cover them
     lanes.forEach(l => {
@@ -554,6 +567,115 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   const dataMode = () => state.projection?.path === 'data';
+  const partitionMode = () => state.projection?.path === 'partitions';
+  function restorePartName(saved, stack) {
+    const reverse = snapshot();
+    if (saved.partRename) {
+      const {id,from,name} = saved.partRename;
+      try { opts.semantic.renamePart(id,name,from); }
+      catch (err) { toast(err.message); return false; }
+      reverse.partRename = {id,from:name,name:from};
+    }
+    stack.push(reverse);
+    return true;
+  }
+
+  function applyPartition(projection, layout, rename) {
+    const before = snapshot();
+    const input = opts.semantic.fresh(projection,layout,UML);
+    copyMembership(input);
+    const {doc} = prepareInput(input);
+    opts.semantic.verifyPreview(doc,projection);
+    if (rename) {
+      opts.semantic.renamePart(rename.id,rename.from,rename.name);
+      before.partRename = rename;
+    }
+    doc.meta.name = state.name;
+    doc.meta.sourceStale = true;
+    doc.meta.layoutState = layout === 'structured' ? 'structured' : 'auto';
+    commit(before,{doc,projection,keepState:true});
+    validateSelection(); renderProps(); fit();
+    return true;
+  }
+  function refreshPartitionTargets() {
+    if (!partitionMode() || state.projection.graph.plan.modelId !== 'project.structure') return;
+    const targets = opts.semantic.structuralParts();
+    if (!targets || JSON.stringify(targets) === JSON.stringify(state.projection.graph.plan.targets)) return;
+    const next = structuredClone(state.projection);
+    next.graph.plan.targets = targets;
+    try { applyPartition(next,state.doc.meta.partitionLayout); }
+    catch (err) { toast(err.message,5000); }
+  }
+  function partitionAction(action,id,value,newId) {
+    try {
+      const current = state.projection;
+      const plan = current.graph.plan;
+      const projection = opts.semantic.changePartition(current,{action,id,value,newId,nodeId:state.sel?.id});
+      const rename = action === 'renameTarget' && plan.modelId === 'project.structure'
+        ? {id,from:plan.targets.find(t => t.id === id).name,name:value} : null;
+      return applyPartition(projection,state.doc.meta.partitionLayout,rename);
+    } catch (err) { toast(err.message,5000); renderProps(); return false; }
+  }
+
+  function partitionInspector(selection) {
+    const plan = state.projection.graph.plan;
+    const group = id => plan.parts.some(x => x.parent === id);
+    const label = part => (plan.targets.find(t => t.id === part.objectId)?.name || part.name) + ' · ' + part.id;
+    const attr = (action,id) => `data-partition-action="${action}" data-key="${esc(id)}"`;
+    const button = (action,id,title,value='') => `<button ${attr(action,id)} value="${esc(value)}">${title}</button>`;
+    const field = (action,id,title,value) => `<div class="row"><label>${title}</label><input type="text" ${attr(action,id)} value="${esc(value)}"></div>`;
+    let html = '<h2>活動分區</h2>';
+    if (selection.kind === 'node') {
+      const m = plan.members.find(x => x.nodeId === selection.id);
+      if (!m) return '';
+      for (const d of plan.dimensions) {
+        const list = plan.parts.filter(p => p.dimension === d.id);
+        const lanes = list.filter(p => !group(p.id));
+        const active = m.lanes.find(id => lanes.some(p => p.id === id));
+        html += `<div class="row"><label>${esc(d.name)}</label><select ${attr('assign',d.id)}>${lanes.map(p => opt(p.id,label(p),active)).join('')}</select></div>`;
+        html += `<p class="muted small">${m.explicit.includes(active) ? '明示指派' : '推導指派'}</p>`;
+        for (const p of list) {
+          const toggle = (action,text,checked) => `<label><input type="checkbox" ${attr(action,p.id)} ${checked ? 'checked' : ''}> ${text}</label>`;
+          html += `<div class="partition-rule"><span>${esc(label(p))}</span>${group(p.id) ? '' : toggle('include','成員',m.lanes.includes(p.id))}${toggle('exclude','排除',m.excluded.includes(p.id))}</div>`;
+        }
+      }
+      return html;
+    }
+    if (plan.dimensions.length > 1) html += button('swap','','交換列與欄');
+    else html += button('addDimension','','新增維度','新維度');
+    html += `<p class="muted small">${plan.modelId === 'project.structure' ? '共用 Structure Library' : '本機 Station 範例'}</p>`;
+    for (const d of plan.dimensions) {
+      html += field('dimension',d.id,'維度',d.name);
+      html += button('add',d.id,'新增泳道','新泳道');
+      const list = plan.parts.filter(p => p.dimension === d.id);
+      for (const p of list) {
+        const expanded = p.id === selection.id;
+        html += `<details class="partition-item" data-part-id="${esc(p.id)}" ${expanded ? 'open' : ''}><summary>${group(p.id) ? '群組' : '泳道'} · ${esc(label(p))}</summary>`;
+        if (!p.objectId) html += field('name',p.id,'名稱',p.name);
+        html += `<div class="row"><label>父分區</label><select ${attr('parent',p.id)}>${opt('','最上層',p.parent || '')}${list.filter(x => x.id !== p.id).map(x => opt(x.id,label(x),p.parent)).join('')}</select></div>`;
+        html += `<div class="btn-row">${button('move',p.id,'前移','-1')}${button('move',p.id,'後移','1')}${button('child',p.id,'新增子分區','子分區')}${button('delete',p.id,'刪除')}</div>`;
+        for (const action of ['allocation','objectId']) {
+          const id = p[action] || '';
+          const target = plan.targets.find(t => t.id === id);
+          const missing = id && !target ? opt(id,'未解析 · ' + id,id) : '';
+          html += `<div class="row"><label>${action === 'allocation' ? '«allocate»' : '來源物件'}</label><select ${attr(action,p.id)}>${opt('','無',id)}${missing}${plan.targets.map(t => opt(t.id,t.name+' · '+t.id,id)).join('')}</select></div>`;
+          if (target) html += plan.modelId === 'project.structure' && !opts.semantic.structuralParts?.()
+            ? '<small>未連接結構庫，顯示已儲存的名稱</small>'
+            : field('renameTarget',target.id,'結構零件',target.name);
+        }
+        html += '</details>';
+      }
+    }
+    return html;
+  }
+  function handlePartition(event) {
+    const control = event.target;
+    const {partitionAction:action,key} = control.dataset;
+    if (!partitionMode() || !action || (event.type === 'click') !== (control.tagName === 'BUTTON')) return;
+    const value = control.type === 'checkbox' ? (control.checked ? 'on' : 'off') : control.value.trim();
+    partitionAction(action,key,value,crypto.randomUUID());
+  }
+
   function synced() {
     return state.projection?.path === 'semantic' && !state.projection.stale;
   }
@@ -993,6 +1115,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     });
     else if (s.kind === 'hierarchy') { HU.run('hierarchy-remove', s.id); return; }
     else if (s.kind === 'lane') {
+      if (partitionMode()) return partitionAction('delete',s.id,'');
       const count = doc.nodes.filter(n => n.lane === s.id).length;
       if (doc.lanes.length <= 1) { toast('至少需要保留一條泳道'); return; }
       if (count && !confirm(`此泳道有 ${count} 個節點，刪除泳道會一併刪除這些節點與相關連線。確定？`)) return;
@@ -1307,7 +1430,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       h = `<h2>巢狀區域與處理器</h2><div class="btn-row">${controls}</div>${fields}
         <div class="btn-row"><button data-cmd="apply-handlers">套用處理器設定</button></div>` + h;
     }
+    if (partitionMode() && s && ['lane','node'].includes(s.kind)) h += partitionInspector(s);
     box.innerHTML = h;
+    if (partitionMode() && s?.kind === 'lane' && state.projection.graph.plan.parts.some(p => p.id === s.id && p.objectId)) {
+      box.querySelector('[data-field=name]').disabled = true;
+    }
   }
 
   /** Refresh numeric fields (positions change while dragging) without rebuilding the panel. */
@@ -1331,12 +1458,14 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   const propsBox = $('#props');
+  propsBox.addEventListener('change',handlePartition);
+  propsBox.addEventListener('click',handlePartition);
   propsBox.addEventListener('focusin', () => { fieldBefore = snapshot(); });
   propsBox.addEventListener('input', e => {
     const f = e.target.dataset.field;
     const s = state.sel;
     if (!f || !s) return;
-    if (dataMode() || state.projection?.path === 'branches') return;
+    if (partitionMode() || dataMode() || state.projection?.path === 'branches') return;
     if (synced() && s.kind === 'edge' && ['name', 'constraint'].includes(f)) return;
     if (semanticProperty(s, f, e.target.value, e.target.dataset.pinId)) return;
     // live preview for text
@@ -1350,8 +1479,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const f = e.target.dataset.field;
     const s = state.sel;
     if (!f || !s) return;
+    if (partitionMode() && f === 'lane' && s.kind === 'node') return partitionAction('assign','',e.target.value);
     const doc = state.doc;
-    const before = dataMode() ? snapshot() : fieldBefore || snapshot();
+    const before = partitionMode() || dataMode() ? snapshot() : fieldBefore || snapshot();
     let val = e.target.value;
     if (state.projection?.path === 'branches' && s.kind === 'edge') {
       const selectedEdge = doc.edges.find(edge => edge.id === s.id);
@@ -1629,7 +1759,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     for (const control of $$('#semantic-kind, [data-action="object-flow"]')) control.hidden = !synced() && !(dataMode() && control.dataset.action === 'object-flow');
     status.dataset.projectionPath = state.projection?.path ?? 'none';
     status.dataset.projectionReason = state.projection?.path === 'legacy' ? state.projection.reason : '';
-    status.dataset.semanticStatus = ['handlers', 'branches', 'data'].includes(state.projection?.path) ? 'synced' : semantic ? (semantic.stale ? 'stale' : 'synced') : 'none';
+    status.dataset.semanticStatus = ['handlers', 'branches', 'data', 'partitions'].includes(state.projection?.path) ? 'synced' : semantic ? (semantic.stale ? 'stale' : 'synced') : 'none';
     status.dataset.processId = semantic?.document.processId ?? '';
     status.dataset.sourceStale = String(doc.meta.sourceStale === true);
     status.dataset.dirty = String(isDirty());
@@ -1662,7 +1792,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const projection = preview ?? opts.semantic?.restore?.(data, UML);
     if (preview) opts.semantic.verifyPreview(data, preview);
     const result = prepareInput(data, strict);
-    if (['handlers', 'branches', 'data'].includes(projection?.path) || (projection?.path === 'semantic' && !projection.stale)) {
+    if (['handlers', 'branches', 'data', 'partitions'].includes(projection?.path) || (projection?.path === 'semantic' && !projection.stale)) {
       verifyProjectionWarnings(result.warnings, projection);
       opts.semantic.verifyPreview(result.doc, projection);
     }
@@ -1782,7 +1912,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   function freshProjection() {
     if (HU.active()) return toast('請先完成子活動編輯。');
-    if (!['handlers', 'branches', 'data'].includes(state.projection?.path) && !synced()) return toast('此圖缺少同步語意，請使用一般排版。', 5000);
+    if (!['handlers', 'branches', 'data', 'partitions'].includes(state.projection?.path) && !synced()) return toast('此圖缺少同步語意，請使用一般排版。', 5000);
     try {
       const layout = $('#fresh-layout').value;
       const input = opts.semantic.fresh(state.projection, layout, UML);
@@ -1810,6 +1940,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   function runStructuredLayout() {
     const src = state.doc.meta.source;
     if (!src || !src.processAlgebra) return;
+    if (partitionMode()) return applyPartition(state.projection,'structured');
     const projection = state.projection?.path === 'semantic' ? state.projection : null;
     if (projection?.stale) {
       toast('語意模型尚未同步，請使用智慧排版保留目前圖形。', 5000);
@@ -1858,7 +1989,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     pa: '([interrupt[iCancel: iRecover . C]]: ([accept[iEvent: iHandle . C]]: ([catch["PaymentError": iRefund . C]]: iCheck . iPay . C)))',
     context: { interactions: {}, options: { regionConditions: { iCancel: 'orderExpired' } } },
   };
-  const paExample = value => value === 'data' ? opts.semantic.dataExample : value === 'branches' ? branchingExample : value === 'nested' ? nestedExample : UML.examples()[+value];
+  const paExample = value => value === 'partitions' ? opts.semantic.partitionExample : value === 'objects' ? opts.semantic.objectExample : value === 'data' ? opts.semantic.dataExample : value === 'branches' ? branchingExample : value === 'nested' ? nestedExample : UML.examples()[+value];
   const PA_EXAMPLES = UML.examples().filter(ex => !/^Invalid/.test(ex.category));
   const paDialog = $('#pa-dialog');
   function fillPA(ex) {
@@ -1874,7 +2005,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (ex.category !== cat) { if (cat !== null) h += '</optgroup>'; cat = ex.category; h += `<optgroup label="${esc(cat)}">`; }
         h += `<option value="${i}">${esc(ex.name)}</option>`;
       });
-      sel.innerHTML = h + '</optgroup><option value="nested">B · 巢狀區域與例外處理</option><option value="branches">C · 分支與匯合</option><option value="data">D · 資料與擴展（本機 AD 綁定）</option>';
+      sel.innerHTML = h + '</optgroup><option value="nested">B · 巢狀區域與例外處理</option><option value="branches">C · 分支與匯合</option><option value="data">D · 資料與擴展（本機 AD 綁定）</option><option value="partitions">E · 多維分區與配置</option><option value="objects">E · 結構物件泳道</option>';
     }
     if (index != null) { sel.value = String(index); fillPA(UML.examples()[index]); }
     else if (!$('#pa-source').value) { sel.value = '0'; fillPA(UML.examples()[0]); }
@@ -1887,6 +2018,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     let projection;
     try {
       if (opts.semantic) {
+        const targets = opts.semantic.structuralParts?.();
+        if (targets && (context.options?.partitionBindings || source.includes('swimlanes'))) {
+          context = structuredClone(context);
+          context.options ??= {};
+          context.options.partitionBindings = {...context.options.partitionBindings, targets, modelId:'project.structure'};
+        }
         ({ input, projection } = opts.semantic.generate({ name, source, context }, layout, UML, { previous: state.projection }));
         if (projection.path === 'semantic' && state.projection?.path === 'semantic' &&
             projection.document.processId === state.projection.document.processId && state.doc.meta.sourceStale) {
@@ -1949,6 +2086,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       case 'object-flow': setMode('connect'); state.objectFlow = true; break;
       case 'mode-connect': setMode(state.mode === 'connect' ? 'select' : 'connect'); break;
       case 'add-lane': {
+        if (partitionMode()) {
+          const id = crypto.randomUUID();
+          if (partitionAction('add',state.projection.graph.plan.dimensions[0].id,'新泳道',id)) select('lane',id);
+          break;
+        }
         const l = mutate(() => M.addLane(state.doc, '新泳道 ' + (state.doc.lanes.length + 1)));
         select('lane', l.id); render(); focusField('name');
         break;
@@ -2032,6 +2174,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   return {
     render,
+    refreshPartitionTargets,
     fit,
     importJsonText,
     captureEditorState() {

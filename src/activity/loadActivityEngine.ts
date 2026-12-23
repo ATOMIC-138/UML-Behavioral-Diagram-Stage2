@@ -32,6 +32,12 @@ export interface ActivityEditorOptions {
     restore: typeof restoreActivity;
     fresh: typeof freshActivity;
     editProperty: typeof editActivityProperty;
+    partitionExample: typeof import('./partitionExample').partitionExample;
+    objectExample: typeof import('./partitionExample').objectExample;
+    editPartitions: typeof import('./semanticPartitions').editPartitions;
+    changePartition: typeof import('./semanticPartitions').changePartition;
+    structuralParts: () => ReturnType<typeof import('./partitionExample').structuralParts> | null;
+    renamePart: (id:string, from:string, name:string) => void;
     dataExample: typeof import('./dataExample').dataExample;
     editData: typeof import('./semanticData').editData;
     editBranches: typeof import('./semanticBranches').editBranches;
@@ -45,6 +51,7 @@ export interface ActivityEditorInstance {
   markProjectSaved?: () => void;
   exportProjectSnapshot: () => Record<string, unknown>;
   prepareProjectSnapshot: (snapshot: Record<string, unknown>) => (work?: ActivityView) => void;
+  refreshPartitionTargets?: () => void;
   render: () => void;
   fit: () => void;
   importJsonText: (text: string, filename: string, projection?: ActivityProjection) => boolean;
