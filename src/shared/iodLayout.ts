@@ -19,11 +19,13 @@ export function activity() {
   };
 }
 export function dimensions(n: Node) {
+  if (n.kind === 'Note') return [Math.max(160, n.label.length * 8 + 32), 48];
   if (n.expanded || n.inline) return [n.width ?? 384, n.height ?? 232];
   if (n.kind === 'Interaction Use') return [n.width ?? 180, n.height ?? 68];
   return sizes[n.kind].map((v) => 2 * v);
 }
 const symbols = {
+  Note: 'note',
   Initial: 'initial',
   Final: 'activityFinal',
   'Flow Final': 'flowFinal',
@@ -48,7 +50,9 @@ export function arrange(d: Drawing): Drawing {
   const engine = activity().ActivityLayout;
   const input = {
     lanes: [{ id: 'iod', name: '' }],
-    nodes: d.nodes.map((n) => ({ ...box(n), label: '', lane: 'iod' })),
+    nodes: d.nodes
+      .filter((n) => n.kind !== 'Note')
+      .map((n) => ({ ...box(n), label: '', lane: 'iod' })),
     edges: d.flows,
   };
   // AD measures its own symbols. Reserve the extra footprint of the SD frames.
@@ -66,7 +70,8 @@ export function arrange(d: Drawing): Drawing {
   return {
     ...d,
     nodes: d.nodes.map((n) => {
-      const p = positions.get(n.id)!;
+      const p = positions.get(n.id);
+      if (!p) return n; // notes keep their manual position
       return { ...n, x: p.x + p.width / 2, y: p.y + p.height / 2 };
     }),
   };

@@ -58,7 +58,13 @@ export function generateIOD(
   );
   const nodes: Node[] = [],
     flows: Flow[] = [];
-  const named = new Map<string, string>();
+  const named = new Map<string, { text: string; base: number }>();
+  // Report positions in the full source, not inside one equation body.
+  function at(offset: number) {
+    const before = source.slice(0, offset).split('\n');
+    return ` at line ${before.length}, column ${before.at(-1)!.length + 1}`;
+  }
+  let rootBase = 0;
   let root = source,
     name = 'Interaction Overview';
   if (/^\s*[\p{L}_][\p{L}\d_]*\s*=/u.test(source)) {
@@ -77,26 +83,25 @@ export function generateIOD(
           );
         if (named.has(first.lexeme))
           throw Error('Duplicate definition: ' + first.lexeme);
-        named.set(
-          first.lexeme,
-          source
-            .slice(tokens[start + 1].span.end.offset, t.span.start.offset)
-            .trim(),
-        );
+        const from = tokens[start + 1].span.end.offset;
+        const body = source.slice(from, t.span.start.offset);
+        named.set(first.lexeme, {
+          text: body.trim(),
+          base: from + body.length - body.trimStart().length,
+        });
       }
       start = i + 1;
     }
     name = named.has('System') ? 'System' : tokens[0].lexeme;
-    root = named.get(name)!;
+    ({ text: root, base: rootBase } = named.get(name)!);
     named.delete(name);
   }
-  function parse(text: string) {
+  function parse(text: string, base: number) {
     const { ast, diagnostics } = parseExpression(text, 'sequence');
     if (!ast)
       throw Error(
         (diagnostics[0]?.message ?? 'Invalid expression') +
-          ' at character ' +
-          (1 + (diagnostics[0]?.span?.start.offset ?? 0)),
+          at(base + (diagnostics[0]?.span?.start.offset ?? 0)),
       );
     return ast;
   }
@@ -105,10 +110,10 @@ export function generateIOD(
     if (pending.has(id)) throw Error('Circular interaction reference: ' + id);
     if (id === name && root !== source)
       throw Error('Circular interaction reference: ' + id);
-    const text = named.get(id);
-    if (text !== undefined) {
+    const equation = named.get(id);
+    if (equation) {
       pending.add(id);
-      definitions[id] = inline(text, id);
+      definitions[id] = inline(equation.text, id, equation.base);
       pending.delete(id);
       named.delete(id);
     }
@@ -116,7 +121,11 @@ export function generateIOD(
       throw Error('Unresolved interaction reference: ' + id);
     return definitions[id];
   }
-  function inline(text: string, id: string): SequenceLayoutModel {
+  function inline(
+    text: string,
+    id: string,
+    base: number,
+  ): SequenceLayoutModel {
     const references: Record<string, unknown> = Object.create(null);
 
     function check(a: StandaloneExpression) {
@@ -132,8 +141,8 @@ export function generateIOD(
           throw Error(
             'Expected an SD interaction, found action or unknown message "' +
               a.name +
-              '" at character ' +
-              (a.span.start.offset + 1),
+              '"' +
+              at(base + a.span.start.offset),
           );
       } else if (a.kind === 'WeakSequence')
         a.interactions.forEach((i) => {
@@ -143,7 +152,7 @@ export function generateIOD(
       else if ('branches' in a) a.branches.forEach(check);
       else if ('expression' in a) check(a.expression);
     }
-    check(parse(text));
+    check(parse(text, base));
     const raw = prettyToRaw({
       diagramId: id,
       algebra: text,
@@ -174,8 +183,7 @@ export function generateIOD(
           throw Error(
             'Unresolved ref ' +
               a.target +
-              ' at character ' +
-              (a.span.start.offset + 1),
+              at(rootBase + a.span.start.offset),
           );
         const id = add('Interaction Use', a.target, { target: a.target });
         return [id, id];
@@ -220,8 +228,8 @@ export function generateIOD(
         break;
       default:
         throw Error(
-          'Expected ref or inline SD at character ' +
-            (1 + a.span.start.offset) +
+          'Expected ref or inline SD' +
+            at(rootBase + a.span.start.offset) +
             ' (' +
             a.kind +
             ')',
@@ -230,12 +238,12 @@ export function generateIOD(
     const text = root.slice(a.span.start.offset, a.span.end.offset);
     const title = 'Interaction ' + (nodes.length + 1);
     const id = add('Inline Interaction', title, {
-      inline: inline(text, title),
+      inline: inline(text, title, rootBase + a.span.start.offset),
     });
     return [id, id];
   }
   const initial = add('Initial');
-  const [start, end] = walk(parse(root));
+  const [start, end] = walk(parse(root, rootBase));
   link(initial, start);
   link(end, add('Final'));
   return { name, source, context, definitions, nodes, flows, stale: false };

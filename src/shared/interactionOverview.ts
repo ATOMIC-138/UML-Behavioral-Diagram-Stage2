@@ -3,6 +3,7 @@ import { isValidLayoutModel } from '../sequence/persistence/storage.js';
 import { DIAGRAM_FORMATS } from './diagramContract';
 export const sizes = {
   Initial: [12, 12],
+  Note: [80, 24],
   'Flow Final': [14, 14],
   'Inline Interaction': [192, 116],
   Final: [14, 14],
@@ -127,4 +128,27 @@ export function parseDrawing(text: string): Drawing {
 
   const { nodes, flows, name, definitions, source, context, stale } = data;
   return { nodes, flows, name, definitions, source, context, stale };
+}
+
+// Structural rules for hand-edited drawings. Notes are annotations only.
+export function checkStructure({ nodes, flows }: Drawing): string[] {
+  if (!nodes.some((n) => n.kind !== 'Note')) return [];
+  const problems: string[] = [];
+  const initials = nodes.filter((n) => n.kind === 'Initial').length;
+  if (initials !== 1) problems.push(`Need exactly 1 initial node (found ${initials}).`);
+  for (const n of nodes) {
+    if (n.kind === 'Note') continue;
+    const name = n.label || n.kind;
+    const into = flows.filter((f) => f.to === n.id).length;
+    const out = flows.filter((f) => f.from === n.id).length;
+    const final = n.kind === 'Final' || n.kind === 'Flow Final';
+    if (n.kind === 'Initial' ? into > 0 : into === 0)
+      problems.push(`${name}: ${into ? 'must not have' : 'is missing'} an incoming flow.`);
+    if (final ? out > 0 : out === 0)
+      problems.push(`${name}: ${out ? 'must not have' : 'is missing'} an outgoing flow.`);
+    const single = n.kind === 'Initial' || n.kind === 'Interaction Use' || n.kind === 'Inline Interaction';
+    if (single && (out > 1 || into > 1))
+      problems.push(`${name}: use a decision, merge, fork or join to branch.`);
+  }
+  return problems;
 }
