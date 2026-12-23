@@ -96,3 +96,9 @@ Phase 2B-2 可沿用候選圖形驗證與合併歷史，在目前結構指令上
 ?? src/activity/semanticGuiEditing.ts
 ?? tests/activity/semanticGuiEditing.test.js
 ```
+
+## 94adb4b 後續修正與重測
+
+Windows Chrome 情境 C 在未重選節點時重現 Ticket → Receipt → 批次新增後 JSON 回到 Ticket。connected 與 free 兩次個別改名也都留下舊的 ticket 與 unused。editor.js 的 refreshSemanticFields 僅更新 input，parsePins 又從舊 textarea 重建清單交給 setPins。現在以 pinLine 和上一次同步值判斷草稿，乾淨時原地更新，衝突時保留文字並拒絕套用。失敗時回填個別欄位。改名請使用個別欄位。
+
+tests/browser/activity-semantic-integration.cjs 新增未重選、端點、草稿、失敗再提交與歷史檢查。Chrome 14 組通過。基準與修正後 py -3 scripts/run_checks.py 均通過 typecheck、93 檔 1174 測試及 build。smart、structured 各 3 semantic 和 27 legacy。此提交的結構修改仍會標示 stale。

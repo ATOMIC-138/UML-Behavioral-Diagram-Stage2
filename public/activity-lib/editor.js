@@ -855,6 +855,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       field.value = node.label;
       const clear = $('#props [data-cmd="clear-local-label"]');
       if (clear) clear.disabled = semanticNode(node.id)?.occurrence?.local?.label === undefined;
+      const bulk = $('#props textarea[data-field="pins"]');
+      if (bulk) {
+        const current = (node.pins || []).map(pinLine).join('\n');
+        const base = bulk.dataset.base ?? bulk.defaultValue;
+        if (bulk.value === base) {
+          if (bulk.value !== current) bulk.value = current;
+          bulk.dataset.base = current;
+        }
+      }
       const pins = new Map((node.pins || []).map(pin => [pin.id, pin]));
       for (const input of $$('#props input[data-pin-id]')) {
         const pin = pins.get(input.dataset.pinId);
@@ -1031,7 +1040,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     try {
       const edit = semanticProperty(s, f, val, e.target.dataset.pinId);
       if (edit) {
-        commitSemanticProperty(edit);
+        try { commitSemanticProperty(edit); }
+        catch (err) { refreshSemanticFields(); toast(err.message, 5000); }
         return;
       }
       if (s.kind === 'node') {
@@ -1039,6 +1049,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (f === 'x' || f === 'y') M.moveNode(doc, s.id, f === 'x' ? +val : n.x, f === 'y' ? +val : n.y);
         else if (f === 'width' || f === 'height') { n[f] = Math.max(4, +val || n[f]); M.updateEdgesForNode(doc, s.id); }
         else if (f === 'pins') {
+          const base = e.target.dataset.base ?? e.target.defaultValue;
+          if (semanticNode(n.id) && base !== (n.pins || []).map(pinLine).join('\n')) {
+            toast('Pin 已更新，請先複製草稿並重新選取節點後合併。', 5000);
+            return;
+          }
           const pins = parsePins(val, n.pins);
           if (semanticNode(n.id) && doc.edges.some(edge => [[edge.from, edge.sourcePin], [edge.to, edge.targetPin]]
             .some(([owner, pinId]) => owner === n.id && pinId && !pins.some(pin => pin.id === pinId)))) {

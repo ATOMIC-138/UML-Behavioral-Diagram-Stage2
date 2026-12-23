@@ -397,10 +397,40 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
 
   // C. Edit each end of a direct object flow and check the actual layout document.
   const pinContext = {
-    interactions: { iStart: { outputs: ['ticket : Ticket'] }, iWork: { inputs: ['ticket : Ticket'] } },
+    interactions: { iStart: { outputs: ['ticket : Ticket'] }, iWork: { inputs: ['ticket : Ticket', 'unused : Spare'] } },
     objectFlows: [{ from: 'iStart', fromPin: 'ticket', to: 'iWork', toPin: 'ticket' }],
   };
   assert.equal(await generate(guardSource, 'smart', pinContext), null);
+  const initial = await exportData('initial');
+  const flow = initial.edges.find(e => e.kind === 'object');
+  await selectNode(flow.to);
+  const targetField = f => prop(f) + '[data-pin-id="' + flow.targetPin + '"]';
+  await setField(targetField('pin-type'), 'Receipt');
+  await click(scope + '#props details summary');
+  const bulk = await valueOf(prop('pins'));
+  await setField(prop('pins'), bulk + '\nin spare : Extra');
+  const added = await exportData('added');
+  assert.match(bulk, /ticket : Receipt/);
+  assert.equal(added.nodes.find(n => n.id === flow.to).pins.find(p => p.id === flow.targetPin).type, 'Receipt');
+  assert.equal(added.edges.find(e => e.id === flow.id).targetPin, flow.targetPin);
+  await undo();
+  await redo();
+  await undo();
+  await setField(targetField('pin-name'), 'connected');
+  assert.match(await valueOf(prop('pins')), /connected : Receipt/);
+  await undo();
+  await undo();
+  const unused = initial.nodes.find(n => n.id === flow.to).pins.find(p => p.name === 'unused');
+  await setField(prop('pin-name') + '[data-pin-id="' + unused.id + '"]', 'free');
+  assert.match(await valueOf(prop('pins')), /free : Spare/);
+  const draft = await valueOf(prop('pins')) + '\nin pending';
+  await evaluate((selector, text) => { document.querySelector(selector).value = text; }, prop('pins'), draft);
+  await setField(targetField('pin-name'), '');
+  await setField(targetField('pin-name'), 'valid');
+  assert.equal(await valueOf(prop('pins')), draft);
+  assert.equal(await valueOf(targetField('pin-name')), 'valid');
+  await undo();
+  await undo();
   const pinsState = await state();
   assert.equal(pinsState.projectionPath, 'semantic');
   const pinOriginal = await exportData('semantic-pins-before');
