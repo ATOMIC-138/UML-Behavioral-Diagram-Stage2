@@ -401,3 +401,10 @@ export function writeActivitySemantics(document: ActivitySemanticDocument, optio
   validateActivitySemantics(document, options);
   return JSON.stringify(withoutPresentation(document), null, 2);
 }
+
+/** Compare JSON objects by key while retaining the order of every array. */
+export function contextIdentity(context: unknown) {
+  return JSON.stringify(context, (_key, value: unknown) => isRecord(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
+    : value);
+}

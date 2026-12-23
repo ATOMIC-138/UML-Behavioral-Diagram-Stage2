@@ -355,6 +355,7 @@
     });
 
     const doc = { lanes, nodes, regions, edges: [], notes: [], meta: Object.assign({}, meta || {}) };
+    if (model.branchGroups && !model.hasLoop) doc.branchGroups = clone(model.branchGroups);
     const tmp = { nodes, regions };
     for (const e of model.edges) {
       const o = { id: e.id, from: e.source, to: e.target, kind: e.kind || 'control' };

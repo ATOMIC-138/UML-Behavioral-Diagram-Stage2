@@ -1,6 +1,6 @@
 # GHIP 第 10 節五組示範初驗
 
-五組均為 **PARTIAL**。下列可執行子測試均通過，完整示範通過 0 組。測試檔 [ghipScenarios.test.js](../../tests/activity/ghipScenarios.test.js) 中 A 至 E 各一項。用 `npm.cmd test -- tests/activity/ghipScenarios.test.js` 重跑。測試從 PA 生成後用既有 model API 操作，沒有自製替代圖。reopen 在這五項中指 layout JSON 往返。獨立的語意重建證據見[驗證報告](phase-2c-verification.md)。
+情境 C 的整合示範已通過本機驗收。A、B 的跨組輸入仍待確認，D、E 目前只完成部分功能。測試檔 [ghipScenarios.test.js](../../tests/activity/ghipScenarios.test.js) 中 A 至 E 各一項。用 `npm.cmd test -- tests/activity/ghipScenarios.test.js` 重跑。測試從 PA 生成後用既有 model API 操作，沒有自製替代圖。reopen 在這五項中指 layout JSON 往返。獨立的語意重建證據見[驗證報告](phase-2c-verification.md)。
 
 手動重現時進入 Activity Diagram 的 PA 對話框選取以下範例。自訂 PA 使用空 context，另有註明者除外。選擇 Smart 或 Structured。相容路徑圖按 Fresh Projection 應提示缺少同步語意並保留原圖。
 
@@ -35,18 +35,25 @@
 
 ## C　分支與匯合
 
-**期望**　三個有條件的選項、一條終止支線、條件 join，修改 guard 與 joinSpec 後仍保留兩種 final 和全部延續路徑。
+**本機示範通過。** 在 PA 對話框選「C · 分支與匯合」，使用 Structured 生成。也可以直接輸入以下 PA 與 context。
 
 ```text
-(i1 . C) alt (i2 . 0) alt (i3 . C)
+((i1 . C) alt (i2 . 0) alt (i3 . C))
+>> fork(i4 . C, i5 . C, i6 . 0)
+>> join[ready]
+>> ([activityFinal]: i7 . 0)
 ```
+
 ```json
 {"interactions":{"i1":{"guard":"yes"},"i2":{"guard":"no"},"i3":{"guard":"else"}}}
 ```
 
-**實測**　三條 guard、有兩條入 merge 的延續邊。修改第一條為 [amended] 後重開及 SVG 可見。T6 Conditional join 改為 allReady 並命名兩條入邊，重開後邊 ID 與名稱一致。Flow final vs activity final 同時有兩種 final 且都沒有出邊。直接使用 `alt [yes, no, else]` 會收到 requires exactly two guards，使用上方 context 可重現三路選擇。
+1. 選 [yes] 那條線，將 Guard 改為 amended，再把終點改成 i3。確認 [else] 自動改接 i1。Undo 和 Redo 應切換兩條線的目標。
+2. 將 i4、i5 通往 Join 的邊分別命名為 input0、input1。選 Join，將 joinSpec 改成 allReady，復原再重做。
+3. 確認 i2 和 i6 各自在 Flow Final 終止，Merge 及 Join 都只有兩條入邊，i7 後方是 Activity Final。
+4. 匯出 JSON，用新工作階段的 Smart Open 載入。分別執行 Smart、Structured Fresh Projection，比對 Guard、joinSpec、兩條具名入邊及全部終止路徑。
 
-**第一個缺口**　decision、merge、fork、join、joinSpec 未納入語意模型。上述為分開的子例，未通過合併後的重新投影。下一步擴充 semanticImport.ts、semanticDocument.ts、semanticEditing.ts 及 semanticProjection.ts 的分支身份與出口演算。
+[驗證報告與五組 JSON、SVG](scenario-c-verification.md)列出節點及連線 ID。
 
 ## D　資料與擴展
 

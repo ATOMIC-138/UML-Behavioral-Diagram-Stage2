@@ -80,6 +80,17 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     let projection = change?.projection ?? state.projection;
     if (before.doc === JSON.stringify(doc) && before.projection === JSON.stringify(projection)) return;
     const previous = JSON.parse(before.doc);
+    if (projection?.path === 'branches') {
+      try {
+        projection = opts.semantic.editBranches(projection, doc);
+        opts.semantic.verifyPreview(doc, projection);
+      } catch (error) {
+        state.doc = previous;
+        validateSelection(); afterChange(); renderProps();
+        toast('分支變更遭拒，請保留終止節點與延續路徑。' + error.message, 5000);
+        return;
+      }
+    }
     if (projection?.path === 'handlers') {
       try { opts.semantic.verifyPreview(doc, projection); }
       catch (err) {
@@ -1166,7 +1177,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (!pins.length) return '';
         return `<div class="row"><label>${field === 'sourcePin' ? '起點 pin' : '終點 pin'}</label><select data-field="${field}">${opt('', '（節點外框）', e[field] || '')}${pins.map(p => opt(p.id, p.name || p.role || p.id, e[field] || '')).join('')}</select></div>`;
       };
-      const endpointField = field => synced()
+      const decision = state.projection?.path === 'branches' &&
+        state.projection.graph.branches.find(g => g.kind === 'alt' && g.head === e.from && g.operands.some(o => o.entry === e.to));
+      const endpointField = field => decision && field === 'to'
+        ? `<select data-field="branchTarget" title="交換同一決策的兩個分支目標">${decision.operands.filter(o => o.entry)
+          .map(o => opt(o.entry, shapeName(doc, o.entry) + ' · ' + o.entry, e.to)).join('')}</select>`
+        : synced()
         ? `<select data-field="${field}">${doc.nodes.map(n => opt(n.id, (n.label || n.type) + ' · ' + n.id, e[field])).join('')}</select>`
         : `<span>${esc(shapeName(doc, e[field]))}</span>`;
       h = `<h2>連線 ${esc(e.id)}</h2>
@@ -1255,6 +1271,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const f = e.target.dataset.field;
     const s = state.sel;
     if (!f || !s) return;
+    if (state.projection?.path === 'branches') return;
     if (synced() && s.kind === 'edge' && ['name', 'constraint'].includes(f)) return;
     if (semanticProperty(s, f, e.target.value, e.target.dataset.pinId)) return;
     // live preview for text
@@ -1270,7 +1287,26 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!f || !s) return;
     const doc = state.doc;
     const before = fieldBefore || snapshot();
-    const val = e.target.value;
+    let val = e.target.value;
+    if (state.projection?.path === 'branches' && s.kind === 'edge') {
+      const selectedEdge = doc.edges.find(edge => edge.id === s.id);
+      if (f === 'branchTarget') {
+        const other = doc.edges.find(edge => edge.from === selectedEdge.from && edge.to === val);
+        if (!other || other === selectedEdge) return;
+        // Preserve the port and route to each destination, including hand-routed segments.
+        for (const key of ['to', 'sourcePort', 'targetPort', 'waypoints', 'manual']) {
+          [selectedEdge[key], other[key]] = [other[key], selectedEdge[key]];
+        }
+        commit(before);
+        renderProps();
+        return;
+      }
+      if (f === 'label') {
+        val = val.trim();
+        if (val && !val.startsWith('[')) val = '[' + val + ']';
+        e.target.value = val;
+      }
+    }
     try {
       if (synced() && s.kind === 'edge' && ['from', 'to', 'sourcePin', 'targetPin', 'name', 'constraint'].includes(f)) {
         structural(draft => {
@@ -1504,7 +1540,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     for (const control of $$('#semantic-kind, [data-action="object-flow"]')) control.hidden = !synced();
     status.dataset.projectionPath = state.projection?.path ?? 'none';
     status.dataset.projectionReason = state.projection?.path === 'legacy' ? state.projection.reason : '';
-    status.dataset.semanticStatus = state.projection?.path === 'handlers' ? 'synced' : semantic ? (semantic.stale ? 'stale' : 'synced') : 'none';
+    status.dataset.semanticStatus = ['handlers', 'branches'].includes(state.projection?.path) ? 'synced' : semantic ? (semantic.stale ? 'stale' : 'synced') : 'none';
     status.dataset.processId = semantic?.document.processId ?? '';
     status.dataset.sourceStale = String(doc.meta.sourceStale === true);
     status.dataset.dirty = String(isDirty());
@@ -1526,12 +1562,19 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     return result;
   }
 
+  function verifyProjectionWarnings(warnings, projection) {
+    // Native PA can report an unguarded choice or local termination without losing any records.
+    const errors = warnings.filter(warning => projection?.path !== 'branches' ||
+      !/^(alt without guards:|par: a branch that terminates)/.test(warning));
+    if (errors.length) throw Error(errors.join('\n'));
+  }
+
   function prepareSaved(data, strict, preview) {
     const projection = preview ?? opts.semantic?.restore?.(data, UML);
     if (preview) opts.semantic.verifyPreview(data, preview);
     const result = prepareInput(data, strict);
-    if (projection?.path === 'handlers' || (projection?.path === 'semantic' && !projection.stale)) {
-      if (result.warnings.length) throw Error(result.warnings.join('\n'));
+    if (['handlers', 'branches'].includes(projection?.path) || (projection?.path === 'semantic' && !projection.stale)) {
+      verifyProjectionWarnings(result.warnings, projection);
       opts.semantic.verifyPreview(result.doc, projection);
     }
     return { ...result, projection };
@@ -1650,7 +1693,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   function freshProjection() {
     if (HU.active()) return toast('請先完成子活動編輯。');
-    if (state.projection?.path !== 'handlers' && !synced()) return toast('此圖缺少同步語意，請使用一般排版。', 5000);
+    if (!['handlers', 'branches'].includes(state.projection?.path) && !synced()) return toast('此圖缺少同步語意，請使用一般排版。', 5000);
     try {
       const layout = $('#fresh-layout').value;
       const input = opts.semantic.fresh(state.projection, layout, UML);
@@ -1658,8 +1701,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const { doc, warnings } = prepareInput(input);
       // PrettyAD can route across the target when the input pin faces away.
       // Keep its node placement and route against the final editor obstacles.
-      if (layout === 'structured') for (const edge of doc.edges) M.resetEdge(doc, edge);
-      if (warnings.length) throw Error(warnings.join('\n'));
+      // Branch diagrams have no pins. Keep the builder's separate decision ports.
+      if (layout === 'structured' && state.projection.path !== 'branches') {
+        for (const edge of doc.edges) M.resetEdge(doc, edge);
+      }
+      verifyProjectionWarnings(warnings, state.projection);
       opts.semantic.verifyPreview(doc, state.projection);
       doc.meta.name = state.name;
       if (state.doc.meta.sourceStale) doc.meta.sourceStale = true;
@@ -1682,8 +1728,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     }
     let fresh;
     try {
-      const input = projection
-        ? opts.semantic.draw(projection.document, src.processAlgebra, src.context, 'structured', UML)
+      const input = state.projection?.path === 'branches'
+        ? opts.semantic.fresh(state.projection, 'structured', UML)
+        : projection ? opts.semantic.draw(projection.document, src.processAlgebra, src.context, 'structured', UML)
         : UML.fromProcessAlgebra(src.processAlgebra, src.context, 'structured');
       fresh = M.prepare(input).doc;
     } catch (err) { toast('結構化排版失敗：' + err.message, 5000); return; }
@@ -1712,12 +1759,17 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   // ------------------------------------------------- process algebra --
+  const branchingExample = {
+    name: 'Branching and joins',
+    pa: '((i1 . C) alt (i2 . 0) alt (i3 . C)) >> fork(i4 . C, i5 . C, i6 . 0) >> join[ready] >> ([activityFinal]: i7 . 0)',
+    context: { interactions: { i1: { guard: 'yes' }, i2: { guard: 'no' }, i3: { guard: 'else' } } },
+  };
   const nestedExample = {
     name: 'Nested region handlers',
     pa: '([interrupt[iCancel: iRecover . C]]: ([accept[iEvent: iHandle . C]]: ([catch["PaymentError": iRefund . C]]: iCheck . iPay . C)))',
     context: { interactions: {}, options: { regionConditions: { iCancel: 'orderExpired' } } },
   };
-  const paExample = value => value === 'nested' ? nestedExample : UML.examples()[+value];
+  const paExample = value => value === 'branches' ? branchingExample : value === 'nested' ? nestedExample : UML.examples()[+value];
   const PA_EXAMPLES = UML.examples().filter(ex => !/^Invalid/.test(ex.category));
   const paDialog = $('#pa-dialog');
   function fillPA(ex) {
@@ -1733,7 +1785,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (ex.category !== cat) { if (cat !== null) h += '</optgroup>'; cat = ex.category; h += `<optgroup label="${esc(cat)}">`; }
         h += `<option value="${i}">${esc(ex.name)}</option>`;
       });
-      sel.innerHTML = h + '</optgroup><option value="nested">B · 巢狀區域與例外處理</option>';
+      sel.innerHTML = h + '</optgroup><option value="nested">B · 巢狀區域與例外處理</option><option value="branches">C · 分支與匯合</option>';
     }
     if (index != null) { sel.value = String(index); fillPA(UML.examples()[index]); }
     else if (!$('#pa-source').value) { sel.value = '0'; fillPA(UML.examples()[0]); }

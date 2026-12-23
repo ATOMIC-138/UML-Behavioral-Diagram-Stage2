@@ -202,7 +202,7 @@ describe.each(['smart', 'structured'])('Review: guard binding (%s)', layout => {
       { iPass: { guard: 'fallback' } }, { '[retry]': 'iPass', '[else]': 'iOther' }],
   ])('keeps %s without duplicate or overwritten labels', (_case, source, interactions, labels) => {
     const { input, projection } = build(source, { interactions }, layout);
-    expect(projection.path).toBe('legacy');
+    expect(projection.path).toBe(source.includes('loop[') ? 'legacy' : 'branches');
     const doc = prepare(input);
     const edges = doc.edges.filter(edge => edge.label);
     const targets = new Map(doc.nodes.map(node => [node.id, node.label]));
@@ -352,7 +352,7 @@ function notation(svg) {
 
 const examples = uml.examples().filter(example => !/^Invalid/.test(example.category));
 const modes = ['smart', 'structured'];
-const routes = { smart: { semantic: 0, legacy: 0 }, structured: { semantic: 0, legacy: 0 } };
+const routes = { smart: { semantic: 0, branches: 0, legacy: 0 }, structured: { semantic: 0, branches: 0, legacy: 0 } };
 describe('D: production regression across all existing PrettyAD examples', () => {
   it('includes all 30 valid examples and both layout modes', () => {
     expect(examples).toHaveLength(30);

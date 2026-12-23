@@ -4,9 +4,9 @@
 
 | 整列狀態 | 筆數 |
 | --- | ---: |
-| VERIFIED | 8 |
+| VERIFIED | 12 |
 | IMPLEMENTED BUT UNVERIFIED | 0 |
-| PARTIAL | 44 |
+| PARTIAL | 40 |
 | MISSING | 16 |
 | BLOCKED | 0 |
 | 合計 | 68 |
@@ -14,6 +14,8 @@
 V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有實作但該面向尚無完整測試。P 表示 PARTIAL，僅有子集、一般符號或圖形相容路徑。M 表示 MISSING，缺所需的專用行為。B 代表 BLOCKED。整列依 Required result 判定。一般圖形替代不了專用語意，僅有替代文字或形狀時整列仍可為 MISSING。生成包括從模型投影，未代表所有 PA 語法都支援。儲存的 P 包括只有 layout JSON 能往返的項目。未將部分成功折算為完成率。
 
 ## 證據索引
+
+- C6 為[情境 C 驗證報告](scenario-c-verification.md)及 semanticBranches.ts。範圍限支援的控制流分支，複合圖仍需另外驗證。
 
 - NB 為[情境 B 驗證報告](scenario-b-verification.md)。使用本機條件 ID 及型別名稱，尚待正式共用模型確認。
 
@@ -44,17 +46,17 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | ID | 原功能名 | Required result | 語意 | 生成 | 繪製 | GUI | 儲存 | Fresh | 整列 | 測試 | 來源 | 限制與範圍 | 下一步 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 5.1 | Initial node | Generate the correct entry automatically. Preserve the entry of a nested activity. | V | V | V | V | V | V | PARTIAL | E,B,H | S,H | 基本入口及子活動成員可保留，未驗證嵌套入口完整生成。 | 加入多層入口 fresh 驗收。 |
-| 5.2 | Flow final | Draw the circle containing an X. A terminated branch must not acquire an outgoing edge to the merge. | V | V | V | V | V | V | VERIFIED | E,P,C | S,L | 終止支線和 X 符號已測，複合分支仍走 legacy。 | 將分支終止規則納入結構模型。 |
+| 5.2 | Flow final | Draw the circle containing an X. A terminated branch must not acquire an outgoing edge to the merge. | V | V | V | V | V | V | VERIFIED | C6,E,P,C | S,L | 三路選擇與平行分支的局部終止皆無出邊。 | 補迴圈混合情境。 |
 | 5.3 | Activity final | Use the bullseye where activityFinal governs termination. Keep other final nodes unaffected. | V | V | V | V | V | V | VERIFIED | E,P,C,L28 | S,L | 已驗證兩種 final 的差異和既有 activityFinal 屬性。 | 補上嵌套控制流生成。 |
 | 5.4 | Continuation | Connect C or © to the enclosing continuation. Reuse the connector where it remains exposed. | P | V | V | P | P | P | PARTIAL | P,L2 | S,L | 支援簡單 C，未驗證所有複合 continuation 及 ©。 | 保存 enclosing continuation 的參照。 |
 | 5.5 | Strict sequence | Connect exits to entries for ., strict and >>. Support bare actions and compound operands from the revised parser. | P | P | V | P | P | P | PARTIAL | P,L1,L10 | S,L | 線性圖可重建，未保存全部 strict 運算與複合邊界。 | 保留原運算子與 operand ID。 |
 | 5.6 | Weak sequence | When accepted for AD, use the supplied dependencies. Retain seq and its operand boundaries. Do not impose an extra global barrier. | M | M | P | M | M | M | MISSING | — | L | 共用符號不足以表示弱序依賴。 | 與 parser 組確認 seq 的依賴輸入。 |
-| 5.7 | Decision | Project alt as guarded choices. Include bypass branches and preserve each operand’s guard. | M | P | V | P | P | M | PARTIAL | C,L4,L6 | L | 可畫選擇及 bypass，缺 operand 及語意分支。 | 建立 guard 與分支 ID 對照。 |
-| 5.8 | Merge | Reconnect continuing alternatives. A merge must remain distinct from a synchronizing join. | M | P | V | P | P | M | PARTIAL | C,L6 | L | 延續路徑可合併，merge 未進語意文件。 | 加入 merge 與非終止出口驗證。 |
-| 5.9 | Parallel branches | Generate the split and synchronization for par. Keep branch membership through edits. | M | P | V | P | P | M | PARTIAL | L7,L10 | L | 未保留 par 的分支成員語意。 | 定義平行分支與同步點。 |
-| 5.10 | Explicit fork | Support explicit branch targets. Retain the difference between fork and a complete par structure. | M | P | V | P | P | M | PARTIAL | L8 | L | 顯式 fork 未與 par 在語意上區分。 | 保存指定分支目標。 |
-| 5.11 | Explicit join | Keep the specified incoming flows and shared join identity. Do not infer pairings just from drawing order. | M | P | V | P | P | M | PARTIAL | L8,L9 | L | 共用 join 身份未保存於語意文件。 | 按 incoming edge ID 記錄 join。 |
-| 5.12 | Join specification | Preserve join[cond] and display {joinSpec = …}. Keep named incoming edges identifiable after edits. | M | P | V | P | P | M | PARTIAL | C,L9 | L | joinSpec 可在 layout 修改重開，缺語意與具名入邊連結。 | 新增 joinSpec 交易與重新投影。 |
+| 5.7 | Decision | Project alt as guarded choices. Include bypass branches and preserve each operand’s guard. | V | V | V | P | V | V | PARTIAL | C6,L4,L6 | S,L | Guard 與 operand 入邊已連結，含空分支往返。 | 補空分支改接及混合區域。 |
+| 5.8 | Merge | Reconnect continuing alternatives. A merge must remain distinct from a synchronizing join. | V | V | V | V | V | V | VERIFIED | C6,L6 | S,L | Decision 目標互換後，只有延續路徑進入 Merge，與 Join 分離。 | 補迴圈混合範例。 |
+| 5.9 | Parallel branches | Generate the split and synchronization for par. Keep branch membership through edits. | V | V | V | P | V | V | PARTIAL | C6,L7,L10 | S,L | par 成員與同步節點可重新生成。 | 補平行分支成員編輯。 |
+| 5.10 | Explicit fork | Support explicit branch targets. Retain the difference between fork and a complete par structure. | V | V | V | P | V | V | PARTIAL | C6,L8 | S,L | fork 與 par 分別保存指定目標及成員。 | 補 Fork 目標編輯。 |
+| 5.11 | Explicit join | Keep the specified incoming flows and shared join identity. Do not infer pairings just from drawing order. | V | V | V | V | V | V | VERIFIED | C6,L8,L9 | S,L | 兩條具名入邊及 Join ID 在重開、重排後一致。 | 補跨 PA 修訂對照。 |
+| 5.12 | Join specification | Preserve join[cond] and display {joinSpec = …}. Keep named incoming edges identifiable after edits. | V | V | V | V | V | V | VERIFIED | C6,C,L9 | S,L | joinSpec 修改、復原、重做、具名入邊、SVG 及雙投影通過。 | 補更長條件的排版測試。 |
 | 5.13 | Combined join / fork | Allow one bar to show a join followed by a fork. Preserve the two roles, join condition and outgoing flow identities. | M | P | P | P | P | M | PARTIAL | L8（普通 bar） | L | 沒有同一 bar 的兩種角色紀錄。 | 定義雙角色、條件與出口 ID。 |
 | 5.14 | Loop control flow | Retain the test, loop back, exit, guard and optional bounds. Edit the loop as a unit. See page 5 for a structured Loop Node. | M | P | V | P | P | M | PARTIAL | L5,L29 | L | 迴路可畫，無完整單元交易。 | 保存測試、回邊、退出與 bounds。 |
 
@@ -72,7 +74,7 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | 6.8 | Activity Parameter Node | Place the typed node on the activity boundary. Bind it to an input, output or other declared parameter. | M | M | M | M | M | M | MISSING | — | L | 無活動邊界參數節點。 | 定義邊界方向與 parameter ID。 |
 | 6.9 | Control flow | Preserve direction, source and destination when rerouting. Keep control and data connections distinct. | V | V | V | V | V | V | VERIFIED | B,P,E | S | 已驗證控制流重接、方向與物件流分離。 | 延伸至區域端點。 |
 | 6.10 | Object flow | Use objectFlows or equivalent bindings. Preserve direct pin links and paths via object nodes independently of control flow. | P | P | V | P | P | P | PARTIAL | B,P,D,L19 | S,L | 直接 pin 流可重新投影，經物件節點仍靠 legacy。 | 加入物件路徑及共享物件。 |
-| 6.11 | Edge guard | Bind conditions to the intended edge, including else. Keep the guard separate from the edge name. | P | V | V | V | V | V | PARTIAL | B,P,C | S,L | 線性 guard 可重建，分支 else 仍屬 legacy。 | 將 else 綁定 decision operand。 |
+| 6.11 | Edge guard | Bind conditions to the intended edge, including else. Keep the guard separate from the edge name. | V | V | V | V | V | V | VERIFIED | C6,B,P,C | S,L | 三路含 else 與名稱分開保存，拒絕重複 else。 | 補跨圖條件 ID 對照。 |
 | 6.12 | Edge name | Project ordinary named edges too. The native path already uses edge labels for exceptions. | V | V | V | V | V | V | VERIFIED | B,P | S | 普通命名邊可編輯並重建，未擴充 parser。 | 接入上游命名邊資料。 |
 | 6.13 | Edge constraint | Keep constraints separate from names and guards. Reuse existing loop-bound labels. | V | V | V | V | V | V | PARTIAL | B,P,L5 | S,L | 一般 constraint 與名稱、guard 已分離，loop bounds 未語意化。 | 加入 bounds 的型別與標籤。 |
 | 6.14 | Notes and comments | Keep the text and attachment. Shared conversion generates some wrapper notes. Preserve independent user notes too. | M | P | V | P | P | M | PARTIAL | B,L30 | L | 附註與附著可畫，新增註解使語意過期。 | 按 usage 或元素 ID 保存 attachment。 |

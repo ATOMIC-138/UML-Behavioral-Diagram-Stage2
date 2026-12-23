@@ -410,6 +410,14 @@
           exits = [{ ref: tail.id }];
         }
       }
+      // Capture membership while the PA operands are still separate, before layout.
+      (this.model.branchGroups ||= []).push({
+        kind: ast.type, head: head.id, tail: tail?.id,
+        operands: parts.map((part, index) => ({
+          id: head.id + '#' + index, entry: part.entry, members: [...part.nodes],
+          exits: part.exits.map(exit => exit.ref),
+        })),
+      });
       return {
         tree: { t: 'branch', head: head.id, tail: tail && tail.id, branches: trees },
         entry: head.id, exits, pending: explicitFork && exits.length > 1, nodes, regions
@@ -417,6 +425,7 @@
     }
 
     loop(ast, scope) {
+      this.model.hasLoop = true;
       const body = this.build(ast.body, scope);
       if (body.empty) fail('A loop body must contain at least one action.');
       if (!body.exits.length) fail('The loop body always terminates, so it can never repeat. End the body with C.');

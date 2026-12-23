@@ -230,5 +230,7 @@ module.exports = async function persistence({
   console.log('PASS isolated project, browser storage, Smart Open, rollback, edits, both projections and SVG', artifacts);
   await require('./activity-scenario-b.cjs')({ tool, evaluate, scope, click, state, waitFor, exportData,
     download, svg, undo, redo, newSession, upload });
+  await require('./activity-scenario-c.cjs')({ tool, evaluate, scope, click, state, waitFor, exportData,
+    selectNode, selectEdge, prop, setField, choose, download, svg, undo, redo, newSession, upload });
   return upload;
 };

@@ -1,8 +1,9 @@
+import { branchGraph, supportsBranches, freshBranches, type BranchProjection } from './semanticBranches';
 import { readDefinition } from '../shared/interaction/adapters';
 import { formatProcessDiagnostic, type ProcessCheck } from '../conversion/processCompatibility';
 import { checkProcessDocument, diagramCheckOptions } from '../conversion/processDocument';
 import type { ProcessNode } from '../conversion/processLanguage';
-import { ActivitySemanticError, validateActivitySemantics, type ActivityPin, type ActivitySemanticDocument } from './semanticDocument';
+import { contextIdentity, ActivitySemanticError, validateActivitySemantics, type ActivityPin, type ActivitySemanticDocument } from './semanticDocument';
 import { applyActivityTransaction, type ActivityEdit } from './semanticEditing';
 import { materializeActivitySemantics, reconcileActivitySemantics, type ProvisionalActivityUsage } from './semanticImport';
 import { projectActivitySemantics, type ActivityPadInput } from './semanticProjection';
@@ -60,6 +61,7 @@ export type HandlerProjection = {
 };
 
 export type ActivityProjection =
+  | BranchProjection
   | HandlerProjection
   | { path: 'legacy'; reason: string }
   | {
@@ -83,12 +85,7 @@ function isRecord(value: unknown): value is RecordData {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** Compare JSON objects by key while retaining the order of every array. */
-export function contextIdentity(context: unknown) {
-  return JSON.stringify(context, (_key, value: unknown) => isRecord(value)
-    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
-    : value);
-}
+export { contextIdentity } from './semanticDocument';
 
 const checkFields = new Set(['definitions', 'sourceMap', 'inlineInteractions', 'structureLibrary']);
 const nativeFields = new Set(['interactions', 'objectFlows', 'notes', 'options']);
@@ -286,6 +283,13 @@ export function generateActivityProjection(
       verifyActivityPreview(input, projection);
       return { input, projection };
     }
+    if (!named && supportsBranches(input)) {
+      if (previous?.path === 'branches' && previous.source === source && previous.contextKey === contextKey) {
+        return { input: freshBranches(previous, layout, engine), projection: previous };
+      }
+      const graph = branchGraph(input, input.branchGroups as Parameters<typeof branchGraph>[1]);
+      return { input, projection: { path: 'branches', source, contextKey, graph } };
+    }
     return {
       input, projection: { path: 'legacy', reason: legacyReason ?? (checked.ast
         ? `Accepted Activity constructs require compatibility.` : 'Source uses the native Activity syntax path.') },
@@ -359,6 +363,15 @@ export function generateActivityProjection(
 /** The preview handoff is separate from normal file/project import. */
 export function verifyActivityPreview(input: ActivityEditorInput, projection: ActivityProjection) {
   if (projection.path === 'legacy') return;
+  if (projection.path === 'branches') {
+    const source = input.meta?.source;
+    if (!isRecord(source) || source.processAlgebra !== projection.source ||
+        contextIdentity(source.context) !== projection.contextKey ||
+        contextIdentity(branchGraph(input, projection.graph.branches)) !== contextIdentity(projection.graph)) {
+      throw Error('Branch structure or source does not match the diagram.');
+    }
+    return;
+  }
   if (projection.path === 'handlers') {
     const source = input.meta?.source;
     const graph = handlerGraph(input);

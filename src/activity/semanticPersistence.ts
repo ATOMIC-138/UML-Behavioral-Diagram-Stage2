@@ -1,3 +1,4 @@
+import { freshBranches, type BranchProjection } from './semanticBranches';
 import { readActivitySemantics, writeActivitySemantics } from './semanticDocument';
 import { contextIdentity, drawSemanticActivity, generateActivityProjection, verifyActivityPreview,
   type HandlerProjection, type ActivityEditorInput, type ActivityLayoutMode, type ActivityProjection, type ActivityProjectionEngine } from './semanticIntegration';
@@ -37,6 +38,10 @@ function checkBindings(projection: Semantic) {
 
 /** The surrounding v2 layout owns coordinates. Never persist editor history or callbacks. */
 export function saveActivity(snapshot: ActivityEditorInput, projection: ActivityProjection | null) {
+  if (projection?.path === 'branches') {
+    verifyActivityPreview(snapshot, projection);
+    return { ...snapshot, activityBranches: { version: 1, graph: structuredClone(projection.graph) } };
+  }
   if (projection?.path === 'handlers') {
     verifyActivityPreview(snapshot, projection);
     return { ...snapshot, activityHandlers: { version: 1, graph: structuredClone(projection.graph),
@@ -70,7 +75,24 @@ export function readActivityPayload(data: unknown, source: unknown): Semantic {
   return projection;
 }
 
-export function restoreActivity(snapshot: ActivityEditorInput, engine?: ActivityProjectionEngine): Semantic | HandlerProjection | null {
+export function restoreActivity(snapshot: ActivityEditorInput, engine?: ActivityProjectionEngine): Semantic | HandlerProjection | BranchProjection | null {
+  if (Object.hasOwn(snapshot, 'activityBranches')) {
+    const data = snapshot.activityBranches;
+    const origin = snapshot.meta?.source;
+    if (!engine || snapshot.format !== 'activity-diagram-layout' || snapshot.version !== 2 ||
+        Object.hasOwn(snapshot, 'activitySemantic') || Object.hasOwn(snapshot, 'activityHandlers') ||
+        !record(data) || data.version !== 1 || !record(data.graph) ||
+        !record(origin) || typeof origin.processAlgebra !== 'string' || !record(origin.context)) {
+      throw Error('Invalid branch document.');
+    }
+    const projection: BranchProjection = {
+      path: 'branches', source: origin.processAlgebra, contextKey: contextIdentity(origin.context),
+      graph: data.graph as BranchProjection['graph'],
+    };
+    verifyActivityPreview(snapshot, projection);
+    freshActivity(projection, 'smart', engine);
+    return projection;
+  }
   if (Object.hasOwn(snapshot, 'activityHandlers')) {
     const data = snapshot.activityHandlers;
     const origin = snapshot.meta?.source;
@@ -111,6 +133,11 @@ export function restoreActivity(snapshot: ActivityEditorInput, engine?: Activity
 }
 
 export function freshActivity(projection: ActivityProjection | null, layout: ActivityLayoutMode, engine: ActivityProjectionEngine) {
+  if (projection?.path === 'branches') {
+    const input = freshBranches(projection, layout, engine);
+    verifyActivityPreview(input, projection);
+    return input;
+  }
   if (projection?.path === 'handlers') {
     const input = engine.fromProcessAlgebra(projection.source, JSON.parse(projection.contextKey), layout);
     verifyActivityPreview(input, projection);
