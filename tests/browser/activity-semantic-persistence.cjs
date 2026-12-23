@@ -228,5 +228,7 @@ module.exports = async function persistence({
   const members = d => d.hierarchies.map(h => [h.id, h.parentId, h.entryNode, h.memberNodes]);
   assert.deepEqual(members(after), members(grouped));
   console.log('PASS isolated project, browser storage, Smart Open, rollback, edits, both projections and SVG', artifacts);
+  await require('./activity-scenario-b.cjs')({ tool, evaluate, scope, click, state, waitFor, exportData,
+    download, svg, undo, redo, newSession, upload });
   return upload;
 };

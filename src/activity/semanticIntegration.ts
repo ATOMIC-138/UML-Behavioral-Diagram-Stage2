@@ -33,7 +33,34 @@ export interface ActivityProjectionEngine {
   fromProcessAlgebra(source: string, context: RecordData, layout: ActivityLayoutMode): ActivityEditorInput;
 }
 
+// Handler records are derived from the PA and explicit condition/type overrides.
+// Keep layout, routing and collapse state out of the behavioral comparison.
+export function handlerGraph(input: ActivityEditorInput) {
+  const regions = input.regions;
+  if (Array.isArray(input.notes) && input.notes.length) throw Error('Handler views do not support notes.');
+  if (!Array.isArray(regions)) throw Error('Missing handler regions.');
+  const pins = (value: unknown) => Array.isArray(value)
+    ? value.map(({ id, role, dir, type, name }) => ({ id, role, dir, type, name })) : [];
+  return {
+    nodes: input.nodes.map(({ id, type, interaction, label, pins: ports }) =>
+      ({ id, type, interaction, label, pins: pins(ports) })),
+    regions: regions.map(({ id, kind, label, members, pins: ports }) =>
+      ({ id, kind, label, members, pins: pins(ports) })),
+    edges: input.edges.map(({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, interruptRegionId }) =>
+      ({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, interruptRegionId })),
+  };
+}
+
+export type HandlerProjection = {
+  path: 'handlers';
+  source: string;
+  contextKey: string;
+  graph: ReturnType<typeof handlerGraph>;
+  collapsed: string[];
+};
+
 export type ActivityProjection =
+  | HandlerProjection
   | { path: 'legacy'; reason: string }
   | {
     path: 'semantic';
@@ -106,7 +133,12 @@ function inspectContext(value: unknown) {
     if (key === 'objectFlows' && data.every(isNamedPinFlow)) directFlows = data;
     else if (data.length) legacyReason ??= `Context contains ${key}.`;
   }
-  if (context.options != null && (!isRecord(context.options) || Object.keys(context.options).length)) {
+  const opts = context.options;
+  if (isRecord(opts) && isRecord(opts.regionConditions) && Object.keys(opts.regionConditions).length &&
+      Object.keys(opts).every(k => k === 'regionConditions' || k === 'exceptionTypes') &&
+      (opts.exceptionTypes === undefined || isRecord(opts.exceptionTypes))) {
+    legacyReason = 'Native region handlers';
+  } else if (opts != null && (!isRecord(opts) || Object.keys(opts).length)) {
     activityError('UNSUPPORTED_CONTEXT', '$.context.options', 'Activity generation cannot apply the supplied layout/behavior options.');
   }
   for (const [id, definition] of Object.entries(entries)) {
@@ -244,6 +276,16 @@ export function generateActivityProjection(
       : engine.fromProcessAlgebra(source, context, layout);
     const ambiguous = input.importDiagnostics?.find(item => item.code === 'AMBIGUOUS_INTERACTION_OCCURRENCE');
     if (ambiguous) activityError('UNRESOLVED_IDENTITY', ambiguous.path, ambiguous.message);
+    if (isRecord(context.options) && context.options.regionConditions) {
+      if (named || !input.edges.some(e => isRecord(e.handler) && e.handler.kind === 'region')) {
+        throw Error('Expected a region condition on a native interrupt handler.');
+      }
+      const projection: HandlerProjection = {
+        path: 'handlers', source, contextKey, graph: structuredClone(handlerGraph(input)), collapsed: [],
+      };
+      verifyActivityPreview(input, projection);
+      return { input, projection };
+    }
     return {
       input, projection: { path: 'legacy', reason: legacyReason ?? (checked.ast
         ? `Accepted Activity constructs require compatibility.` : 'Source uses the native Activity syntax path.') },
@@ -317,6 +359,18 @@ export function generateActivityProjection(
 /** The preview handoff is separate from normal file/project import. */
 export function verifyActivityPreview(input: ActivityEditorInput, projection: ActivityProjection) {
   if (projection.path === 'legacy') return;
+  if (projection.path === 'handlers') {
+    const source = input.meta?.source;
+    const graph = handlerGraph(input);
+    if (!isRecord(source) || source.processAlgebra !== projection.source ||
+        contextIdentity(source.context) !== projection.contextKey ||
+        contextIdentity(graph) !== contextIdentity(projection.graph) ||
+        !Array.isArray(projection.collapsed) || new Set(projection.collapsed).size !== projection.collapsed.length ||
+        projection.collapsed.some(id => !graph.regions.some(region => region.id === id))) {
+      throw Error('Handler scope, pin or source does not match the diagram.');
+    }
+    return;
+  }
   validateActivitySemantics(projection.document);
   const { nodes, edges, interruptibleRegions = [], interruptBindings = [] } = projection.document;
   const exits = new Map(interruptBindings.map(binding => [binding.exitEdgeId, binding.regionId]));

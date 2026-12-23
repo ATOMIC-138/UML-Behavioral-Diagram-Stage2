@@ -6,14 +6,16 @@
 | --- | ---: |
 | VERIFIED | 8 |
 | IMPLEMENTED BUT UNVERIFIED | 0 |
-| PARTIAL | 43 |
-| MISSING | 17 |
+| PARTIAL | 44 |
+| MISSING | 16 |
 | BLOCKED | 0 |
 | 合計 | 68 |
 
 V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有實作但該面向尚無完整測試。P 表示 PARTIAL，僅有子集、一般符號或圖形相容路徑。M 表示 MISSING，缺所需的專用行為。B 代表 BLOCKED。整列依 Required result 判定。一般圖形替代不了專用語意，僅有替代文字或形狀時整列仍可為 MISSING。生成包括從模型投影，未代表所有 PA 語法都支援。儲存的 P 包括只有 layout JSON 能往返的項目。未將部分成功折算為完成率。
 
 ## 證據索引
+
+- NB 為[情境 B 驗證報告](scenario-b-verification.md)。使用本機條件 ID 及型別名稱，尚待正式共用模型確認。
 
 - A6 為[情境 A 驗證報告](scenario-a-verification.md)，涵蓋本機使用位置、GUI、跨工作階段及兩種語意投影。正式 IUT 與事件語法尚待串接。
 
@@ -31,7 +33,7 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | 4.2 | Call Behavior Action | Reuse the rake symbol. Retain the invoked behavior and its parameter bindings. | P | V | V | P | P | P | PARTIAL | B,E,L23 | S,L | 有 ref、rake 與呼叫標籤，缺參數綁定。 | 加入參數與被呼叫行為的對照。 |
 | 4.3 | Process reference | Native creates a call from ref A. Preserve the target through the editor bridge. Let users navigate and rebind it. | P | P | V | P | P | P | PARTIAL | E,L22 | S,L | 可保留 processId，未整合 GUI 導航與重綁。 | 接上 Process Library 選擇器。 |
 | 4.4 | Send Signal Action | Reuse the send shape. Preserve the signal, payload, target and any pins. | M | P | V | P | P | M | PARTIAL | B2,L23 | L | 缺 signal、payload、target 的獨立記錄。 | 定義 signal reference 與 payload pins。 |
-| 4.5 | Accept Event Action | Preserve the accepted event and its binding. Distinguish the action from a handler attached to a region. | M | P | V | P | P | M | PARTIAL | B2,L23 | L | 事件與 handler 角色未進語意文件。 | 保存事件來源與 handler scope。 |
+| 4.5 | Accept Event Action | Preserve the accepted event and its binding. Distinguish the action from a handler attached to a region. | P | P | V | P | V | V | PARTIAL | NB,B2,L23 | S,L | B 保存普通事件及處理範圍。 | 補正式使用位置及一般 Accept 編輯。 |
 | 4.6 | Accept Time Event Action | Reuse the hourglass. Keep the time expression and distinguish relative and absolute triggers. | M | P | V | P | P | M | PARTIAL | B2,L23 | L | 只有圖形及文字，沒有相對或絕對觸發欄位。 | 加入時間運算式及模式。 |
 | 4.7 | Raise Exception Action | Project raise with its exception type and value pin. Let the user edit the type and binding together. | M | P | V | P | P | M | PARTIAL | B2,L26 | L | 例外名稱及 handler pin 有圖形資料，缺 raise 值綁定。 | 連結 exception type 與 value pin。 |
 | 4.8 | Operation call | Use the shared operation and signature fields. Preserve the target operation separately from a call to a behavior. | M | P | P | P | P | M | PARTIAL | L23（一般呼叫） | L | 共用操作資訊尚未成為 AD operation reference。 | 分離 operation 與 behavior 的 ID。 |
@@ -100,9 +102,9 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | 8.1 | Interruptible region | Use the rounded dashed boundary. Enclose the protected nodes and keep the external handler outside. | P | P | V | P | V | V | PARTIAL | A6,L25 | S,L | 已保存區域 ID、節點集合與區外處理節點，測試涵蓋兩次使用。 | 核對正式輸入與複雜排版的區域範圍。 |
 | 8.2 | Event-triggered interrupt | Reuse the accept node and interrupting exit. Bind the event, handler and protected region explicitly. | P | P | V | P | P | P | PARTIAL | A6,A,L25 | S,L | 已綁定本機使用位置、區域、出口及處理節點。PA 的 accept 仍由舊流程建立。 | 串接正式事件紀錄及重用 accept。 |
 | 8.3 | Existing edge as interrupt | The editor can mark an edge interrupting. Map the actual triggering use and its region without adding a second edge. | P | V | V | V | V | V | PARTIAL | A6,A | S,L | GUI 重用既有控制流，兩條出口切換後 ID、端點與數量不變。觸發來源使用本機 usageId。 | 以正式 IUT 對照第二次使用及來源版本。 |
-| 8.4 | Region-level indicator | When requested by the model or view, show a bolt at the region boundary for a region-wide trigger. Preserve its scope. | M | M | M | M | M | M | MISSING | — | L | 無區域層級 bolt。 | 新增 region trigger 類型及邊界記號。 |
-| 8.5 | Noninterrupting accept | Project accept with an ordinary handler flow. Leave the protected work and ordinary exits unmarked. | M | P | V | P | P | M | PARTIAL | B2,L24 | L | 可顯示普通 accept，無獨立 handler scope。 | 建立非中斷 handler 連結。 |
-| 8.6 | Exception handler | Keep catch, protected action or region, exception type, handler input pin and handler body associated. | M | P | V | P | P | M | PARTIAL | B2,L26,L27 | L | 有例外名稱、handler pin 與路徑，無完整 catch 語意。 | 綁定 protected scope、型別和 handler body。 |
+| 8.4 | Region-level indicator | When requested by the model or view, show a bolt at the region boundary for a region-wide trigger. Preserve its scope. | P | V | V | V | V | V | PARTIAL | NB | S,L | 指定本機條件後，閃電位於區域端點，無內部來源節點。 | 核對正式 Condition ID 及重複事件。 |
+| 8.5 | Noninterrupting accept | Project accept with an ordinary handler flow. Leave the protected work and ordinary exits unmarked. | P | V | V | P | V | V | PARTIAL | NB,B2,L24 | S,L | 普通接收保留 scope、控制流及處理端點。 | 補 GUI 重綁及正式事件對照。 |
+| 8.6 | Exception handler | Keep catch, protected action or region, exception type, handler input pin and handler body associated. | P | V | V | P | V | V | PARTIAL | NB,B2,L26,L27 | S,L | 已保存受保護區域、例外邊與具型別的輸入 Pin。 | 確認共用型別 ID 與作用範圍編輯。 |
 
 ## 9　Specialized actions and flow properties
 

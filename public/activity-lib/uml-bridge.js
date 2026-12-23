@@ -115,6 +115,7 @@
    * the region around it.
    */
   function regionBox(doc, region, seen) {
+    if (region.collapsedBox) return region.collapsedBox;
     seen = seen || new Set();
     if (seen.has(region.id)) return null;
     seen.add(region.id);
@@ -192,6 +193,7 @@
         source: e.from, target: e.to, points: pts.map(p => [p.x, p.y]),
       };
       if (pe.kind === 'interrupt' && e.interruptRegionId) pe.interruptRegionId = e.interruptRegionId;
+      if (pe.kind === 'exception' && e.targetPin) pe.targetPin = e.targetPin;
       if (e.label) pe.guard = e.label;
       if (e.constraint) pe.constraint = e.constraint;
       if (e.name) pe.label = e.name;
@@ -357,6 +359,7 @@
     for (const e of model.edges) {
       const o = { id: e.id, from: e.source, to: e.target, kind: e.kind || 'control' };
       if (o.kind === 'interrupt' && e.interruptRegionId) o.interruptRegionId = e.interruptRegionId;
+      if (e.handler) o.handler = clone(e.handler);
       if (e.guard) o.label = e.guard;
       if (e.constraint) o.constraint = e.constraint;
       if (e.label) o.name = e.label;

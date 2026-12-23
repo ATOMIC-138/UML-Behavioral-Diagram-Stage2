@@ -288,6 +288,13 @@
     const bound = e.interruptRegionId !== undefined;
     const region = bound ? index.regions.get(e.interruptRegionId)
       : [...index.regions.values()].find(r => r.kind === 'interruptible' && (r.members || []).includes(e.source));
+    // Region-wide conditions originate on the boundary itself.
+    if (region && bound && e.source === region.id) {
+      const segment = points.findIndex((p, i) => i && (p[0] !== points[0][0] || p[1] !== points[0][1]));
+      if (segment < 1) return null;
+      e.lightningSegment = segment - 1;
+      return points[0];
+    }
     const crossing = region?.kind === 'interruptible' && outgoingCrossing(region, points);
     if (crossing) {
       e.lightningSegment = crossing.segment;

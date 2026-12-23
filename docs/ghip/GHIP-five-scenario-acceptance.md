@@ -26,9 +26,12 @@
 ([interrupt[iCancel: iRecover . C]]: ([accept[iEvent: iHandle . C]]: ([catch["PaymentError": iRefund . C]]: iCheck . iPay . C)))
 ```
 
-**實測**　上式為事件觸發的可執行子集。重開仍有 structured 與 interruptible 區域，只有一條 interrupt，iEvent 接普通控制流，例外名稱 PaymentError。另測 T10 Exception handling 的 targetPin 與 handler exception pin，以及 Exception handlers (two exceptions) 的兩條例外路徑。既有子活動摺疊測試在 tests/shared/activityNamedViews.test.ts；子活動與這些 handler 區域使用不同記錄。
+**本機示範通過，跨組輸入仍為 PARTIAL。** 在 PA 對話框選「B · 巢狀區域與例外處理」，使用範例帶入的 context。空 context 會產生舊版的事件中斷。
 
-**第一個缺口**　無 region-wide trigger，不支援這組嵌套 handler 範圍的語意摺疊及重建。下一步擴充 pad/builder.js 的 events、catches 和 semanticProjection.ts，明確保存 protected scope、handler pin、例外型別及不依賴內部 action 的指示器。
+1. 選 Structured 生成。外層 r2 以區域條件連到 iRecover。普通 iEvent 以控制流連到 iHandle。內層 r1 的例外連到 iRefund 的輸入 Pin。
+2. 在「巢狀區域與處理器」把條件 ID 改成 paymentTimeout、例外型別改成 CardError，再套用。測試 Undo 和 Redo。
+3. 摺疊 r1，確認 iCheck、iPay 隱藏，三個處理器仍可辨識。匯出 JSON，在新工作階段以 Smart Open 重開，展開 r1。
+4. 分別執行 Smart、Structured Fresh Projection，核對區域成員、處理器端點、型別與普通控制流。詳見[驗證報告與示範檔](scenario-b-verification.md)。
 
 ## C　分支與匯合
 

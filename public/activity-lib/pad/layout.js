@@ -162,6 +162,7 @@
       let cursor = body.r + COL;
       const placed = [];
       for (const tr of tree.triggers) {
+        if (!tr.accept) { placed.push({ tr }); continue; }
         const af = leaf(tr.accept);
         shift(af, cursor - af.l, body.t - af.t);
         cursor = af.r + COL;
@@ -183,7 +184,9 @@
       for (const { tr, af } of placed) {
         if (!tr.handler) continue;
         const hf = lay(tr.handler);
-        shift(hf, nodes.get(tr.accept).x - hf.inX, bottom + GAP + 8 - hf.t);
+        const x = tr.accept ? nodes.get(tr.accept).x - hf.inX : cursor - hf.l;
+        shift(hf, x, bottom + GAP + 8 - hf.t);
+        if (!tr.accept) cursor = hf.r + COL;
         parts.push(hf);
       }
       let f = union(parts, body.inX, body.outX);

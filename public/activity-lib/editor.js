@@ -75,21 +75,30 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   // -------------------------------------------------------- undo / commit --
-  function commit(before, opts) {
-    const doc = opts?.doc ?? state.doc;
-    let projection = opts?.projection ?? state.projection;
+  function commit(before, change) {
+    const doc = change?.doc ?? state.doc;
+    let projection = change?.projection ?? state.projection;
     if (before.doc === JSON.stringify(doc) && before.projection === JSON.stringify(projection)) return;
     const previous = JSON.parse(before.doc);
+    if (projection?.path === 'handlers') {
+      try { opts.semantic.verifyPreview(doc, projection); }
+      catch (err) {
+        state.doc = previous;
+        validateSelection(); afterChange(); renderProps();
+        toast('此操作會破壞處理範圍，請使用處理器設定或修改 PA。', 5000);
+        return;
+      }
+    }
     const wasSynced = projection?.path === 'semantic' && !projection.stale;
     if (doc.hierarchies && doc.hierarchies.length) {
       // Edits must keep every subactivity valid (single entry, no split fork/join, ...).
       const validation = HL.validateDocument(doc);
       if (!validation.ok) {
         const message = '子活動保護（Hierarchy protected）：' + validation.message;
-        if (opts?.doc) throw new Error(message);
+        if (change?.doc) throw new Error(message);
         state.doc = previous;
         validateSelection(); afterChange(); renderProps();
-        if (opts && opts.hierarchyEdit) throw new Error(message);
+        if (change && change.hierarchyEdit) throw new Error(message);
         toast(message, 5000);
         return;
       }
@@ -102,12 +111,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const changeKind = window.umlGraphicalEditing?.classifyEdit(
       previous, doc, activityBehavior, activityLayout,
     );
-    if (!opts?.fresh && (opts?.projection || (changeKind
+    if (!change?.fresh && (change?.projection || (changeKind
       ? changeKind === 'behavior' || changeKind === 'mixed'
       : activityBehavior(previous) !== activityBehavior(doc)))) {
       if (doc.meta.source) doc.meta.sourceStale = true;
       // Hierarchy commands only change validated membership records, not the underlying graph.
-      if (!opts?.projection && !opts?.hierarchyEdit && projection?.path === 'semantic' && !projection.stale) {
+      if (!change?.projection && !change?.hierarchyEdit && projection?.path === 'semantic' && !projection.stale) {
         projection = { ...projection, stale: true };
       }
     }
@@ -117,7 +126,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (state.undo.length > 150) state.undo.shift();
     state.redo = [];
     state.revision = ++nextRevision;
-    if (!opts?.keepState) doc.meta.layoutState = 'modified';
+    if (!change?.keepState) doc.meta.layoutState = 'modified';
     afterChange();
     if (wasSynced && projection.stale) renderProps();
   }
@@ -331,10 +340,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!doc) return;
     const v = state.view;
     const view = HU.project(doc);
-    const shown = view ? visibleDocument(doc, view) : doc;
+    const shown = M.handlerView(view ? visibleDocument(doc, view) : doc, state.projection?.collapsed);
     let drawing = '';
     try {
-      const model = view ? UML.toPadModel(shown, e => M.edgePoints(shown, e)) : M.toDrawing(doc);
+      const model = view ? UML.toPadModel(shown, e => M.edgePoints(shown, e)) : M.toDrawing(shown);
       drawing = UML.drawingMarkup(model);
     } catch (err) { console.error(err); drawing = ''; toast('繪圖錯誤：' + err.message, 5000); }
     const frames = HU.frames(doc, view);
@@ -450,7 +459,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     catch (error) { toast(error.message, 5000); }
   }
   function exportSVGText() {
-    const text = UML.exportSVG(M.toDrawing(state.doc), state.name);
+    const text = UML.exportSVG(M.toDrawing(M.handlerView(state.doc, state.projection?.collapsed)), state.name);
     const frames = HU.frameMarkup(HU.frames(state.doc), true);
     return frames ? text.replace(/<\/svg>$/, `<g class="hierarchies">${frames}</g></svg>`) : text;
   }
@@ -1200,6 +1209,23 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         ['region', 'node', 'edge'].includes(s.kind)) {
       h = '<div class="btn-row"><button data-cmd="edit-interrupt">中斷設定</button></div>' + h;
     }
+    if (state.projection?.path === 'handlers' && !HU.active()) {
+      const controls = doc.regions.map(r => {
+        const folded = state.projection.collapsed.includes(r.id);
+        return `<button data-cmd="toggle-scope" data-region-id="${esc(r.id)}">${folded ? '展開' : '摺疊'} ${r.kind === 'structured' ? '結構區域' : '中斷區域'} ${esc(r.id)}</button>`;
+      }).join('');
+      const fields = doc.edges.filter(edge => edge.handler).map(edge => {
+        const { kind, event, conditionId } = edge.handler;
+        const target = esc(shapeName(doc, edge.to));
+        if (kind === 'accept') return `<p>普通接收 ${esc(event)} → ${target}</p>`;
+        if (!['region', 'catch'].includes(kind)) return '';
+        const title = kind === 'region' ? '區域條件 ID' : '例外型別';
+        return `<label>${title} · ${esc(edge.from)} → ${target}
+          <input type="text" data-handler-id="${esc(edge.id)}" value="${esc(conditionId ?? edge.name)}"></label>`;
+      }).join('');
+      h = `<h2>巢狀區域與處理器</h2><div class="btn-row">${controls}</div>${fields}
+        <div class="btn-row"><button data-cmd="apply-handlers">套用處理器設定</button></div>` + h;
+    }
     box.innerHTML = h;
   }
 
@@ -1321,6 +1347,49 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   propsBox.addEventListener('click', e => {
     const cmd = e.target.dataset && e.target.dataset.cmd;
     const s = state.sel;
+    if (state.projection?.path === 'handlers' && !HU.active()) {
+      if (cmd === 'toggle-scope') {
+        const id = e.target.dataset.regionId;
+        const collapsed = new Set(state.projection.collapsed);
+        if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id);
+        const before = snapshot();
+        select(null);
+        commit(before, { projection: { ...state.projection, collapsed: [...collapsed] }, fresh: true });
+        renderProps(); render();
+        return;
+      }
+      if (cmd === 'apply-handlers') {
+        try {
+          const { source, contextKey, collapsed } = state.projection;
+          const context = JSON.parse(contextKey);
+          for (const field of propsBox.querySelectorAll('[data-handler-id]')) {
+            const edge = state.doc.edges.find(e => e.id === field.dataset.handlerId);
+            const value = field.value.trim();
+            if (!value) throw Error('請填寫條件 ID 和例外型別。');
+            if (edge.handler.kind === 'region') context.options.regionConditions[edge.handler.event] = value;
+            else (context.options.exceptionTypes ??= {})[edge.id] = value;
+          }
+          const { input, projection } = opts.semantic.generate({ name: state.name, source, context }, 'smart', UML);
+          if (projection.path !== 'handlers') throw Error('無法重建處理器。');
+          projection.collapsed = [...collapsed];
+          const doc = structuredClone(state.doc);
+          doc.meta.source = input.meta.source;
+          for (const edge of doc.edges.filter(e => e.handler)) {
+            const next = input.edges.find(e => e.id === edge.id);
+            edge.handler = next.handler;
+            if (edge.kind === 'exception') {
+              edge.name = next.name;
+              const target = M.nodeById(doc, edge.to) || M.regionById(doc, edge.to);
+              target.pins.find(pin => pin.id === edge.targetPin).type = next.name;
+            }
+          }
+          opts.semantic.verifyPreview(doc, projection);
+          commit(snapshot(), { doc, projection, fresh: true });
+          renderProps();
+        } catch (error) { toast(error.message, 5000); }
+        return;
+      }
+    }
     if (!cmd || !s) return;
     if (HU.run(cmd, s.id)) return;
     const doc = state.doc;
@@ -1435,7 +1504,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     for (const control of $$('#semantic-kind, [data-action="object-flow"]')) control.hidden = !synced();
     status.dataset.projectionPath = state.projection?.path ?? 'none';
     status.dataset.projectionReason = state.projection?.path === 'legacy' ? state.projection.reason : '';
-    status.dataset.semanticStatus = semantic ? (semantic.stale ? 'stale' : 'synced') : 'none';
+    status.dataset.semanticStatus = state.projection?.path === 'handlers' ? 'synced' : semantic ? (semantic.stale ? 'stale' : 'synced') : 'none';
     status.dataset.processId = semantic?.document.processId ?? '';
     status.dataset.sourceStale = String(doc.meta.sourceStale === true);
     status.dataset.dirty = String(isDirty());
@@ -1458,10 +1527,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   function prepareSaved(data, strict, preview) {
-    const projection = preview ?? opts.semantic?.restore?.(data);
+    const projection = preview ?? opts.semantic?.restore?.(data, UML);
     if (preview) opts.semantic.verifyPreview(data, preview);
     const result = prepareInput(data, strict);
-    if (projection?.path === 'semantic' && !projection.stale) {
+    if (projection?.path === 'handlers' || (projection?.path === 'semantic' && !projection.stale)) {
       if (result.warnings.length) throw Error(result.warnings.join('\n'));
       opts.semantic.verifyPreview(result.doc, projection);
     }
@@ -1581,7 +1650,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   function freshProjection() {
     if (HU.active()) return toast('請先完成子活動編輯。');
-    if (!synced()) return toast('此圖缺少同步語意，請使用一般排版。', 5000);
+    if (state.projection?.path !== 'handlers' && !synced()) return toast('此圖缺少同步語意，請使用一般排版。', 5000);
     try {
       const layout = $('#fresh-layout').value;
       const input = opts.semantic.fresh(state.projection, layout, UML);
@@ -1643,6 +1712,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   // ------------------------------------------------- process algebra --
+  const nestedExample = {
+    name: 'Nested region handlers',
+    pa: '([interrupt[iCancel: iRecover . C]]: ([accept[iEvent: iHandle . C]]: ([catch["PaymentError": iRefund . C]]: iCheck . iPay . C)))',
+    context: { interactions: {}, options: { regionConditions: { iCancel: 'orderExpired' } } },
+  };
+  const paExample = value => value === 'nested' ? nestedExample : UML.examples()[+value];
   const PA_EXAMPLES = UML.examples().filter(ex => !/^Invalid/.test(ex.category));
   const paDialog = $('#pa-dialog');
   function fillPA(ex) {
@@ -1658,13 +1733,13 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (ex.category !== cat) { if (cat !== null) h += '</optgroup>'; cat = ex.category; h += `<optgroup label="${esc(cat)}">`; }
         h += `<option value="${i}">${esc(ex.name)}</option>`;
       });
-      sel.innerHTML = h + '</optgroup>';
+      sel.innerHTML = h + '</optgroup><option value="nested">B · 巢狀區域與例外處理</option>';
     }
     if (index != null) { sel.value = String(index); fillPA(UML.examples()[index]); }
     else if (!$('#pa-source').value) { sel.value = '0'; fillPA(UML.examples()[0]); }
     paDialog.showModal();
   }
-  $('#pa-example').addEventListener('change', e => { if (e.target.value !== '') fillPA(UML.examples()[+e.target.value]); });
+  $('#pa-example').addEventListener('change', e => { if (e.target.value !== '') fillPA(paExample(e.target.value)); });
   /** Builds a document from process algebra; returns false (and shows why) on errors. */
   function loadProcessAlgebra(source, context, layout, name, loadOpts) {
     let input;
@@ -1703,7 +1778,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!confirmDiscard()) return;
     const layout = ($('input[name=pa-layout]:checked') || {}).value || 'structured';
     const sel = $('#pa-example');
-    const name = sel.value !== '' ? 'pa-' + ST.safeName(UML.examples()[+sel.value].name).toLowerCase() : 'process-algebra';
+    const name = sel.value !== '' ? 'pa-' + ST.safeName(paExample(sel.value).name).toLowerCase() : 'process-algebra';
     const res = loadProcessAlgebra($('#pa-source').value, context, layout, name);
     if (res.error) { $('#pa-error').textContent = res.error; return; }
     paDialog.close();

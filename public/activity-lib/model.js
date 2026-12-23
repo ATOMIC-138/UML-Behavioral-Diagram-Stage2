@@ -119,7 +119,7 @@
       const o = Object.assign({}, r, { id });
       o.kind = REGION_KINDS.includes(r.kind) ? r.kind : (r.type === 'structured' ? 'structured' : 'interruptible');
       o.members = (r.members || []).concat(r.children || []).map(String);
-      delete o.children; delete o.type;
+      delete o.children; delete o.type; delete o.collapsedBox;
       for (const k of ['x', 'y', 'w', 'h', 'width', 'height']) delete o[k];
       if (Array.isArray(o.pins) && UML) o.pins = o.pins.map(UML.cleanPin); else delete o.pins;
       regions.push(o);
@@ -281,7 +281,45 @@
     const [sp, tp] = edgePorts(doc, edge, s, t);
     return AL.edgePolyline(Object.assign({}, edge, { sourcePort: sp, targetPort: tp }), s, t);
   }
-  /** PrettyAD Diagram Model of the document (what the canvas and the export draw). */
+  // Remap only the display copy. The saved graph retains all members and pin endpoints.
+  function handlerView(doc, collapsed) {
+    if (!collapsed?.length) return doc;
+    const view = clone(doc);
+    const hidden = new Map();
+    const hide = (region, owner) => {
+      for (const id of region.members) {
+        if (hidden.has(id)) continue;
+        hidden.set(id, owner);
+        const child = regionById(doc, id);
+        if (child) hide(child, owner);
+      }
+    };
+    // A folded ancestor wins over any folded descendants.
+    const folded = view.regions.filter(r => collapsed.includes(r.id));
+    for (const region of folded) {
+      if (view.regions.some(parent => parent.id !== region.id && collapsed.includes(parent.id) &&
+        parent.members.includes(region.id))) continue;
+      const box = UML.regionBox(doc, region);
+      if (!box) continue;
+      hide(region, region.id);
+      region.collapsedBox = { ...box, height: Math.min(54, box.height) };
+      region.label = '▸ ' + (region.label || region.id);
+      region.members = [];
+    }
+    view.nodes = view.nodes.filter(n => !hidden.has(n.id));
+    view.regions = view.regions.filter(r => !hidden.has(r.id));
+    for (const r of view.regions) r.members = r.members.filter(id => !hidden.has(id));
+    view.edges = view.edges.filter(edge => {
+      const from = hidden.get(edge.from), to = hidden.get(edge.to);
+      if ((from || to) && (from || edge.from) === (to || edge.to)) return false;
+      if (from) { edge.from = from; delete edge.sourcePin; }
+      if (to) { edge.to = to; delete edge.targetPin; }
+      if (from || to || regionById(view, edge.from) || regionById(view, edge.to)) resetEdge(view, edge);
+      return true;
+    });
+    return view;
+  }
+
   function toDrawing(doc, opts) {
     syncLanes(doc);
     return UML.toPadModel(doc, e => edgePoints(doc, e), opts);
@@ -869,7 +907,7 @@
   function deleteNote(doc, id) { doc.notes = (doc.notes || []).filter(q => q.id !== id); }
 
   return {
-    FORMAT, VERSION, EDGE_KINDS, REGION_KINDS, normalize, isImplicit, shapeById, regionById, noteById, regionsOf, toDrawing,
+    FORMAT, VERSION, EDGE_KINDS, REGION_KINDS, normalize, isImplicit, shapeById, regionById, noteById, regionsOf, toDrawing, handlerView,
     smartLayout, placeNotes, setPins, addRegion, updateRegion, setNodeRegion, deleteRegion, removeNodes,
     addNote, moveNote, updateNote, deleteNote, contentRight, hasLayout, prepare, autoLayout, serialize, syncLanes, sortedLanes,
     contentHeight, laneById, nodeById, laneAtX, edgePoints, routeEdge, updateEdgesForNode,
