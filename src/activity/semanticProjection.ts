@@ -17,7 +17,7 @@ export interface ActivityPadInput {
   }[];
   edges: {
     id: string; kind: 'control' | 'object'; source: string; target: string;
-    sourcePin?: string; targetPin?: string; guard?: string;
+    sourcePin?: string; targetPin?: string; guard?: string; flowStyle?: 'side';
   }[];
 }
 
@@ -52,7 +52,7 @@ export function projectActivitySemantics<Drawing extends BridgeOutput>(
       const { id, kind, source, target } = edge;
       const flow = { id, kind, source: source.nodeId, target: target.nodeId };
       return kind === 'object'
-        ? { ...flow, sourcePin: source.pinId, targetPin: target.pinId }
+        ? { ...flow, sourcePin: source.pinId, targetPin: target.pinId, flowStyle: 'side' }
         : { ...flow, ...(edge.conditionId && { guard: `[${conditions.get(edge.conditionId)}]` }) };
     }),
   };

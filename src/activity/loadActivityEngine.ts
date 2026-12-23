@@ -9,6 +9,7 @@ import { publishActivityHierarchyBridge } from '../shared/hierarchy/adapters/act
 import { shareActivityNodeEdit } from '../shared/interaction/diagrams';
 import type { ActivityInteractionEditRequest } from '../ui/useInteractionEditors';
 import { installActivityParser } from './processAlgebra';
+import type { editActivityProperty } from './semanticGuiEditing';
 import type {
   ActivityProjection, ActivityProjectionEngine, drawSemanticActivity, generateActivityProjection, verifyActivityPreview,
 } from './semanticIntegration';
@@ -26,6 +27,7 @@ export interface ActivityEditorOptions {
     generate: typeof generateActivityProjection;
     draw: typeof drawSemanticActivity;
     verifyPreview: typeof verifyActivityPreview;
+    editProperty: typeof editActivityProperty;
   };
 }
 

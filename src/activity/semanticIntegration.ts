@@ -66,6 +66,21 @@ const checkFields = new Set(['definitions', 'sourceMap', 'inlineInteractions', '
 const nativeFields = new Set(['interactions', 'objectFlows', 'notes', 'options']);
 const basicDefinitionFields = new Set(['label', 'kind', 'inputs', 'outputs', 'guard', 'from', 'to', 'sender', 'receiver']);
 const nativeDefinitionFields = new Set([...basicDefinitionFields, 'lane', 'note', 'state', 'type', 'keyword']);
+const directFlowFields = new Set(['from', 'to', 'fromPin', 'toPin', 'object']);
+
+interface DirectPinFlow {
+  from: string;
+  to: string;
+  fromPin: string;
+  toPin: string;
+}
+
+function isNamedPinFlow(flow: unknown): flow is RecordData & DirectPinFlow {
+  return isRecord(flow) && flow.object == null && Object.keys(flow).every(key => directFlowFields.has(key)) &&
+    typeof flow.from === 'string' && typeof flow.to === 'string' &&
+    !/^n\d+$/.test(flow.from) && !/^n\d+$/.test(flow.to) &&
+    typeof flow.fromPin === 'string' && !!flow.fromPin && typeof flow.toPin === 'string' && !!flow.toPin;
+}
 
 function activityError(code: string, path: string, message: string): never {
   throw new ActivitySemanticError(code, path, message);
@@ -82,11 +97,13 @@ function inspectContext(value: unknown) {
     if (unknown) activityError('UNSUPPORTED_CONTEXT', '$.context', `Activity generation cannot represent context field "${unknown}".`);
   }
   let legacyReason: string | undefined;
+  let directFlows: DirectPinFlow[] = [];
   for (const key of ['objectFlows', 'notes'] as const) {
     const data = context[key];
     if (data == null) continue;
     if (!Array.isArray(data)) activityError('INVALID_CONTEXT', `$.context.${key}`, `${key} must be a list.`);
-    if (data.length) legacyReason ??= `Context contains ${key}.`;
+    if (key === 'objectFlows' && data.every(isNamedPinFlow)) directFlows = data;
+    else if (data.length) legacyReason ??= `Context contains ${key}.`;
   }
   if (context.options != null && (!isRecord(context.options) || Object.keys(context.options).length)) {
     activityError('UNSUPPORTED_CONTEXT', '$.context.options', 'Activity generation cannot apply the supplied layout/behavior options.');
@@ -110,7 +127,29 @@ function inspectContext(value: unknown) {
       }
     }
   }
-  return { context, entries, legacyReason };
+  return { context, entries, legacyReason, directFlows };
+}
+
+function directFlowEdits(document: ActivitySemanticDocument, flows: DirectPinFlow[]): ActivityEdit[] {
+  const actions = document.nodes.filter(node => node.kind === 'action');
+  function endpoint(interaction: string, name: string, direction: 'in' | 'out', path: string) {
+    const occurrences = actions.filter(node => node.occurrence.interactionId === interaction);
+    if (occurrences.length !== 1) activityError('UNRESOLVED_IDENTITY', path,
+      `Interaction "${interaction}" needs one occurrence for this object flow (found ${occurrences.length}).`);
+    const [node] = occurrences;
+    const pins = (node.pins ?? []).filter(pin => pin.direction === direction && pin.name === name);
+    if (pins.length !== 1) activityError('INVALID_PIN_ENDPOINT', path,
+      `Interaction "${interaction}" needs one ${direction} pin named "${name}" (found ${pins.length}).`);
+    return { nodeId: node.id, pinId: pins[0].id };
+  }
+  return flows.map(({ from, to, fromPin, toPin }, index) => {
+    const path = `$.context.objectFlows[${index}]`;
+    return { type: 'create-edge', edge: {
+      id: crypto.randomUUID(), kind: 'object',
+      source: endpoint(from, fromPin, 'out', `${path}.fromPin`),
+      target: endpoint(to, toPin, 'in', `${path}.toPin`),
+    } };
+  });
 }
 
 /** Use the Native pin reader before either path can resolve name-based attachments. */
@@ -173,7 +212,7 @@ export function generateActivityProjection(
   options: GenerationOptions = {},
 ): { input: ActivityEditorInput; projection: ActivityProjection } {
   const { source } = project;
-  const { context, entries, legacyReason } = inspectContext(project.context);
+  const { context, entries, legacyReason, directFlows } = inspectContext(project.context);
   const checkOptions = diagramCheckOptions({ ...project, context });
   // Native definitions are optional display overrides. The Inspector supplies
   // its own accepted check (including its existing declared-name constraints).
@@ -255,6 +294,11 @@ export function generateActivityProjection(
     }
     if (edits.length) {
       const result = applyActivityTransaction(document, edits, { mode: 'complete' });
+      if (!result.ok) throw result.error;
+      document = result.document;
+    }
+    if (directFlows.length) {
+      const result = applyActivityTransaction(document, directFlowEdits(document, directFlows), { mode: 'complete' });
       if (!result.ok) throw result.error;
       document = result.document;
     }

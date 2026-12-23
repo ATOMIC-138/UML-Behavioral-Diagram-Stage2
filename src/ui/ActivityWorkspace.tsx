@@ -1,6 +1,7 @@
 /** Unified Activity Diagram workspace (Groups Q&T Stage 1 3813259 + scoped mount + UI bugfixes). */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { loadActivityEngine, type ActivityEditorInstance } from '../activity/loadActivityEngine';
+import { editActivityProperty } from '../activity/semanticGuiEditing';
 import {
   drawSemanticActivity, generateActivityProjection, verifyActivityPreview, type ActivityProjection,
 } from '../activity/semanticIntegration';
@@ -45,7 +46,10 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
             frame: createCanvasFraming(),
             isActive: () => isActiveRef.current,
             editInteraction: interactions.editInteraction,
-            semantic: { generate: generateActivityProjection, draw: drawSemanticActivity, verifyPreview: verifyActivityPreview },
+            semantic: {
+              generate: generateActivityProjection, draw: drawSemanticActivity, verifyPreview: verifyActivityPreview,
+              editProperty: editActivityProperty,
+            },
           });
           instanceRef.current = instance;
           setReady(true);

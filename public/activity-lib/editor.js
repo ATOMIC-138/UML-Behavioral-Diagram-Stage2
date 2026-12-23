@@ -32,7 +32,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     mode: 'select',          // 'select' | 'addNode' | 'connect'
     connectFrom: null,
     view: { x: 30, y: 20, k: 1 },
-    undo: [], redo: [], dirty: false,
+    undo: [], redo: [], documentId: 0, revision: 0, savedRevision: 0, savedName: 'untitled',
     drag: null, hover: null, lastDown: null,
   };
   // Group I&P subactivity hierarchies (pure logic + scoped UI on top of this editor)
@@ -44,7 +44,16 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   // ------------------------------------------------------------ utils --
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const r1 = v => Math.round(v * 10) / 10;
-  const snapshot = () => JSON.stringify(state.doc);
+  let nextRevision = 0;
+  const snapshot = () => ({
+    doc: JSON.stringify(state.doc), projection: JSON.stringify(state.projection), revision: state.revision,
+  });
+  const isDirty = () => state.revision !== state.savedRevision || state.name !== state.savedName;
+  function markSaved(revision = state.revision, name = state.name) {
+    state.savedRevision = revision;
+    state.savedName = name;
+    updateStatus();
+  }
   let toastTimer = 0;
   function toast(msg, ms) {
     const t = $('#toast');
@@ -67,45 +76,47 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   // -------------------------------------------------------- undo / commit --
   function commit(before, opts) {
-    if (before === snapshot()) return;
-    const previous = JSON.parse(before);
-    if (state.doc.hierarchies && state.doc.hierarchies.length) {
+    const doc = opts?.doc ?? state.doc;
+    let projection = opts?.projection ?? state.projection;
+    if (before.doc === JSON.stringify(doc) && before.projection === JSON.stringify(projection)) return;
+    const previous = JSON.parse(before.doc);
+    const wasSynced = projection?.path === 'semantic' && !projection.stale;
+    if (doc.hierarchies && doc.hierarchies.length) {
       // Edits must keep every subactivity valid (single entry, no split fork/join, ...).
-      const validation = HL.validateDocument(state.doc);
+      const validation = HL.validateDocument(doc);
       if (!validation.ok) {
+        const message = '子活動保護（Hierarchy protected）：' + validation.message;
+        if (opts?.doc) throw new Error(message);
         state.doc = previous;
         validateSelection(); afterChange(); renderProps();
-        const message = '子活動保護（Hierarchy protected）：' + validation.message;
         if (opts && opts.hierarchyEdit) throw new Error(message);
         toast(message, 5000);
         return;
       }
-      if (state.doc.meta.processAlgebraSynchronized === true &&
-          HL.semanticSignature(previous) !== HL.semanticSignature(state.doc)) {
-        state.doc.meta.processAlgebraSynchronized = false;
+      if (doc.meta.processAlgebraSynchronized === true &&
+          HL.semanticSignature(previous) !== HL.semanticSignature(doc)) {
+        doc.meta.processAlgebraSynchronized = false;
       }
-      HL.refresh(state.doc);
+      HL.refresh(doc);
     }
     const changeKind = window.umlGraphicalEditing?.classifyEdit(
-      previous, state.doc, activityBehavior, activityLayout,
+      previous, doc, activityBehavior, activityLayout,
     );
-    if (changeKind
+    if (opts?.projection || (changeKind
       ? changeKind === 'behavior' || changeKind === 'mixed'
-      : activityBehavior(previous) !== activityBehavior(state.doc)) {
-      markSourceStale();
+      : activityBehavior(previous) !== activityBehavior(doc))) {
+      if (doc.meta.source) doc.meta.sourceStale = true;
+      if (!opts?.projection && projection?.path === 'semantic' && !projection.stale) projection = { ...projection, stale: true };
     }
+    state.doc = doc;
+    state.projection = projection;
     state.undo.push(before);
     if (state.undo.length > 150) state.undo.shift();
     state.redo = [];
-    state.dirty = true;
-    if (!(opts && opts.keepState)) state.doc.meta.layoutState = 'modified';
+    state.revision = ++nextRevision;
+    if (!opts?.keepState) doc.meta.layoutState = 'modified';
     afterChange();
-  }
-  function markSourceStale() {
-    if (state.doc.meta.source) state.doc.meta.sourceStale = true;
-    if (state.projection?.path === 'semantic' && !state.projection.stale) {
-      state.projection = { ...state.projection, stale: true };
-    }
+    if (wasSynced && projection.stale) renderProps();
   }
   function activityBehavior(doc) {
     return JSON.stringify([
@@ -138,7 +149,6 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     HU.reset();
     state.redo.push(snapshot());
     restoreHistoryDocument(state.undo.pop());
-    state.dirty = true;
     validateSelection(); afterChange(); renderProps();
   }
   function redo() {
@@ -146,15 +156,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     HU.reset();
     state.undo.push(snapshot());
     restoreHistoryDocument(state.redo.pop());
-    state.dirty = true;
     validateSelection(); afterChange(); renderProps();
   }
   function restoreHistoryDocument(saved) {
-    const next = JSON.parse(saved);
-    const stale = state.projection?.path === 'semantic' &&
-      (state.projection.stale || activityBehavior(state.doc) !== activityBehavior(next));
-    state.doc = next;
-    if (stale) markSourceStale();
+    state.doc = JSON.parse(saved.doc);
+    state.projection = JSON.parse(saved.projection);
+    state.revision = saved.revision;
   }
   function validateSelection() {
     const s = state.sel;
@@ -809,6 +816,66 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   // ------------------------------------------------------ properties --
   let fieldBefore = null;
   const opt = (v, t, cur) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(t)}</option>`;
+  function semanticNode(id) {
+    const projection = state.projection;
+    return projection?.path === 'semantic' && !projection.stale ? projection.document.nodes.find(node => node.id === id) : undefined;
+  }
+  function semanticProperty(selection, field, value, pinId) {
+    if (selection.kind === 'node') {
+      const node = semanticNode(selection.id);
+      if (node?.kind === 'action' && field === 'label') return { type: 'occurrence-label', nodeId: node.id, value };
+      if (field === 'pin-name' || field === 'pin-type') return { type: field, nodeId: selection.id, pinId, value };
+    }
+    const projection = state.projection;
+    if (selection.kind === 'edge' && field === 'label' && projection?.path === 'semantic' && !projection.stale &&
+        projection.document.edges.some(edge => edge.kind === 'control' && edge.id === selection.id)) {
+      return { type: 'guard', edgeId: selection.id, value };
+    }
+  }
+  function commitSemanticProperty(edit) {
+    if (HU.active()) throw new Error('請先完成目前的子活動修改。');
+    const result = opts.semantic.editProperty(state.projection, state.doc, edit, UML, {
+      updateNodeOnly: M.updateNodeOnly,
+      prepare: candidate => prepareInput(candidate, true).doc,
+    });
+    if (result) commit(snapshot(), result);
+    refreshSemanticFields();
+  }
+  function refreshSemanticFields() {
+    const selection = state.sel;
+    const field = $('#props [data-field="label"]');
+    if (!selection || !field) return;
+    if (selection.kind === 'edge') {
+      const edge = state.doc.edges.find(item => item.id === selection.id);
+      field.value = edge.label ?? '';
+      const hint = $('#props [data-shared-guard]');
+      if (hint) hint.hidden = !hasSharedGuard(edge);
+    } else if (selection.kind === 'node') {
+      const node = M.nodeById(state.doc, selection.id);
+      field.value = node.label;
+      const clear = $('#props [data-cmd="clear-local-label"]');
+      if (clear) clear.disabled = semanticNode(node.id)?.occurrence?.local?.label === undefined;
+      const pins = new Map((node.pins || []).map(pin => [pin.id, pin]));
+      for (const input of $$('#props input[data-pin-id]')) {
+        const pin = pins.get(input.dataset.pinId);
+        input.value = (input.dataset.field === 'pin-name' ? pin.name : pin.type) ?? '';
+      }
+    }
+  }
+  function hasSharedGuard(edge) {
+    return !!edge.conditionId && state.doc.edges.some(other => other.id !== edge.id && other.conditionId === edge.conditionId);
+  }
+
+  function pinFields(node, semantic) {
+    const pins = node.pins || [];
+    const bulk = `<div class="row"><label>Pins</label><textarea data-field="pins" rows="${Math.max(2, pins.length + 1)}" placeholder="in order : Order&#10;out receipt : Receipt @right">${esc(pins.map(pinLine).join('\n'))}</textarea></div>`;
+    if (!semantic || !pins.length) return bulk;
+    return pins.map(pin => {
+      const direction = pin.dir === 'out' ? 'Output' : 'Input';
+      return `<div class="row"><label>${direction} pin 名稱</label><input type="text" aria-label="${direction} pin 名稱" data-field="pin-name" data-pin-id="${esc(pin.id)}" value="${esc(pin.name)}"></div>
+        <div class="row"><label>${direction} pin 型別</label><input type="text" aria-label="${direction} pin 型別" data-field="pin-type" data-pin-id="${esc(pin.id)}" value="${esc(pin.type)}"></div>`;
+    }).join('') + `<details><summary>編輯 pin 結構（需重新同步語意）</summary>${bulk}</details>`;
+  }
   const pinLine = p => `${p.dir === 'out' ? 'out' : 'in'} ${p.name || ''}${p.type ? ' : ' + p.type : ''}${p.side ? ' @' + p.side : ''}${p.role === 'exception' ? ' !exception' : ''}`.replace(/\s+/g, ' ').trim();
   /** "in name : Type @left" per line -> pins (existing ids are kept by name and direction). */
   function parsePins(text, old) {
@@ -836,6 +903,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   function renderProps() {
+    fieldBefore = null;
     const box = $('#props');
     const s = state.sel, doc = state.doc;
     if (!doc) return;
@@ -844,25 +912,28 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       h = `<h2>選取項目</h2><p class="muted small">點選節點、連線、區域邊框、註解或泳道標題以編輯屬性。</p>`;
     } else if (s.kind === 'node') {
       const n = M.nodeById(doc, s.id);
+      const semantic = semanticNode(n.id);
+      const occurrence = semantic?.kind === 'action' ? semantic.occurrence : null;
       const ins = doc.edges.filter(e => e.to === n.id).length, outs = doc.edges.filter(e => e.from === n.id).length;
       const isObj = OBJECT_KINDS.includes(n.type), isBar = n.type === 'fork' || n.type === 'join';
       const actionLike = !['initial', 'activityFinal', 'flowFinal', 'decision', 'merge', 'fork', 'join', 'connector'].includes(n.type);
       const regionOf = (doc.regions || []).find(r => r.members.includes(n.id));
       h = `<h2>節點 ${esc(n.id)}${n.interaction ? ` <span class="muted">· ${esc(n.interaction)}</span>` : ''}</h2>
         <div class="row"><label>類型</label><select data-field="type">${TYPES.map(([v, t]) => opt(v, t, n.type)).join('')}</select></div>
-        <div class="row"><label>${isObj ? '名稱' : '文字'}</label><textarea data-field="label" rows="2">${esc(n.label)}</textarea></div>
+        <div class="row"><label>${occurrence ? '此 occurrence 的標籤' : isObj ? '名稱' : '文字'}</label><textarea data-field="label" rows="2">${esc(n.label)}</textarea></div>
+        ${occurrence ? `<div class="btn-row"><button data-cmd="clear-local-label" ${occurrence.local?.label === undefined ? 'disabled' : ''}>恢復共用名稱</button></div>` : ''}
         ${isObj ? `<div class="row"><label>型別</label><input type="text" data-field="objectType" value="${esc(n.objectType || '')}" placeholder="例如 Order"></div>
         <div class="row"><label>狀態</label><input type="text" data-field="state" value="${esc(n.state || '')}" placeholder="例如 paid"></div>` : ''}
         ${n.type === 'join' ? `<div class="row"><label>joinSpec</label><input type="text" data-field="joinSpec" value="${esc(n.joinSpec || '')}" placeholder="例如 ready"></div>` : ''}
         ${isBar ? `<div class="row"><label>方向</label><select data-field="orientation">${opt('', '水平', n.orientation || '')}${opt('vertical', '垂直', n.orientation || '')}</select></div>` : ''}
         ${actionLike && !isObj ? `<div class="row"><label>關鍵字</label><input type="text" data-field="keyword" value="${esc(n.keyword || '')}" placeholder="例如 «iterative»"></div>` : ''}
-        ${actionLike ? `<div class="row"><label>Pins</label><textarea data-field="pins" rows="${Math.max(2, (n.pins || []).length + 1)}" placeholder="in order : Order&#10;out receipt : Receipt @right">${esc((n.pins || []).map(pinLine).join('\n'))}</textarea></div>` : ''}
+        ${actionLike ? pinFields(n, semantic) : ''}
         <div class="row"><label>泳道</label><select data-field="lane">${doc.lanes.map(l => opt(l.id, l.implicit ? '（無泳道）' : l.name, n.lane)).join('')}</select></div>
         <div class="row"><label>區域</label><select data-field="region">${opt('', '（無）', regionOf ? regionOf.id : '')}${(doc.regions || []).map(r => opt(r.id, `${r.kind === 'structured' ? '結構化' : '可中斷'} ${r.label || ''} (${r.id})`, regionOf ? regionOf.id : '')).join('')}</select></div>
         <div class="row"><label>X / Y</label><div class="pair"><input type="number" data-field="x" value="${r1(n.x)}"><input type="number" data-field="y" value="${r1(n.y)}"></div></div>
         <div class="row"><label>寬 / 高</label><div class="pair"><input type="number" data-field="width" min="4" value="${r1(n.width)}"><input type="number" data-field="height" min="4" value="${r1(n.height)}"></div></div>
         <div class="muted small">進入 ${ins} 條、離開 ${outs} 條連線</div>
-        ${actionLike && typeof opts.editInteraction === 'function' ? `<div class="btn-row"><button data-cmd="edit-interaction" title="Edit in the shared interaction editor; nodes of the same interaction are updated together（以共用互動編輯器編輯，同一互動的節點一起更新）">Edit Interaction（編輯互動）…</button></div>` : ''}
+        ${actionLike && typeof opts.editInteraction === 'function' ? `<div class="btn-row"><button data-cmd="edit-interaction">${occurrence ? 'Edit Interaction（編輯共用定義）…' : 'Edit Interaction（編輯互動）…'}</button></div>` : ''}
         <div class="btn-row"><button data-cmd="connect-from">從此節點連線</button><button data-cmd="autosize">自動大小</button><button data-cmd="add-note">附加註解</button></div>
         <div class="btn-row"><button data-cmd="new-region" data-kind="interruptible">建立可中斷區域</button><button data-cmd="new-region" data-kind="structured">建立結構化節點</button><button class="danger" data-cmd="delete">刪除節點</button></div>
         <div class="btn-row"><button data-cmd="hierarchy-root" title="以此節點為入口，沿連線計算合法區域">Create Subactivity Rooted Here</button></div>`;
@@ -882,6 +953,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>終點</label><span>${esc(shapeName(doc, e.to))}</span></div>
         <div class="row"><label>類型</label><select data-field="kind">${EDGE_KIND_NAMES.map(([v, t]) => opt(v, t, e.kind || 'control')).join('')}</select></div>
         <div class="row"><label>Guard</label><input type="text" data-field="label" value="${esc(e.label || '')}" placeholder="例如 [approved]"></div>
+        ${semanticProperty(s, 'label') ? `<p class="muted small" data-shared-guard ${hasSharedGuard(e) ? '' : 'hidden'}>此欄只修改這條控制流。其他連線會保留原本的共用條件。</p>` : ''}
         <div class="row"><label>限制</label><input type="text" data-field="constraint" value="${esc(e.constraint || '')}" placeholder="例如 {min = 1, max = 3}"></div>
         <div class="row"><label>名稱</label><input type="text" data-field="name" value="${esc(e.name || '')}" placeholder="例外型別 / 中斷名稱"></div>
         ${pinSel(a, 'sourcePin', 'out')}${pinSel(b, 'targetPin', 'in')}
@@ -941,6 +1013,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const f = e.target.dataset.field;
     const s = state.sel;
     if (!f || !s) return;
+    if (semanticProperty(s, f, e.target.value, e.target.dataset.pinId)) return;
     // live preview for text
     if (s.kind === 'node' && (f === 'label' || f === 'objectType' || f === 'state')) { M.updateNode(state.doc, s.id, { [f]: e.target.value }); afterChange(); }
     if (s.kind === 'edge' && (f === 'label' || f === 'constraint' || f === 'name')) { const ed = state.doc.edges.find(x => x.id === s.id); ed[f] = e.target.value || undefined; requestRender(); }
@@ -956,11 +1029,23 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const before = fieldBefore || snapshot();
     const val = e.target.value;
     try {
+      const edit = semanticProperty(s, f, val, e.target.dataset.pinId);
+      if (edit) {
+        commitSemanticProperty(edit);
+        return;
+      }
       if (s.kind === 'node') {
         const n = M.nodeById(doc, s.id);
         if (f === 'x' || f === 'y') M.moveNode(doc, s.id, f === 'x' ? +val : n.x, f === 'y' ? +val : n.y);
         else if (f === 'width' || f === 'height') { n[f] = Math.max(4, +val || n[f]); M.updateEdgesForNode(doc, s.id); }
-        else if (f === 'pins') M.setPins(doc, s.id, parsePins(val, n.pins));
+        else if (f === 'pins') {
+          const pins = parsePins(val, n.pins);
+          if (semanticNode(n.id) && doc.edges.some(edge => [[edge.from, edge.sourcePin], [edge.to, edge.targetPin]]
+            .some(([owner, pinId]) => owner === n.id && pinId && !pins.some(pin => pin.id === pinId)))) {
+            throw new Error('此 pin 仍有連線。改名時請使用對應的 pin 名稱欄位。');
+          }
+          M.setPins(doc, s.id, pins);
+        }
         else if (f === 'region') M.setNodeRegion(doc, s.id, val || null);
         else if (['objectType', 'state', 'keyword', 'joinSpec', 'orientation'].includes(f)) {
           if (val) M.updateNode(doc, s.id, { [f]: val });
@@ -978,7 +1063,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       } else if (s.kind === 'region') {
         M.updateRegion(doc, s.id, { [f]: val });
       }
-    } catch (err) { toast(err.message, 5000); return; }
+    } catch (err) { toast(err.message, 5000); renderProps(); return; }
     commit(before);
     fieldBefore = snapshot();
     if (['type', 'lane', 'region', 'pins', 'kind', 'orientation'].includes(f)) renderProps();
@@ -991,16 +1076,34 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const doc = state.doc;
     switch (cmd) {
       case 'delete': deleteSelection(); break;
+      case 'clear-local-label':
+        try { commitSemanticProperty({ type: 'occurrence-label', nodeId: s.id }); }
+        catch (err) { toast(err.message, 5000); }
+        break;
       case 'edit-interaction': {
         // Task 4: the host's shared interaction editor; the edit is one undo step.
         if (HU.active() || typeof opts.editInteraction !== 'function') break;
-        const before = snapshot();
+        const node = semanticNode(s.id);
+        const projection = state.projection;
+        const openingRevision = state.revision;
         opts.editInteraction({
           nodeId: s.id,
           doc,
-          updateNode: (id, props) => M.updateNodeOnly(doc, id, props),
-          commit: () => { if (state.doc === doc && !destroyed) { commit(before); renderProps(); } },
-          isCurrent: () => state.doc === doc && !destroyed,
+          prepareDraft: () => {
+            const draft = M.clone(doc);
+            return { doc: draft, updateNode: (id, props) => {
+              const occurrence = semanticNode(id)?.occurrence;
+              const keepLocal = occurrence?.local?.label !== undefined &&
+                occurrence.interactionId === M.nodeById(draft, id)?.interaction;
+              M.updateNodeOnly(draft, id, keepLocal ? { ...props, label: occurrence.local.label } : props);
+            } };
+          },
+          commit: draft => { commit(snapshot(), { doc: draft }); renderProps(); },
+          isCurrent: () => state.doc === doc && state.projection === projection && state.revision === openingRevision && !destroyed,
+          ...(node?.kind === 'action' && {
+            semanticDefinitions: projection.document.interactions,
+            renameShared: value => commitSemanticProperty({ type: 'shared-name', nodeId: s.id, value }),
+          }),
         });
         break;
       }
@@ -1065,7 +1168,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     status.dataset.projectionReason = state.projection?.path === 'legacy' ? state.projection.reason : '';
     status.dataset.semanticStatus = semantic ? (semantic.stale ? 'stale' : 'synced') : 'none';
     status.dataset.processId = semantic?.document.processId ?? '';
-    status.textContent = `${st}${state.dirty ? ' · 有未儲存的變更' : ' · 已儲存'}${semantic?.stale ? ' · 語意模型尚未同步' : ''}`;
+    status.dataset.sourceStale = String(doc.meta.sourceStale === true);
+    status.dataset.dirty = String(isDirty());
+    status.textContent = `${st}${isDirty() ? ' · 有未儲存的變更' : ' · 已儲存'}${semantic?.stale ? ' · 語意模型尚未同步' : ''}`;
+    $('[data-action="undo"]').disabled = !state.undo.length;
+    $('[data-action="redo"]').disabled = !state.redo.length;
     if (document.activeElement !== $('#doc-name')) $('#doc-name').value = state.name;
   }
 
@@ -1100,7 +1207,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     state.projection = loadOpts?.projection ?? null;
     state.name = name || (res.doc.meta && res.doc.meta.name) || 'untitled';
     state.undo = []; state.redo = []; state.sel = null; state.mode = 'select';
-    state.dirty = loadOpts && loadOpts.clean ? false : res.mode !== 'restored';
+    state.documentId = state.revision = ++nextRevision;
+    state.savedRevision = loadOpts?.clean || (!loadOpts?.generated && res.mode === 'restored') ? state.revision : null;
+    state.savedName = state.name;
     if (res.mode === 'auto') res.doc.meta.autoMetrics = AL.computeMetrics(res.doc);
     afterChange();
     clearTimeout(metricsTimer);
@@ -1118,16 +1227,18 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     return true;
   }
   function layoutOptions() { return { laneOrder: $('#opt-lanes').checked ? 'optimize' : 'keep' }; }
-  function confirmDiscard() { return !state.dirty || confirm('目前有未儲存的變更，確定要放棄嗎？'); }
+  function confirmDiscard() { return !isDirty() || confirm('目前有未儲存的變更，確定要放棄嗎？'); }
 
   async function save() {
     const name = ST.safeName($('#doc-name').value || state.name);
     state.name = name;
     state.doc.meta.name = name;
+    const revision = state.revision;
+    const documentId = state.documentId;
+    const data = M.serialize(state.doc);
     try {
-      const res = await ST.save(name, M.serialize(state.doc));
-      state.dirty = false;
-      updateStatus();
+      const res = await ST.save(name, data);
+      if (state.documentId === documentId) markSaved(revision, name);
       toast(`已儲存「${res.name}」到 ${res.where.join(' 與 ')}`);
     } catch (err) { toast(err.message, 5000); }
   }
@@ -1256,6 +1367,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     try {
       if (opts.semantic) {
         ({ input, projection } = opts.semantic.generate({ name, source, context }, layout, UML, { previous: state.projection }));
+        if (projection.path === 'semantic' && state.projection?.path === 'semantic' &&
+            projection.document.processId === state.projection.document.processId && state.doc.meta.sourceStale) {
+          input.meta.sourceStale = true;
+        }
       } else {
         input = UML.fromProcessAlgebra(source, context, layout);
       }
@@ -1263,11 +1378,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const where = err.line ? `（第 ${err.line} 行第 ${err.column} 欄）` : '';
       return { error: `${err.stage === 'parse' || err.line ? '語法錯誤' : '語意錯誤'}${where}：${err.message}` };
     }
-    if (!loadInput(input, name, true, { ...loadOpts, projection })) return { error: '無法載入活動圖，請查看工作區訊息。' };
+    if (!loadInput(input, name, true, { ...loadOpts, projection, generated: true })) return { error: '無法載入活動圖，請查看工作區訊息。' };
     state.doc.meta.layoutState = layout === 'structured' ? 'structured' : 'auto';
     // Built from process algebra: the (empty) subactivity hierarchy matches the source.
     state.doc.meta.processAlgebraSynchronized = true;
-    state.dirty = loadOpts && loadOpts.clean ? false : true;
     updateStatus();
     clearTimeout(metricsTimer);
     renderMetrics();
@@ -1363,7 +1477,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (loadSample(sampleSel.value)) lastSampleValue = sampleSel.value;
     else sampleSel.value = lastSampleValue;
   });
-  $('#doc-name').addEventListener('change', e => { state.name = ST.safeName(e.target.value); state.dirty = true; updateStatus(); });
+  $('#doc-name').addEventListener('change', e => { state.name = ST.safeName(e.target.value); updateStatus(); });
   const extentButton = $('[data-action=original-extent]');
   const toggleExtent = () => {
     originalExtent = !originalExtent;
@@ -1397,10 +1511,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     fit,
     importJsonText,
     captureEditorState() {
-      const { undo, redo, dirty } = state;
+      const { undo, redo, documentId, revision, savedRevision, savedName } = state;
+      const projection = JSON.stringify(state.projection);
       return () => {
-        Object.assign(state, { undo, redo, dirty });
+        Object.assign(state, { undo: undo.slice(), redo: redo.slice(), documentId, revision, savedRevision, savedName, projection: JSON.parse(projection) });
         updateStatus();
+        renderProps();
         render();
       };
     },
@@ -1409,7 +1525,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       return { ...state.view, hierarchy: HU.captureView() };
     },
     restoreView,
-    markProjectSaved() { state.dirty = false; updateStatus(); },
+    markProjectSaved() { markSaved(); },
     exportProjectSnapshot() {
       if (HU.active()) throw new Error('Accept or reject the current Activity hierarchy edit before saving.');
       if (!state.doc) throw new Error('No Activity diagram is open.');

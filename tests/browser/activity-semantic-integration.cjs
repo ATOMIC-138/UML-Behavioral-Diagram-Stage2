@@ -111,8 +111,7 @@ async function dragNode(id) {
   await waitFor('actual node movement', async () => Math.abs((await center()).x - before.x) > 10);
 }
 
-async function moveEdgeRoute(id) {
-  const path = () => evaluate(id => document.querySelector('.activity-workspace .edge-hit[data-id="' + id + '"]').getAttribute('d'), id);
+async function selectEdge(id) {
   const point = await evaluate(id => {
     const edge = document.querySelector('.activity-workspace .edge-hit[data-id="' + id + '"]');
     for (const fraction of [0.5, 0.3, 0.7]) {
@@ -124,6 +123,20 @@ async function moveEdgeRoute(id) {
   assert.ok(point, 'an exposed route segment is selectable');
   await command('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
   await command('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
+}
+
+async function selectNode(id) {
+  const point = await evaluate(id => {
+    const box = document.querySelector('.activity-workspace .node-hit[data-id="' + id + '"]').getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  }, id);
+  await command('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
+  await command('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
+}
+
+async function moveEdgeRoute(id) {
+  const path = () => evaluate(id => document.querySelector('.activity-workspace .edge-hit[data-id="' + id + '"]').getAttribute('d'), id);
+  await selectEdge(id);
   const handle = await waitFor('route segment handle', () => evaluate(id => {
     const target = document.querySelector('.activity-workspace .seg-handle[data-id="' + id + '"]');
     if (!target) return null;
@@ -138,6 +151,27 @@ async function moveEdgeRoute(id) {
   await command('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...next });
   await waitFor('actual route movement', async () => (await path()) !== before);
 }
+
+const undo = () => click(scope + '[data-action=undo]');
+const redo = () => click(scope + '[data-action=redo]');
+const prop = field => scope + '#props [data-field="' + field + '"]';
+const valueOf = selector => evaluate(selector => document.querySelector(selector)?.value, selector);
+const canvasLabels = () => evaluate(() => [...document.querySelectorAll('.activity-workspace #canvas [data-layer=labels] text')]
+  .map(text => text.textContent));
+async function setField(selector, value) {
+  await evaluate(selector => {
+    const input = document.querySelector(selector);
+    input.focus();
+    input.select();
+  }, selector);
+  if (value) await command('Input.insertText', { text: value });
+  else {
+    await command('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+    await command('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+  }
+  await evaluate(() => document.activeElement.blur());
+}
+const exportData = async name => JSON.parse(readFileSync(await download('export-json', '.json', name), 'utf8'));
 
 (async () => {
   const { targetId } = await command('Target.createTarget', { url: 'about:blank' });
@@ -213,9 +247,7 @@ async function moveEdgeRoute(id) {
   const start = guarded.nodes.find(node => node.label === 'iStart');
   const work = guarded.nodes.find(node => node.label === 'iWork');
   assert.ok(guarded.edges.some(([, kind, from, to]) => kind === 'control' && from === start.id && to === work.id));
-  const canvasLabels = await evaluate(() => [...document.querySelectorAll('.activity-workspace #canvas [data-layer=labels] text')]
-    .map(text => text.textContent));
-  assert.equal(canvasLabels.filter(label => label === '[pending]').length, 1);
+  assert.equal((await canvasLabels()).filter(label => label === '[pending]').length, 1);
   const guardFile = await download('export-json', '.json', 'linear-guard-note');
   const guardData = JSON.parse(readFileSync(guardFile, 'utf8'));
   assert.deepEqual(guardData.edges.filter(edge => edge.label).map(({ kind, from, to, label }) => [kind, from, to, label]),
@@ -275,10 +307,202 @@ async function moveEdgeRoute(id) {
   const shared = await state();
   assert.deepEqual([shared.projectionPath, shared.semanticStatus, shared.edges.length], ['semantic', 'synced', 3]);
   session = opener;
+  await command('Target.activateTarget', { targetId }, null);
   assert.equal((await state()).nodes.length, 30);
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS Shared Inspector semantic preview, opener unchanged, zero runtime exceptions');
-  console.log('Downloaded evidence:', basicFile, repeatFile, guardFile, guardSvgFile, svgFile);
+
+  // A. Occurrence and shared labels use the same existing Inspector and shared dialog.
+  assert.equal(await generate('iCancel . iCancel . iCheck . C', 'smart'), null);
+  const [firstCancel, secondCancel] = (await state()).nodes.filter(node => node.label === 'iCancel');
+  const cancelLabels = async () => (await state()).nodes.filter(node => [firstCancel.id, secondCancel.id].includes(node.id)).map(node => node.label);
+  const expectCancels = async (first, second) => waitFor(`cancel labels ${first}, ${second}`, async () => {
+    const names = await cancelLabels();
+    return names[0] === first && names[1] === second;
+  });
+  await selectNode(secondCancel.id);
+  await setField(prop('label'), 'Second cancel');
+  assert.equal(await valueOf(prop('label')), 'Second cancel', await evaluate(() => document.querySelector('.activity-workspace #toast').textContent));
+  await expectCancels('iCancel', 'Second cancel');
+  assert.deepEqual([(await state()).semanticStatus, (await state()).sourceStale], ['synced', 'true']);
+  await undo();
+  await expectCancels('iCancel', 'iCancel');
+  assert.equal((await state()).sourceStale, 'false');
+  await redo();
+  await expectCancels('iCancel', 'Second cancel');
+  await click(scope + '[data-cmd=edit-interaction]');
+  const sharedName = '.ie-card label:has(input):not(:has(input[list]))';
+  await waitFor('shared interaction dialog name', () => evaluate(selector => {
+    const field = [...document.querySelectorAll(selector)].find(label => label.textContent.includes('Name / Action label'));
+    if (field) field.querySelector('input').setAttribute('data-test-shared-name', '');
+    return Boolean(field);
+  }, sharedName));
+  assert.equal(await valueOf('[data-test-shared-name]'), 'iCancel');
+  await setField('[data-test-shared-name]', 'Cancel order');
+  await click('.ie-card button[type=submit]');
+  await expectCancels('Cancel order', 'Second cancel');
+  await click(scope + '[data-cmd=clear-local-label]');
+  await expectCancels('Cancel order', 'Cancel order');
+  await undo();
+  await expectCancels('Cancel order', 'Second cancel');
+  await undo();
+  await expectCancels('iCancel', 'Second cancel');
+  await redo();
+  await expectCancels('Cancel order', 'Second cancel');
+  await redo();
+  await expectCancels('Cancel order', 'Cancel order');
+  await undo();
+  await expectCancels('Cancel order', 'Second cancel');
+  await setField(prop('label'), 'New second label');
+  await expectCancels('Cancel order', 'New second label');
+  await redo();
+  await expectCancels('Cancel order', 'New second label');
+  const cancelData = await exportData('semantic-label-history');
+  assert.equal(new Set(cancelData.nodes.filter(node => node.interaction === 'iCancel').map(node => node.usageId)).size, 2);
+  assert.equal((await state()).semanticStatus, 'synced');
+  console.log('PASS Phase 2B-1 A: occurrence label, shared rename, clear override and multi-step Undo/Redo');
+
+  // B. Change the incoming guard in the existing edge Inspector.
+  const edgeContext = { interactions: { iWork: { guard: 'pending' } } };
+  assert.equal(await generate(guardSource, 'structured', edgeContext), null);
+  const edgeStart = await state();
+  const workId = edgeStart.nodes.find(node => node.label === 'iWork').id;
+  const control = edgeStart.edges.find(([, kind, , target]) => kind === 'control' && target === workId);
+  const oldEdge = (await exportData('semantic-guard-before')).edges.find(edge => edge.id === control[0]);
+  await selectEdge(control[0]);
+  await setField(prop('label'), '[ready]');
+  await waitFor('updated guard on canvas', async () => (await canvasLabels()).includes('[ready]'));
+  const newGuardSvg = await download('export-svg', '.svg', 'semantic-guard-edited');
+  assert.match(readFileSync(newGuardSvg, 'utf8'), />\[ready\]<\/text>/);
+  const newEdge = (await exportData('semantic-guard-edited')).edges.find(edge => edge.id === control[0]);
+  assert.deepEqual([newEdge.id, newEdge.from, newEdge.to, newEdge.conditionId, newEdge.label],
+    [oldEdge.id, oldEdge.from, oldEdge.to, oldEdge.conditionId, '[ready]']);
+  await undo();
+  assert.equal(await valueOf(prop('label')), '[pending]');
+  await redo();
+  assert.equal(await valueOf(prop('label')), '[ready]');
+  await setField(prop('label'), '');
+  assert.equal(await valueOf(prop('label')), '', await evaluate(() => document.querySelector('.activity-workspace #toast').textContent));
+  await waitFor('removed guard', async () => !(await canvasLabels()).some(label => label === '[ready]' || label === '[pending]'));
+  const cleared = (await exportData('semantic-guard-cleared')).edges.find(edge => edge.id === control[0]);
+  assert.ok(cleared && !cleared.label && !cleared.conditionId);
+  await undo();
+  assert.equal(await valueOf(prop('label')), '[ready]');
+  await redo();
+  assert.equal(await valueOf(prop('label')), '');
+  assert.equal(await generate(guardSource, 'structured', edgeContext), null);
+  assert.deepEqual([(await state()).processId, (await state()).sourceStale, (await state()).semanticStatus], [edgeStart.processId, 'true', 'synced']);
+  assert.ok(!(await canvasLabels()).includes('[pending]'));
+  console.log('PASS Phase 2B-1 B: guard edit/clear, stable IDs, editor SVG and source-stale protection');
+
+  // C. Edit each end of a direct object flow and check the actual layout document.
+  const pinContext = {
+    interactions: { iStart: { outputs: ['ticket : Ticket'] }, iWork: { inputs: ['ticket : Ticket'] } },
+    objectFlows: [{ from: 'iStart', fromPin: 'ticket', to: 'iWork', toPin: 'ticket' }],
+  };
+  assert.equal(await generate(guardSource, 'smart', pinContext), null);
+  const pinsState = await state();
+  assert.equal(pinsState.projectionPath, 'semantic');
+  const pinOriginal = await exportData('semantic-pins-before');
+  const originalFlow = pinOriginal.edges.find(edge => edge.kind === 'object');
+  const output = pinOriginal.nodes.find(node => node.id === originalFlow.from);
+  const input = pinOriginal.nodes.find(node => node.id === originalFlow.to);
+  const pinProp = (field, id) => prop(field) + '[data-pin-id="' + id + '"]';
+  await selectNode(output.id);
+  await setField(pinProp('pin-name', originalFlow.sourcePin), 'issued');
+  await selectNode(input.id);
+  await setField(pinProp('pin-name', originalFlow.targetPin), 'received');
+  await setField(pinProp('pin-type', originalFlow.targetPin), 'Receipt');
+  const afterThree = await state();
+  await setField(pinProp('pin-name', originalFlow.targetPin), '');
+  assert.equal(await valueOf(pinProp('pin-name', originalFlow.targetPin)), 'received');
+  assert.match(await evaluate(() => document.querySelector('.activity-workspace #toast').textContent), /Pin 名稱不可空白/);
+  assert.deepEqual(await state(), afterThree);
+  await undo();
+  assert.equal(await valueOf(pinProp('pin-type', originalFlow.targetPin)), 'Ticket');
+  await undo();
+  assert.equal(await valueOf(pinProp('pin-name', originalFlow.targetPin)), 'ticket');
+  await undo();
+  await selectNode(output.id);
+  assert.equal(await valueOf(pinProp('pin-name', originalFlow.sourcePin)), 'ticket');
+  await redo();
+  assert.equal(await valueOf(pinProp('pin-name', originalFlow.sourcePin)), 'issued');
+  await redo();
+  await redo();
+  await selectNode(input.id);
+  assert.equal(await valueOf(pinProp('pin-name', originalFlow.targetPin)), 'received');
+  assert.equal(await valueOf(pinProp('pin-type', originalFlow.targetPin)), 'Receipt');
+  const pinData = await exportData('semantic-pins-edited');
+  const editedFlow = pinData.edges.find(edge => edge.id === originalFlow.id);
+  assert.deepEqual([editedFlow.from, editedFlow.to, editedFlow.sourcePin, editedFlow.targetPin],
+    [originalFlow.from, originalFlow.to, originalFlow.sourcePin, originalFlow.targetPin]);
+  const pinsSvg = await download('export-svg', '.svg', 'semantic-pins-edited');
+  assert.match(readFileSync(pinsSvg, 'utf8'), /issued/);
+  assert.match(readFileSync(pinsSvg, 'utf8'), /received.*Receipt/);
+  console.log('PASS Phase 2B-1 C: direct object flow stays attached through pin edits, rollback and Undo/Redo');
+
+  // D. Geometry-only edits round-trip without losing synchronization, then a structural edit goes stale.
+  const clean = await state();
+  const nodeX = () => evaluate(id => document.querySelector('.activity-workspace .node-hit[data-id="' + id + '"]').getBoundingClientRect().x, output.id);
+  const originalX = await nodeX();
+  await dragNode(output.id);
+  const movedX = await nodeX();
+  assert.equal((await state()).semanticStatus, 'synced');
+  const route = clean.edges.find(([, kind, from, to]) => kind === 'control' && from === output.id && to === input.id);
+  const pathOf = edgeId => evaluate(id => document.querySelector('.activity-workspace .edge-hit[data-id="' + id + '"]').getAttribute('d'), edgeId);
+  const oldPath = await pathOf(route[0]);
+  await moveEdgeRoute(route[0]);
+  const movedPath = await pathOf(route[0]);
+  await undo();
+  await waitFor('route undo', async () => await pathOf(route[0]) === oldPath);
+  await redo();
+  await waitFor('route redo', async () => await pathOf(route[0]) === movedPath);
+  await undo();
+  await undo();
+  await waitFor('node movement undo', async () => Math.abs(await nodeX() - originalX) < 1);
+  await redo();
+  await waitFor('node movement redo', async () => Math.abs(await nodeX() - movedX) < 1);
+  await redo();
+  await waitFor('route redo after node movement', async () => await pathOf(route[0]) === movedPath);
+  assert.deepEqual([(await state()).semanticStatus, (await state()).processId], ['synced', clean.processId]);
+  await click(scope + '[data-action=add-note]');
+  assert.equal((await state()).semanticStatus, 'stale');
+  await click(scope + '[data-action=structured-layout]');
+  assert.equal((await state()).semanticStatus, 'stale');
+  await undo();
+  assert.equal((await state()).semanticStatus, 'synced');
+  assert.equal(await evaluate(() => document.querySelector('.activity-workspace [data-action=redo]').disabled), false);
+  await redo();
+  assert.equal((await state()).semanticStatus, 'stale');
+  assert.match(await generate(guardSource, 'smart', pinContext), /unsynchronized edits/);
+  await click(scope + '#pa-dialog button[value=cancel]');
+  assert.equal(await generate('iNextDiagram . C'), null);
+  const next = await state();
+  await undo();
+  assert.deepEqual(await state(), next);
+  console.log('PASS Phase 2B-1 D: route history, structural stale protection and document isolation');
+
+  await evaluate(() => {
+    const select = document.querySelector('.activity-workspace #sample-select');
+    select.value = [...select.options].find(option => option.label === 'T8 Interruptible region').value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const legacy = await waitFor('clean legacy diagram', async () => {
+    const doc = await state();
+    return doc.projectionPath === 'legacy' && doc.dirty === 'false' ? doc : null;
+  });
+  const legacyAction = legacy.nodes.find(node => node.label === 'Process Order');
+  await selectNode(legacyAction.id);
+  await setField(prop('label'), 'Process amended order');
+  await waitFor('legacy label edited', async () => (await state()).nodes.some(node => node.label === 'Process amended order'));
+  assert.deepEqual([(await state()).dirty, (await state()).semanticStatus], ['true', 'none']);
+  await undo();
+  await waitFor('legacy clean revision restored', async () => (await state()).dirty === 'false');
+  await redo();
+  assert.equal((await state()).dirty, 'true');
+  assert.deepEqual(runtimeErrors, []);
+  console.log('PASS Phase 2B-1 legacy Inspector, clean/dirty restoration and zero runtime exceptions');
+  console.log('Downloaded evidence:', basicFile, repeatFile, guardFile, guardSvgFile, svgFile, newGuardSvg, pinsSvg);
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

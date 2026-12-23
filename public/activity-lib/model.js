@@ -148,9 +148,9 @@
       o.id = id;
       // label = guard (drawn at the source end); name = exception type / interrupt name
       const guard = pick(o, ['guard', 'label']);
-      const name = o.guard !== undefined && o.label !== undefined && o.label !== o.guard ? o.label : o.name;
+      const name = o.name ?? (o.guard !== undefined && o.label !== undefined && o.label !== o.guard ? o.label : undefined);
       if (guard !== undefined && guard !== '') o.label = String(guard); else delete o.label;
-      if (name !== undefined && name !== '' && String(name) !== o.label) o.name = String(name); else delete o.name;
+      if (name !== undefined && name !== '') o.name = String(name); else delete o.name;
       delete o.guard;
       // kind is canonical; flowType / edgeType / type spellings such as "objectFlow"
       // (Group I&P files) or "ControlFlow" are accepted on import.

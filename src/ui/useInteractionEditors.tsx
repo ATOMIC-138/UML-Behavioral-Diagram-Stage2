@@ -19,6 +19,8 @@ import {
   type ActivityNodeLike,
 } from '../shared/interaction/diagrams';
 import { InteractionEditor } from './InteractionEditor';
+import { definitionFromDraft, draftFromDefinition } from './interactionDraft';
+import type { ActivityInteractionDefinition } from '../activity/semanticDocument';
 
 // ---------------------------------------------------------------------------------------------
 // Sequence Diagram
@@ -77,14 +79,16 @@ export function useSequenceInteractionEditor(active = true): {
 /** What the AD editor (public/activity-lib/editor.js) passes to `options.editInteraction`. */
 export interface ActivityInteractionEditRequest {
   nodeId: string;
-  /** The live document (the AD model is mutable). */
+  /** Current document for reading the selected node and its definitions. */
   doc: ActivityDocLike;
-  /** The editor's own node update (`ActivityModel.updateNode`) — keeps sizes and layout right. */
-  updateNode(id: string, props: Partial<ActivityNodeLike>): void;
+  /** Prepare a private legacy candidate for unsupported changes. */
+  prepareDraft(): { doc: ActivityDocLike; updateNode(id: string, props: Partial<ActivityNodeLike>): void };
   /** Re-render and report the change after the edit. */
-  commit(): void;
+  commit(doc: ActivityDocLike): void;
   /** False once another diagram was loaded (or the editor was destroyed) after the dialog opened. */
   isCurrent(): boolean;
+  semanticDefinitions?: readonly ActivityInteractionDefinition[];
+  renameShared?(name: string): void;
 }
 
 /** `active`: the workspace is the visible one; the dialog closes when it is not. */
@@ -105,11 +109,16 @@ export function useActivityInteractionEditor(active = true): {
     const node = request.doc.nodes.find((n) => n.id === request.nodeId);
     if (!node) return null;
     const definition = activityNodeDefinition(request.doc, node);
+    const library = activityLibrary(request.doc);
+    for (const item of request.semanticDefinitions ?? []) {
+      library[item.id] = { ...library[item.id], id: item.id, name: item.name ?? item.id };
+    }
+    if (request.renameShared) definition.name = library[definition.id].name;
     return {
       node,
       // An unlinked node opens with an empty id: saving it then edits only this node.
       definition: node.interaction ? definition : { ...definition, id: '' },
-      library: activityLibrary(request.doc),
+      library,
       usages: countUsages(request.doc.nodes.map((n) => n.interaction)),
     };
   }, [request]);
@@ -126,8 +135,17 @@ export function useActivityInteractionEditor(active = true): {
         onSave={(definition) => {
           // A dialog opened on a diagram that has since been replaced must not write into it.
           if (!request.isCurrent()) return;
-          saveActivityNodeDefinition(request.doc, request.nodeId, definition, request.updateNode);
-          request.commit();
+          if (request.renameShared) {
+            const { name: _previous, ...baseline } = definitionFromDraft(view.definition, draftFromDefinition(view.definition), 'ad');
+            const { name, ...otherFields } = definition;
+            if (JSON.stringify(otherFields) === JSON.stringify(baseline)) {
+              request.renameShared(name ?? '');
+              return;
+            }
+          }
+          const draft = request.prepareDraft();
+          saveActivityNodeDefinition(draft.doc, request.nodeId, definition, draft.updateNode);
+          request.commit(draft.doc);
         }}
       />
     ) : null;
