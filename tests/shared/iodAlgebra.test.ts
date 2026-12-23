@@ -1,3 +1,4 @@
+import { checkStructure } from '../../src/shared/interactionOverview';
 import { expect, it } from 'vitest';
 import {
   generateIOD,
@@ -50,3 +51,17 @@ it.each(['Invalid action', 'Missing target', 'Unsupported construct'] as const)(
   'rejects %s',
   (key) => expect(() => build(key)).toThrow(),
 );
+
+it('reports line and column in the full source', () => {
+  expect(() =>
+    generateIOD(sampleSource('ref Validate >> ref Unknown'), sampleContext),
+  ).toThrow('line 1, column 26');
+});
+
+it('checks structure and ignores notes', () => {
+  const d = generateIOD(sampleSource('ref Validate >> ref Charge'), sampleContext);
+  d.nodes.push({ id: 'note', kind: 'Note', label: 'x', x: 0, y: 0 });
+  expect(checkStructure(d)).toEqual([]);
+  d.flows.pop();
+  expect(checkStructure(d).length).toBeGreaterThan(0);
+});
