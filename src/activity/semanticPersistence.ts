@@ -1,0 +1,90 @@
+import { readActivitySemantics, writeActivitySemantics } from './semanticDocument';
+import { contextIdentity, drawSemanticActivity, verifyActivityPreview,
+  type ActivityEditorInput, type ActivityLayoutMode, type ActivityProjection, type ActivityProjectionEngine } from './semanticIntegration';
+
+type Semantic = Extract<ActivityProjection, { path: 'semantic' }>;
+type Fields = Record<string, unknown>;
+const record = (value: unknown): value is Fields => !!value && typeof value === 'object' && !Array.isArray(value);
+
+function checkBindings(projection: Semantic) {
+  const { document, source, bindings } = projection;
+  const uses = new Map(document.nodes.flatMap(node => node.kind === 'action'
+    ? [[node.occurrence.usageId, node] as const] : []));
+  const ids = new Set<string>();
+  const offsets = new Set<number>();
+  for (const binding of bindings) {
+    if (!binding || typeof binding.symbol !== 'string' || !binding.symbol ||
+        !Number.isInteger(binding.sourceOffset) || binding.sourceOffset < 0 ||
+        !source.startsWith(binding.symbol, binding.sourceOffset) ||
+        offsets.has(binding.sourceOffset) || ids.has(binding.usageId)) {
+      throw Error('Invalid or duplicate Activity source binding.');
+    }
+    const node = uses.get(binding.usageId);
+    // Historical source bindings can point to retired occurrences.
+    if (node ? node.occurrence.interactionId !== binding.interactionId ||
+        (binding.nodeId !== undefined && binding.nodeId !== node.id)
+      : !document.retiredIds?.usages.includes(binding.usageId) ||
+        !document.interactions.some(d => d.id === binding.interactionId)) {
+      throw Error('Unknown Activity usage or definition in source bindings.');
+    }
+    ids.add(binding.usageId);
+    offsets.add(binding.sourceOffset);
+  }
+  if (!projection.structuralEdits && [...uses.keys()].some(id => !ids.has(id))) {
+    throw Error('Missing Activity source binding.');
+  }
+}
+
+/** The surrounding v2 layout owns coordinates. Never persist editor history or callbacks. */
+export function saveActivity(snapshot: ActivityEditorInput, projection: ActivityProjection | null) {
+  if (projection?.path !== 'semantic') return snapshot;
+  if (!projection.stale) verifyActivityPreview(snapshot, projection);
+  checkBindings(projection);
+  const { source, bindings, structuralEdits, stale } = projection;
+  return { ...snapshot, activitySemantic: {
+    version: 1, document: JSON.parse(writeActivitySemantics(projection.document)),
+    source, bindings: structuredClone(bindings), structuralEdits: !!structuralEdits, stale: !!stale,
+  } };
+}
+
+/** Decode without a layout, canvas or parser. Context lives in the existing project process record. */
+export function readActivityPayload(data: unknown, source: unknown): Semantic {
+  if (!record(data) || data.version !== 1 || !record(data.document) ||
+      !record(source) || typeof data.source !== 'string' || !data.source.trim() ||
+      source.processAlgebra !== data.source || !record(source.context) ||
+      !Array.isArray(data.bindings) || typeof data.stale !== 'boolean' || typeof data.structuralEdits !== 'boolean' ||
+      Object.keys(data).some(key => !['version', 'document', 'source', 'bindings', 'stale', 'structuralEdits'].includes(key))) {
+    throw Error('Invalid or unsupported Activity semantic snapshot version, source or fields.');
+  }
+  const projection: Semantic = {
+    path: 'semantic', source: data.source, contextKey: contextIdentity(source.context),
+    document: readActivitySemantics(JSON.stringify(data.document)), bindings: structuredClone(data.bindings),
+    stale: data.stale, structuralEdits: data.structuralEdits,
+  };
+  checkBindings(projection);
+  return projection;
+}
+
+export function restoreActivity(snapshot: ActivityEditorInput): Semantic | null {
+  if (!Object.hasOwn(snapshot, 'activitySemantic')) return null;
+  if (snapshot.format !== 'activity-diagram-layout' || snapshot.version !== 2 ||
+      !Array.isArray(snapshot.nodes) || !Array.isArray(snapshot.edges)) {
+    throw Error('Expected an Activity layout v2 with nodes and edges.');
+  }
+  const projection = readActivityPayload(snapshot.activitySemantic, snapshot.meta?.source);
+  if (!projection.stale) {
+    if ([snapshot.notes, snapshot.regions].some(items => Array.isArray(items) && items.length) ||
+        (Array.isArray(snapshot.lanes) && snapshot.lanes.some(lane => !lane.implicit))) {
+      throw Error('Unsupported annotations, regions or partitions on a synchronized Activity.');
+    }
+    verifyActivityPreview(snapshot, projection);
+  }
+  return projection;
+}
+
+export function freshActivity(projection: ActivityProjection | null, layout: ActivityLayoutMode, engine: ActivityProjectionEngine) {
+  if (projection?.path !== 'semantic' || projection.stale) throw Error('請先開啟已同步的語意活動圖。');
+  const input = drawSemanticActivity(projection.document, projection.source, JSON.parse(projection.contextKey), layout, engine);
+  verifyActivityPreview(input, projection);
+  return input;
+}

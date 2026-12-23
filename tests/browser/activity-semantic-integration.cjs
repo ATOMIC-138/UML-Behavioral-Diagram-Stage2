@@ -1,7 +1,7 @@
 // Uses a Chrome CDP pipe against the ordinary Vite app. No browser package required.
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
-const { mkdtempSync, readdirSync, readFileSync } = require('node:fs');
+const { mkdtempSync, readdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const artifacts = mkdtempSync(join(tmpdir(), 'ghip-activity-browser-'));
@@ -191,7 +191,11 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   assert.equal(json.format, 'activity-diagram-layout');
   assert.equal(json.meta.semanticDocument, undefined);
   assert.equal(json.meta.paBaseline, undefined);
-  console.log('PASS native basic semantic generation and layout-only save');
+  assert.equal(json.activitySemantic.document.processId, basic.processId);
+  const legacyFile = join(artifacts, 'layout-only.json');
+  const { activitySemantic, ...layoutOnly } = json;
+  writeFileSync(legacyFile, JSON.stringify(layoutOnly));
+  console.log('PASS native basic semantic generation and versioned save');
 
   assert.equal(await generate('iCancel . iCancel . iCheck . C', 'smart'), null);
   const duplicate = await state();
@@ -282,7 +286,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   assert.equal(await generate('iBeforeOpen . C'), null);
   const { root } = await command('DOM.getDocument');
   const { nodeId } = await command('DOM.querySelector', { nodeId: root.nodeId, selector: scope + '#file-input' });
-  await command('DOM.setFileInputFiles', { nodeId, files: [basicFile] });
+  await command('DOM.setFileInputFiles', { nodeId, files: [legacyFile] });
   await waitFor('existing JSON import', async () => (await state()).nodes.some(node => node.label === 'iFinish'));
   assert.equal((await state()).projectionPath, 'none');
   assert.equal(await generate('iBeforeNew . C'), null);
@@ -610,6 +614,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
     [created, existing].map((n, i) => linked.nodes.find(node => node.id === n.id).pins.find(p => p.dir === (i ? 'in' : 'out')).id));
   await undo();
   await undo();
+  await tool('fit');
   await selectNode(created.id);
   await click(scope + '#props details summary');
   await setField(prop('pins'), 'out result : Ticket @right');
@@ -655,6 +660,10 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   assert.deepEqual((await exportData('fresh')).edges.map(e => e.id), linked.edges.map(e => e.id));
   console.log('PASS Phase 2B-2 toolbar, pins, reconnect, cascade, history and fresh generation');
 
+  const upload = await require('./activity-semantic-persistence.cjs')({
+    command, evaluate, attach, targetId, preview, artifacts, tab, tool, selectNode, selectEdge,
+    state, waitFor, exportData, download, prop, setField, click, undo, redo, choose, scope, existing, created,
+  });
   await evaluate(() => {
     const select = document.querySelector('.activity-workspace #sample-select');
     select.value = [...select.options].find(option => option.label === 'T8 Interruptible region').value;
@@ -664,6 +673,9 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
     const doc = await state();
     return doc.projectionPath === 'legacy' && doc.dirty === 'false' ? doc : null;
   });
+  await tool('fresh-projection');
+  assert.match(await toastText(), /同步語意/);
+  assert.deepEqual(await state(), legacy);
   const legacyAction = legacy.nodes.find(node => node.label === 'Process Order');
   await selectNode(legacyAction.id);
   await setField(prop('label'), 'Process amended order');
@@ -690,6 +702,18 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
       const exported = readFileSync(await download('export-svg', '.svg', key), 'utf8');
       assert.match(exported, /<svg\b/);
       assert.doesNotMatch(exported, /\bNaN\b/);
+      if (current.projectionPath === 'semantic') {
+        assert.equal(data.activitySemantic.document.processId, current.processId);
+        const path = join(artifacts, key + '-restore.json');
+        writeFileSync(path, JSON.stringify(data));
+        await tool('random');
+        await upload(path, scope + '#file-input');
+        await waitFor('restored ' + key, async () => (await state()).processId === current.processId);
+        await evaluate(layout => { document.querySelector('#fresh-layout').value = layout; }, layout);
+        await tool('fresh-projection');
+        assert.match(await toastText(), /已從語意模型/);
+        assert.deepEqual((await exportData(key + '-rebuilt')).activitySemantic, data.activitySemantic);
+      } else assert.equal(data.activitySemantic, undefined);
       console.log('LAYOUT', key, current.projectionPath, sample.name);
     }
     assert.deepEqual(routes, { semantic: 3, legacy: 27 });

@@ -102,11 +102,14 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const changeKind = window.umlGraphicalEditing?.classifyEdit(
       previous, doc, activityBehavior, activityLayout,
     );
-    if (opts?.projection || (changeKind
+    if (!opts?.fresh && (opts?.projection || (changeKind
       ? changeKind === 'behavior' || changeKind === 'mixed'
-      : activityBehavior(previous) !== activityBehavior(doc))) {
+      : activityBehavior(previous) !== activityBehavior(doc)))) {
       if (doc.meta.source) doc.meta.sourceStale = true;
-      if (!opts?.projection && projection?.path === 'semantic' && !projection.stale) projection = { ...projection, stale: true };
+      // Hierarchy commands only change validated membership records, not the underlying graph.
+      if (!opts?.projection && !opts?.hierarchyEdit && projection?.path === 'semantic' && !projection.stale) {
+        projection = { ...projection, stale: true };
+      }
     }
     state.doc = doc;
     state.projection = projection;
@@ -438,7 +441,14 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   // ----------------------------------------------------------- export --
-  function exportJSON() { download(ST.safeName(state.name) + '.json', JSON.stringify(M.serialize(state.doc), null, 2), 'application/json'); }
+  function snapshotForSave() {
+    const snapshot = M.serialize(M.clone(state.doc));
+    return opts.semantic?.save ? opts.semantic.save(snapshot, state.projection) : snapshot;
+  }
+  function exportJSON() {
+    try { download(ST.safeName(state.name) + '.json', JSON.stringify(snapshotForSave(), null, 2), 'application/json'); }
+    catch (error) { toast(error.message, 5000); }
+  }
   function exportSVGText() {
     const text = UML.exportSVG(M.toDrawing(state.doc), state.name);
     const frames = HU.frameMarkup(HU.frames(state.doc), true);
@@ -1361,12 +1371,22 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     return result;
   }
 
+  function prepareSaved(data, strict, preview) {
+    const projection = preview ?? opts.semantic?.restore?.(data);
+    if (preview) opts.semantic.verifyPreview(data, preview);
+    const result = prepareInput(data, strict);
+    if (projection?.path === 'semantic' && !projection.stale) {
+      if (result.warnings.length) throw Error(result.warnings.join('\n'));
+      opts.semantic.verifyPreview(result.doc, projection);
+    }
+    return { ...result, projection };
+  }
+
   function loadInput(data, name, quiet, loadOpts) {
     if (HU.active()) { toast('請先 Accept 或 Reject 目前的子活動修改。'); return false; }
     let res;
     try {
-      if (loadOpts?.projection) opts.semantic?.verifyPreview(data, loadOpts.projection);
-      res = prepareInput(data);
+      res = prepareSaved(data, false, loadOpts?.projection);
     } catch (err) { toast('無法載入：' + err.message, 5000); return false; }
     const applied = applyInput(res, name, quiet, loadOpts);
     if (applied) opts.onNewDocument?.();
@@ -1377,7 +1397,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     HU.reset();
     HU.resetView();
     state.doc = res.doc;
-    state.projection = loadOpts?.projection ?? null;
+    state.projection = res.projection ?? null;
     state.name = name || (res.doc.meta && res.doc.meta.name) || 'untitled';
     state.undo = []; state.redo = []; state.sel = null; state.mode = 'select';
     state.documentId = state.revision = ++nextRevision;
@@ -1408,8 +1428,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     state.doc.meta.name = name;
     const revision = state.revision;
     const documentId = state.documentId;
-    const data = M.serialize(state.doc);
     try {
+      const data = snapshotForSave();
       const res = await ST.save(name, data);
       if (state.documentId === documentId) markSaved(revision, name);
       toast(`已儲存「${res.name}」到 ${res.where.join(' 與 ')}`);
@@ -1466,11 +1486,37 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     toast(`智慧排版完成：${state.doc.meta.autoMetrics.crossings} 個交叉、${info.layers} 層，評估 ${info.candidatesEvaluated} 種泳道順序（${info.timeMs} ms）`, 4500);
   }
 
-  /**
-   * PrettyAD's structured layout, rebuilt from the process algebra the
-   * diagram was created from. If the structure is unchanged, only positions
-   * and routes are replaced (text edits are kept).
-   */
+  function copyMembership(input) {
+    if (!state.doc.hierarchies?.length) return;
+    input.hierarchies = structuredClone(state.doc.hierarchies);
+    for (const group of input.hierarchies) delete group.geometry;
+    input.meta.processAlgebraSynchronized = false;
+  }
+
+  function freshProjection() {
+    if (HU.active()) return toast('請先完成子活動編輯。');
+    if (!synced()) return toast('此圖缺少同步語意，請使用一般排版。', 5000);
+    try {
+      const layout = $('#fresh-layout').value;
+      const input = opts.semantic.fresh(state.projection, layout, UML);
+      copyMembership(input);
+      const { doc, warnings } = prepareInput(input);
+      // PrettyAD can route across the target when the input pin faces away.
+      // Keep its node placement and route against the final editor obstacles.
+      if (layout === 'structured') for (const edge of doc.edges) M.resetEdge(doc, edge);
+      if (warnings.length) throw Error(warnings.join('\n'));
+      opts.semantic.verifyPreview(doc, state.projection);
+      doc.meta.name = state.name;
+      if (state.doc.meta.sourceStale) doc.meta.sourceStale = true;
+      doc.meta.layoutState = layout === 'smart' ? 'auto' : 'structured';
+      commit(snapshot(), { doc, keepState: true, fresh: true });
+      validateSelection();
+      renderProps();
+      fit();
+      toast('已從語意模型重新投影 · ' + layout);
+    } catch (error) { toast('重新投影失敗：' + error.message, 5000); }
+  }
+
   function runStructuredLayout() {
     const src = state.doc.meta.source;
     if (!src || !src.processAlgebra) return;
@@ -1543,6 +1589,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (projection.path === 'semantic' && state.projection?.path === 'semantic' &&
             projection.document.processId === state.projection.document.processId && state.doc.meta.sourceStale) {
           input.meta.sourceStale = true;
+          copyMembership(input);
         }
       } else {
         input = UML.fromProcessAlgebra(source, context, layout);
@@ -1594,6 +1641,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       }
       case 'process-algebra': openPADialog(); break;
       case 'auto-layout': runAutoLayout(); break;
+      case 'fresh-projection': freshProjection(); break;
       case 'structured-layout': runStructuredLayout(); break;
       case 'mode-add-node': setMode(state.mode === 'addNode' ? 'select' : 'addNode'); break;
       case 'object-flow': setMode('connect'); state.objectFlow = true; break;
@@ -1703,7 +1751,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     exportProjectSnapshot() {
       if (HU.active()) throw new Error('Accept or reject the current Activity hierarchy edit before saving.');
       if (!state.doc) throw new Error('No Activity diagram is open.');
-      const snapshot = M.serialize(M.clone(state.doc));
+      const snapshot = snapshotForSave();
       snapshot.meta.name = state.name;
       return snapshot;
     },
@@ -1713,7 +1761,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           !Array.isArray(snapshot.lanes) || !Array.isArray(snapshot.nodes) || !Array.isArray(snapshot.edges)) {
         throw new Error('Invalid Activity layout snapshot.');
       }
-      const prepared = prepareInput(snapshot, true);
+      const prepared = prepareSaved(snapshot, true);
       return work => {
         const openDlg = $('#open-dialog');
         if (openDlg && openDlg.open) openDlg.close();

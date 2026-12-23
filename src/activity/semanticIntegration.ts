@@ -57,7 +57,7 @@ function isRecord(value: unknown): value is RecordData {
 }
 
 /** Compare JSON objects by key while retaining the order of every array. */
-function contextIdentity(context: unknown) {
+export function contextIdentity(context: unknown) {
   return JSON.stringify(context, (_key, value: unknown) => isRecord(value)
     ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
     : value);
