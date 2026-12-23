@@ -1,0 +1,52 @@
+{
+  "processAlgebra": "([swimlanes[\"Department\": \"Sales\", \"Finance\", \"Logistics\"], swimlanes[\"Location\": \"Taipei\", \"Kaohsiung\"]]:\n  ([inlane[\"Department\": \"Sales\"], inlane[\"Location\": \"Taipei\"]]: iQuote . C)\n  >> ([inlane[\"Department\": \"Finance\"], notinlane[\"Department\": \"Sales\"], inlane[\"Location\": \"Taipei\"]]: iCheck . C)\n  >> ([inlane[\"Department\": \"Logistics\"], inlane[\"Location\": \"Kaohsiung\"]]: iShip . C)\n)",
+  "context": {
+    "interactions": {
+      "iCheck": "Approve payment",
+      "iQuote": "Quote order",
+      "iShip": "Ship goods"
+    },
+    "options": {
+      "partitionBindings": {
+        "allocations": {
+          "d1-p2": "R1"
+        },
+        "groups": [
+          {
+            "children": [
+              "d1-p1",
+              "d1-p2",
+              "d1-p3"
+            ],
+            "id": "company",
+            "name": "Company"
+          }
+        ],
+        "modelId": "project.structure",
+        "targets": [
+          {
+            "id": "R1",
+            "kind": "part",
+            "name": "sensorLeft",
+            "ownerId": "B1",
+            "typeId": "B2"
+          },
+          {
+            "id": "R2",
+            "kind": "part",
+            "name": "right",
+            "ownerId": "B1",
+            "typeId": "B2"
+          },
+          {
+            "id": "R3",
+            "kind": "part",
+            "name": "control",
+            "ownerId": "B1",
+            "typeId": "B3"
+          }
+        ]
+      }
+    }
+  }
+}
