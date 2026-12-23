@@ -4,16 +4,18 @@
 
 | 整列狀態 | 筆數 |
 | --- | ---: |
-| VERIFIED | 12 |
+| VERIFIED | 15 |
 | IMPLEMENTED BUT UNVERIFIED | 0 |
-| PARTIAL | 40 |
-| MISSING | 16 |
+| PARTIAL | 39 |
+| MISSING | 14 |
 | BLOCKED | 0 |
 | 合計 | 68 |
 
 V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有實作但該面向尚無完整測試。P 表示 PARTIAL，僅有子集、一般符號或圖形相容路徑。M 表示 MISSING，缺所需的專用行為。B 代表 BLOCKED。整列依 Required result 判定。一般圖形替代不了專用語意，僅有替代文字或形狀時整列仍可為 MISSING。生成包括從模型投影，未代表所有 PA 語法都支援。儲存的 P 包括只有 layout JSON 能往返的項目。未將部分成功折算為完成率。
 
 ## 證據索引
+
+- D6 為[情境 D 驗證報告](scenario-d-verification.md)、[語意測試](../../tests/activity/semanticData.test.js)、[Chrome 操作](../../tests/browser/activity-scenario-d.cjs)及 src/activity/semanticData.ts。相較 A～C 的 12／40／16，6.6、6.10 已驗證，7.4 已驗證，7.5 部分完成。外部集合資料尚無正式綁定契約。
 
 - C6 為[情境 C 驗證報告](scenario-c-verification.md)及 semanticBranches.ts。範圍限支援的控制流分支，複合圖仍需另外驗證。
 
@@ -67,16 +69,16 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | 6.1 | Input pins | Attach each input to its action and retain its identity when the name changes. | V | V | V | V | V | V | VERIFIED | B,P | S | 已驗證輸入 pin 改名及端點。批次改名視為替換。 | 補同名 pin 的 ID 選單。 |
 | 6.2 | Output pins | Connect each result to the designated outgoing flow. Keep unused outputs visible. | V | V | V | V | V | V | VERIFIED | B,P | S | 已驗證指定輸出及未使用輸出。 | 補大量輸出時的標籤碰撞測試。 |
 | 6.3 | Typed pins and labels | Preserve name, direction, type and side. Keep existing connections when editing a pin. | V | V | V | V | V | V | VERIFIED | B,P,G | S | 直接連線、型別、方向、side 與 ID 已測。 | 擴充多側 pin 的幾何測試。 |
-| 6.4 | Object node | Show a typed object separately from an action. Keep shared objects identifiable across flows. | M | P | V | P | P | M | PARTIAL | L19,L20 | L | 圖形有 object node，缺跨流共用物件記錄。 | 建立 object ID 及 endpoint union。 |
-| 6.5 | Object state | Display [state] apart from the object name and type. Make all three fields editable. | M | P | V | P | P | M | PARTIAL | L20 | L | state、type 與 label 只在 layout 有效。 | 加入物件狀態語意交易。 |
-| 6.6 | Central Buffer Node | Reuse «centralBuffer». Two producers sharing one buffer must not generate two copies. | M | P | V | P | P | M | PARTIAL | D,L21 | L | 雙來源可接同一圖形 buffer，缺語意重建。 | 以共用 buffer ID 建立兩條流。 |
-| 6.7 | Data Store Node | Preserve «datastore» and the identity of its attached flows. | M | P | V | P | P | M | PARTIAL | L21 | L | 資料庫節點及連線只保留在 layout。 | 加入 dataStore 及物件端點。 |
+| 6.4 | Object node | Show a typed object separately from an action. Keep shared objects identifiable across flows. | V | V | V | P | V | V | PARTIAL | D6,L19,L20 | S,L | D 支援獨立物件及改接。L19、L20 沿用相容路徑。 | 補測共用一般物件 GUI。 |
+| 6.5 | Object state | Display [state] apart from the object name and type. Make all three fields editable. | V | V | V | P | V | V | PARTIAL | D6,L20 | S,L | D 的 Pending、Order、ready 分欄保存。 | 補測一般物件三欄逐項編輯。 |
+| 6.6 | Central Buffer Node | Reuse «centralBuffer». Two producers sharing one buffer must not generate two copies. | V | V | V | V | V | V | VERIFIED | D6,L21 | S,L | 兩個具名輸出 ID 共用 queue，Chrome 也另建 Buffer 並實接兩條流。 | 擴充更多來源的佈線測試。 |
+| 6.7 | Data Store Node | Preserve «datastore» and the identity of its attached flows. | V | V | V | P | V | V | PARTIAL | D6,L21 | S,L | store 與 archive 可獨立重建，尚未逐一驗證資料庫屬性編輯。 | 驗證資料庫節點改名及狀態。 |
 | 6.8 | Activity Parameter Node | Place the typed node on the activity boundary. Bind it to an input, output or other declared parameter. | M | M | M | M | M | M | MISSING | — | L | 無活動邊界參數節點。 | 定義邊界方向與 parameter ID。 |
 | 6.9 | Control flow | Preserve direction, source and destination when rerouting. Keep control and data connections distinct. | V | V | V | V | V | V | VERIFIED | B,P,E | S | 已驗證控制流重接、方向與物件流分離。 | 延伸至區域端點。 |
-| 6.10 | Object flow | Use objectFlows or equivalent bindings. Preserve direct pin links and paths via object nodes independently of control flow. | P | P | V | P | P | P | PARTIAL | B,P,D,L19 | S,L | 直接 pin 流可重新投影，經物件節點仍靠 legacy。 | 加入物件路徑及共享物件。 |
+| 6.10 | Object flow | Use objectFlows or equivalent bindings. Preserve direct pin links and paths via object nodes independently of control flow. | V | V | V | V | V | V | VERIFIED | D6,B,P | S,L | 支援直接 pin、物件中繼與邊界 ID，改接與刪除不改控制流。 | 擴充其他 legacy 複合圖。 |
 | 6.11 | Edge guard | Bind conditions to the intended edge, including else. Keep the guard separate from the edge name. | V | V | V | V | V | V | VERIFIED | C6,B,P,C | S,L | 三路含 else 與名稱分開保存，拒絕重複 else。 | 補跨圖條件 ID 對照。 |
 | 6.12 | Edge name | Project ordinary named edges too. The native path already uses edge labels for exceptions. | V | V | V | V | V | V | VERIFIED | B,P | S | 普通命名邊可編輯並重建，未擴充 parser。 | 接入上游命名邊資料。 |
-| 6.13 | Edge constraint | Keep constraints separate from names and guards. Reuse existing loop-bound labels. | V | V | V | V | V | V | PARTIAL | B,P,L5 | S,L | 一般 constraint 與名稱、guard 已分離，loop bounds 未語意化。 | 加入 bounds 的型別與標籤。 |
+| 6.13 | Edge constraint | Keep constraints separate from names and guards. Reuse existing loop-bound labels. | V | V | V | V | V | V | PARTIAL | D6,B,P,L5 | S,L | dispatch、[ready]、{batch} 分欄重建。loop bounds 未語意化。 | 加入 bounds 的型別與標籤。 |
 | 6.14 | Notes and comments | Keep the text and attachment. Shared conversion generates some wrapper notes. Preserve independent user notes too. | M | P | V | P | P | M | PARTIAL | B,L30 | L | 附註與附著可畫，新增註解使語意過期。 | 按 usage 或元素 ID 保存 attachment。 |
 
 ## 7　Regions, partitions and SysML notation
@@ -86,8 +88,8 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | 7.1 | Structured Activity Node | Generate a named container and its members. Preserve nesting, boundary pins and external links. | M | P | V | P | P | M | PARTIAL | L26,H | L,H | 有區域框及階層，缺結構節點完整邊界語意。 | 保存巢狀區域、邊界 pin 和外部連結。 |
 | 7.2 | Structured Loop Node | Retain setup, test, body, test position and loop variables. A back edge alone loses these distinctions. | M | M | P | P | P | M | PARTIAL | L5（一般迴路） | L | 回邊未表示 setup、test、body 與 loop variables。 | 建立 Loop Node 子結構。 |
 | 7.3 | Conditional Node | Keep clauses, tests, bodies and result bindings. Distinguish this node from an ordinary decision and merge. | M | M | P | P | P | M | PARTIAL | L4（一般選擇） | L | 無獨立 clause、body 和結果綁定。 | 新增條件子句及輸出。 |
-| 7.4 | Expansion Region | Project expansion[mode] on the region. Display and edit iterative, parallel or stream mode. | M | M | M | M | M | M | MISSING | B（拒絕） | L | expansion 被拒絕，沒有 mode。 | 與 parser 組協調接受結果及 mode。 |
-| 7.5 | Expansion Nodes | Draw input and output collection nodes across the boundary. Preserve element and collection bindings. | M | M | M | M | M | M | MISSING | — | L | 缺 collection 及元素類型對照。 | 定義區域邊界 expansion node。 |
+| 7.4 | Expansion Region | Project expansion[mode] on the region. Display and edit iterative, parallel or stream mode. | V | V | V | V | V | V | VERIFIED | D6 | S,L | 已接受的頂層 expansion AST，三種模式及單一動作或 ref 本體。需具型別的 pin。 | 補巢狀與多集合區域。 |
+| 7.5 | Expansion Nodes | Draw input and output collection nodes across the boundary. Preserve element and collection bindings. | P | V | V | V | V | V | PARTIAL | D6 | S,L | 一進一出跨界四格符號、集合、元素型別與端點可重建。輸出集合仍用本機 ID。 | 接正式集合與元素型別 ID。 |
 | 7.6 | Ordinary lanes | Generate labeled partitions and preserve membership through resizing and reordering. | M | P | V | P | P | M | PARTIAL | F,L12 | L | 一般泳道可重排，語意無 partition。 | 保存 partition ID 及成員。 |
 | 7.7 | Named groups | Keep group identity distinct from its printed path. Show the parent header over its children. | M | P | P | P | P | M | PARTIAL | L14 | L | 群組路徑扁平化，缺獨立父層身份。 | 保留父 ID 及群組 header。 |
 | 7.8 | inlane | Project explicit assignments. Support more than one specified membership where the model supplies it. | M | P | V | P | P | M | PARTIAL | F,L17 | L | 單一合成 lane 無法表達多重 membership。 | 改為按維度保存集合。 |

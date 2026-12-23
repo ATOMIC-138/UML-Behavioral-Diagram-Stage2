@@ -1,6 +1,6 @@
 # GHIP 第 10 節五組示範初驗
 
-情境 C 的整合示範已通過本機驗收。A、B 的跨組輸入仍待確認，D、E 目前只完成部分功能。測試檔 [ghipScenarios.test.js](../../tests/activity/ghipScenarios.test.js) 中 A 至 E 各一項。用 `npm.cmd test -- tests/activity/ghipScenarios.test.js` 重跑。測試從 PA 生成後用既有 model API 操作，沒有自製替代圖。reopen 在這五項中指 layout JSON 往返。獨立的語意重建證據見[驗證報告](phase-2c-verification.md)。
+情境 C 的整合示範已通過本機驗收。A、B 的跨組輸入仍待確認，D 已通過本機驗收，集合與型別的跨組綁定待確認。E 部分完成。測試檔 [ghipScenarios.test.js](../../tests/activity/ghipScenarios.test.js) 中 A 至 E 各一項。用 `npm.cmd test -- tests/activity/ghipScenarios.test.js` 重跑。測試從 PA 生成後用既有 model API 操作，沒有自製替代圖。reopen 在這五項中指 layout JSON 往返。獨立的語意重建證據見[驗證報告](phase-2c-verification.md)。
 
 手動重現時進入 Activity Diagram 的 PA 對話框選取以下範例。自訂 PA 使用空 context，另有註明者除外。選擇 Smart 或 Structured。相容路徑圖按 Fresh Projection 應提示缺少同步語意並保留原圖。
 
@@ -59,9 +59,9 @@
 
 **期望**　兩輸出共用一個 buffer，修改 pin、模式及流屬性後保留邊界節點和綁定。
 
-**實測**　選 Data store and central buffer。測試在前兩個活動各加一個 Order 輸出，都接到同一個 centralBuffer，改第二個名稱為 renamed，設限制 {batch}。重開仍只有一個 buffer，兩個端點 ID 保留，SVG 有名稱與限制。Phase 2C Chrome 測試另證明直接 pin 流可以語意重建。
+**本機示範通過，正式集合綁定為 PARTIAL。** 在 PA 對話框選「D · 資料與擴展（本機 AD 綁定）」，保留範例 context。選 Desk order，把輸出 pin 改為 renamed，再選通往 Pending 的流，將限制改成 `{batch}`。點虛線框把 parallel 改為 stream。拖動外框，調整額外邊距，確認兩個四格節點仍跨在框上。
 
-**第一個缺口**　buffer 目前僅有圖形端點，無共享物件語意。輸入 `([expansion[parallel,"orders"]]: iWork . C)` 亦無法生成。先擴充 semanticDocument.ts 的物件端點及 semanticIntegration.ts 的資料流映射，再與 parser 組協調 expansion mode、collection 與邊界綁定。
+儲存專案，在新工作階段開啟，依序執行 Smart 與 Structured Fresh Projection。核對 queue 只有一個、兩條流分別來自 webOrder 與 deskOrder，區內 Process Order 只有一次，兩端仍為 orders／Order 及 results／Receipt。參考[實測證據](scenario-d-verification.md)。空 context 缺具型別的 pin，會拒絕生成。
 
 ## E　分區活動
 

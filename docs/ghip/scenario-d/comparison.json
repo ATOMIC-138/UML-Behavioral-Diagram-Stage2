@@ -1,0 +1,28 @@
+{
+  "changesById": {
+    "/graph/regions/batch/mode": [
+      "parallel",
+      "stream"
+    ],
+    "/graph/nodes/desk/pins/deskOrder/name": [
+      "desk",
+      "renamed"
+    ],
+    "/graph/edges/deskFlow/constraint": [
+      null,
+      "{batch}"
+    ]
+  },
+  "equalToEditedData": {
+    "browser": true,
+    "restored": true,
+    "smart": true,
+    "structured": true
+  },
+  "secondProjectInput": {
+    "regionId": "batch",
+    "dir": "in",
+    "collection": "pendingOrders",
+    "elementType": "Order"
+  }
+}
