@@ -83,17 +83,20 @@ export function InteractionEditor(props: InteractionEditorProps) {
 
   const shared = useContext(SharedLibraryContext);
   const exchange = shared?.library;
+  const exchangeRef = useRef(exchange);
+  exchangeRef.current = exchange;
+  const [sharedInteractionId, setSharedInteractionId] = useState('');
+  const [sharedConditionId, setSharedConditionId] = useState('');
   useEffect(() => {
-    const linked = definition && exchange ? linkedDefinition(exchange, definition) : definition;
-    const usage = definition && exchange ? linkedUsage(exchange, definition) : undefined;
+    const currentExchange = exchangeRef.current;
+    const linked = definition && currentExchange ? linkedDefinition(currentExchange, definition) : definition;
+    const usage = definition && currentExchange ? linkedUsage(currentExchange, definition) : undefined;
     setSharedInteractionId(typeof usage?.interactionId === 'string' ? usage.interactionId : '');
     setSharedConditionId(typeof usage?.conditionId === 'string' ? usage.conditionId : '');
     setBase(linked);
     setDraft(linked ? draftFromDefinition(linked) : null);
     setError(null);
-  }, [definition, exchange]);
-  const [sharedInteractionId, setSharedInteractionId] = useState('');
-  const [sharedConditionId, setSharedConditionId] = useState('');
+  }, [definition]);
   const structure = useOptionalStructure();
   const declaredOps = useMemo(() => listDeclaredOperations(structure?.lib ?? null), [structure?.lib]);
   const declaredSignals = useMemo(() => listDeclaredSignals(structure?.lib ?? null), [structure?.lib]);
@@ -140,12 +143,25 @@ export function InteractionEditor(props: InteractionEditorProps) {
 
   function loadSharedInteraction(id: string) {
     setSharedInteractionId(id);
+    if (!id) return;
     const row = shared?.library.interactions.find(item => item.id === id);
-    if (!row || !base) return;
-    const next = { ...row, id: base.id, caller: base.caller, callee: base.callee,
-      guard: base.guard, pre: base.pre, post: base.post,
-      smd: { ...row.smd as InteractionDefinition['smd'], triggers: base.smd?.triggers,
-        inheritedGuards: base.smd?.inheritedGuards, inheritedSources: base.smd?.inheritedSources },
+    if (!row || !base || !draft) return;
+    const current = definitionFromDraft(base, draft, diagram);
+    const next = {
+      ...row,
+      id: current.id,
+      caller: current.caller,
+      callee: current.callee,
+      guard: current.guard,
+      pre: current.pre,
+      post: current.post,
+      extra: { ...(row.extra as InteractionDefinition['extra']), ...current.extra },
+      smd: {
+        ...(row.smd as InteractionDefinition['smd']),
+        triggers: current.smd?.triggers,
+        inheritedGuards: current.smd?.inheritedGuards,
+        inheritedSources: current.smd?.inheritedSources,
+      },
     } as InteractionDefinition;
     setBase(next);
     setDraft(draftFromDefinition(next));
@@ -160,19 +176,64 @@ export function InteractionEditor(props: InteractionEditorProps) {
     setDraft({ ...draft, guard: fields.guard, triggers: fields.triggers });
   }
 
+  function syncStructureBinding(next: InteractionDefinition) {
+    if (!next.operationRefId || !structure?.current?.()) return;
+    const opItem = declaredOps.find((o) => o.id === next.operationRefId);
+    if (!opItem) return;
+    const ws = diagram === 'smd' ? 'state-machine' : diagram === 'sd' ? 'sequence' : 'activity';
+    const interId = next.id || elementLabel;
+    const useId = `use-${ws}-${interId}`.replace(/[^A-Za-z0-9_-]/g, '_');
+    try {
+      structure.update((lib) =>
+        B.bindInteraction(
+          lib,
+          {
+            workspace: ws,
+            interactionId: interId,
+            operation: next.operation ?? opItem.name,
+            arguments: next.arguments ?? [],
+            ...(next.returnValue !== undefined ? { returnValue: next.returnValue } : {}),
+            ...(next.guard ? { guard: next.guard } : {}),
+          },
+          {
+            id: useId,
+            receiverTypeId: next.receiverTypeId || opItem.ownerId,
+            roleId: next.receiverRoleId || '',
+            operationId: opItem.id,
+          },
+        ),
+      );
+    } catch {
+      // Leave local interaction edit intact if shared binding constraints reject this receiver/role.
+    }
+  }
+
   function saveShared() {
     if (!shared || !base || !draft) return;
     try {
       const next = definitionFromDraft(base, draft, diagram);
       const problem = validateDefinition(next, diagram, idRequired);
       if (problem) throw new Error(problem);
+      const selectedCondition = sharedConditionId
+        ? shared.library.conditions.find(item => item.id === sharedConditionId)
+        : undefined;
+      const condTriggers = Array.isArray(selectedCondition?.triggers)
+        ? selectedCondition.triggers.filter((item): item is string => typeof item === 'string')
+        : [];
+      const nextTriggers = next.smd?.triggers ?? [];
+      const condMatches = selectedCondition
+        && (selectedCondition.guard ?? undefined) === (next.guard ?? undefined)
+        && JSON.stringify(condTriggers) === JSON.stringify(nextTriggers);
+      const effectiveConditionId = condMatches ? sharedConditionId : undefined;
       const published = publishInteraction(shared.library, next, diagram, elementLabel,
-        sharedInteractionId || undefined, sharedConditionId || undefined);
+        sharedInteractionId || undefined, effectiveConditionId,
+        { updateInteraction: Boolean(sharedInteractionId) });
       const attributes = next.extra?.attributes as Record<string, unknown> | undefined;
       const extra = diagram === 'smd'
         ? { ...next.extra, attributes: { ...attributes, librarySiteId: published.siteId } }
         : { ...next.extra, librarySiteId: published.siteId };
       props.onSave({ ...next, extra });
+      syncStructureBinding(next);
       shared.onChange(published.library);
       props.onClose();
     } catch (error) {
@@ -187,37 +248,7 @@ export function InteractionEditor(props: InteractionEditorProps) {
     if (problem) return setError(problem);
     try {
       props.onSave(next);
-      if (next.operationRefId && structure?.current?.()) {
-        const opItem = declaredOps.find((o) => o.id === next.operationRefId);
-        if (opItem) {
-          const ws = diagram === 'smd' ? 'state-machine' : diagram === 'sd' ? 'sequence' : 'activity';
-          const interId = next.id || elementLabel;
-          const useId = `use-${ws}-${interId}`.replace(/[^A-Za-z0-9_-]/g, '_');
-          try {
-            structure.update((lib) =>
-              B.bindInteraction(
-                lib,
-                {
-                  workspace: ws,
-                  interactionId: interId,
-                  operation: next.operation ?? opItem.name,
-                  arguments: next.arguments ?? [],
-                  ...(next.returnValue !== undefined ? { returnValue: next.returnValue } : {}),
-                  ...(next.guard ? { guard: next.guard } : {}),
-                },
-                {
-                  id: useId,
-                  receiverTypeId: next.receiverTypeId || opItem.ownerId,
-                  roleId: next.receiverRoleId || '',
-                  operationId: opItem.id,
-                },
-              ),
-            );
-          } catch {
-            // Leave local interaction edit intact if shared binding constraints reject this receiver/role.
-          }
-        }
-      }
+      syncStructureBinding(next);
       props.onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

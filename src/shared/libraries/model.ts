@@ -178,8 +178,12 @@ type Decision = 'keep' | 'update' | 'copy';
 
 export function mergeLibrary(current: Library, incoming: Library, decisions: ReadonlyMap<string, Decision>) {
   const next = structuredClone(current);
+  const existing = index(current);
   const changes = previewImport(current, incoming);
   const remap = new Map<string, string>();
+  const usedProcessKeys = new Set(next.processes.map(row => JSON.stringify([row.scope ?? '', row.name])));
+  const renamedProcesses = new Map<string, { oldName: string; newName: string; scope: string }>();
+  const replacedFromOtherCollection = new Map<string, Collection>();
   for (const { kind, status, row } of changes) {
     if (status !== 'conflict') continue;
     const decision = decisions.get(row.id);
@@ -188,12 +192,46 @@ export function mergeLibrary(current: Library, incoming: Library, decisions: Rea
       remap.set(row.id, crypto.randomUUID());
       const occurrences = kind === 'processes' ? row.references : kind === 'usages' ? row.sites : [];
       for (const occurrence of occurrences as RecordData[]) remap.set(occurrence.id, crypto.randomUUID());
+      if (kind === 'processes' && typeof row.name === 'string') {
+        const scope = String(row.scope ?? '');
+        const key = JSON.stringify([scope, row.name]);
+        if (usedProcessKeys.has(key)) {
+          const base = /^[A-Za-z_]\w*$/.test(row.name) ? row.name : 'Process';
+          let candidate = `${base}_copy`;
+          let suffix = 2;
+          while (usedProcessKeys.has(JSON.stringify([scope, candidate]))) {
+            candidate = `${base}_copy${suffix++}`;
+          }
+          renamedProcesses.set(row.id, { oldName: row.name, newName: candidate, scope });
+          usedProcessKeys.add(JSON.stringify([scope, candidate]));
+        } else {
+          usedProcessKeys.add(key);
+        }
+      }
+    } else if (decision === 'update') {
+      const found = existing.get(row.id);
+      if (found) {
+        if (found.row.id !== row.id) {
+          throw new Error('Cannot update ' + row.id + ': ID collides with an occurrence.');
+        }
+        if (found.kind !== kind) {
+          replacedFromOtherCollection.set(row.id, found.kind);
+        }
+      }
     }
   }
+  const copiedProcessSiteShifts = new Map<string, Array<{ end: number; delta: number }>>();
   for (const { kind, status, row } of changes) {
     const decision = decisions.get(row.id);
     if (status === 'identical' || (status === 'conflict' && decision === 'keep')) continue;
+    const previousCollection = replacedFromOtherCollection.get(row.id);
+    if (previousCollection) {
+      next[previousCollection] = next[previousCollection].filter(entry => entry.id !== row.id);
+    }
     const copy = structuredClone(row);
+    const originalRefTargets = kind === 'processes' && Array.isArray(copy.references)
+      ? (copy.references as RecordData[]).map(ref => typeof ref.targetProcessId === 'string' ? ref.targetProcessId : '')
+      : [];
     walk(copy, (record, key, value) => {
       if (id(value) && remap.has(value) &&
         (key === 'id' || Object.hasOwn(targetKinds, key) || otherReferences.has(key))) {
@@ -203,9 +241,63 @@ export function mergeLibrary(current: Library, incoming: Library, decisions: Rea
         record[key] = value.map(item => id(item) ? remap.get(item) ?? item : item);
       }
     });
+    if (kind === 'processes') {
+      const renamedSelf = renamedProcesses.get(row.id);
+      if (renamedSelf) copy.name = renamedSelf.newName;
+      if (typeof copy.expression === 'string' && Array.isArray(copy.references)) {
+        const refs = copy.references as RecordData[];
+        const renames = refs
+          .map((ref, idx) => ({ ref, target: renamedProcesses.get(originalRefTargets[idx]) }))
+          .filter((entry): entry is { ref: RecordData; target: { oldName: string; newName: string; scope: string } } =>
+            Boolean(entry.target) &&
+            typeof entry.ref.start === 'number' &&
+            typeof entry.ref.end === 'number' &&
+            entry.ref.token === entry.target!.oldName &&
+            String(copy.scope ?? '') === entry.target!.scope)
+          .sort((a, b) => (b.ref.start as number) - (a.ref.start as number));
+        if (renames.length > 0) {
+          let expression = copy.expression;
+          const shifts: Array<{ end: number; delta: number }> = [];
+          for (const { ref, target } of renames) {
+            const start = ref.start as number;
+            const end = ref.end as number;
+            const delta = target.newName.length - (end - start);
+            expression = expression.slice(0, start) + target.newName + expression.slice(end);
+            ref.token = target.newName;
+            ref.end = start + target.newName.length;
+            if (delta !== 0) {
+              for (const otherRef of refs) {
+                if (otherRef !== ref && typeof otherRef.start === 'number' && typeof otherRef.end === 'number' && otherRef.start >= end) {
+                  otherRef.start += delta;
+                  otherRef.end += delta;
+                }
+              }
+              shifts.push({ end, delta });
+            }
+          }
+          copy.expression = expression;
+          if (shifts.length > 0) copiedProcessSiteShifts.set(copy.id, shifts);
+        }
+      }
+    }
     const position = next[kind].findIndex(existing => existing.id === copy.id);
     if (position === -1) next[kind].push(copy);
     else next[kind][position] = copy;
+  }
+  if (copiedProcessSiteShifts.size > 0) {
+    for (const usage of next.usages) {
+      if (!Array.isArray(usage.sites)) continue;
+      for (const site of usage.sites as RecordData[]) {
+        const shifts = typeof site.processId === 'string' ? copiedProcessSiteShifts.get(site.processId) : undefined;
+        if (!shifts || typeof site.start !== 'number' || typeof site.end !== 'number') continue;
+        for (const shift of shifts) {
+          if (site.start >= shift.end) {
+            site.start += shift.delta;
+            site.end += shift.delta;
+          }
+        }
+      }
+    }
   }
   const checked = readLibrary(next);
   const issues = libraryIssues(checked);
@@ -222,7 +314,10 @@ export function splitUsage(library: Library, usageId: string, siteId: string,
   const process = library.processes.find(row => row.id === site.processId);
   let processes = library.processes;
   const newId = sites.length === 1 ? usageId : 'i_' + crypto.randomUUID().replaceAll('-', '_');
-  const next = { ...usage, ...changes, id: newId, sites: [site] };
+  const nextName = sites.length > 1 && typeof usage.name === 'string' && usage.name.trim()
+    ? `${usage.name} (${site.id})`
+    : usage.name;
+  const next = { ...usage, ...changes, id: newId, ...(nextName !== undefined ? { name: nextName } : {}), sites: [site] };
   if (process && newId !== usageId) {
     const expression = String(process.expression);
     const { start, end, token } = site;

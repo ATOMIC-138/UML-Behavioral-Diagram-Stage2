@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import stationExample from '../../examples/group-c-libraries/LibraryExample.json';
 import { saveProcessRecord } from '../shared/libraries/process';
 import { downloadFile } from '../shared/download';
@@ -23,8 +23,12 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
   const [conditionId, setConditionId] = useState('');
   const [draft, setDraft] = useState('');
   const [message, setMessage] = useState('');
+  const [open, setOpen] = useState(false);
   const [choices, setChoices] = useState(new Map<string, 'keep' | 'update' | 'copy'>());
   const [reviewedImport, setReviewedImport] = useState<Library | null>(null);
+  useEffect(() => {
+    if (pending) setOpen(true);
+  }, [pending]);
   const decisions = reviewedImport === pending ? choices : new Map();
   const selectedUsage = kind === 'usages' ? library.usages.find(row => row.id === selected) : undefined;
   const filtered = library[kind].filter(row => JSON.stringify(row).toLowerCase().includes(query.toLowerCase()));
@@ -40,6 +44,7 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
 
   function edit(row: RecordData) {
     setSiteId('');
+    setConditionId(typeof row.conditionId === 'string' ? row.conditionId : '');
     setSelected(row.id);
     setDraft(JSON.stringify(row, null, 2));
   }
@@ -86,7 +91,7 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
     downloadFile('shared-libraries.json', JSON.stringify(bundle, null, 2), 'application/json');
   }
 
-  return <details className="process-inspector" open={pending ? true : undefined}>
+  return <details className="process-inspector" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>Shared Libraries</summary>
     <div className="process-inspector-body">
       <div className="process-inspector-actions">

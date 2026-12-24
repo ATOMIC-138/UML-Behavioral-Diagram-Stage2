@@ -23,7 +23,9 @@ import { collectBehaviorEvidence } from './ui/mns/behaviorEvidence';
 
 import { SharedLibraryContext } from './ui/sharedLibraryContext';
 import { ProjectLibraryManager } from './ui/ProjectLibraryManager';
-import { emptyLibrary, isLibrary, readLibrary, type Library } from './shared/libraries/model';
+import { collections, emptyLibrary, isLibrary, readLibrary, type Library } from './shared/libraries/model';
+
+const hasLibraryData = (lib: Library) => collections.some(k => lib[k].length > 0);
 import { migrateProcessRegistry } from './shared/libraries/process';
 import { FileButton } from './ui/FileButton';
 import { SequenceWorkspace } from './ui/SequenceWorkspace';
@@ -63,6 +65,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const [session, setSession] = useState(emptySession);
   const [library, setLibrary] = useState(emptyLibrary);
   const [pendingLibrary, setPendingLibrary] = useState<Library | null>(null);
+  const hasPersistedExchange = useRef(false);
   function changeLibrary(next: Library) {
     setLibrary(next);
     setSession(current => ({ ...current, status: 'dirty' }));
@@ -164,7 +167,11 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       const activeDiagram = isProjectKind(activeTab) ? activeTab : 'state-machine';
       const editors = getProjectWorkspaces();
       const sharedStructure = structureRef.current?.exportStructureSnapshot?.();
-      const { text, next } = saveSession(session, editors, activeDiagram, { ...(sharedStructure ? { structure: sharedStructure } : {}), exchange: library });
+      const sharedLibraries: Record<string, unknown> = {
+        ...(sharedStructure ? { structure: sharedStructure } : {}),
+        ...(hasLibraryData(library) || hasPersistedExchange.current ? { exchange: library } : {}),
+      };
+      const { text, next } = saveSession(session, editors, activeDiagram, Object.keys(sharedLibraries).length ? sharedLibraries : undefined);
       downloadFile(projectFilename, text, 'application/json');
       setSession(next);
       Object.values(editors).forEach(editor => editor.markProjectSaved?.());
@@ -177,9 +184,11 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const prepare = (value: unknown) => prepareProject(value, getProjectWorkspaces(),
     (shared, diagrams) => {
       const restoreStructure = structureRef.current?.prepareStructureSnapshot?.(shared?.structure);
-      const nextLibrary = shared?.exchange === undefined ? migrateProcessRegistry(emptyLibrary(), diagrams['state-machine']) : readLibrary(shared.exchange);
+      const hadExchange = shared?.exchange !== undefined;
+      const nextLibrary = hadExchange ? readLibrary(shared.exchange) : migrateProcessRegistry(emptyLibrary(), diagrams['state-machine']);
       return () => {
         restoreStructure?.();
+        hasPersistedExchange.current = hadExchange;
         setLibrary(nextLibrary);
         setPendingLibrary(null);
       };

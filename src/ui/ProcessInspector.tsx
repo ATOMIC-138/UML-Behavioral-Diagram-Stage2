@@ -26,7 +26,7 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated, libr
       const name = processName.trim();
       if (!name) throw new Error('Enter a process name.');
       const existing = library.processes.find(row => row.id === processId);
-      if (library.processes.some(row => row.name === name && row.id !== processId)) {
+      if (library.processes.some(row => row.name === name && row.id !== processId && (row.scope ?? '') === (existing?.scope ?? ''))) {
         throw new Error('The process name is already in use.');
       }
 
@@ -81,8 +81,9 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated, libr
   };
   function options(): CheckOptions {
     const local = localOptions();
+    const defKind = target === 'IOD' ? 'SD' : target;
     const definitions = Object.fromEntries(library.processes.flatMap(row => typeof row.expression === 'string' && row.name
-      ? [[row.name, { kind: target, source: row.expression } as const]] : []));
+      ? [[row.name, { kind: defKind, source: row.expression } as const]] : []));
     return { ...local, definitions: { ...definitions, ...local.definitions } };
   }
   function check() {

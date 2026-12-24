@@ -35,18 +35,34 @@ export function saveProcessRecord(library: Library, row: RecordData) {
   let next: Library = { ...library, processes: previous
     ? library.processes.map(other => other.id === row.id ? row : other) : [...library.processes, row] };
   if (previous?.name && previous.name !== row.name) {
-    next = { ...next, processes: next.processes.map(other => {
+    const newName = row.name;
+    let usages = next.usages;
+    const processes = next.processes.map(other => {
       const bindings = other.references as RecordData[];
       if (!bindings.some(ref => ref.targetProcessId === row.id)) return other;
       const parsed = parseProcess(String(other.expression));
       if (!parsed.ast) throw new Error('Cannot rename references in ' + other.name);
       let expression = String(other.expression);
-      for (const token of referenceTokens(parsed.ast).reverse()) {
+      const tokens = [...referenceTokens(parsed.ast)].sort((a, b) => b.span.start.offset - a.span.start.offset);
+      for (const token of tokens) {
         if (token.text !== previous.name || (other.scope ?? '') !== (row.scope ?? '')) continue;
-        expression = expression.slice(0, token.span.start.offset) + row.name + expression.slice(token.span.end.offset);
+        const start = token.span.start.offset;
+        const end = token.span.end.offset;
+        const delta = newName.length - (end - start);
+        expression = expression.slice(0, start) + newName + expression.slice(end);
+        if (delta !== 0) {
+          usages = usages.map(usage => ({
+            ...usage,
+            sites: (usage.sites as RecordData[]).map(site =>
+              site.processId === other.id && typeof site.start === 'number' && typeof site.end === 'number' && site.start >= end
+                ? { ...site, start: site.start + delta, end: site.end + delta }
+                : site),
+          }));
+        }
       }
       return { ...other, expression };
-    }) };
+    });
+    next = { ...next, processes, usages };
   }
   next = { ...next, processes: next.processes.map(other => {
     const record = other.id === row.id || (other.references as RecordData[])

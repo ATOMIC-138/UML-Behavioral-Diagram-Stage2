@@ -163,6 +163,16 @@
 
 .ie-footer {
   border-top: 1px solid #e2e8f0;
+  flex-wrap: wrap;
+}
+
+.ie-footer select {
+  font: inherit;
+  padding: 0.35rem 0.5rem;
+  border-radius: 5px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  max-width: 185px;
 }
 
 .ie-spacer {
