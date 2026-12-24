@@ -1,7 +1,7 @@
 import { validateLoop } from './semanticLoop';
 import { validateCombined } from './semanticCombined';
 import { exchangeMembers, parallelChanges, remapMembers } from './semanticParallel';
-import { contextIdentity } from './semanticDocument';
+import { contextIdentity, isProbability } from './semanticDocument';
 import type { ActivityEditorInput, ActivityProjectionEngine, ActivityLayoutMode } from './semanticIntegration';
 
 interface BranchGroup {
@@ -42,8 +42,9 @@ export function branchGraph(input: ActivityEditorInput, groups: BranchGroup[]) {
   if (!supportsBranches({ ...input, branchGroups: groups })) throw Error('Unsupported branch structure.');
   const edges = input.edges.map(e => {
     if (typeof e.from !== 'string' || typeof e.to !== 'string' || e.sourcePin || e.targetPin) throw Error('Invalid control flow.');
-    return { id: e.id, from: e.from, to: e.to, guard: text(e.label), name: text(e.name), constraint: text(e.constraint),
-      ...(e.weight !== undefined && {weight:e.weight}), ...(e.probability !== undefined && {probability:e.probability}) };
+    if (e.probability !== undefined && !isProbability(e.probability)) throw Error('Invalid branch probability.');
+    return { id: e.id, from: e.from, to: e.to, guard: text(e.label), name: text(e.name),
+      constraint: text(e.constraint), weight: text(e.weight), probability: e.probability };
   }).sort(byId);
   // Inner C / © exits are consumed by the enclosing sequence. Only the
   // outermost open exit may be represented by a shared connector.
@@ -109,10 +110,10 @@ export function validateBranchChange(base: Graph, next: Graph) {
     if (!changed) throw Error('Missing control flow.');
     edge.name = changed.name;
     edge.constraint = changed.constraint;
+    edge.weight = changed.weight;
+    edge.probability = changed.probability;
     edge.guard = changed.guard;
     // Carry annotations by flow ID; editing them belongs to the annotation inspector.
-    if (changed.weight !== undefined) edge.weight = changed.weight;
-    if (changed.probability !== undefined) edge.probability = changed.probability;
     if (edge.from !== changed.from || edge.to === changed.to) continue;
     const group = targetGroup(expected, edge.from);
     if (!group || !base.edges.some(e => e.from === edge.from && e.to === changed.to)) {

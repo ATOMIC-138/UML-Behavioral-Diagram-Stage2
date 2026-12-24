@@ -23,6 +23,20 @@ module.exports = async function scenarioC({ tool, evaluate, scope, click, state,
   await setField(prop('label'), 'else');
   assert.deepEqual((await exportData('branch-invalid')).activityBranches, initial.activityBranches);
   await setField(prop('label'), 'amended');
+  await setField(prop('weight'), '3');
+  await setField(prop('probability'), '0');
+  const current = async name => (await exportData(name)).edges.find(e => e.id === first.id).probability;
+  assert.equal(await current('probability-zero'), 0);
+  await setField(prop('probability'), '1.5');
+  assert.equal(await current('probability-invalid'), 0);
+  await setField(prop('probability'), '0.75');
+  await setField(prop('probability'), '');
+  assert.equal(await current('probability-cleared'), undefined);
+  await undo();
+  assert.equal(await current('probability-undo'), 0.75);
+  await redo();
+  assert.equal(await current('probability-redo'), undefined);
+  await undo();
   await choose('branchTarget', other.to);
   const target = () => evaluate(() => document.querySelector('#props [data-field=branchTarget]').value);
   assert.equal(await target(), other.to);
@@ -45,6 +59,11 @@ module.exports = async function scenarioC({ tool, evaluate, scope, click, state,
     assert.deepEqual(doc.activityBranches, edited.activityBranches);
     assert.equal(doc.edges.length, initial.edges.length);
     assert.equal(doc.edges.find(e => e.id === first.id).label, '[amended]');
+    const selected = doc.edges.find(e => e.id === first.id);
+    assert.equal(selected.probability, 0.75);
+    assert.equal(selected.weight, '3');
+    assert.equal(doc.activityBranches.graph.edges.find(e => e.id === first.id).probability, 0.75);
+    assert.equal(doc.edges.filter(e => e.probability !== undefined).length, 1);
     assert.equal(doc.edges.find(e => e.id === first.id).to, other.to);
     assert.equal(doc.edges.find(e => e.id === other.id).label, '[else]');
     for (const [i, edge] of incoming.entries()) {
@@ -56,6 +75,8 @@ module.exports = async function scenarioC({ tool, evaluate, scope, click, state,
     assert.deepEqual(finals.map(n => n.type).sort(), ['activityFinal','flowFinal','flowFinal']);
     assert.ok(!doc.edges.some(e => finals.some(n => n.id === e.from)));
     const markup = await svg(name);
+    assert.ok(markup.includes('{probability = 0.75}'));
+    assert.ok(markup.includes('{weight = 3}'));
     for (const text of ['amended','[else]','input0','input1','joinSpec = allReady']) assert.ok(markup.includes(text), text);
     const separated = await evaluate(() => {
       const labels = [...document.querySelectorAll('.activity-workspace #canvas [data-layer=labels] text')]

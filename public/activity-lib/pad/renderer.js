@@ -95,6 +95,17 @@
         ? { x: x + 8, y: y + (e.label ? 17 : 0), text: label, anchor: 'start', rate: true }
         : { x, y: y - (e.label || e.guard ? 26 : 10), text: label, anchor: 'middle', rate: true });
     }
+    if (e.weight) {
+      // Keep the expression separate from the guard, name and constraint.
+      const text = '{weight = ' + e.weight + '}';
+      if (horizontal) {
+        const dir = Math.sign(p1[0] - p0[0]) || 1;
+        out.push({ x: p0[0] + dir * 6, y: p0[1] + (e.constraint ? 28 : 12), text,
+          anchor: dir > 0 ? 'start' : 'end' });
+      } else {
+        out.push({ x: p0[0] - 7, y: p0[1] + (Math.sign(p1[1] - p0[1]) || 1) * 13, text, anchor: 'end' });
+      }
+    }
     if (e.label) {
       if (e.lightning) {
         const seg = segmentAt(pts, e.lightning);
@@ -108,6 +119,31 @@
           if (len > best) { best = len; at = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2]; vert = Math.abs(pts[i][0] - pts[i + 1][0]) < 0.5; }
         }
         out.push(vert ? { x: at[0] + 7, y: at[1], text: e.label, anchor: 'start' } : { x: at[0], y: at[1] - 10, text: e.label, anchor: 'middle' });
+      }
+    }
+    if (e.probability !== undefined) {
+      // Place the probability near the outcome, away from source-side annotations.
+      const [x, y] = pts.at(-1), [px, py] = pts.at(-2);
+      const text = '{probability = ' + e.probability + '}';
+      const left = x < p0[0];
+      if (Math.abs(x - px) < 0.5) {
+        const labelY = y - (Math.sign(y - py) || 1) * 13;
+        const width = textWidth(text, STYLE.labelSize);
+        const occupied = side => {
+          const l = side ? x - 7 - width : x + 7;
+          return out.some(label => {
+            if (Math.abs(label.y - labelY) >= STYLE.labelSize + 3) return false;
+            const w = textWidth(label.text, STYLE.labelSize);
+            const start = label.x - (label.anchor === 'end' ? w : label.anchor === 'middle' ? w / 2 : 0);
+            return start < l + width && start + w > l;
+          });
+        };
+        const useLeft = occupied(left) && !occupied(!left) ? !left : left;
+        out.push({ x: x + (useLeft ? -7 : 7), y: labelY, text, anchor: useLeft ? 'end' : 'start' });
+      } else {
+        const dir = Math.sign(x - px) || 1;
+        out.push({ x: x - dir * 6, y: y - (e.guard || e.label ? 26 : 10),
+          text, anchor: dir > 0 ? 'end' : 'start' });
       }
     }
     return out;

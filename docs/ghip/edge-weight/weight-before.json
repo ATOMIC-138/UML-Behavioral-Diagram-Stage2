@@ -1,0 +1,266 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "source": {
+      "processAlgebra": "iCollect . iDispatch . C",
+      "context": {}
+    },
+    "lastAutoLayout": {
+      "algorithm": "swimlane-sugiyama",
+      "layers": 4,
+      "reversedEdges": 0,
+      "dummyNodes": 0,
+      "laneOrderInput": [
+        "main"
+      ],
+      "laneOrder": [
+        "main"
+      ],
+      "laneSearch": "keep",
+      "candidatesEvaluated": 1,
+      "layeredCrossings": 0,
+      "laneSpan": 0,
+      "timeMs": 0.2
+    },
+    "layoutState": "auto",
+    "autoMetrics": {
+      "nodes": 4,
+      "edges": 3,
+      "lanes": 1,
+      "crossings": 0,
+      "edgeNodeIntersections": 0,
+      "nodeOverlaps": 0,
+      "nodesOutsideLane": 0,
+      "totalEdgeLength": 144,
+      "bends": 0,
+      "upwardEdges": 0,
+      "laneSpan": 0,
+      "area": 25536
+    },
+    "processAlgebraSynchronized": true,
+    "savedAt": "2026-12-24T05:53:52.584Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "name": "",
+      "implicit": true,
+      "order": 0,
+      "x": 0,
+      "width": 400,
+      "height": 364
+    }
+  ],
+  "nodes": [
+    {
+      "id": "d42cc21c-46b0-4774-b88a-f750eaf0ffa8",
+      "type": "action",
+      "label": "iCollect",
+      "interaction": "iCollect",
+      "lane": "main",
+      "usageId": "22ac54e6-955b-4580-b937-fa05bf39b1d6",
+      "x": 52,
+      "y": 124,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "dd1d468a-9efd-4bbc-b40b-6cdaa122fd34",
+      "type": "action",
+      "label": "iDispatch",
+      "interaction": "iDispatch",
+      "lane": "main",
+      "usageId": "5019d734-4ab6-450d-aab8-1f8e6897d354",
+      "x": 52,
+      "y": 212,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "165d1477-435b-49f1-90ca-5f2bd589386c",
+      "type": "initial",
+      "label": "",
+      "lane": "main",
+      "x": 91,
+      "y": 58,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "0b7f7348-6889-40d1-9ac9-13e6341abd40",
+      "type": "connector",
+      "label": "C",
+      "continuation": true,
+      "lane": "main",
+      "x": 88,
+      "y": 300,
+      "width": 24,
+      "height": 24
+    }
+  ],
+  "edges": [
+    {
+      "id": "20712e6a-36a4-4011-81ab-a94f7c02d5b3",
+      "from": "d42cc21c-46b0-4774-b88a-f750eaf0ffa8",
+      "to": "dd1d468a-9efd-4bbc-b40b-6cdaa122fd34",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "0f99e61c-9fca-4a26-86b2-fe1ee0c0b0ce",
+      "from": "165d1477-435b-49f1-90ca-5f2bd589386c",
+      "to": "d42cc21c-46b0-4774-b88a-f750eaf0ffa8",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "371ae7ea-7a87-4d32-bf9c-67f84bf85278",
+      "from": "dd1d468a-9efd-4bbc-b40b-6cdaa122fd34",
+      "to": "0b7f7348-6889-40d1-9ac9-13e6341abd40",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [],
+  "notes": [],
+  "activitySemantic": {
+    "version": 1,
+    "document": {
+      "format": "ghip-activity-semantic",
+      "version": 1,
+      "processId": "84c7974e-b3c4-49c9-9ff6-615e1ea35629",
+      "interactions": [
+        {
+          "id": "iCollect"
+        },
+        {
+          "id": "iDispatch"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "d42cc21c-46b0-4774-b88a-f750eaf0ffa8",
+          "kind": "action",
+          "occurrence": {
+            "usageId": "22ac54e6-955b-4580-b937-fa05bf39b1d6",
+            "interactionId": "iCollect"
+          }
+        },
+        {
+          "id": "dd1d468a-9efd-4bbc-b40b-6cdaa122fd34",
+          "kind": "action",
+          "occurrence": {
+            "usageId": "5019d734-4ab6-450d-aab8-1f8e6897d354",
+            "interactionId": "iDispatch"
+          }
+        },
+        {
+          "id": "165d1477-435b-49f1-90ca-5f2bd589386c",
+          "kind": "initial"
+        },
+        {
+          "id": "0b7f7348-6889-40d1-9ac9-13e6341abd40",
+          "kind": "connector"
+        }
+      ],
+      "edges": [
+        {
+          "id": "20712e6a-36a4-4011-81ab-a94f7c02d5b3",
+          "kind": "control",
+          "source": {
+            "nodeId": "d42cc21c-46b0-4774-b88a-f750eaf0ffa8"
+          },
+          "target": {
+            "nodeId": "dd1d468a-9efd-4bbc-b40b-6cdaa122fd34"
+          }
+        },
+        {
+          "id": "0f99e61c-9fca-4a26-86b2-fe1ee0c0b0ce",
+          "kind": "control",
+          "source": {
+            "nodeId": "165d1477-435b-49f1-90ca-5f2bd589386c"
+          },
+          "target": {
+            "nodeId": "d42cc21c-46b0-4774-b88a-f750eaf0ffa8"
+          }
+        },
+        {
+          "id": "371ae7ea-7a87-4d32-bf9c-67f84bf85278",
+          "kind": "control",
+          "source": {
+            "nodeId": "dd1d468a-9efd-4bbc-b40b-6cdaa122fd34"
+          },
+          "target": {
+            "nodeId": "0b7f7348-6889-40d1-9ac9-13e6341abd40"
+          }
+        }
+      ],
+      "conditions": [],
+      "paBaseline": {
+        "controlEdges": [
+          {
+            "id": "20712e6a-36a4-4011-81ab-a94f7c02d5b3",
+            "sourceNodeId": "d42cc21c-46b0-4774-b88a-f750eaf0ffa8",
+            "targetNodeId": "dd1d468a-9efd-4bbc-b40b-6cdaa122fd34"
+          },
+          {
+            "id": "0f99e61c-9fca-4a26-86b2-fe1ee0c0b0ce",
+            "sourceNodeId": "165d1477-435b-49f1-90ca-5f2bd589386c",
+            "targetNodeId": "d42cc21c-46b0-4774-b88a-f750eaf0ffa8"
+          },
+          {
+            "id": "371ae7ea-7a87-4d32-bf9c-67f84bf85278",
+            "sourceNodeId": "dd1d468a-9efd-4bbc-b40b-6cdaa122fd34",
+            "targetNodeId": "0b7f7348-6889-40d1-9ac9-13e6341abd40"
+          }
+        ],
+        "usagePins": []
+      }
+    },
+    "source": "iCollect . iDispatch . C",
+    "bindings": [
+      {
+        "sourceOffset": 0,
+        "symbol": "iCollect",
+        "interactionId": "iCollect",
+        "usageId": "22ac54e6-955b-4580-b937-fa05bf39b1d6"
+      },
+      {
+        "sourceOffset": 11,
+        "symbol": "iDispatch",
+        "interactionId": "iDispatch",
+        "usageId": "5019d734-4ab6-450d-aab8-1f8e6897d354"
+      }
+    ],
+    "structuralEdits": false,
+    "stale": false
+  }
+}

@@ -41,6 +41,7 @@ export interface ActivityEditorOptions {
     dataExample: typeof import('./dataExample').dataExample;
     selectionBehavior: typeof import('./semanticSelection').selectionBehavior;
     actions: typeof import('./semanticActions').actions;
+    parameterExample: typeof import('./dataExample').parameterExample;
     editData: typeof import('./semanticData').editData;
     startLocalData: typeof import('./semanticData').startLocalData;
     editBranches: typeof import('./semanticBranches').editBranches;

@@ -129,6 +129,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       }
     }
     if (projection?.path === 'handlers') {
+      projection = withHandlerAnnotations(projection, doc);
       try { opts.semantic.verifyPreview(doc, projection); }
       catch (err) {
         state.doc = previous;
@@ -138,6 +139,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       }
     }
     const wasSynced = projection?.path === 'semantic' && !projection.stale;
+    if (wasSynced && !change?.fresh) {
+      const notes = (doc.notes || []).map(({ id, text, attachTo }) => ({ id, text, ...(attachTo && { attachTo }) }));
+      if (JSON.stringify(notes) !== JSON.stringify(projection.notes || [])) projection = { ...projection, notes };
+    }
     if (doc.hierarchies && doc.hierarchies.length) {
       // Edits must keep every subactivity valid (single entry, no split fork/join, ...).
       const validation = HL.validateDocument(doc);
@@ -178,12 +183,20 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     afterChange();
     if (wasSynced && projection.stale) renderProps();
   }
+  function withHandlerAnnotations(projection, doc) {
+    const byId = new Map(doc.edges.map(e => [e.id, e]));
+    const edges = projection.graph.edges.map(e => {
+      const current = byId.get(e.id);
+      return { ...e, weight: current?.weight, probability: current?.probability };
+    });
+    return { ...projection, graph: { ...projection.graph, edges } };
+  }
   function activityBehavior(doc) {
     return JSON.stringify([
       doc.nodes.map(({ x, y, width, height, ...node }) => node),
       doc.edges.map(({ waypoints, manual, sourcePort, targetPort, ...edge }) => edge),
       (doc.regions || []).map(({ padding, ...region }) => region),
-      (doc.notes || []).map(({ x, y, width, height, ...note }) => note),
+      ...(state.projection?.path === 'semantic' ? [] : [(doc.notes || []).map(({ x, y, width, height, ...note }) => note)]),
       doc.lanes.map(({ id, name, implicit }) => [id, name, implicit]).sort(),
       doc.meta?.source?.context ?? doc.meta?.context,
       HL.semanticSignature(doc),
@@ -1427,6 +1440,30 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       opt('', '分開顯示', current) + opt(fork.id, '合併為單一橫條 · ' + fork.id, current) + '</select></div>';
   }
 
+  function parameterDirections(current) {
+    return ['in','out','inout','return'].map(dir => opt(dir, dir, current)).join('');
+  }
+
+  function parameterCreator() {
+    return `<details><summary>新增活動參數節點</summary>
+      <div class="row"><label>名稱</label><input data-new-param="name"></div>
+      <div class="row"><label>型別 ID</label><input data-new-param="typeId"></div>
+      <div class="row"><label>方向</label><select data-new-param="direction">${parameterDirections('in')}</select></div>
+      <button data-cmd="add-parameter">新增宣告並綁定</button></details>`;
+  }
+
+  function addParameter() {
+    const read = key => propsBox.querySelector('[data-new-param="' + key + '"]').value.trim();
+    const p = { id: crypto.randomUUID(), name: read('name'), typeId: read('typeId'), direction: read('direction') };
+    if (!p.name || !p.typeId) return toast('請填寫參數名稱與型別 ID。');
+    const draft = structuredClone(state.doc);
+    draft.meta.activity ??= { version: 1, id: crypto.randomUUID(), name: state.name || 'Activity', parameters: [] };
+    draft.meta.activity.parameters.push(p);
+    const node = M.addNode(draft, { type:'object', parameterId:p.id, label:p.name, objectType:p.typeId,
+      x:0, y:0, lane:draft.lanes[0].id });
+    if (commit(snapshot(), {doc:draft}) !== false) { select('node',node.id); fit(); }
+  }
+
   function renderProps() {
     fieldBefore = null;
     const box = $('#props');
@@ -1443,7 +1480,14 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const isObj = OBJECT_KINDS.includes(n.type), isBar = n.type === 'fork' || n.type === 'join';
       const actionLike = !['initial', 'activityFinal', 'flowFinal', 'decision', 'merge', 'fork', 'join', 'connector'].includes(n.type);
       const regionOf = (doc.regions || []).find(r => r.members.includes(n.id));
-      if (n.boundary) h = `<h2>${n.boundary.dir === 'in' ? 'Input' : 'Output'} Expansion Node</h2>
+      if (dataMode() && n.parameterId) h = `<h2>Activity Parameter Node</h2>
+        <div class="row"><label>參數</label><select data-field="parameterId">${doc.meta.activity.parameters.map(p =>
+          opt(p.id, p.name + ' · ' + p.direction + ' · ' + p.typeId + ' (' + p.id + ')', n.parameterId)).join('')}</select></div>
+        <div class="row"><label>宣告名稱</label><input data-field="parameterName" value="${esc(n.label)}"></div>
+        <div class="row"><label>型別 ID</label><input data-field="parameterType" value="${esc(n.objectType)}"></div>
+        <div class="row"><label>方向</label><select data-field="parameterDirection">${parameterDirections(doc.meta.activity.parameters.find(p => p.id === n.parameterId).direction)}</select></div>
+        <p class="muted small">Parameter ID · ${esc(n.parameterId)}</p>`;
+      else if (n.boundary) h = `<h2>${n.boundary.dir === 'in' ? 'Input' : 'Output'} Expansion Node</h2>
         <div class="row"><label>集合</label><input data-field="collection" value="${esc(n.boundary.collection)}"></div>
         <div class="row"><label>元素型別</label><input data-field="elementType" value="${esc(n.boundary.elementType)}"></div>
         <p>Region · ${esc(n.boundary.regionId)}</p>${expansionFields(doc, n)}`;
@@ -1507,6 +1551,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         ${semanticProperty(s, 'label') ? `<p class="muted small" data-shared-guard ${hasSharedGuard(e) ? '' : 'hidden'}>此欄只修改這條控制流。其他連線會保留原本的共用條件。</p>` : ''}
         ${e.kind === 'object' ? rateFields(e) : ''}
         <div class="row"><label>限制</label><input type="text" data-field="constraint" value="${esc(e.constraint || '')}" placeholder="例如 {min = 1, max = 3}"></div>
+        <div class="row"><label>權重</label><input type="text" data-field="weight" value="${esc(e.weight || '')}" placeholder="例如 3 或 batchSize + 1"></div>
+        <div class="row"><label>機率</label><input type="text" inputmode="decimal" data-field="probability" value="${esc(e.probability ?? '')}" placeholder="0 到 1，例如 0.75"></div>
         <div class="row"><label>名稱</label><input type="text" data-field="name" value="${esc(e.name || '')}" placeholder="例外型別 / 中斷名稱"></div>
         ${synced() && e.kind === 'control' ? '' : pinSel(a, 'sourcePin', 'out') + pinSel(b, 'targetPin', 'in')}
         <div class="row"><label>路徑</label><span>${e.manual ? '手動調整' : '自動'}，${(e.waypoints || []).length} 個控制點</span></div>
@@ -1564,6 +1610,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (s && !HU.active() && (!state.projection || synced() || dataMode() || partitionMode() || state.projection.path === 'legacy')) {
       h += opts.semantic?.selectionBehavior?.fields(doc,s,esc) || '';
     }
+    if (dataMode() && !HU.active() && (!s || (s.kind === 'node' && M.nodeById(doc,s.id)?.parameterId)))
+      h += parameterCreator();
     box.innerHTML = h;
     if (partitionMode() && s?.kind === 'lane' && state.projection.graph.plan.parts.some(p => p.id === s.id && p.objectId)) {
       box.querySelector('[data-field=name]').disabled = true;
@@ -1618,13 +1666,13 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const s = state.sel;
     if (!f || !s) return;
     if (partitionMode() || dataMode() || state.projection?.path === 'branches') return;
-    if (synced() && s.kind === 'edge' && ['name', 'constraint'].includes(f)) return;
+    if (synced() && s.kind === 'edge' && ['name', 'constraint', 'weight'].includes(f)) return;
     if (semanticProperty(s, f, e.target.value, e.target.dataset.pinId)) return;
     // live preview for text
     if (s.kind === 'node' && (f === 'label' || f === 'objectType' || f === 'state')) { M.updateNode(state.doc, s.id, { [f]: e.target.value }); afterChange(); }
     if (s.kind === 'edge' && (f === 'label' || f === 'constraint' || f === 'name')) { const ed = state.doc.edges.find(x => x.id === s.id); ed[f] = e.target.value || undefined; requestRender(); }
     if (s.kind === 'lane' && f === 'name') { M.laneById(state.doc, s.id).name = e.target.value; requestRender(); }
-    if (s.kind === 'note' && f === 'text') { M.updateNote(state.doc, s.id, { text: e.target.value }); afterChange(); }
+    if (!synced() && s.kind === 'note' && f === 'text') { M.updateNote(state.doc, s.id, { text: e.target.value }); afterChange(); }
     if (s.kind === 'region' && f === 'label') { M.updateRegion(state.doc, s.id, { label: e.target.value }); afterChange(); }
   });
   propsBox.addEventListener('change', e => {
@@ -1649,6 +1697,33 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       renderProps();
       return;
     }
+    if (s.kind === 'edge' && f === 'probability') {
+      const raw = val.trim();
+      if (raw && (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(raw) || Number(raw) > 1)) {
+        e.target.value = doc.edges.find(edge => edge.id === s.id).probability ?? '';
+        toast('機率必須是 0 到 1 的數值，例如 0.75。', 5000);
+        return;
+      }
+      const value = raw ? Number(raw) : undefined;
+      e.target.value = value ?? '';
+      const assign = draft => {
+        const edge = draft.edges.find(edge => edge.id === s.id);
+        if (value === undefined) delete edge.probability;
+        else edge.probability = value;
+      };
+      if (synced()) {
+        structural(draft => {
+          assign(draft);
+          return [{ type: 'edge-probability', edgeId: s.id, value }];
+        });
+      } else {
+        assign(doc);
+        commit(before);
+      }
+      renderProps();
+      return;
+    }
+    if (s.kind === 'edge' && f === 'weight') e.target.value = val = val.trim();
     if (state.projection?.path === 'branches' && s.kind === 'edge') {
       const selectedEdge = doc.edges.find(edge => edge.id === s.id);
       if (f === 'loopSpec') {
@@ -1688,11 +1763,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if ((f === 'type' && s.kind === 'node' && !OBJECT_KINDS.includes(val) && M.nodeById(doc,s.id)?.selectionBehavior) ||
           (f === 'kind' && s.kind === 'edge' && val !== 'object' && doc.edges.find(edge => edge.id === s.id)?.selectionBehavior))
         throw Error('請先解除 Selection Behavior 綁定。');
-      if (synced() && s.kind === 'edge' && ['from', 'to', 'sourcePin', 'targetPin', 'name', 'constraint'].includes(f)) {
+      if (synced() && s.kind === 'edge' && ['from', 'to', 'sourcePin', 'targetPin', 'name', 'constraint', 'weight'].includes(f)) {
         structural(draft => {
           const edge = draft.edges.find(item => item.id === s.id);
           if (val) edge[f] = val; else delete edge[f];
-          if (f === 'name' || f === 'constraint') {
+          if (f === 'name' || f === 'constraint' || f === 'weight') {
             return [{ type: 'edge-text', edgeId: s.id, field: f, value: val }];
           }
           if (edge.kind === 'object' && (f === 'from' || f === 'to')) {
@@ -1751,7 +1826,20 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (s.kind === 'node') {
         const n = M.nodeById(doc, s.id);
         const specialPins = hasBoundPins(n.type);
-        if ((dataMode() || specialPins) && ['pin-name', 'pin-type'].includes(f)) {
+        if (dataMode() && n.parameterId && ['parameterId', 'parameterName', 'parameterType', 'parameterDirection'].includes(f)) {
+          const p = doc.meta.activity.parameters.find(p => p.id === (f === 'parameterId' ? val : n.parameterId));
+          if (!p) throw Error('Unknown activity parameter');
+          if (f === 'parameterName') p.name = val.trim();
+          if (f === 'parameterDirection') p.direction = val;
+          if (f === 'parameterType') p.typeId = val.trim();
+          for (const node of doc.nodes) if (node === n || node.parameterId === p.id)
+            M.updateNodeOnly(doc, node.id, { parameterId: p.id, label: p.name, objectType: p.typeId });
+        } else if (dataMode() && OBJECT_KINDS.includes(n.type) && ['label', 'objectType', 'state'].includes(f)) {
+          // The data graph owns these fields. Sharing the edit would rewrite
+          // the PA import context and invalidate the original source binding.
+          if (!val && f !== 'label') delete n[f];
+          M.updateNodeOnly(doc, s.id, !val && f !== 'label' ? { type: n.type } : { [f]: val });
+        } else if ((dataMode() || specialPins) && ['pin-name', 'pin-type'].includes(f)) {
           const pins = structuredClone(n.pins);
           const pin = pins.find(p => p.id === e.target.dataset.pinId);
           pin[f === 'pin-name' ? 'name' : 'type'] = val.trim();
@@ -1814,6 +1902,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     fieldBefore = snapshot();
     if (f.startsWith('pin-') && hasBoundPins(M.nodeById(doc,s.id)?.type)) renderProps();
     else if (dataMode() && f.startsWith('pin-')) refreshSemanticFields();
+    if (f.startsWith('parameter')) renderProps();
     if (['type', 'lane', 'region', 'pins', 'kind', 'orientation', 'from', 'to'].includes(f)) renderProps();
   });
   propsBox.addEventListener('click', e => {
@@ -1853,6 +1942,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       } catch (err) { toast(err.message, 5000); }
       return;
     }
+    if (cmd === 'add-parameter' && dataMode() && !HU.active()) return addParameter();
     if (state.projection?.path === 'handlers' && !HU.active()) {
       if (cmd === 'toggle-scope') {
         const id = e.target.dataset.regionId;
@@ -1889,8 +1979,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
               target.pins.find(pin => pin.id === edge.targetPin).type = next.name;
             }
           }
-          opts.semantic.verifyPreview(doc, projection);
-          commit(snapshot(), { doc, projection, fresh: true });
+          const updated = withHandlerAnnotations(projection, doc);
+          opts.semantic.verifyPreview(doc, updated);
+          commit(snapshot(), { doc, projection: updated, fresh: true });
           renderProps();
         } catch (error) { toast(error.message, 5000); }
         return;
@@ -2267,7 +2358,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     pa: '([interrupt[iCancel: iRecover . C]]: ([accept[iEvent: iHandle . C]]: ([catch["PaymentError": iRefund . C]]: iCheck . iPay . C)))',
     context: { interactions: {}, options: { regionConditions: { iCancel: 'orderExpired' } } },
   };
-  const paExample = value => value === 'partitions' ? opts.semantic.partitionExample : value === 'objects' ? opts.semantic.objectExample : value === 'data' ? opts.semantic.dataExample : value === 'branches' ? branchingExample : value === 'nested' ? nestedExample : UML.examples()[+value];
+  const paExample = value => value === 'parameters' ? opts.semantic.parameterExample : value === 'partitions' ? opts.semantic.partitionExample : value === 'objects' ? opts.semantic.objectExample : value === 'data' ? opts.semantic.dataExample : value === 'branches' ? branchingExample : value === 'nested' ? nestedExample : UML.examples()[+value];
   const PA_EXAMPLES = UML.examples().filter(ex => !/^Invalid/.test(ex.category));
   const paDialog = $('#pa-dialog');
   function fillPA(ex) {
@@ -2284,6 +2375,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         h += `<option value="${i}">${esc(ex.name)}</option>`;
       });
       sel.innerHTML = h + '</optgroup><option value="nested">B · 巢狀區域與例外處理</option><option value="branches">C · 分支與匯合</option><option value="data">D · 資料與擴展（本機 AD 綁定）</option><option value="partitions">E · 多維分區與配置</option><option value="objects">E · 結構物件泳道</option>';
+      sel.add(new Option('6.8 · 活動參數節點（宣告 v1）', 'parameters'));
     }
     if (index != null) { sel.value = String(index); fillPA(UML.examples()[index]); }
     else if (!$('#pa-source').value) { sel.value = '0'; fillPA(UML.examples()[0]); }

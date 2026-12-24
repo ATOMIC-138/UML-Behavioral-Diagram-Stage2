@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 
-module.exports = async function scenarioB({ tool, evaluate, scope, click, state, waitFor, exportData,
+module.exports = async function scenarioB({ tool, evaluate, scope, click, state, waitFor, exportData, selectEdge, setField, prop,
   download, svg, undo, redo, newSession, upload }) {
   await tool('process-algebra');
   await evaluate(() => {
@@ -21,12 +21,15 @@ module.exports = async function scenarioB({ tool, evaluate, scope, click, state,
   assert.equal(caught.from, inner.id);
   assert.equal(wide.from, wide.interruptRegionId);
   assert.match(await svg('nested-initial'), /PaymentError/);
+  await selectEdge(ordinary.id);
+  await setField(prop('weight'), '2');
   await evaluate((wide, caught) => {
     document.querySelector('[data-handler-id="' + wide + '"]').value = 'paymentTimeout';
     document.querySelector('[data-handler-id="' + caught + '"]').value = 'CardError';
   }, wide.id, caught.id);
   await click(scope + '[data-cmd=apply-handlers]');
   const edited = await exportData('nested-edited');
+  assert.equal(edited.edges.find(e => e.id === ordinary.id).weight, '2');
   assert.equal(edited.edges.find(e => e.id === wide.id).handler.conditionId, 'paymentTimeout');
   assert.equal(edited.nodes.find(n => n.id === caught.to).pins.find(p => p.id === caught.targetPin).type, 'CardError');
   await undo();
@@ -42,6 +45,7 @@ module.exports = async function scenarioB({ tool, evaluate, scope, click, state,
     const markup = await svg(name);
     assert.equal(markup.includes('iCheck'), !folded);
     assert.match(markup, /CardError/);
+    assert.ok(markup.includes('{weight = 2}'));
     for (const edge of [ordinary, caught, wide]) {
       const tag = markup.match(new RegExp('<path [^>]*data-edge="' + edge.id + '"[^>]*>'))[0];
       assert.ok(tag.includes('data-kind="' + edge.kind + '"'));

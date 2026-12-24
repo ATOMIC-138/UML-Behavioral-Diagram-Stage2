@@ -21,7 +21,8 @@ export type ActivityEdit =
   | { type: 'replace-pins'; nodeId: string; pins: ActivityPin[] }
   | { type: 'object-selection'; edgeId:string; binding?:SelectionBehavior }
   | { type: 'object-rate'; edgeId: string; properties: RateProperties }
-  | { type: 'edge-text'; edgeId: string; field: 'name' | 'constraint'; value: string }
+  | { type: 'edge-text'; edgeId: string; field: 'name' | 'constraint' | 'weight'; value: string }
+  | { type: 'edge-probability'; edgeId: string; value?: number }
   | { type: 'delete-occurrence'; usageId: string }
   | { type: 'create-condition'; condition: ActivityCondition }
   | { type: 'update-condition'; conditionId: string; expression: string }
@@ -204,6 +205,14 @@ export function applyActivityTransaction(
           if (edge.kind !== 'object') throw Error('Expected object flow');
           const { rateKind, rate, units, ...rest } = edge;
           edges[index] = { ...rest, ...flowProperties({ ...edit.properties }) };
+          return;
+        }
+        case 'edge-probability': {
+          const index = position(edges, edit.edgeId, '$.edges');
+          const edge = { ...edges[index] };
+          if (edit.value === undefined) delete edge.probability;
+          else edge.probability = edit.value;
+          edges[index] = edge;
           return;
         }
         case 'edge-text': {

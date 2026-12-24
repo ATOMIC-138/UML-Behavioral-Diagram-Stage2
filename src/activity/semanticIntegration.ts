@@ -1,4 +1,5 @@
 import { flowProperties } from './semanticFlowRates';
+import { declaredBindings } from './activityDeclaration';
 import { freshPartitions, verifyPartitions, type PartitionProjection } from './semanticPartitions';
 import { expandBody, bindData, dataGraph, freshData, type DataProjection } from './semanticData';
 import { branchGraph, supportsBranches, freshBranches, type BranchProjection } from './semanticBranches';
@@ -7,7 +8,7 @@ import { readDefinition } from '../shared/interaction/adapters';
 import { formatProcessDiagnostic, type ProcessCheck } from '../conversion/processCompatibility';
 import { checkProcessDocument, diagramCheckOptions } from '../conversion/processDocument';
 import type { ProcessNode } from '../conversion/processLanguage';
-import { contextIdentity, ActivitySemanticError, validateActivitySemantics, type ActivityPin, type ActivitySemanticDocument } from './semanticDocument';
+import { contextIdentity, isProbability, ActivitySemanticError, validateActivitySemantics, type ActivityPin, type ActivitySemanticDocument } from './semanticDocument';
 import { applyActivityTransaction, type ActivityEdit } from './semanticEditing';
 import { materializeActivitySemantics, reconcileActivitySemantics, type ProvisionalActivityUsage } from './semanticImport';
 import { projectActivitySemantics, type ActivityPadInput } from './semanticProjection';
@@ -42,6 +43,10 @@ export interface ActivityProjectionEngine {
 // Keep layout, routing and collapse state out of the behavioral comparison.
 export function handlerGraph(input: ActivityEditorInput) {
   const regions = input.regions;
+  if (input.edges.some(e => e.probability !== undefined && !isProbability(e.probability)))
+    throw Error('Invalid handler edge probability.');
+  if (input.edges.some(e => e.weight !== undefined && (typeof e.weight !== 'string' || !e.weight.trim())))
+    throw Error('Invalid handler edge weight.');
   if (Array.isArray(input.notes) && input.notes.length) throw Error('Handler views do not support notes.');
   if (!Array.isArray(regions)) throw Error('Missing handler regions.');
   const pins = (value: unknown) => Array.isArray(value)
@@ -51,8 +56,8 @@ export function handlerGraph(input: ActivityEditorInput) {
       ({ id, type, interaction, label, pins: pins(ports) })),
     regions: regions.map(({ id, kind, label, members, pins: ports }) =>
       ({ id, kind, label, members, pins: pins(ports) })),
-    edges: input.edges.map(({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, interruptRegionId }) =>
-      ({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, interruptRegionId })),
+    edges: input.edges.map(({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, weight, probability, interruptRegionId }) =>
+      ({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, weight, probability, interruptRegionId })),
   };
 }
 
@@ -72,6 +77,7 @@ export type ActivityProjection =
   | { path: 'legacy'; reason: string }
   | {
     path: 'semantic';
+    notes?: { id: string; text: string; attachTo?: string }[];
     document: ActivitySemanticDocument;
     bindings: readonly ProvisionalActivityUsage[];
     source: string;
@@ -139,6 +145,9 @@ function inspectContext(value: unknown) {
   const opts = context.options;
   if (isRecord(opts) && opts.partitionBindings && Object.keys(opts).length === 1) {
     legacyReason = 'Activity partition bindings';
+  } else if (isRecord(opts) && Object.hasOwn(opts,'activityDeclaration') &&
+      Object.keys(opts).every(k => k === 'activityDeclaration' || k === 'dataBindings')) {
+    legacyReason = 'Declared Activity parameters';
   } else if (isRecord(opts) && opts.dataBindings && Object.keys(opts).length === 1) {
     legacyReason = 'Local Activity data bindings';
   } else if (isRecord(opts) && isRecord(opts.regionConditions) && Object.keys(opts.regionConditions).length &&
@@ -285,6 +294,11 @@ export function generateActivityProjection(
     const input = named && options.sharedNamedPreview
       ? options.sharedNamedPreview()
       : engine.fromProcessAlgebra(nativeSource, context, expansion ? 'smart' : layout);
+    if (named && input.activityData && Array.isArray(input.notes) && input.notes.length) {
+      const projection: DataProjection = previous?.path === 'data' && previous.source === source &&
+        previous.contextKey === contextKey ? previous : { path: 'data', source, contextKey, graph: dataGraph(input) };
+      return { input: freshData(projection, layout), projection };
+    }
     const ambiguous = input.importDiagnostics?.find(item => item.code === 'AMBIGUOUS_INTERACTION_OCCURRENCE');
     if (ambiguous) activityError('UNRESOLVED_IDENTITY', ambiguous.path, ambiguous.message);
     const dataActions = input.nodes.some(n => isDataAction(n.type));
@@ -294,6 +308,9 @@ export function generateActivityProjection(
     if (isRecord(context.options) && context.options.regionConditions) {
       if (named || !input.edges.some(e => isRecord(e.handler) && e.handler.kind === 'region')) {
         throw Error('Expected a region condition on a native interrupt handler.');
+      }
+      if (previous?.path === 'handlers' && previous.source === source && previous.contextKey === contextKey) {
+        applyHandlerAnnotations(input.edges, previous.graph.edges);
       }
       const projection: HandlerProjection = {
         path: 'handlers', source, contextKey, graph: structuredClone(handlerGraph(input)), collapsed: [],
@@ -307,7 +324,9 @@ export function generateActivityProjection(
         {path:'partitions',source,contextKey,graph:input.partitionSeed as PartitionProjection['graph']};
       return {input:freshPartitions(projection,layout),projection};
     }
-    const overlay = isRecord(context.options) && context.options.dataBindings;
+    const dataOptions = isRecord(context.options) ? context.options : {};
+    const overlay = Object.hasOwn(dataOptions,'activityDeclaration')
+      ? declaredBindings(dataOptions.activityDeclaration, dataOptions.dataBindings) : dataOptions.dataBindings;
     if (expansion) {
       const ref = body?.kind === 'ref' && body.reference?.text;
       if (ref) {
@@ -319,7 +338,12 @@ export function generateActivityProjection(
       }
       expandBody(input, expansion);
     }
-    const basicData = input.nodes.some(n => n.type === 'centralBuffer') &&
+    // Unpinned shorthand between an object and a control node still needs native layout.
+    const endpoints = new Set(input.nodes.filter(n =>
+      ['action', 'object', 'dataStore'].includes(String(n.type))).map(n => n.id));
+    const plainObjects = input.nodes.some(n => n.type === 'object' || n.type === 'dataStore') &&
+      input.edges.every(e => e.kind !== 'object' || (endpoints.has(String(e.from)) && endpoints.has(String(e.to))));
+    const basicData = (plainObjects || input.nodes.some(n => n.type === 'centralBuffer')) &&
       !input.nodes.some(n => ['decision','merge','join','fork'].includes(String(n.type))) &&
       !(Array.isArray(input.lanes) && input.lanes.some(lane => !lane.implicit));
     if (!named && (expansion || overlay || basicData || dataActions) &&
@@ -347,7 +371,9 @@ export function generateActivityProjection(
     ? previous : undefined;
   // The unchanged PA describes the import baseline, not subsequent graph edits.
   if (reuse?.structuralEdits) {
-    return { input: drawSemanticActivity(reuse.document, source, context, layout, engine), projection: reuse };
+    const input = drawSemanticActivity(reuse.document, source, context, layout, engine);
+    if (reuse.notes) input.notes = structuredClone(reuse.notes);
+    return { input, projection: reuse };
   }
   const bindings = reuse?.bindings ?? uses.map(use => ({
     sourceOffset: use.operator.span.start.offset,
@@ -405,6 +431,18 @@ export function generateActivityProjection(
     input: drawSemanticActivity(document, source, context, layout, engine),
     projection: { path: 'semantic', document, bindings, source, contextKey },
   };
+}
+
+// Copy only editable annotations. Keep every PA-derived handler binding intact.
+export function applyHandlerAnnotations(edges: ActivityEditorInput['edges'], saved: ActivityEditorInput['edges']) {
+  const byId = new Map(saved.map(e => [e.id, e]));
+  for (const edge of edges) {
+    const prior = byId.get(edge.id);
+    for (const key of ['weight', 'probability']) {
+      if (prior?.[key] !== undefined) edge[key] = prior[key];
+      else delete edge[key];
+    }
+  }
 }
 
 /** The preview handoff is separate from normal file/project import. */
@@ -490,7 +528,7 @@ export function verifyActivityPreview(input: ActivityEditorInput, projection: Ac
       if (!drawing || drawing.from !== edge.source.nodeId || drawing.to !== edge.target.nodeId ||
         drawing.kind !== (interruptRegionId ? 'interrupt' : edge.kind) ||
         drawing.interruptRegionId !== interruptRegionId) return true;
-      if ((edge.name !== undefined && drawing.name !== edge.name) ||
+      if (drawing.probability !== edge.probability || drawing.weight !== edge.weight || (edge.name !== undefined && drawing.name !== edge.name) ||
         (edge.constraint !== undefined && drawing.constraint !== edge.constraint)) return true;
       if (edge.kind === 'object') return contextIdentity(drawing.selectionBehavior ?? null) !== contextIdentity(edge.selectionBehavior ?? null) ||
         JSON.stringify(flowProperties(drawing)) !== JSON.stringify(flowProperties({ ...edge })) ||

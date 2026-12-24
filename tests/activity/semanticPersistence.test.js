@@ -32,6 +32,30 @@ function start() {
 }
 
 describe('Phase 2C semantic persistence', () => {
+  it.each(['smart', 'structured'])('keeps attached and free notes without layout in %s', layout => {
+    const saved = start();
+    const projection = restoreActivity(saved);
+    const second = projection.document.nodes.filter(n => n.kind === 'action')[1];
+    const notes = [{ id: 'a', text: 'Second', attachTo: second.id }, { id: 'b', text: 'Free' }];
+    const snapshot = saveActivity({ ...saved, notes: notes.map(n => ({ ...n, x: 999 })) }, { ...projection, notes });
+    const restored = readActivityPayload(copy(snapshot.activitySemantic), snapshot.meta.source);
+    const rebuilt = prepare(freshActivity(restored, layout, uml));
+    expect(rebuilt.notes).toMatchObject(notes);
+    expect(rebuilt.notes[0].x).not.toBe(999);
+    expect(saveActivity(model.serialize(rebuilt), restored).activitySemantic.notes).toEqual(notes);
+    snapshot.notes[0].attachTo = saved.nodes[0].id;
+    expect(() => restoreActivity(snapshot)).toThrow(/attachment/);
+  });
+
+  it.each(['unknown owner', 'duplicate ID', 'invalid text'])('rejects a note with %s', problem => {
+    const saved = start();
+    const note = { id: 'a', text: 'Free' };
+    if (problem === 'unknown owner') note.attachTo = 'missing';
+    if (problem === 'invalid text') note.text = 42;
+    saved.notes = saved.activitySemantic.notes = problem === 'duplicate ID' ? [note, note] : [note];
+    expect(() => restoreActivity(saved)).toThrow(/note/);
+  });
+
   it.each(['smart', 'structured'])('rebuilds a semantic-only copy in %s, preserving the second usage', layout => {
     const saved = start();
     const original = structuredClone(saved);

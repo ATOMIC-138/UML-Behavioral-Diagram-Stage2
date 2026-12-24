@@ -1,8 +1,9 @@
 import { validateSelectionOwners } from './semanticSelection';
 import { validFlow } from './semanticFlowRates';
 import { actionKeys, isDataAction, validateAction } from './semanticActions';
+import {parameterIndex, type StoredActivity as Activity} from './activityDeclaration';
 import type { ProcessNode } from '../conversion/processLanguage';
-import { contextIdentity } from './semanticDocument';
+import { contextIdentity, isProbability } from './semanticDocument';
 import type { ActivityEditorInput, ActivityLayoutMode } from './semanticIntegration';
 
 type Row = Record<string, unknown> & {id: string};
@@ -30,10 +31,17 @@ function fields<T extends Row>(row: T, keys: string): T {
 export function dataGraph(input: ActivityEditorInput) {
   validateSelectionOwners(input);
   const nodes = input.nodes.map(n => fields<Node>({lane: 'main', ...n},
-    'type interaction usageId ref label lane pins boundary objectType state keyword joinSpec orientation continuation selectionBehavior ' + actionKeys(n.type)));
+    'type interaction usageId ref label lane pins boundary parameterId objectType state keyword joinSpec orientation continuation selectionBehavior ' + actionKeys(n.type)));
+  const activity = input.meta?.activity as Activity | undefined;
+  const parameters = activity === undefined ? undefined : parameterIndex(activity);
+  for (const n of input.nodes) {
+    if (n.parameterId !== undefined) check(valid(n.parameterId), 'Invalid activity parameter ID');
+  }
   const edges = input.edges.map(e => {
+    check(e.weight === undefined || valid(e.weight), 'Invalid edge weight expression');
+    check(e.probability === undefined || isProbability(e.probability), 'Invalid edge probability');
     check(validFlow(e) && (e.rateKind === undefined || e.kind === 'object'), 'Invalid object flow rate');
-    return fields<Row>({kind: 'control', ...e}, 'from to kind sourcePin targetPin label name constraint conditionId rateKind rate units selectionBehavior');
+    return fields<Row>({kind: 'control', ...e}, 'from to kind sourcePin targetPin label name constraint weight probability conditionId rateKind rate units selectionBehavior');
   });
   const regions = ((input.regions ?? []) as Region[]).map(r => fields(r, 'kind label members mode'));
   const lanes = ((input.lanes ?? []) as Row[]).map((l, order) => ({...fields({...l, order}, 'implicit order'), name: l.name ?? ''}));
@@ -44,8 +52,19 @@ export function dataGraph(input: ActivityEditorInput) {
     ids.add(row.id);
   }
   const byId = new Map(nodes.map(n => [n.id, n]));
+  for (const note of notes) {
+    check(valid(note.id) && !ids.has(note.id) && typeof note.text === 'string' &&
+      (note.attachTo === undefined || (valid(note.attachTo) &&
+        (byId.has(note.attachTo) || regions.some(r => r.id === note.attachTo)))), 'Invalid note or attachment');
+    ids.add(note.id);
+  }
   for (const n of nodes) {
     check(valid(n.type), 'Missing node type');
+    if (n.parameterId != null) {
+      const p = parameters?.get(String(n.parameterId));
+      check(p && p.id === n.parameterId && n.type === 'object' && !n.boundary &&
+        n.label === p.name && n.objectType === p.typeId, 'Invalid activity parameter binding');
+    }
     check(!n.pins?.length || isDataAction(n.type) || ['action','call','send','accept','raise','acceptTime'].includes(n.type),
       'Only action nodes can own data pins');
     for (const pin of n.pins ?? []) check(validFlow(pin) && ['in','out'].includes(pin.dir), 'Invalid pin direction or flow properties');
@@ -73,10 +92,19 @@ export function dataGraph(input: ActivityEditorInput) {
     const a = byId.get(e.from), b = byId.get(e.to);
     check(a && b && a !== b, 'Invalid flow endpoints');
     if (e.kind !== 'object') {
+      check(!a.parameterId && !b.parameterId, 'Activity parameters require object flows');
       check(e.kind === 'control' && !a.boundary && !b.boundary && !e.sourcePin && !e.targetPin, 'Invalid control flow');
       continue;
     }
     const endpoint = (n: Node, peer: Node, pin: unknown, dir: string) => {
+      if (n.parameterId) {
+        const p = parameters!.get(String(n.parameterId))!;
+        check(p.direction === 'inout' || (p.direction === 'in') === (dir === 'out'),
+          '活動輸入須流向內部，輸出須由內部流入。');
+        const otherPin = peer.pins?.find(x => x.id === (dir === 'out' ? e.targetPin : e.sourcePin));
+        const type = otherPin?.type ?? peer.objectType;
+        check(!type || type === p.typeId, '活動參數與端點型別不符。');
+      }
       if (objects.includes(String(n.type))) check(!pin, 'Object endpoints cannot use a pin');
       // PrettyAD's inline shorthand permits an unpinned action adjacent to an object.
       else if (!pin && n.type === 'action' && objects.includes(String(peer.type)) && !peer.boundary &&
@@ -95,7 +123,7 @@ export function dataGraph(input: ActivityEditorInput) {
         check(a.boundary?.regionId === r.id || b.boundary?.regionId === r.id, 'Use an expansion node');
     }
   }
-  return { nodes, edges, regions, lanes, notes };
+  return { nodes, edges, regions, lanes, notes, ...(activity && { meta: { activity: structuredClone(activity) } }) };
 }
 
 export function editData(previous: DataProjection, input: ActivityEditorInput): DataProjection {
@@ -125,12 +153,12 @@ export function startLocalData(input: ActivityEditorInput): DataProjection {
 export function freshData(p: DataProjection, layout: ActivityLayoutMode): ActivityEditorInput {
   const graph = dataGraph(p.graph);
   check(contextIdentity(graph) === contextIdentity(p.graph), 'Invalid data graph');
-  return { ...graph, meta: { dataLayout: layout, source: { processAlgebra: p.source, context: JSON.parse(p.contextKey) } } };
+  return { ...graph, meta: { ...graph.meta, dataLayout: layout, source: { processAlgebra: p.source, context: JSON.parse(p.contextKey) } } };
 }
 
 // Local AD overlay on accepted native PA. Resolve occurrence and pin IDs once at import.
 export function bindData(input: ActivityEditorInput, overlay: unknown) {
-  const extra = overlay as {nodes: Node[]; edges: Row[]};
+  const extra = overlay as {nodes: Node[]; edges: Row[]; activity?: Activity};
   check(Array.isArray(extra.nodes) && Array.isArray(extra.edges), 'Invalid local Activity overlay');
   const resolve = (key: unknown) => {
     const matches = input.nodes.filter(n => n.interaction === key || n.id === key);
@@ -138,6 +166,15 @@ export function bindData(input: ActivityEditorInput, overlay: unknown) {
     return matches[0] as Node;
   };
   input.nodes.push(...structuredClone(extra.nodes));
+  if (extra.activity !== undefined) {
+    const parameters = parameterIndex(extra.activity);
+    input.meta = { ...input.meta, activity: structuredClone(extra.activity) };
+    for (const node of input.nodes) if (node.parameterId != null) {
+      const parameter = parameters.get(String(node.parameterId));
+      check(parameter, 'Unknown activity parameter');
+      Object.assign(node, { label: parameter.name, objectType: parameter.typeId });
+    }
+  }
   for (const edge of extra.edges) {
     const a = resolve(edge.from), b = resolve(edge.to);
     const pin = (n: Node, dir: string, id: unknown) => {

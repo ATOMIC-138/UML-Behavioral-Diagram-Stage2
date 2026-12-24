@@ -235,9 +235,26 @@
       frame.labelX = index > 0 ? cuts[index-1]+10 : 10;
     }
   }
+  function activityFrame(doc) {
+    const activity = doc.meta?.activity;
+    if (!Array.isArray(activity?.parameters)) return null;
+    const body = doc.nodes.filter(n => !n.parameterId);
+    const ports = doc.nodes.filter(n => n.parameterId);
+    if (!body.length || !ports.length) return null;
+    const gap = 80 + Math.max(...ports.map(n => n.width)) / 2;
+    const x = Math.min(...body.map(n => n.x)) - gap;
+    const y = Math.min(...body.map(n => n.y)) - 64;
+    return { id: 'activity-frame', label: 'act ' + activity.name, x, y, headerH: 30,
+      w: Math.max(...body.map(n => n.x + n.width)) + gap - x,
+      h: Math.max(60 + ports.reduce((sum,n) => sum + n.height + 20, 0),
+        Math.max(...body.map(n => n.y + n.height)) + 42 - y) };
+  }
+
   function toPadModel(doc, pointsOf, opts) {
     opts = opts || {};
     const model = { version: 1, nodes: [], edges: [], regions: [], partitions: [], notes: [] };
+    const frame = activityFrame(doc);
+    if (frame) model.partitions.push(frame);
     const ids = new Set();
     for (const n of doc.nodes) { model.nodes.push(padNode(n)); ids.add(n.id); }
     for (const r of doc.regions || []) {
@@ -274,6 +291,8 @@
       if (e.kind === 'object' && e.rateKind) {
         for (const key of ['rateKind', 'rate', 'units']) if (e[key] !== undefined) pe[key] = e[key];
       }
+      if (e.weight) pe.weight = e.weight;
+      if (e.probability !== undefined) pe.probability = e.probability;
       if (e.name) pe.label = e.name;
       model.edges.push(pe);
     }
@@ -446,6 +465,8 @@
       if (e.kind === 'object' && e.rateKind) {
         for (const key of ['rateKind', 'rate', 'units']) if (e[key] !== undefined) o[key] = e[key];
       }
+      if (e.weight) o.weight = e.weight;
+      if (e.probability !== undefined) o.probability = e.probability;
       if (e.label) o.name = e.label;
       if (e.sourcePin) o.sourcePin = e.sourcePin;
       if (e.targetPin) o.targetPin = e.targetPin;
@@ -525,7 +546,7 @@
   }
 
   return {
-    partitionHeader, padNode, symbolSize, extentBox, layoutMargin, regionBox, shapeById, pinPort, toPadModel, drawingMarkup, exportSVG,
+    activityFrame, partitionHeader, padNode, symbolSize, extentBox, layoutMargin, regionBox, shapeById, pinPort, toPadModel, drawingMarkup, exportSVG,
     isPadModel, fromPadModel, fromProcessAlgebra, noteSize, portFromPoint, cleanPin,
     kinds: () => S.kinds(), examples: () => AD.examples || [], PrettyAD: AD, clone,
   };

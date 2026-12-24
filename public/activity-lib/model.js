@@ -148,6 +148,8 @@
       o.id = id;
       // label = guard (drawn at the source end); name = exception type / interrupt name
       const guard = pick(o, ['guard', 'label']);
+      if (o.probability !== undefined && (!Number.isFinite(o.probability) || o.probability < 0 || o.probability > 1))
+        throw Error('Invalid edge probability on ' + id);
       const name = o.name ?? (o.guard !== undefined && o.label !== undefined && o.label !== o.guard ? o.label : undefined);
       if (guard !== undefined && guard !== '') o.label = String(guard); else delete o.label;
       if (name !== undefined && name !== '') o.name = String(name); else delete o.name;
@@ -445,6 +447,27 @@
   }
 
   function attachBoundaries(doc) {
+    const frame = UML.activityFrame(doc);
+    if (frame) {
+      const sides = [[], []];
+      for (const n of doc.nodes.filter(n => n.parameterId)) {
+        const p = doc.meta.activity.parameters.find(p => p.id === n.parameterId);
+        const input = p?.direction === 'in' || (p?.direction === 'inout' && doc.edges.some(e => e.from === n.id));
+        sides[input ? 0 : 1].push(n);
+      }
+      sides.forEach((nodes, side) => {
+        const gap = (frame.h - frame.headerH - nodes.reduce((h,n) => h + n.height, 0)) / (nodes.length + 1);
+        let y = frame.y + frame.headerH + gap;
+        for (const n of nodes) {
+          const x = frame.x + side * frame.w - n.width / 2;
+          if (x !== n.x || y !== n.y) {
+            Object.assign(n, { x, y });
+            for (const e of doc.edges) if (e.from === n.id || e.to === n.id) resetEdge(doc, e);
+          }
+          y += n.height + gap;
+        }
+      });
+    }
     for (const n of doc.nodes) {
       if (!n.boundary) continue;
       const owner = regionById(doc, n.boundary.regionId);
@@ -684,6 +707,7 @@
 
   /** Puts notes without a position (or all notes, with `all`) next to what they annotate. */
   function placeNotes(doc, all) {
+    const placed = all ? [] : (doc.notes || []).filter(q => Number.isFinite(q.x) && Number.isFinite(q.y));
     for (const q of doc.notes || []) {
       if (!(q.width > 0 && q.height > 0)) Object.assign(q, UML.noteSize(q.text));
       if (!all && Number.isFinite(q.x) && Number.isFinite(q.y)) continue;
@@ -694,6 +718,13 @@
       } else {
         q.x = contentRight(doc) + 30; q.y = HEADER_H + 20;
       }
+      // Multiple comments may share one owner. Leave manually positioned notes alone.
+      for (const other of placed.slice().sort((a, b) => a.y - b.y)) {
+        if (q.x < other.x + other.width + 12 && q.x + q.width + 12 > other.x &&
+            q.y < other.y + other.height + 12 && q.y + q.height + 12 > other.y)
+          q.y = other.y + other.height + 12;
+      }
+      placed.push(q);
     }
   }
 
