@@ -3,7 +3,7 @@ import { flowProperties } from './semanticFlowRates';
 import { declaredBindings } from './activityDeclaration';
 import { normalizeTransformationEdge, readTransformation } from './semanticTransformation';
 import type { SelectionBehavior } from './semanticSelection';
-import { freshPartitions, verifyPartitions, type PartitionProjection } from './semanticPartitions';
+import { editPartitions, freshPartitions, verifyPartitions, type PartitionProjection } from './semanticPartitions';
 import { expandBody, bindData, dataGraph, freshData, type DataProjection } from './semanticData';
 import { branchGraph, supportsBranches, freshBranches, type BranchProjection } from './semanticBranches';
 import { isDataAction } from './semanticActions';
@@ -81,6 +81,7 @@ export type ActivityProjection =
   | { path: 'legacy'; reason: string }
   | {
     path: 'semantic';
+    regionPadding?:Record<string,number>;
     notes?: { id: string; text: string; attachTo?: string }[];
     document: ActivitySemanticDocument;
     bindings: readonly ProvisionalActivityUsage[];
@@ -152,7 +153,7 @@ function inspectContext(value: unknown) {
     else if (data.length) legacyReason ??= `Context contains ${key}.`;
   }
   const opts = context.options;
-  if (isRecord(opts) && opts.partitionBindings && Object.keys(opts).length === 1) {
+  if (isRecord(opts) && opts.partitionBindings && Object.keys(opts).every(k=>k==='partitionBindings' || k==='dataBindings')) {
     legacyReason = 'Activity partition bindings';
   } else if (isRecord(opts) && Object.hasOwn(opts,'activityDeclaration') &&
       Object.keys(opts).every(k => k === 'activityDeclaration' || k === 'dataBindings')) {
@@ -160,7 +161,8 @@ function inspectContext(value: unknown) {
   } else if (isRecord(opts) && opts.dataBindings && Object.keys(opts).length === 1) {
     legacyReason = 'Local Activity data bindings';
   } else if (isRecord(opts) && isRecord(opts.regionConditions) && (opts.handlerEvents === undefined || isRecord(opts.handlerEvents)) &&
-      Object.keys(opts).every(k => k === 'regionConditions' || k === 'handlerEvents' || k === 'exceptionTypes') &&
+      (opts.catchTargets===undefined || isRecord(opts.catchTargets)) &&
+      Object.keys(opts).every(k => k === 'regionConditions' || k === 'handlerEvents' || k === 'catchTargets' || k === 'exceptionTypes') &&
       (opts.exceptionTypes === undefined || isRecord(opts.exceptionTypes))) {
     legacyReason = 'Native region handlers';
   } else if (opts != null && (!isRecord(opts) || Object.keys(opts).length)) {
@@ -341,6 +343,11 @@ export function generateActivityProjection(
       const projection: PartitionProjection = previous?.path === 'partitions' && previous.source === source &&
         previous.contextKey === contextKey ? previous :
         {path:'partitions',source,contextKey,graph:input.partitionSeed as PartitionProjection['graph']};
+      if (isRecord(context.options) && context.options.dataBindings && projection!==previous) {
+        bindData(input,context.options.dataBindings);
+        const mixed=editPartitions(projection,input);
+        return {input:freshPartitions(mixed,layout),projection:mixed};
+      }
       return {input:freshPartitions(projection,layout),projection};
     }
     const dataOptions = isRecord(context.options) ? context.options : {};

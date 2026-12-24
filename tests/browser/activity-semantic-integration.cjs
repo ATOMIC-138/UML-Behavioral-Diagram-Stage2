@@ -118,7 +118,8 @@ async function dragNode(id) {
 async function selectEdge(id) {
   const point = await evaluate(id => {
     const edge = document.querySelector('.activity-workspace .edge-hit[data-id="' + id + '"]');
-    for (const fraction of [0.5, 0.3, 0.7]) {
+    // Multiple pin routes can cover the midpoint. Hit-test the entire real path.
+    for (const fraction of [0.5, 0.3, 0.7, ...Array.from({length:39},(_,i)=>(i+1)/40)]) {
       const p = edge.getPointAtLength(edge.getTotalLength() * fraction).matrixTransform(edge.getScreenCTM());
       if (document.elementFromPoint(p.x, p.y)?.closest('.edge-hit') === edge) return { x: p.x, y: p.y };
     }
@@ -186,8 +187,8 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await waitFor('Activity startup', async () => (await state())?.nodes.length > 0);
   await tab('Activity Diagram');
 
-  if (process.argv.includes('--phase3')) {
-    await require('./activity-phase3.cjs')({command,generate,state,click,scope,selectNode,selectEdge,exportData,evaluate,undo,redo,download,setField,prop});
+  if (process.argv.includes('--phase3') || process.argv.includes('--phase3-extra')) {
+    await require('./activity-phase3.cjs')({command,moveEdgeRoute,generate,state,click,scope,selectNode,selectEdge,exportData,evaluate,undo,redo,download,setField,prop});
     assert.deepEqual(runtimeErrors,[]);
     console.log('PASS Phase 3',artifacts);
     return;

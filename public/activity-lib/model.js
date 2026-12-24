@@ -524,11 +524,11 @@
       }
       for (const edge of doc.edges.filter(e => e.kind === 'control')) {
         const start = nodeById(doc, edge.from), end = nodeById(doc, edge.to);
-        if (start?.type === 'initial' && r.members.includes(edge.to)) {
+        if (start?.type === 'initial' && regionsOf(doc,edge.to).includes(r.id)) {
           start.x = box.x - 64;
           start.y = end.y - 38;
         }
-        if (end && ['connector', 'activityFinal', 'flowFinal'].includes(end.type) && r.members.includes(edge.from)) {
+        if (end && ['connector', 'activityFinal', 'flowFinal'].includes(end.type) && regionsOf(doc,edge.from).includes(r.id)) {
           end.x = box.x - 64;
           end.y = start.y + start.height + 26;
         }
@@ -625,9 +625,9 @@
         n.y = point.y + HEADER_H - n.height / 2;
         for (const [rank, margin] of margins) if (rank <= point.y) n.y += rank === point.y ? margin : 2 * margin;
       }
-      placeExpansionControls(doc);
       placeLoopActions(doc);
       placeConditionalActions(doc);
+      placeExpansionControls(doc);
       attachBoundaries(doc);
       for (const edge of doc.edges) resetEdge(doc, edge);
       placeNotes(doc, true);
@@ -744,11 +744,11 @@
     syncLanes(doc);
     for (const id of clearRegions(doc)) for (const e of doc.edges) if (e.from === id || e.to === id) special.add(e.id);
     for (const e of doc.edges) if (special.has(e.id)) resetEdge(doc, e);
+    placeLoopActions(doc);
+    placeConditionalActions(doc);
     placeExpansionControls(doc);
     if (doc.meta.partitionView) layoutPartitions(doc);
     attachBoundaries(doc);
-    placeLoopActions(doc);
-    placeConditionalActions(doc);
     if (doc.regions.some(r => r.kind === 'expansion' || r.loop || r.conditional)) for (const edge of doc.edges) resetEdge(doc, edge);
     placeNotes(doc, true);
     doc.meta = Object.assign({}, doc.meta, { lastAutoLayout: laid.layout, layoutState: 'auto' });
@@ -1092,7 +1092,7 @@
     const cx = n.x + n.width / 2, cy = n.y + n.height / 2;
     Object.assign(n, props);
     if ('type' in props) n.type = AL.normType(n.type);
-    if (['label', 'type', 'objectType', 'state', 'keyword', 'orientation'].some(k => k in props)) {
+    if (['label', 'type', 'objectType', 'state', 'keyword', 'orientation', 'invocation', 'specialAction'].some(k => k in props)) {
       Object.assign(n, AL.nodeSize(n, true));
       n.x = cx - n.width / 2; n.y = cy - n.height / 2;
     }

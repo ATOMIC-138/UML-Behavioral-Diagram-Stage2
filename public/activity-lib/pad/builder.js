@@ -789,6 +789,24 @@
         whole = this.seq(whole, this.single(this.addNode('connector', 'C', { continuation: true }, null)));
       }
       if (this.regionConditions) {
+        // Only permute complete handler bodies within the same protected scope.
+        const bindings=this.ctx.options.catchTargets;
+        if (bindings) {
+          const catches=this.model.edges.filter(e=>e.handler?.kind==='catch');
+          const targets=new Map(catches.map(e=>[e.target,{source:e.source,pin:e.targetPin}]));
+          const used=new Set();
+          for (const id of Object.keys(bindings)) if (!this.usedTypes.has(id)) fail('Unknown catch edge');
+          for (const e of catches) {
+            const target=Object.hasOwn(bindings,e.id) ? bindings[e.id] : e.target;
+            const match=targets.get(target);
+            if (!match || match.source!==e.source || used.has(target)) fail('Invalid or duplicate catch target');
+            used.add(target);
+            e.target=target;
+            e.targetPin=match.pin;
+            const owner=this.nodeById.get(target) || this.model.regions.find(r=>r.id===target);
+            owner.pins.find(p=>p.id===match.pin).type=e.label;
+          }
+        }
         for (const id of Object.keys(this.ctx.options.handlerEvents || {})) {
           if (!this.usedEvents.has(id)) fail('Unknown accept edge: ' + id);
         }

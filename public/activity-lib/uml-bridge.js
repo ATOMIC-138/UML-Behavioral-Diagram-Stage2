@@ -54,7 +54,7 @@
   // Derive positions only on drawing copies. Keep explicit offsets and the stored pins intact.
   function drawingPins(n) {
     const pins = n.pins.map(cleanPin);
-    if (!['send', 'raise', 'accept', 'region', 'structuralFeature', 'linkAction'].includes(n.type)) return pins;
+    if (!['action', 'call', 'send', 'raise', 'accept', 'region', 'structuralFeature', 'linkAction'].includes(n.type)) return pins;
     for (const side of ['left','right','top','bottom']) {
       const group = pins.filter(p => (p.side || (p.dir === 'in' ? 'left' : 'right')) === side);
       if (group.length < 2) continue;

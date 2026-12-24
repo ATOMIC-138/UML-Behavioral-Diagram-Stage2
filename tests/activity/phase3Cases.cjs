@@ -38,3 +38,22 @@ function nested(parent,child){
   return project;
 }
 module.exports={calls,processRef,collections,nested};
+
+module.exports.partitioned=kind=>{
+  const source='([swimlanes["Desk","Stock"]]: ([inlane["Desk"]]: i1 . C) >> ([inlane["Stock"]]: i2 . C))';
+  const r={id:'group',kind,members:['n1']};
+  const dataBindings={nodes:[],edges:[],structured:[r]};
+  const interactions={i1:{label:'Collect'},i2:{label:'Dispatch'}};
+  if(kind==='interruptible') dataBindings.interruptBindings=[{regionId:'group',exitEdgeId:'e1',triggerUsageId:'n1'}];
+  else {
+    r.mode='parallel';
+    interactions.i1.inputs=['order : Order'];
+    interactions.i1.outputs=['result : Order'];
+    for(const dir of ['in','out']){
+      const id='port-'+dir;
+      dataBindings.nodes.push({id,type:'object',lane:'p1',boundary:{dir,regionId:'group',elementType:'Order',collection:id}});
+      dataBindings.edges.push({id:'flow-'+dir,from:dir==='in'?id:'n1',to:dir==='in'?'n1':id});
+    }
+  }
+  return {source,name:kind,context:{interactions,options:{dataBindings}}};
+};

@@ -93,6 +93,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     }
     if (projection?.path === 'partitions') {
       try {
+        M.attachBoundaries(doc);
         if (!change?.projection) projection = opts.semantic.editPartitions(projection,doc);
         opts.semantic.verifyPreview(doc,projection);
       } catch (err) {
@@ -140,6 +141,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     }
     const wasSynced = projection?.path === 'semantic' && !projection.stale;
     if (wasSynced && !change?.fresh) {
+      const margins=(doc.regions || []).filter(r=>r.padding!=null).map(r=>[r.id,r.padding]);
+      if (margins.length || projection.regionPadding)
+        projection={...projection,regionPadding:margins.length?Object.fromEntries(margins):undefined};
       const notes = (doc.notes || []).map(({ id, text, attachTo }) => ({ id, text, ...(attachTo && { attachTo }) }));
       if (JSON.stringify(notes) !== JSON.stringify(projection.notes || [])) projection = { ...projection, notes };
     }
@@ -1409,7 +1413,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   function callFields(n) {
-    if (!dataMode()) return '';
+    if (!dataMode()) return n.ref ? '<p>Process · '+esc(n.ref)+'</p>' : '';
     if (n.ref) {
       const defs = JSON.parse(state.projection.contextKey).definitions || {};
       const names = Object.keys(defs).filter(id=>defs[id]?.kind==='AD' && defs[id].source);
@@ -1471,7 +1475,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   function clauseFields(doc,r,c) {
     const actions = doc.nodes.filter(n=>['action','call','send','accept','acceptTime'].includes(n.type) &&
-      !doc.regions.some(other=>other!==r && other.kind==='structured' && other.members.includes(n.id))).concat(doc.regions.filter(child=>r.members.includes(child.id)));
+      !doc.regions.some(other=>other!==r && other.members.includes(n.id))).concat(doc.regions.filter(child=>r.members.includes(child.id)));
     const outputs = actions.flatMap(n=>(n.pins || []).filter(p=>p.dir==='out'));
     const options = value=>opt('','—',value || '') + outputs.map(p=>opt(p.id,p.name+' · '+p.id,value)).join('');
     const roles = actions.map(n=>{
@@ -1773,7 +1777,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           '<input data-event-edge="' + esc(edge.id) + '" value="' + esc(event) + '"></label>';
         if (!['region', 'catch'].includes(kind)) return '';
         const title = kind === 'region' ? '區域條件 ID' : '例外型別';
-        return `<label>${title} · ${esc(edge.from)} → ${target}
+        const siblings=doc.edges.filter(e=>e.handler?.kind==='catch' && e.from===edge.from);
+        const picker=kind==='catch' && siblings.length>1 ? '<label>Handler<select data-catch="'+esc(edge.id)+'">'+
+          siblings.map(e=>opt(e.to,shapeName(doc,e.to)+' · '+e.targetPin,edge.to)).join('')+'</select></label>' : '';
+        return picker+`<label>${title} · ${esc(edge.from)} → ${target}
           <input type="text" data-handler-id="${esc(edge.id)}" value="${esc(conditionId ?? edge.name)}"></label>`;
       }).join('');
       h = `<h2>巢狀區域與處理器</h2><div class="btn-row">${controls}</div>${fields}
@@ -1850,6 +1857,13 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (s.kind === 'region' && f === 'label') { M.updateRegion(state.doc, s.id, { label: e.target.value }); afterChange(); }
   });
   propsBox.addEventListener('change', e => {
+    if (e.target.dataset.catch) {
+      const edge=state.doc.edges.find(x=>x.id===e.target.dataset.catch);
+      const other=[...propsBox.querySelectorAll('[data-catch]')].find(x=>x!==e.target && x.value===e.target.value);
+      if(other) other.value=e.target.dataset.previous || edge.to;
+      for(const field of propsBox.querySelectorAll('[data-catch]')) field.dataset.previous=field.value;
+      return;
+    }
     if (['structuralOperation', 'linkOperation'].includes(e.target.dataset.sem)) {
       for (const group of propsBox.querySelectorAll('[data-action-operations]')) {
         group.hidden = !group.dataset.actionOperations.split(' ').includes(e.target.value);
@@ -2218,6 +2232,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         try {
           const { source, contextKey, collapsed } = state.projection;
           const context = JSON.parse(contextKey);
+          for (const field of propsBox.querySelectorAll('[data-catch]')) {
+            (context.options.catchTargets ??= {})[field.dataset.catch]=field.value;
+          }
           for (const field of propsBox.querySelectorAll('[data-event-edge]')) {
             const edge = state.doc.edges.find(e => e.id === field.dataset.eventEdge);
             if (edge.handler.event !== field.value.trim())
@@ -2243,6 +2260,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
             }
             if (edge.kind === 'exception') {
               edge.name = next.name;
+              if (edge.to!==next.to) {
+                edge.to=next.to;
+                edge.targetPin=next.targetPin;
+                M.resetEdge(doc,edge);
+              }
               const target = M.nodeById(doc, edge.to) || M.regionById(doc, edge.to);
               target.pins.find(pin => pin.id === edge.targetPin).type = next.name;
             }

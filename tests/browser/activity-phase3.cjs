@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
-module.exports=async({command,generate,click,scope,selectNode,selectEdge,exportData,evaluate,undo,redo,download,setField,prop})=>{
+module.exports=async({command,moveEdgeRoute,generate,click,scope,selectNode,selectEdge,exportData,evaluate,undo,redo,download,setField,prop})=>{
   const choose=(field,value)=>evaluate((selector,value)=>{
     const input=document.querySelector(selector);
     input.value=value;
@@ -14,12 +14,68 @@ module.exports=async({command,generate,click,scope,selectNode,selectEdge,exportD
       await click(scope+'[data-action=fresh-projection]');
       assert.ok(await evaluate(mode=>document.querySelector('.activity-workspace #toast').textContent.endsWith(mode),layout));
       const next=await exportData(name+'-'+layout);
-      assert.deepEqual(next.activityData.graph,saved.activityData.graph);
+      assert.deepEqual((next.activityData||next.activityPartitions||next.activityHandlers).graph,(saved.activityData||saved.activityPartitions||saved.activityHandlers).graph);
       const svg=readFileSync(await download('export-svg','.svg',name+'-'+layout),'utf8');
       assert.ok(svg.includes(token),token);
       assert.ok(!svg.includes('NaN'));
     }
   };
+  if(process.argv.includes('--phase3-extra')){
+    const cases=require('../activity/phase3Cases.cjs');
+    for(const kind of ['expansion','interruptible']){
+      const p=cases.partitioned(kind);
+      assert.equal(await generate(p.source,'smart',p.context),null);
+      const before=(await exportData('mixed-'+kind)).activityPartitions.graph;
+      await click(scope+'[data-action=fit]');
+      const point=await evaluate(()=>{
+        const b=document.querySelector('.region-hit[data-id="group"]').getBoundingClientRect();
+        return {x:b.x+23,y:b.y};
+      });
+      for(const type of ['mousePressed','mouseReleased']) await command('Input.dispatchMouseEvent',{type,button:'left',clickCount:1,...point});
+      await choose(kind==='expansion'?'mode':'padding',kind==='expansion'?'iterative':'6');
+      const after=await exportData(kind+'-partition');
+      assert.deepEqual(after.activityPartitions.graph.plan,before.plan);
+      assert.equal(kind==='expansion'?after.regions[0].mode:after.regions[0].padding,kind==='expansion'?'iterative':6);
+      await check(kind+'-partition',kind==='expansion'?'iterative':'data-kind="interrupt"');
+    }
+    const source='([interrupt[iCancel: iRecover . C]]: ([catch["Error": iHandle . C, "Timeout": iRetry . C]]: iWork . C))';
+    assert.equal(await generate(source,'smart',{options:{regionConditions:{}}}),null);
+    const base=await exportData('handlers-initial');
+    const event=base.edges.find(e=>e.kind==='interrupt');
+    const catches=base.edges.filter(e=>e.kind==='exception');
+    await evaluate((event,second)=>{
+      document.querySelector('[data-event-edge="'+event+'"]').value='TimeoutEvent';
+      document.querySelector('[data-handler-id="'+second+'"]').value='Late';
+      const fields=document.querySelectorAll('[data-catch]');
+      fields[0].value=fields[1].value;
+      fields[0].dispatchEvent(new Event('change',{bubbles:true}));
+    },event.id,catches[1].id);
+    await click(scope+'[data-cmd=apply-handlers]');
+    const changed=await exportData('handlers');
+    assert.deepEqual(changed.edges.filter(e=>e.kind==='exception').map(e=>e.name),['Error','Late']);
+    assert.deepEqual(changed.edges.map(e=>e.id),base.edges.map(e=>e.id));
+    assert.deepEqual(changed.edges.filter(e=>e.kind==='exception').map(e=>e.targetPin),[catches[1].targetPin,catches[0].targetPin]);
+    await undo();
+    assert.deepEqual((await exportData('undo-catch')).activityHandlers.graph,base.activityHandlers.graph);
+    await redo();
+    await check('handlers','TimeoutEvent');
+    const dataBindings={nodes:[{id:'buffer',type:'centralBuffer',label:'Queue',objectType:'Order'}],
+      edges:['one','two'].map(id=>({id,from:'iWork',sourcePin:'n1.out.'+id,to:'buffer'}))};
+    Object.assign(dataBindings.edges[0],{label:'[ok]',constraint:'{approved}',weight:'count',rateKind:'discrete',rate:'3',units:'Hz',
+      selectionBehavior:{id:'s',reference:'Oldest'},transformationBehavior:{reference:'normalize',sourceType:'Order',resultType:'Order'}});
+    assert.equal(await generate('iWork . C','smart',{interactions:{iWork:{outputs:['one : Order','two : Order']}},options:{dataBindings}}),null);
+    await moveEdgeRoute('one');
+    // Route dragging leaves its edge selected with the handles over the hit path.
+    await choose('name','Delivery');
+    const edited=await exportData('dense-manual');
+    assert.ok(edited.edges.find(e=>e.id==='one').manual);
+    assert.equal(edited.edges.filter(e=>e.to==='buffer').length,2);
+    const dense=readFileSync(await download('export-svg','.svg','dense-manual'),'utf8');
+    for(const label of ['[ok]','{approved}','Oldest','normalize','Delivery','weight = count','3 Hz','data-annotation-for="one"'])
+      assert.ok(dense.includes(label),label);
+    await check('dense','Delivery');
+    return;
+  }
   const project=require('../activity/structuredSample.cjs');
   project.context.options.dataBindings.structured[1].entry='n2';
   assert.equal(await generate(project.source,'smart',project.context),null);

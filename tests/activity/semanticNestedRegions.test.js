@@ -154,6 +154,15 @@ it('rebinds exactly one accept and types independent catch pins without cloning 
     expect(doc.edges.filter(e=>e.kind==='exception').map(e=>e.name)).toEqual(['Error','Late']);
     expect(uml.exportSVG(model.toDrawing(doc))).toContain('CancelSecond');
   }
+  options.catchTargets={[catches[0].id]:catches[1].to};
+  expect(run).toThrow(/duplicate catch/);
+  options.catchTargets[catches[1].id]=catches[0].to;
+  const swapped=run().input;
+  for(const [i,edge] of catches.entries()){
+    const next=swapped.edges.find(e=>e.id===edge.id);
+    expect(next.targetPin).toBe(catches[1-i].targetPin);
+    expect(swapped.nodes.find(n=>n.id===next.to).pins.find(p=>p.id===next.targetPin).type).toBe(next.name);
+  }
   options.handlerEvents={bad:'oops'};
   expect(run).toThrow(/Unknown accept/);
 });

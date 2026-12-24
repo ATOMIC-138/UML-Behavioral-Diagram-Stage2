@@ -56,3 +56,18 @@ it.each([['loop','loop'],['conditional','conditional'],['loop','conditional'],['
     expect(next.graph.nodes).toEqual(p.graph.nodes);
   });
 });
+
+it.each(['interruptible','expansion'])('combines %s with accepted partition assignments',kind=>{
+  const {input,projection}=generateActivityProjection(cases.partitioned(kind),'smart',uml);
+  expect(projection.path).toBe('partitions');
+  const doc=model.prepare(input).doc;
+  expect(doc.regions[0].kind).toBe(kind);
+  const saved=restoreActivity(JSON.parse(JSON.stringify(saveActivity(model.serialize(doc),projection))),uml);
+  for(const mode of ['smart','structured']){
+    const fresh=model.prepare(freshActivity(saved,mode,uml)).doc;
+    verifyActivityPreview(fresh,saved);
+    const svg=uml.exportSVG(model.toDrawing(fresh));
+    expect(svg).toContain('Desk');
+    expect(svg).toContain(kind==='interruptible'?'data-kind="interrupt"':'parallel');
+  }
+});

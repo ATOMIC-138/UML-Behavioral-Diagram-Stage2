@@ -182,6 +182,23 @@
           text, anchor: dir > 0 ? 'end' : 'start' });
       }
     }
+    if (e.annotationColumn && out.length>=4) {
+      const {x,y}=e.annotationColumn;
+      out.forEach((label,index)=>Object.assign(label,{x,y:y+index*(STYLE.labelSize+6),anchor:'start'}));
+      return out;
+    }
+    // Dense, manually routed flows may share one short segment. Keep text rows distinct.
+    if (out.length >= 4) {
+      const placed=[];
+      for (const label of out) {
+        const width=textWidth(label.text,STYLE.labelSize);
+        const left=label.x-(label.anchor==='middle'?width/2:label.anchor==='end'?width:0);
+        const step=STYLE.labelSize+5;
+        while (placed.some(p=>p.right>left && p.left<left+width && Math.abs(p.y-label.y)<step))
+          label.y+=step;
+        placed.push({left,right:left+width,y:label.y});
+      }
+    }
     return out;
   }
 
@@ -217,6 +234,16 @@
     for (const q of model.notes) { const m = measureNote(q); q.lines = q.lines || m.lines; q.w = q.w || m.w; q.h = q.h || m.h; }
     for (const p of model.partitions) if (p.headerH == null) p.headerH = 30;
     G.routeAll(model, null);
+    let bottom=-Infinity;
+    for (const edge of model.edges) {
+      if (edge.kind!=='object' || !edge.points?.length) continue;
+      const labels=edgeLabels(edge);
+      if (labels.length<4) continue;
+      const y=Math.max(bottom,Math.min(...edge.points.map(p=>p[1]))-18);
+      const x=Math.max(...edge.points.map(p=>p[0]),...model.nodes.map(n=>G.boxOf(n,false).r))+24;
+      edge.annotationColumn={x,y};
+      bottom=y+labels.length*(STYLE.labelSize+6)+14;
+    }
     if (!(model.width > 0) || !(model.height > 0)) {
       const b = G.bounds(model);
       model.width = Math.ceil(Math.max(b.r, 0) + 24);
@@ -288,6 +315,12 @@
     for (const e of m.edges) {
       const d = e.lightning && (e.kind === 'interrupt' || e.kind === 'exception') ? lightningPath(e.points, e.lightning, e.lightningSegment) : pathData(e.points);
       parts.push(`<path ${attrs({ d, ...line, 'marker-end': `url(#${id}-arrow)`, 'data-edge': e.id, 'data-kind': e.kind, 'data-source': e.source, 'data-target': e.target })}/>`);
+      if (e.annotationColumn) {
+        const start=longestSegment(e.points);
+        const end=e.annotationColumn;
+        parts.push('<path '+attrs({d:'M'+start.x+' '+start.y+' L'+(end.x-6)+' '+(end.y+12),fill:'none',
+          stroke:'#64748b','stroke-dasharray':'3 3','data-annotation-for':e.id})+'/>');
+      }
       for (const l of edgeLabels(e)) {
         const label = text(l.x, l.y, l.text, { size: STYLE.labelSize, anchor: l.anchor, halo: true });
         if (l.selection) labelParts.push('<g '+attrs({'data-selection-edge':e.id})+'>'+label+'</g>');

@@ -89,6 +89,7 @@ export function saveActivity(snapshot: ActivityEditorInput, projection: Activity
   const { source, bindings, structuralEdits, stale } = projection;
   return { ...snapshot, activitySemantic: {
     version: 1, document: JSON.parse(writeActivitySemantics(projection.document)),
+    ...(projection.regionPadding && {regionPadding:projection.regionPadding}),
     ...(projection.notes?.length && { notes: structuredClone(projection.notes) }),
     source, bindings: structuredClone(bindings), structuralEdits: !!structuralEdits, stale: !!stale,
   } };
@@ -100,7 +101,7 @@ export function readActivityPayload(data: unknown, source: unknown): Semantic {
       !record(source) || typeof data.source !== 'string' || !data.source.trim() ||
       source.processAlgebra !== data.source || !record(source.context) ||
       !Array.isArray(data.bindings) || typeof data.stale !== 'boolean' || typeof data.structuralEdits !== 'boolean' ||
-      Object.keys(data).some(key => !['version', 'document', 'source', 'bindings', 'stale', 'structuralEdits', 'notes'].includes(key))) {
+      Object.keys(data).some(key => !['version', 'document', 'source', 'bindings', 'stale', 'structuralEdits', 'notes', 'regionPadding'].includes(key))) {
     throw Error('Invalid or unsupported Activity semantic snapshot version, source or fields.');
   }
   const projection: Semantic = {
@@ -108,6 +109,12 @@ export function readActivityPayload(data: unknown, source: unknown): Semantic {
     document: readActivitySemantics(JSON.stringify(data.document)), bindings: structuredClone(data.bindings),
     stale: data.stale, structuralEdits: data.structuralEdits,
   };
+  if (data.regionPadding !== undefined) {
+    if (!record(data.regionPadding) || Object.entries(data.regionPadding).some(([key,p])=>
+      !projection.document.interruptibleRegions?.some(r=>r.id===key) ||
+      typeof p!=='number' || !Number.isFinite(p) || p<0 || p>300)) throw Error('Invalid region padding');
+    projection.regionPadding=structuredClone(data.regionPadding) as Record<string,number>;
+  }
   if (data.notes !== undefined) projection.notes = readNotes(data.notes, projection.document);
   checkBindings(projection);
   return projection;
@@ -224,6 +231,10 @@ export function freshActivity(projection: ActivityProjection | null, layout: Act
   }
   if (projection?.path !== 'semantic' || projection.stale) throw Error('請先開啟已同步的語意活動圖。');
   const input = drawSemanticActivity(projection.document, projection.source, JSON.parse(projection.contextKey), layout, engine);
+  for (const region of (input.regions ?? []) as {id:string;padding?:number}[]) {
+    const padding=projection.regionPadding?.[region.id];
+    if (typeof padding==='number') region.padding=padding;
+  }
   if (projection.notes) input.notes = readNotes(projection.notes, projection.document);
   verifyActivityPreview(input, projection);
   return input;
