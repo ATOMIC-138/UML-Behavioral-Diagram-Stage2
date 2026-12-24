@@ -1,3 +1,4 @@
+import { asyncMessage } from "../shared/asyncMessage.js";
 import { objectType, objectFields, syncParticipant } from "../shared/objectType.js";
 import { sequenceSnapshot, sequenceFragmentId, sequenceReferenceId } from '../../shared/hierarchy/adapters/sequence/model.ts';
 import { mutations } from '../../shared/hierarchy/core/mutations.ts';
@@ -557,7 +558,7 @@ export function deleteLifeline(model, lifelineId) {
  */
 export function addMessage(
   model,
-  { id, interaction, label, sender = "", receiver = "", type = "synchronous", guard, y }
+  { id, interaction, label, sender = "", receiver = "", type = "synchronous", guard, y, ...properties }
 ) {
   const next = cloneModel(model);
   const existingIds = new Set(next.messages.map((m) => m.id));
@@ -576,6 +577,7 @@ export function addMessage(
     `m${next.messages.length + 1}`;
 
   const message = {
+    ...asyncMessage(properties),
     id: msgId,
     interaction: finalInteraction,
     sender: type === "found" ? "" : sender,

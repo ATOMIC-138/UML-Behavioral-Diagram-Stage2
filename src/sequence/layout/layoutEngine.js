@@ -1,3 +1,4 @@
+import { asyncMessage } from "../shared/asyncMessage.js";
 import { objectType } from "../shared/objectType.js";
 import { loopBoundsLabel } from "../shared/fragmentProperties.js";
 import { centerDistance } from "../../shared/layout/core.js";
@@ -308,6 +309,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
       curY += before.length * referenceRowHeight;
     }
     const positioned = {
+      ...asyncMessage(msg),
       id: msg.id,
       interaction: msg.interaction,
       sender: msg.sender ?? "",

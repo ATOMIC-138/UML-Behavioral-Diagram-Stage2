@@ -1,3 +1,4 @@
+import { asyncMessage } from "../shared/asyncMessage.js";
 import { objectType } from "../shared/objectType.js";
 import { parse } from "./parser.js";
 import { loopBoundsLabel } from "../shared/fragmentProperties.js";
@@ -45,7 +46,7 @@ export function prettyToRaw({ diagramId, algebra, model }) {
         throw new Error("Invalid interaction or endpoint: " + node.id);
       }
       const id = "occ" + (messages.length + 1);
-      messages.push({ id, interaction: node.id,
+      messages.push({ ...asyncMessage(m), id, interaction: node.id,
         sender: m.from ?? "", receiver: m.to ?? "", label: m.label, type: types.get(m.type), side: m.side,
         ...(m.guard !== undefined ? { guard: m.guard } : {}) });
       return [{ kind: "message", id }];

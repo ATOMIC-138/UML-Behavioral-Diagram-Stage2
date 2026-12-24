@@ -25,6 +25,12 @@ export interface SequenceLifeline {
 }
 
 export interface SequenceMessage {
+  asyncKind?: 'call' | 'signal';
+  signalRefId?: string;
+  operationRefId?: string;
+  payload?: string[];
+  arguments?: string[];
+
   id: string;
   interaction: string;
   label?: string;

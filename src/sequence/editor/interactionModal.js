@@ -12,6 +12,7 @@ import { editableOperandGuards, readLoopBounds, normalizeLoopBounds, referencePa
 const MESSAGE_TYPE_OPTIONS = [
   { value: "synchronous", label: "Synchronous call (solid + filled arrow)" },
   { value: "asynchronous", label: "Asynchronous call (solid + open arrow)" },
+  { value: "signal", label: "Asynchronous signal (solid + open arrow)" },
   { value: "reply", label: "Reply message (dashed + open arrow)" },
   { value: "self", label: "Self message (loop on same lifeline)" },
   { value: "create", label: "Creation message (dashed -> lifeline header)" },
@@ -450,6 +451,7 @@ export function createElementModal(containerEl) {
       message?.receiver || (lifelines[1]?.id ?? lifelines[0]?.id ?? "");
 
     let typeSelect;
+    let identity, values;
     let senderSelect;
     let receiverSelect;
     let labelInput;
@@ -463,7 +465,7 @@ export function createElementModal(containerEl) {
         if (onDelete && message) onDelete(message.id);
       },
       buildFields(container) {
-        typeSelect = makeSelect(MESSAGE_TYPE_OPTIONS, message?.type || "synchronous");
+        typeSelect = makeSelect(MESSAGE_TYPE_OPTIONS, message?.asyncKind === "signal" ? "signal" : message?.type || "synchronous");
         senderSelect = makeSelect(llOptions, defaultSender);
         receiverSelect = makeSelect(llOptions, defaultReceiver);
         labelInput = makeInput(
@@ -472,11 +474,16 @@ export function createElementModal(containerEl) {
         );
         guardInput = makeInput(message?.guard || "", "Optional guard, e.g. valid");
 
+        identity = makeInput(message?.signalRefId ?? message?.operationRefId ?? "", "Declaration ID");
+        values = makeInput((message?.payload ?? message?.arguments ?? []).join(", "), "Comma-separated");
+        const declaration = makeField("Operation / signal ID", identity);
+        const data = makeField("Arguments / payload", values);
         const senderField = makeField("Sender lifeline", senderSelect);
         const receiverField = makeField("Receiver lifeline", receiverSelect);
 
         const syncVisibility = () => {
           const t = typeSelect.value;
+          declaration.hidden = data.hidden = !["signal", "asynchronous"].includes(t);
           senderField.hidden = t === "found";
           receiverField.hidden = t === "lost" || t === "self";
         };
@@ -485,7 +492,7 @@ export function createElementModal(containerEl) {
 
         container.append(
           makeField("UML message type", typeSelect),
-          senderField,
+          declaration, data, senderField,
           receiverField,
           makeField("Label / interaction", labelInput),
           makeField("Guard condition (optional)", guardInput)
@@ -509,7 +516,12 @@ export function createElementModal(containerEl) {
         const label = labelInput.value.trim();
         const guard = guardInput.value.trim();
         onSave({
-          type,
+          type: type === "signal" ? "asynchronous" : type,
+          ...(["signal","asynchronous"].includes(type) ? {
+            asyncKind: type === "signal" ? "signal" : "call",
+            [type === "signal" ? "signalRefId" : "operationRefId"]: identity.value.trim(),
+            [type === "signal" ? "payload" : "arguments"]: values.value.split(",").map(v => v.trim()).filter(Boolean),
+          } : {}),
           sender,
           receiver,
           interaction: message?.interaction || label || "msg",
