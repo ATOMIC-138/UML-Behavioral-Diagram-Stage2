@@ -71,11 +71,13 @@ function projectProcess(node, source) {
   throw new Error("Unsupported Sequence process node: " + node.kind);
 }
 
-export function parse(source) {
+export function parse(source, { revisedPA = false } = {}) {
   const { ast, diagnostics } = parseExpression(source, "sequence");
   if (ast) return toSequenceAst(ast);
-  const revised = parseProcess(source);
-  if (revised.ast) return projectProcess(revised.ast, source);
+  if (revisedPA) {
+    const revised = parseProcess(source);
+    if (revised.ast) return projectProcess(revised.ast, source);
+  }
   const { message, span } = diagnostics[0];
   throw new Error(`${message} at character ${(span?.start.offset ?? source.length) + 1}`);
 }

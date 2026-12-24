@@ -481,7 +481,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       }
     }
 
-    for (const path of svg.querySelectorAll("[data-coregion]")) {
+    for (const path of regions(state).length ? svg.querySelectorAll("[data-coregion]") : []) {
       const region = regions(state).find(r => r.id === path.getAttribute("data-coregion"));
       if (!region) continue;
       path.addEventListener("mousedown", e => e.stopPropagation());

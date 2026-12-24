@@ -85,7 +85,7 @@ export function prettyToRaw({ diagramId, algebra, model }) {
     }
     return [{ kind: "fragment", id: frame.id }];
   }
-  visit(parse(algebra));
+  visit(parse(algebra, { revisedPA: true }));
   bindSites(messages, model.messageUsages);
   for (const region of model.coregions ?? []) covered({messages},region);
   const activations = (model.activations ?? []).map(a => {

@@ -10,4 +10,11 @@
 
 ## 恢復工作
 
-Object : Type 已在 pretty 入口、編輯器、layout 接入 instanceId、instanceName、typeId、typeName。model.library.structure 或 context.structure 的 ID 決定顯示名稱。objectType、afoProcess、afoExistingContract 共 19/19 通過。正式 Workspace 瀏覽器和官方 Library 端到端同步仍待驗。下一步處理 async call/signal、reply、coregion、其餘 1–23 與 Workspace 驗收。完成後才推送 Group A。integration/afo-sd 工作樹已建立，仍在 edd4b701685170bb66b36834e399d19cd9af50f9。整合前重新 fetch 並確認 F b6286b9、O 9c35729、upstream 6813f9f 的後續變更。尚未進行三組合併、正式共用資料回寫、IOD、完整測試、瀏覽器驗收或官方提交。
+Object : Type 已在 pretty 入口、編輯器、layout 接入 instanceId、instanceName、typeId、typeName。model.library.structure 或 context.structure 的 ID 決定顯示名稱。objectType、afoProcess、afoExistingContract 共 19/19 通過。正式 Workspace 瀏覽器和官方 Library 端到端同步仍待驗。
+## Group A 整合輸入
+
+保留 b8917bfb1270b436c5049414329fc24b47e2d4c4。新增 PA 轉接 9d840cd、Object : Type b6e64af、非同步語意 c3f7836、Reply 16d0773、Coregion 6871d6d。
+
+- npm.cmd run typecheck、npm.cmd run build 通過。首輪 899/908，舊 parser 3 項及平移 5 項失敗，已限制 revised PA 至生成入口並避免無區段時查詢 DOM。Metrics 189ms 超出 150ms，隔離 13/13 通過。npm.cmd test -- --maxWorkers=2 最終 88 檔 908/908。未變更門檻。
+- Edge 159.0.4402.78，提供 playwright-core 後執行 node tests/browser/afo-a.cjs。正式工作區匯入 fixtures/afo/group-a.json，在共用屬性編輯展開 Common fields 分別改 arguments 與 payload，右鍵 Add coregion，選同生命線兩事件，存檔重開及 Auto Layout 後匯出。證據 group-a.png、group-a.svg。點選區段端線可修改或刪除。
+- PA 再生成另由 asyncKinds、objectType、coregion、replyUsage 測試。Reply 使用顯式 messageUsages，尚須正式 IUT 回寫。跨框座標、F/O 整合、所有 1–23 逐列瀏覽器驗收與六例最終版尚待確認。未執行真人驗收。
