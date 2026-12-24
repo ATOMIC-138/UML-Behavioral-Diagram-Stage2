@@ -29,7 +29,7 @@
 
   const clone = o => JSON.parse(JSON.stringify(o));
   const isNum = v => typeof v === 'number' && Number.isFinite(v);
-  const UML_FIELDS = ['state', 'keyword', 'joinSpec', 'orientation', 'trigger', 'timeExpression', 'signalRef', 'payload', 'target', 'payloadPinIds', 'valuePinId', 'acceptEvent', 'handlerTrigger', 'structuralFeature', 'linkAction', 'selectionBehavior', 'decisionInputBehavior'];
+  const UML_FIELDS = ['specialAction', 'state', 'keyword', 'joinSpec', 'orientation', 'trigger', 'timeExpression', 'signalRef', 'payload', 'target', 'payloadPinIds', 'valuePinId', 'acceptEvent', 'handlerTrigger', 'structuralFeature', 'linkAction', 'selectionBehavior', 'decisionInputBehavior'];
 
   // ================================================================ sizes --
   /** PrettyAD node (centre coordinates) for a document node (top-left coordinates). */
@@ -43,6 +43,7 @@
     if (n.objectType) m.type = n.objectType;
     if (n.parameterId && streaming === true) m.streaming = true;
     for (const k of UML_FIELDS) if (n[k] != null && n[k] !== '') m[k] = n[k];
+    if (n.specialAction) m.keyword = '«'+n.specialAction.kind+'» '+n.specialAction.target;
     if (n.lane != null) m.lane = n.lane;
     if (Array.isArray(n.pins) && n.pins.length) m.pins = drawingPins(n);
     return m;
@@ -326,6 +327,10 @@
       if (e.weight) pe.weight = e.weight;
       if (e.probability !== undefined) pe.probability = e.probability;
       if (e.name) pe.label = e.name;
+      if (e.decisionInput) {
+        pe.decisionInput = true;
+        pe.label = ['«decisionInputFlow»',e.name].filter(Boolean).join(' ');
+      }
       model.edges.push(pe);
     }
     for (const q of doc.notes || []) {
@@ -490,6 +495,7 @@
     for (const e of model.edges) {
       const o = { id: e.id, from: e.source, to: e.target, kind: e.kind || 'control' };
       if (o.kind === 'interrupt' && e.interruptRegionId) o.interruptRegionId = e.interruptRegionId;
+      if (e.decisionInput) o.decisionInput = true;
       if (e.handler) o.handler = clone(e.handler);
       if (e.guard) o.label = e.guard;
       if (e.constraint) o.constraint = e.constraint;

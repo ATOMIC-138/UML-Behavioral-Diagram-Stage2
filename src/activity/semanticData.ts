@@ -1,3 +1,4 @@
+import { validateEntries, validateInputs, validateSpecial } from './semanticRoles';
 import { validateConditional } from './semanticConditional';
 import { validateStructuredLoop } from './semanticStructuredLoop';
 import { validateSelectionOwners } from './semanticSelection';
@@ -37,7 +38,7 @@ export function dataGraph(input: ActivityEditorInput) {
   validateSelectionOwners(input);
   const nodes = input.nodes.map(n => fields<Node>({lane: 'main', ...n,
     decisionInputBehavior: readDecisionInputBehavior(n.type, n.decisionInputBehavior)},
-    'type interaction usageId ref label lane pins boundary parameterId objectType state keyword joinSpec orientation continuation selectionBehavior decisionInputBehavior ' + actionKeys(n.type)));
+    'type specialAction interaction usageId ref label lane pins boundary parameterId objectType state keyword joinSpec orientation continuation selectionBehavior decisionInputBehavior ' + actionKeys(n.type)));
   const activity = input.meta?.activity as Activity | undefined;
   const parameters = activity === undefined ? undefined : parameterIndex(activity);
   for (const n of input.nodes) {
@@ -48,14 +49,14 @@ export function dataGraph(input: ActivityEditorInput) {
     check(e.probability === undefined || isProbability(e.probability), 'Invalid edge probability');
     check(validFlow(e) && (e.rateKind === undefined || e.kind === 'object'), 'Invalid object flow rate');
     return fields<Row>({kind: 'control', ...normalizeTransformationEdge(e)},
-      'from to kind sourcePin targetPin label name constraint weight probability conditionId rateKind rate units selectionBehavior transformationBehavior');
+      'from to kind decisionInput sourcePin targetPin label name constraint weight probability conditionId rateKind rate units selectionBehavior transformationBehavior');
   });
   for (const r of (input.regions ?? []) as Region[]) {
     check(r.conditional === undefined || (r.kind === 'structured' && r.loop === undefined &&
       r.conditional && typeof r.conditional === 'object'), 'Conditional requires an exclusive structured owner');
     check(r.loop === undefined || r.kind === 'structured', 'Loop requires a structured owner');
   }
-  const regions = ((input.regions ?? []) as Region[]).map(r => fields(r, r.kind === 'structured' ? 'kind label members pins loop conditional' : 'kind label members mode'));
+  const regions = ((input.regions ?? []) as Region[]).map(r => fields(r, r.kind === 'structured' ? 'kind label members pins entry loop conditional' : 'kind label members mode'));
   const lanes = ((input.lanes ?? []) as Row[]).map((l, order) => ({...fields({...l, order}, 'implicit order'), name: l.name ?? ''}));
   const notes = ((input.notes ?? []) as Row[]).map(n => fields(n, 'text attachTo'));
   const ids = new Set<string>();
@@ -63,6 +64,8 @@ export function dataGraph(input: ActivityEditorInput) {
     check(valid(row.id) && !ids.has(row.id), 'Duplicate or missing ID: ' + row.id);
     ids.add(row.id);
   }
+  validateInputs(nodes,edges);
+  validateEntries(nodes,edges,regions);
   const byId = new Map(nodes.map(n => [n.id, n]));
   for (const note of notes) {
     check(valid(note.id) && !ids.has(note.id) && typeof note.text === 'string' &&
@@ -80,6 +83,7 @@ export function dataGraph(input: ActivityEditorInput) {
     check(!n.pins?.length || isDataAction(n.type) || ['action','call','send','accept','raise','acceptTime'].includes(n.type),
       'Only action nodes can own data pins');
     for (const pin of n.pins ?? []) check(validFlow(pin) && ['in','out'].includes(pin.dir), 'Invalid pin direction or flow properties');
+    validateSpecial(n);
     validateAction({...n, type:n.type});
     if (!n.boundary) continue;
     const b = n.boundary;
@@ -139,7 +143,7 @@ export function dataGraph(input: ActivityEditorInput) {
       }
     };
     endpoint(a, b, e.sourcePin, 'out');
-    endpoint(b, a, e.targetPin, 'in');
+    if (b.type==='decision') check(!e.targetPin,'Invalid decision pin'); else endpoint(b, a, e.targetPin, 'in');
     for (const r of regions.filter(r => r.kind === 'expansion')) {
       if (r.members.includes(a.id) !== r.members.includes(b.id))
         check(a.boundary?.regionId === r.id || b.boundary?.regionId === r.id, 'Use an expansion node');
@@ -153,6 +157,8 @@ export function editData(previous: DataProjection, input: ActivityEditorInput): 
   const edges = new Map(graph.edges.map(e => [e.id, e]));
   for (const edge of previous.graph.edges) {
     const current = edges.get(edge.id);
+    if (edge.decisionInput && current && !current.decisionInput && current.to!==edge.to)
+      throw Error('Clear the decision input role before reconnecting');
     if (!current) continue;
     for (const [owner, key] of [['from', 'sourcePin'], ['to', 'targetPin']]) {
       if (edge[key] && current[owner] === edge[owner])
@@ -162,6 +168,8 @@ export function editData(previous: DataProjection, input: ActivityEditorInput): 
   const nodes = new Map(graph.nodes.map(n => [n.id, n]));
   for (const old of previous.graph.nodes) {
     const next = nodes.get(old.id);
+    if (next && old.entry !== undefined) check(next.entry===old.entry,'Lost nested entry');
+    if (next && old.specialAction) check(next.specialAction,'Lost specialized binding');
     if (next && old.boundary) check(next.boundary && (next.boundary.dir === old.boundary.dir ||
       !previous.graph.edges.some(e=>e.from===old.id || e.to===old.id)) &&
       next.boundary.regionId === old.boundary.regionId, 'Cannot reassign a boundary');
@@ -203,6 +211,17 @@ export function bindData(input: ActivityEditorInput, overlay: unknown) {
   if (containers !== undefined) {
     check(Array.isArray(containers) && containers.every(r=>r.kind==='structured'), 'Invalid structured nodes');
     input.regions = [...((input.regions ?? []) as Region[]), ...structuredClone(containers)];
+    for (const r of input.regions as Region[]) {
+      if (r.entry === undefined) continue;
+      const initial = input.nodes.find(n=>n.type==='initial' && r.members.includes(n.id));
+      const id = initial?.id ?? r.id+'.initial';
+      if (!initial) {
+        input.nodes.push({id,type:'initial'});
+        r.members.push(id);
+      }
+      if (!input.edges.some(e=>e.from===id))
+        input.edges.push({id:r.id+'.start',kind:'control',from:id,to:r.entry});
+    }
   }
   for (const edge of extra.edges) {
     const a = resolve(edge.from), b = resolve(edge.to);

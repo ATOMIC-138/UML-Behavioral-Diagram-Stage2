@@ -107,7 +107,7 @@ const checkFields = new Set(['definitions', 'sourceMap', 'inlineInteractions', '
 const nativeFields = new Set(['interactions', 'objectFlows', 'notes', 'options']);
 const basicDefinitionFields = new Set(['label', 'kind', 'inputs', 'outputs', 'guard', 'from', 'to', 'sender', 'receiver',
   'arguments', 'returnValue', 'operation', 'signature', 'behavior', 'reference', 'expression']);
-const nativeDefinitionFields = new Set([...basicDefinitionFields, 'lane', 'note', 'state', 'type', 'keyword', 'structuralFeature', 'linkAction']);
+const nativeDefinitionFields = new Set([...basicDefinitionFields, 'lane', 'note', 'state', 'type', 'keyword', 'structuralFeature', 'linkAction', 'target', 'valuePin']);
 const directFlowFields = new Set(['from', 'to', 'fromPin', 'toPin', 'object', 'rateKind', 'rate', 'units',
   'transformationBehavior', 'transformation', 'selectionBehavior', 'weight', 'probability']);
 
@@ -320,7 +320,7 @@ export function generateActivityProjection(
     }
     const ambiguous = input.importDiagnostics?.find(item => item.code === 'AMBIGUOUS_INTERACTION_OCCURRENCE');
     if (ambiguous) activityError('UNRESOLVED_IDENTITY', ambiguous.path, ambiguous.message);
-    const requiresData = input.nodes.some(n => isDataAction(n.type)) || input.edges.some(e => e.transformationBehavior !== undefined);
+    const requiresData = input.nodes.some(n => n.specialAction || isDataAction(n.type)) || input.edges.some(e => e.transformationBehavior !== undefined);
     if (requiresData && (input.partitionSeed || (isRecord(context.options) && context.options.regionConditions))) {
       throw Error('Unsupported combined Activity data scope');
     }

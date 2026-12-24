@@ -810,7 +810,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const key = field === 'from' ? 'sourcePin' : 'targetPin';
     const node = M.shapeById(doc, id);
     let pin;
-    if (edge.kind === 'object' && !OBJECT_KINDS.includes(node.type)) {
+    if (edge.kind === 'object' && !(field==='to' && node.type==='decision') && !OBJECT_KINDS.includes(node.type)) {
       const inside = M.regionsOf(doc, edge[field === 'from' ? 'to' : 'from']).includes(id);
       pin = choosePin(doc, id, (field === 'from') !== inside ? 'out' : 'in');
       if (!pin) throw Error('已取消連線');
@@ -1624,6 +1624,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         ${isBar ? `<div class="row"><label>方向</label><select data-field="orientation">${opt('', '水平', n.orientation || '')}${opt('vertical', '垂直', n.orientation || '')}</select></div>` : ''}
         ${actionLike && !isObj ? `<div class="row"><label>關鍵字</label><input type="text" data-field="keyword" value="${esc(n.keyword || '')}" placeholder="例如 «iterative»"></div>` : ''}
         ${opts.semantic?.actions?.fields(n, esc, opt) || ''}
+        ${n.specialAction ? '<label>'+esc(n.specialAction.kind)+' · Target<input data-field="specialTarget" value="'+esc(n.specialAction.target)+'"></label>' : ''}
         ${actionLike ? pinFields(n, semantic || dataMode() || hasBoundPins(n.type)) : ''}
         <div class="row"><label>泳道</label><select data-field="lane">${doc.lanes.map(l => opt(l.id, l.implicit ? '（無泳道）' : l.name, n.lane)).join('')}</select></div>
         <div class="row"><label>區域</label><select data-field="region">${opt('', '（無）', regionOf ? regionOf.id : '')}${(doc.regions || []).map(r => opt(r.id, `${r.kind === 'expansion' ? '擴展' : r.kind === 'structured' ? '結構化' : '可中斷'} ${r.label || ''} (${r.id})`, regionOf ? regionOf.id : '')).join('')}</select></div>
@@ -1672,6 +1673,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>起點</label>${endpointField('from')}</div>
         <div class="row"><label>${targetGroup?.kind === 'fork' ? 'Fork 目標（交換）' : '終點'}</label>${endpointField('to')}</div>
         <div class="row"><label>類型</label><select data-field="kind">${EDGE_KIND_NAMES.map(([v, t]) => opt(v, t, e.kind || 'control')).join('')}</select></div>
+        ${dataMode() && e.kind==='object' && M.nodeById(doc,e.to)?.type==='decision'
+          ? '<label>Decision input flow<select data-field="decisionInput">'+opt('true','Decision input',String(!!e.decisionInput))+opt('false','Ordinary',String(!!e.decisionInput))+'</select></label>' : ''}
         ${loop ? '<div class="row"><label>迴圈條件與界限</label><input data-field="loopSpec" value="' +
           esc([e.label,e.loopBounds ? UML.PrettyAD.loopBoundLabel(e.loopBounds) : e.constraint].filter(Boolean).join(' ')) + '" placeholder="[retry] {min = 1, max = 3}"></div>' : ''}
         <div class="row"><label>Guard</label><input type="text" data-field="label" value="${esc(e.label || '')}" placeholder="例如 [approved]"></div>
@@ -1981,7 +1984,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (s.kind === 'node') {
         const n = M.nodeById(doc, s.id);
         const specialPins = hasBoundPins(n.type);
-        if (f === 'decisionInputBehavior' && n.type === 'decision') {
+        if (dataMode() && f==='label' && n.interaction) {
+          M.updateNodeOnly(doc,n.id,{label:val});
+        } else if (f==='specialTarget' && n.specialAction) {
+          M.updateNodeOnly(doc,n.id,{specialAction:{...n.specialAction,target:val.trim()}});
+        } else if (f === 'decisionInputBehavior' && n.type === 'decision') {
           const behavior = val.trim();
           if (behavior && !state.projection && !doc.meta.source) {
             editLocalData(draft => { M.nodeById(draft, n.id).decisionInputBehavior = behavior; });
@@ -2054,7 +2061,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (f === 'kind' && ed.transformationBehavior && val !== 'object') {
           throw Error('請先移除此物件流的 Transformation Behavior。');
         }
-        if (dataMode() && ['from', 'to'].includes(f)) {
+        if (dataMode() && f==='decisionInput') {
+          if (val==='true') ed.decisionInput=true; else delete ed.decisionInput;
+        } else if (dataMode() && ['from', 'to'].includes(f)) {
           dataEndpoint(doc, ed, f, val);
           M.resetEdge(doc, ed);
         } else if (val) ed[f] = val; else delete ed[f];

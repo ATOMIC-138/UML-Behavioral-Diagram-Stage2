@@ -93,6 +93,10 @@ async function download(action, suffix, name) {
     field.value = name;
     field.dispatchEvent(new Event('change', { bubbles: true }));
   }, name);
+  if (suffix==='.svg' && process.env.GHIP_CAPTURE && /^[a-z0-9-]+$/i.test(name)) {
+    const {data}=await command('Page.captureScreenshot',{format:'png'});
+    require('node:fs').writeFileSync(join(artifacts,name+'.png'),Buffer.from(data,'base64'));
+  }
   const previous = new Set(readdirSync(artifacts));
   await click(scope + '[data-action=' + action + ']');
   return join(artifacts, await waitFor(suffix + ' download', () => readdirSync(artifacts)
@@ -182,6 +186,12 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await waitFor('Activity startup', async () => (await state())?.nodes.length > 0);
   await tab('Activity Diagram');
 
+  if (process.argv.includes('--phase3')) {
+    await require('./activity-phase3.cjs')({generate,state,click,scope,selectNode,selectEdge,exportData,evaluate,undo,redo,download,setField,prop});
+    assert.deepEqual(runtimeErrors,[]);
+    console.log('PASS Phase 3',artifacts);
+    return;
+  }
   if (process.argv.includes('--phase3-a')) {
     await require('./activity-scenario-a.cjs')({ generate, state, click, scope, selectNode, exportData, evaluate, valueOf, undo, redo, download, setField, prop, selectEdge, moveEdgeRoute });
     assert.deepEqual(runtimeErrors, []);

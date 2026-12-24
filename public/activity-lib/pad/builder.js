@@ -197,7 +197,9 @@
 
     interaction(id, scope, forceKind) {
       const d = this.definition(id);
-      let { kind, objectType } = this.resolveKind(id, d);
+      const special = !forceKind && ['createObject','destroyObject','valueSpecification','readVariable',
+        'writeVariable','addVariableValue','removeVariableValue','clearVariableValue'].includes(d.kind);
+      let { kind, objectType } = this.resolveKind(id, special ? {...d,kind:'action'} : d);
       if (forceKind === 'accept' && kind !== 'acceptTime') kind = 'accept';
       const pins = [];
       for (const [key, dir] of [['inputs', 'in'], ['outputs', 'out']]) {
@@ -230,6 +232,13 @@
         };
       }
       if (pins.length) node.pins = pins.map((p) => ({ id: `${node.id}.${p.dir}.${p.name}`, ...p }));
+      if (special) {
+        const dir = ['createObject','valueSpecification','readVariable'].includes(d.kind) ? 'out' : 'in';
+        const available = (node.pins || []).filter(p=>p.dir===dir);
+        node.specialAction = {kind:d.kind,libraryId:id,usageId:node.id,target:d.target ?? d.receiverRoleId ?? d.receiverTypeId};
+        if (d.kind!=='clearVariableValue') node.specialAction.pinId = d.valuePin
+          ? actionPin(node,d.valuePin,dir) : available.length===1 ? available[0].id : undefined;
+      }
       if (kind === 'structuralFeature') {
         const { operation, featureRef, objectPin, valuePin } = d.structuralFeature || {};
         node.structuralFeature = { operation, featureRef, objectPinId: actionPin(node, objectPin, 'in') };
