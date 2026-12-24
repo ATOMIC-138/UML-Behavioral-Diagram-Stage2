@@ -24,3 +24,37 @@ it('detects missing processes and keeps occurrence values private',()=>{
   input.nodes.find(n=>n.usageId==='S1').invocation.arguments=['new'];
   expect(input.nodes.find(n=>n.usageId==='S3').invocation.arguments).toBeUndefined();
 });
+
+import { saveProcessRecord } from '../../src/shared/libraries/process';
+import { saveActivity,restoreActivity,freshActivity } from '../../src/activity/semanticPersistence';
+// Synthetic second scope using the documented Group C scope field.
+function scoped(){
+  const lib=structuredClone(station);
+  lib.processes.unshift({id:'P4',scope:'Other',name:'Acquire',expression:'iOther . C',references:[]});
+  return lib;
+}
+it('resolves duplicate names in separate scopes and follows a rename by ID',()=>{
+  const lib=scoped();
+  const next=saveProcessRecord(lib,{...lib.processes[2],name:'Sample'});
+  expect(next.processes[0].name).toBe('Acquire');
+  const {input,projection}=generate(next,'P1');
+  const m=loadActivityLib('model.js');
+  const json=JSON.parse(JSON.stringify(saveActivity(m.serialize(m.prepare(input).doc),projection)));
+  const restored=freshActivity(restoreActivity(json,uml),'structured',uml);
+  expect(restored.nodes.find(n=>n.ref)).toMatchObject({ref:'Sample',targetProcessId:'P2',referenceId:'PR1'});
+});
+it('rejects ambiguous or deleted targets and cross-scope collisions',()=>{
+  const lib=scoped();
+  lib.processes[1].references[0].targetProcessId='P4';
+  expect(()=>generate(lib,'P1')).toThrow();
+  delete lib.processes[0].scope;
+  expect(()=>generate(lib,'P1')).toThrow();
+  lib.processes.shift();
+  expect(()=>generate(lib,'P1')).toThrow();
+});
+it('keeps separate reference identities for two calls',()=>{
+  const lib=saveProcessRecord(scoped(),{...station.processes[0],expression:'ref Acquire >> ref Acquire'});
+  const calls=generate(lib,'P1').input.nodes.filter(n=>n.ref);
+  expect(calls.map(n=>n.targetProcessId)).toEqual(['P2','P2']);
+  expect(new Set(calls.map(n=>n.referenceId)).size).toBe(2);
+});

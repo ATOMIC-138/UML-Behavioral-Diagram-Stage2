@@ -2020,7 +2020,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         const n = M.nodeById(doc, s.id);
         const specialPins = hasBoundPins(n.type);
         if (dataMode() && f==='processRef' && n.ref) {
-          const target = JSON.parse(state.projection.contextKey).library?.processes.find(p=>p.name===val);
+          const ctx=JSON.parse(state.projection.contextKey);
+          const scope=ctx.library?.processes.find(p=>p.id===ctx.processId)?.scope ?? '';
+          const target=ctx.library?.processes.find(p=>p.name===val && (p.scope ?? '')===scope);
           M.updateNodeOnly(doc,n.id,{ref:val,label:val,...(target ? {targetProcessId:target.id} : {})});
         } else if (dataMode() && f.startsWith('invoke-') && n.invocation) {
           const a = {...n.invocation}, key=f.slice(7);
@@ -2335,16 +2337,40 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
             context:{library:context.library,processId:process.id,interactions:{}}},'smart',UML).input :
             UML.fromProcessAlgebra(def.source,{interactions:context.interactions || {}},'smart')).doc;
           const dialog=document.createElement('dialog');
+          const history=[];
+          function preview(current,model) {
+          const name=current?.name ?? ref;
           const image=document.createElement('img');
-          image.alt=ref;
+          image.alt=name;
           image.style.maxWidth='80vw';
           image.style.maxHeight='70vh';
-          image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(UML.exportSVG(M.toDrawing(child),ref));
+          image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(UML.exportSVG(M.toDrawing(model),name));
           const close=document.createElement('button');
           close.textContent='返回';
-          close.onclick=()=>dialog.close();
+          close.onclick=()=>{
+            const last=history.pop();
+            if (last) preview(...last); else dialog.close();
+          };
           dialog.onclose=()=>dialog.remove();
-          dialog.append(ref,image,close);
+          dialog.replaceChildren(current ? (current.scope || '/')+' · '+name+' ('+current.id+')' : name,image,close);
+          for (const call of model.nodes.filter(n=>n.targetProcessId)) {
+            const next=context.library.processes.find(p=>p.id===call.targetProcessId);
+            const button=document.createElement('button');
+            button.textContent=call.ref+' ('+call.targetProcessId+')';
+            button.disabled=!next || current?.id===next.id || history.some(([p])=>p.id===next.id);
+            if(button.disabled) button.title='循環或不存在的流程參照';
+            button.onclick=()=>{
+              try {
+                const p=opts.semantic.projectInput(context.library,next.id);
+                const view=M.prepare(opts.semantic.generate({...p,name:next.name},'smart',UML).input).doc;
+                history.push([current,model]);
+                preview(next,view);
+              } catch(e) { button.textContent=e.message; }
+            };
+            dialog.append(button);
+          }
+          }
+          preview(process,child);
           document.body.append(dialog);
           dialog.showModal();
         } catch (error) { toast(error.message,5000); }

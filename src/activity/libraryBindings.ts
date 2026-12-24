@@ -28,7 +28,7 @@ export function bindLibrary(input: ActivityEditorInput, context: Context, source
     if (calls.length !== refs.length) throw Error('Missing process reference');
     refs.forEach((ref,i)=>{
       if (calls[i].ref !== ref.token || source.slice(Number(ref.start), Number(ref.end)) !== ref.token ||
-          !lib.processes.some(p => p.id === ref.targetProcessId)) throw Error('Invalid process reference');
+          !lib.processes.some(p => p.id === ref.targetProcessId && p.name===ref.token && (p.scope ?? '')===(process.scope ?? ''))) throw Error('Invalid process reference');
       calls[i].targetProcessId = ref.targetProcessId;
       calls[i].referenceId = ref.id;
     });
@@ -67,8 +67,11 @@ export function libraryContext(context: Context): Context {
   if (context.library === undefined || context.processId === undefined) return context;
   const lib = readLibrary(context.library);
   const interactions: Context = {...context.interactions as Context};
-  const definitions: Context = {};
+  const definitions: Context = Object.create(null);
+  const owner = lib.processes.find(p=>p.id===context.processId);
+  if (!owner) throw Error('Unknown library process');
   for (const p of lib.processes) {
+    if ((p.scope ?? '')!==(owner.scope ?? '')) continue;
     if (!p.name || Object.hasOwn(definitions,p.name)) throw Error('Ambiguous library process');
     definitions[p.name] = {kind:'AD',source:p.expression};
   }
@@ -103,6 +106,7 @@ export function checkLibraryGraph(input: ActivityEditorInput, context: Context) 
         throw Error('Invalid clause condition');
     }
   }
+  const owner = lib.processes.find(p=>p.id===context.processId);
   for (const node of input.nodes) {
     const port = node.boundary as Context | undefined;
     if (port?.elementTypeId !== undefined && !lib.structure.some(t=>t.id===port.elementTypeId &&
@@ -113,7 +117,7 @@ export function checkLibraryGraph(input: ActivityEditorInput, context: Context) 
         throw Error('Invalid typed collection feature');
     }
     if (node.referenceId && !node.targetProcessId) throw Error('Missing process target');
-    if (node.targetProcessId && !lib.processes.some(p=>p.id===node.targetProcessId && p.name===node.ref))
+    if (node.targetProcessId && !lib.processes.some(p=>p.id===node.targetProcessId && p.name===node.ref && (p.scope ?? '')===(owner?.scope ?? '')))
       throw Error('Invalid process target');
     const binding = node.libraryBinding as Context | undefined;
     if (!binding) continue;
