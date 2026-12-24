@@ -38,6 +38,7 @@
       id: n.id, kind: AL.normType(n.type), label: n.label == null ? '' : String(n.label),
       x: n.x + n.width / 2, y: n.y + n.height / 2, w: n.width, h: n.height,
     };
+    if (n.combinedForkId) m.combinedForkId = n.combinedForkId;
     if (n.boundary) m.boundary = n.boundary;
     if (n.objectType) m.type = n.objectType;
     for (const k of UML_FIELDS) if (n[k] != null && n[k] !== '') m[k] = n[k];
@@ -432,7 +433,8 @@
     });
 
     const doc = { lanes, nodes, regions, edges: [], notes: [], meta: Object.assign({}, meta || {}) };
-    if (model.branchGroups && !model.hasLoop) doc.branchGroups = clone(model.branchGroups);
+    if (model.strictSequences) doc.strictSequences = clone(model.strictSequences);
+    if (model.branchGroups) doc.branchGroups = clone(model.branchGroups);
     const tmp = { nodes, regions };
     for (const e of model.edges) {
       const o = { id: e.id, from: e.source, to: e.target, kind: e.kind || 'control' };
@@ -479,9 +481,34 @@
    * layout: 'structured' keeps PrettyAD's structured layout, 'smart' leaves
    * the coordinates out so the editor's smart initial placement runs.
    */
-  function fromProcessAlgebra(source, context, layout) {
-    const ast = AD.parseProcessAlgebra(source, context);
+  function fromProcessAlgebra(source, context, layout, members) {
+    let ast;
+    try { ast = AD.parseProcessAlgebra(source, context); }
+    catch (error) {
+      if (!(error instanceof AD.ParseError)) throw error;
+      ast = AD.processAlgebraSyntax.revisedStrict(source);
+      if (!ast) throw error;
+    }
     const sem = AD.buildActivityDiagram(ast, context);
+    // Apply validated action identities before measurement and routing.
+    if (members?.size) {
+      const resolve = id => members.get(id) ?? id;
+      const visit = tree => {
+        if (!tree) return;
+        if (tree.t === 'node') tree.id = resolve(tree.id);
+        for (const child of tree.items || tree.branches || []) visit(child);
+      };
+      visit(sem.layoutTree);
+      for (const edge of sem.edges) {
+        edge.source = resolve(edge.source);
+        edge.target = resolve(edge.target);
+      }
+      for (const group of sem.branchGroups) for (const operand of group.operands) {
+        operand.members = operand.members.map(resolve);
+        operand.exits = operand.exits.map(resolve);
+        if (operand.entry) operand.entry = resolve(operand.entry);
+      }
+    }
     if (sem.partitions.length && !sem.regions.length && !sem.hasLoop && (!sem.axes || sem.axes.length <= 2) && AD.importPartitions) {
       const input = fromPadModel(sem, { source: { processAlgebra: source, context: context || {} } });
       return AD.importPartitions(input, sem, layout, context?.options?.partitionBindings);

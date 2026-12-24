@@ -35,7 +35,7 @@ export interface ActivityProjectionEngine {
     parseInteractionPin(spec: unknown, direction: 'in' | 'out', owner: string): { name: string; type?: string };
   };
   fromPadModel(model: ActivityPadInput, meta?: RecordData): ActivityEditorInput;
-  fromProcessAlgebra(source: string, context: RecordData, layout: ActivityLayoutMode): ActivityEditorInput;
+  fromProcessAlgebra(source: string, context: RecordData, layout: ActivityLayoutMode, members?: ReadonlyMap<string,string>): ActivityEditorInput;
 }
 
 // Handler records are derived from the PA and explicit condition/type overrides.
@@ -335,7 +335,7 @@ export function generateActivityProjection(
         return { input: freshBranches(previous, layout, engine), projection: previous };
       }
       const graph = branchGraph(input, input.branchGroups as Parameters<typeof branchGraph>[1]);
-      return { input, projection: { path: 'branches', source, contextKey, graph } };
+      return { input, projection: { path: 'branches', source, contextKey, graph, strictSequences: input.strictSequences } };
     }
     return {
       input, projection: { path: 'legacy', reason: legacyReason ?? (checked.ast

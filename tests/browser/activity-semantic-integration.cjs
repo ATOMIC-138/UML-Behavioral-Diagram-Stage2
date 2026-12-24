@@ -757,7 +757,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
       } else assert.equal(data.activitySemantic, undefined);
       console.log('LAYOUT', key, current.projectionPath, sample.name);
     }
-    assert.deepEqual(routes, { semantic: 3, branches: 8, data: 1, partitions: 7, legacy: 11 });
+    assert.deepEqual(routes, { semantic: 3, branches: 9, data: 1, partitions: 7, legacy: 10 });
   }
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS 60 Chrome layouts with JSON and SVG downloads');

@@ -84,6 +84,13 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     let projection = change?.projection ?? state.projection;
     if (before.doc === JSON.stringify(doc) && before.projection === JSON.stringify(projection)) return;
     const previous = JSON.parse(before.doc);
+    try { M.validateCombined(doc); }
+    catch (error) {
+      state.doc = previous;
+      validateSelection(); afterChange(); renderProps();
+      toast(error.message, 5000);
+      return false;
+    }
     if (projection?.path === 'partitions') {
       try {
         if (!change?.projection) projection = opts.semantic.editPartitions(projection,doc);
@@ -384,7 +391,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!doc) return;
     const v = state.view;
     const view = HU.project(doc);
-    const shown = M.handlerView(view ? visibleDocument(doc, view) : doc, state.projection?.collapsed);
+    const shown = M.combinedView(M.handlerView(view ? visibleDocument(doc, view) : doc, state.projection?.collapsed));
     let drawing = '';
     try {
       const model = view ? UML.toPadModel(shown, e => M.edgePoints(shown, e)) : M.toDrawing(shown);
@@ -1360,6 +1367,66 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     }).join('');
   }
 
+  function parallelInspector(id) {
+    const projection = state.projection;
+    if (projection?.path !== 'branches' || HU.active()) return '';
+    const { branches, nodes } = projection.graph;
+    const owner = key => branches.find(g => g.operands.some(o => o.members.includes(key)));
+    const group = branches.find(g => g.kind === 'par' && (g.head === id || g.tail === id)) || owner(id);
+    if (group?.kind !== 'par') return '';
+    const current = group.operands.find(o => o.members.includes(id));
+    const action = key => owner(key) === group && nodes.some(n => n.id === key && n.kind === 'action');
+    const title = key => esc(shapeName(state.doc,key) + ' · ' + key);
+    const list = group.operands.map(o => {
+      const members = o.members.map(key => title(key)).join(' → ');
+      const label = esc(o.id) + (o.exits.length ? ' · 繼續' : ' · 終止');
+      return '<p>' + (o.entry ? '<button data-par-entry="' + esc(o.entry) + '">' + label + '</button>' : label) +
+        (current === o ? ' ✓' : '') + '<br>' + members + '</p>';
+    }).join('');
+    let swap = '';
+    if (current && action(id)) {
+      const choices = group.operands.filter(o => o !== current).flatMap(o =>
+        o.members.filter(action).map(key => '<option value="' + esc(key) + '">' + esc(o.id) + ' · ' + title(key) + '</option>'));
+      if (choices.length) swap = '<label>與另一分支交換動作<select data-par-swap="' + esc(group.head) +
+        '"><option value="">選擇動作</option>' + choices.join('') + '</select></label>';
+    }
+    return '<h3>平行分支 · ' + esc(group.head) + '</h3>' + list + swap;
+  }
+
+  function exchangeParallel(head, first, second) {
+    if (state.projection?.path !== 'branches' || HU.active() || !second) return;
+    try {
+      const doc = structuredClone(state.doc);
+      const projection = opts.semantic.editBranches(state.projection, doc, { head, first, second });
+      const edges = new Map(projection.graph.edges.map(edge => [edge.id, edge]));
+      for (const edge of doc.edges) {
+        const updated = edges.get(edge.id);
+        edge.from = updated.from;
+        edge.to = updated.to;
+      }
+      // Preserve the selected action and local routes, exchanging only the two positions.
+      const a = M.nodeById(doc, first), b = M.nodeById(doc, second);
+      for (const [key, size] of [['x','width'], ['y','height']]) {
+        const delta = (b[size] - a[size]) / 2;
+        [a[key], b[key]] = [b[key] + delta, a[key] - delta];
+      }
+      M.updateEdgesForNode(doc, first);
+      M.updateEdgesForNode(doc, second);
+      opts.semantic.verifyPreview(doc, projection);
+      commit(snapshot(), { doc, projection });
+    } catch (error) { toast(error.message, 5000); }
+    renderProps();
+  }
+
+  function combinedControl(doc, join) {
+    if (HU.active() || ![undefined, 'legacy', 'branches'].includes(state.projection?.path)) return '';
+    const fork = M.adjacentFork(doc, join);
+    if (!fork) return '';
+    const current = join.combinedForkId || '';
+    return '<div class="row"><label>Join / Fork</label><select data-field="combinedForkId">' +
+      opt('', '分開顯示', current) + opt(fork.id, '合併為單一橫條 · ' + fork.id, current) + '</select></div>';
+  }
+
   function renderProps() {
     fieldBefore = null;
     const box = $('#props');
@@ -1372,7 +1439,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const n = M.nodeById(doc, s.id);
       const semantic = semanticNode(n.id);
       const occurrence = semantic?.kind === 'action' ? semantic.occurrence : null;
-      const ins = doc.edges.filter(e => e.to === n.id).length, outs = doc.edges.filter(e => e.from === n.id).length;
+      const ins = doc.edges.filter(e => e.to === n.id).length, outs = doc.edges.filter(e => e.from === (n.combinedForkId || n.id)).length;
       const isObj = OBJECT_KINDS.includes(n.type), isBar = n.type === 'fork' || n.type === 'join';
       const actionLike = !['initial', 'activityFinal', 'flowFinal', 'decision', 'merge', 'fork', 'join', 'connector'].includes(n.type);
       const regionOf = (doc.regions || []).find(r => r.members.includes(n.id));
@@ -1388,6 +1455,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         ${isObj ? `<div class="row"><label>型別</label><input type="text" data-field="objectType" value="${esc(n.objectType || '')}" placeholder="例如 Order"></div>
         <div class="row"><label>狀態</label><input type="text" data-field="state" value="${esc(n.state || '')}" placeholder="例如 paid"></div>` : ''}
         ${n.type === 'join' ? `<div class="row"><label>joinSpec</label><input type="text" data-field="joinSpec" value="${esc(n.joinSpec || '')}" placeholder="例如 ready"></div>` : ''}
+        ${n.type === 'join' ? combinedControl(doc, n) : ''}
         ${isBar ? `<div class="row"><label>方向</label><select data-field="orientation">${opt('', '水平', n.orientation || '')}${opt('vertical', '垂直', n.orientation || '')}</select></div>` : ''}
         ${actionLike && !isObj ? `<div class="row"><label>關鍵字</label><input type="text" data-field="keyword" value="${esc(n.keyword || '')}" placeholder="例如 «iterative»"></div>` : ''}
         ${opts.semantic?.actions?.fields(n, esc, opt) || ''}
@@ -1413,18 +1481,28 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (!pins.length) return '';
         return `<div class="row"><label>${field === 'sourcePin' ? '起點 pin' : '終點 pin'}</label><select data-field="${field}">${opt('', '（節點外框）', e[field] || '')}${pins.map(p => opt(p.id, p.name || p.role || p.id, e[field] || '')).join('')}</select></div>`;
       };
-      const decision = state.projection?.path === 'branches' &&
-        state.projection.graph.branches.find(g => g.kind === 'alt' && g.head === e.from && g.operands.some(o => o.entry === e.to));
-      const endpointField = field => decision && field === 'to'
-        ? `<select data-field="branchTarget" title="交換同一決策的兩個分支目標">${decision.operands.filter(o => o.entry)
-          .map(o => opt(o.entry, shapeName(doc, o.entry) + ' · ' + o.entry, e.to)).join('')}</select>`
+      const targetGroup = state.projection?.path === 'branches' &&
+        state.projection.graph.branches.find(g => (g.kind === 'alt' || g.kind === 'fork') &&
+          g.head === e.from && g.operands.some(o => o.entryEdgeId === e.id));
+      const targets = targetGroup && targetGroup.operands.map(o => {
+        const flow = doc.edges.find(edge => edge.id === o.entryEdgeId);
+        const repeated = !o.entry && targetGroup.operands.filter(p => !p.entry).length > 1;
+        return { flow, value: repeated ? 'bypass:' + flow.id : flow.to,
+          label: (o.entry ? '' : 'Bypass ' + o.id + ' → ') + shapeName(doc, flow.to) + ' · ' + flow.to };
+      });
+      const endpointField = field => targetGroup && field === 'to'
+        ? `<select data-field="branchTarget" title="交換同一${targetGroup.kind === 'fork' ? '顯式 Fork' : '決策'}的兩個分支目標">${targets.map(t => opt(t.value, t.label, t.flow.id === e.id ? t.value : null)).join('')}</select>`
         : synced() || dataMode()
         ? `<select data-field="${field}">${doc.nodes.map(n => opt(n.id, (n.label || n.type) + ' · ' + n.id, e[field])).join('')}</select>`
         : `<span>${esc(shapeName(doc, e[field]))}</span>`;
+      const loop = state.projection?.path === 'branches' && state.projection.graph.branches
+        .find(g => g.kind === 'loop' && g.operands[0].entryEdgeId === e.id);
       h = `<h2>連線 ${esc(e.id)}</h2>
         <div class="row"><label>起點</label>${endpointField('from')}</div>
-        <div class="row"><label>終點</label>${endpointField('to')}</div>
+        <div class="row"><label>${targetGroup?.kind === 'fork' ? 'Fork 目標（交換）' : '終點'}</label>${endpointField('to')}</div>
         <div class="row"><label>類型</label><select data-field="kind">${EDGE_KIND_NAMES.map(([v, t]) => opt(v, t, e.kind || 'control')).join('')}</select></div>
+        ${loop ? '<div class="row"><label>迴圈條件與界限</label><input data-field="loopSpec" value="' +
+          esc([e.label,e.constraint].filter(Boolean).join(' ')) + '" placeholder="[retry] {min = 1, max = 3}"></div>' : ''}
         <div class="row"><label>Guard</label><input type="text" data-field="label" value="${esc(e.label || '')}" placeholder="例如 [approved]"></div>
         ${semanticProperty(s, 'label') ? `<p class="muted small" data-shared-guard ${hasSharedGuard(e) ? '' : 'hidden'}>此欄只修改這條控制流。其他連線會保留原本的共用條件。</p>` : ''}
         ${e.kind === 'object' ? rateFields(e) : ''}
@@ -1481,6 +1559,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       h = `<h2>巢狀區域與處理器</h2><div class="btn-row">${controls}</div>${fields}
         <div class="btn-row"><button data-cmd="apply-handlers">套用處理器設定</button></div>` + h;
     }
+    if (s?.kind === 'node') h += parallelInspector(s.id);
     if (partitionMode() && s && ['lane','node'].includes(s.kind)) h += partitionInspector(s);
     if (s && !HU.active() && (!state.projection || synced() || dataMode() || partitionMode() || state.projection.path === 'legacy')) {
       h += opts.semantic?.selectionBehavior?.fields(doc,s,esc) || '';
@@ -1523,6 +1602,14 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     } catch (error) { toast(error.message, 5000); }
     renderProps();
   });
+  propsBox.addEventListener('click', event => {
+    const entry = event.target.dataset.parEntry;
+    if (entry && !HU.active()) { select('node', entry); render(); }
+  });
+  propsBox.addEventListener('change', event => {
+    const head = event.target.dataset.parSwap;
+    if (head && state.sel?.kind === 'node') exchangeParallel(head, state.sel.id, event.target.value);
+  });
   propsBox.addEventListener('change',handlePartition);
   propsBox.addEventListener('click',handlePartition);
   propsBox.addEventListener('focusin', () => { fieldBefore = snapshot(); });
@@ -1553,11 +1640,36 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const doc = state.doc;
     const before = partitionMode() || dataMode() ? snapshot() : fieldBefore || snapshot();
     let val = e.target.value;
+    if (s.kind === 'node' && f === 'combinedForkId' && !HU.active()) {
+      const draft = structuredClone(doc);
+      const join = M.nodeById(draft, s.id);
+      if (val) join.combinedForkId = val;
+      else delete join.combinedForkId;
+      commit(snapshot(), { doc: draft });
+      renderProps();
+      return;
+    }
     if (state.projection?.path === 'branches' && s.kind === 'edge') {
       const selectedEdge = doc.edges.find(edge => edge.id === s.id);
+      if (f === 'loopSpec') {
+        const loop = state.projection.graph.branches.find(g => g.kind === 'loop' && g.operands[0].entryEdgeId === s.id);
+        const spec = /^\s*(\[.+\])(?:\s+(\{.*\}))?\s*$/.exec(val);
+        if (!loop || !spec) { renderProps(); toast('請輸入 [條件] 及選填的迴圈界限'); return; }
+        const draft = structuredClone(doc);
+        const test = draft.edges.find(edge => edge.id === s.id);
+        test.label = spec[1];
+        if (spec[2]) test.constraint = spec[2]; else delete test.constraint;
+        commit(snapshot(), { doc: draft });
+        renderProps();
+        return;
+      }
       if (f === 'branchTarget') {
-        const other = doc.edges.find(edge => edge.from === selectedEdge.from && edge.to === val);
-        if (!other || other === selectedEdge) return;
+        const group = state.projection?.path === 'branches' && state.projection.graph.branches
+          .find(g => ['alt','fork'].includes(g.kind) && g.head === selectedEdge.from);
+        const other = group && doc.edges.find(edge => edge.from === group.head &&
+          group.operands.some(o => o.entryEdgeId === edge.id &&
+            (edge.to === val || (!o.entry && val === 'bypass:' + edge.id))));
+        if (!other || other.to === selectedEdge.to) { renderProps(); return; }
         // Preserve the port and route to each destination, including hand-routed segments.
         for (const key of ['to', 'sourcePort', 'targetPort', 'waypoints', 'manual']) {
           [selectedEdge[key], other[key]] = [other[key], selectedEdge[key]];

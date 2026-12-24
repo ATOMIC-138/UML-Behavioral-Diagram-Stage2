@@ -383,13 +383,33 @@
       }
     }
 
+    ordered(ast, parts) {
+      const source = ast.strictSource;
+      const flows = [];
+      const result = parts.reduce((left, right) => {
+        const start = this.model.edges.length;
+        const joined = this.seq(left, right);
+        flows.push(...this.model.edges.slice(start).map(e => e.id));
+        return joined;
+      });
+      if (source) {
+        const id = source.operator + '@' + source.offset;
+        (this.model.strictSequences ||= []).push({ id, ...source, flows,
+          operands: parts.map((p, index) => ({
+            id: id + '#' + index, entry: p.entry, exits: p.exits.map(x => x.ref), members: [...p.nodes]
+          }))
+        });
+      }
+      return result;
+    }
+
     // ---------------- AST dispatch ----------------
     build(ast, scope) {
       switch (ast.type) {
         case 'continue': return this.empty();
         case 'terminate': return this.terminal(scope);
-        case 'prefix': return this.seq(this.single(this.interaction(ast.id, scope)), this.build(ast.next, scope));
-        case 'sequence': return ast.branches.map((b) => this.build(b, scope)).reduce((a, b) => this.seq(a, b), this.empty());
+        case 'prefix': return this.ordered(ast, [this.single(this.interaction(ast.id, scope)), this.build(ast.next, scope)]);
+        case 'sequence': return this.ordered(ast, ast.branches.map(b => this.build(b, scope)));
         case 'alt': case 'par': case 'fork': return this.branch(ast, scope);
         case 'join': return this.single(this.addNode('join', '', ast.cond ? { joinSpec: ast.cond } : {}, scope));
         case 'ref': {
@@ -488,6 +508,14 @@
       let constraint;
       if (ast.max != null) constraint = ast.min != null ? `{min = ${ast.min}, max = ${ast.max}}` : `{max = ${ast.max}}`;
       this.addEdge(decision.id, body.entry, { guard: `[${cond}]`, constraint });
+      // Record both arms before the enclosing sequence supplies the exit target.
+      (this.model.branchGroups ||= []).push({
+        kind: 'loop', head: decision.id, tail: merge.id,
+        operands: [
+          { id: decision.id + '#body', entry: body.entry, members: [...body.nodes], exits: body.exits.map(x => x.ref) },
+          { id: decision.id + '#exit', entry: null, members: [], exits: [] }
+        ]
+      });
       this.connect(body.exits.map((x) => ({ ...x, route: 'loopBack' })), merge.id);
       return {
         tree: { t: 'loop', merge: merge.id, decision: decision.id, body: body.tree },

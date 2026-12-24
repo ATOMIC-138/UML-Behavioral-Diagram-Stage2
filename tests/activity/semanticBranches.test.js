@@ -64,7 +64,7 @@ describe('C branch identities', () => {
         if (g.operands.some(o => !o.entry)) seen.add('bypass');
       }
     }
-    expect([...seen].sort()).toEqual(['alt','bypass','fork','par']);
+    expect([...seen].sort()).toEqual(['alt','bypass','fork','loop','par']);
   });
 
   it.each([
