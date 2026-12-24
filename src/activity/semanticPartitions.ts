@@ -88,13 +88,17 @@ export function importPartitions(input: ActivityEditorInput, native: Native, lay
     }));
   for (const group of extra?.groups ?? []) {
     const first = parts.find(x => group.children.includes(x.id));
-    requireValue(first && group.children.length, '未知群組成員');
-    parts.splice(parts.indexOf(first),0,{id:group.id,name:group.name,dimension:first.dimension,parent:first.parent});
-    for (const id of group.children) {
-      const part = parts.find(x => x.id === id);
-      requireValue(part && part.dimension === first.dimension, '無效群組');
-      part.parent = group.id;
-    }
+    requireValue(first && group.children.length && unique(group.children), '未知或重複群組成員');
+    // Preserve declared sibling order, independent of the builder's flat lane order.
+    const siblings = group.children.map(id=>{
+      const child = parts.find(x=>x.id===id);
+      requireValue(child && child.dimension===first.dimension && child.parent===first.parent, '群組必須由同層分區組成');
+      return child;
+    });
+    const index = parts.indexOf(first);
+    for (const child of siblings) parts.splice(parts.indexOf(child),1);
+    parts.splice(index,0,{id:group.id,name:group.name,dimension:first.dimension,parent:first.parent},...siblings);
+    for (const child of siblings) child.parent=group.id;
   }
   for (const [id,target] of Object.entries(extra?.allocations ?? {})) {
     const part = parts.find(x => x.id === id);
@@ -217,7 +221,11 @@ export function changePartition(previous: PartitionProjection, change: Partition
     const list = action === 'exclude' ? member.excluded : member.lanes;
     if (value === 'on') list.push(id);
     else if (list.includes(id)) list.splice(list.indexOf(id),1);
-    if (action === 'include') member.explicit = [...member.explicit.filter(x => x !== id),...(value === 'on' ? [id] : [])];
+    if (action === 'include') {
+      const path = new Set(member.lanes.flatMap(key=>ancestors(p,key).map(a=>a.id)));
+      member.explicit = member.explicit.filter(key=>path.has(key));
+      if (value==='on' && !member.explicit.includes(id)) member.explicit.push(id);
+    }
   } else if (action === 'dimension') {
     requireValue(dim,'未知維度');
     dim.name = value;

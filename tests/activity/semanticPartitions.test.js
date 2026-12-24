@@ -187,3 +187,55 @@ it('rejects tampering with the displayed membership',() => {
   file.nodes[0].lane = 'bad';
   expect(() => restoreActivity(file)).toThrow();
 });
+
+const checks = [
+  ['7.6',p=>op(p,'move','d1-p2',-1), (p,d)=>expect(d.lanes[0].id).toBe('d1-p2')],
+  ['7.7',p=>op(p,'name','company','Parent'), (p,d)=>expect(d.lanes.every(l=>l.headings[0].id==='company' && l.headings[0].name==='Parent')).toBe(true)],
+  ['7.8',p=>op(p,'include','d1-p3','on',member(p,'iQuote').nodeId),p=>expect(member(p,'iQuote').explicit).toContain('d1-p3')],
+  ['7.9',p=>op(p,'name','d1-p1','Excluded'),p=>expect(member(p,'iCheck').excluded).toEqual(['d1-p1'])],
+  ['7.10',p=>op(p,'renameTarget','R1','other'),(p,d)=>{
+    expect(part(p,'p2').objectId).toBe('R1');
+    expect(svg(d)).toContain('other');
+  }],
+  ['7.11',p=>op(p,'move','d2-p2',-1),(p,d)=>{
+    expect(d.meta.partitionView.rows[0].id).toBe('d2-p2');
+    expect(d.lanes[0].id).toBe('d1-p1');
+  }],
+  ['7.12',p=>op(p,'child','d1-p1','Local',null,'child'),(p,d)=>{
+    expect(part(p,'child').parent).toBe('d1-p1');
+    expect(member(p,'iQuote').lanes).toContain('child');
+    expect(svg(d)).toContain('Local');
+  }],
+  ['7.13',p=>op(p,'allocation','d1-p2','R2'),(p,d)=>{
+    expect(part(p,'d1-p2').allocation).toBe('R2');
+    expect(svg(d)).toContain('data-allocation="R2"');
+  }]
+];
+it.each(checks)('%s retains partition edits through JSON and both projections',(row,change,check)=>{
+  const {projection}=from(row==='7.10'?objectExample:partitionExample);
+  const next=change(projection), restored=round(next);
+  expect(restored).toEqual(next);
+  expect(restored.graph.edges).toEqual(projection.graph.edges);
+  for(const layout of ['smart','structured']){
+    const doc=draw(restored,layout);
+    check(restored,doc);
+    expect(svg(doc)).not.toMatch(/NaN|Infinity/);
+  }
+});
+it('imports explicit group order without reordering another dimension',()=>{
+  const example=structuredClone(partitionExample);
+  const group=example.context.options.partitionBindings.groups[0];
+  group.children.reverse();
+  const {projection}=from(example);
+  const doc=draw(round(projection));
+  expect(doc.lanes.map(l=>l.id)).toEqual(group.children);
+  expect(doc.meta.partitionView.rows.map(r=>r.id)).toEqual(['d2-p1','d2-p2']);
+  group.children.push('d1-p1');
+  expect(()=>from(example)).toThrow();
+});
+it('drops obsolete explicit parent only after the last assigned descendant leaves',()=>{
+  const p=from(examples[13]).projection;
+  const id=member(p,'i2').nodeId;
+  const q=op(op(p,'include','p1','on',id),'include','p3','off',id);
+  expect(member(round(q),'i2')).toMatchObject({explicit:['p1'],lanes:['p1']});
+});

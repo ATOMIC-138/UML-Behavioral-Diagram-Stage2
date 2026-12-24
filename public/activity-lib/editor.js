@@ -651,6 +651,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       for (const p of list) {
         const expanded = p.id === selection.id;
         html += `<details class="partition-item" data-part-id="${esc(p.id)}" ${expanded ? 'open' : ''}><summary>${group(p.id) ? '群組' : '泳道'} · ${esc(label(p))}</summary>`;
+        const relatives = list.filter(x=>x.id===p.parent || x.parent===p.id);
+        for (const relative of relatives) html += '<button data-jump-part="'+esc(relative.id)+'">'+
+          (relative.id===p.parent?'父層':'子層')+' · '+esc(label(relative))+'</button>';
         if (!p.objectId) html += field('name',p.id,'名稱',p.name);
         html += `<div class="row"><label>父分區</label><select ${attr('parent',p.id)}>${opt('','最上層',p.parent || '')}${list.filter(x => x.id !== p.id).map(x => opt(x.id,label(x),p.parent)).join('')}</select></div>`;
         html += `<div class="btn-row">${button('move',p.id,'前移','-1')}${button('move',p.id,'後移','1')}${button('child',p.id,'新增子分區','子分區')}${button('delete',p.id,'刪除')}</div>`;
@@ -670,6 +673,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
   function handlePartition(event) {
     const control = event.target;
+    if (event.type==='click' && partitionMode() && control.dataset.jumpPart) {
+      const item = [...propsBox.querySelectorAll('[data-part-id]')].find(el=>el.dataset.partId===control.dataset.jumpPart);
+      if (item) {
+        item.open = true;
+        item.querySelector('summary').focus();
+        item.scrollIntoView({block:'nearest'});
+      }
+      return;
+    }
     const {partitionAction:action,key} = control.dataset;
     if (!partitionMode() || !action || (event.type === 'click') !== (control.tagName === 'BUTTON')) return;
     const value = control.type === 'checkbox' ? (control.checked ? 'on' : 'off') : control.value.trim();
