@@ -1,19 +1,17 @@
 import { beforeAll, afterAll, it, expect } from "vitest";
 import { installGroupF } from "../../../src/sequence/features/groupF.js";
 import { installGroupO } from "../../../src/sequence/features/groupO.js";
-import { combined as fCombined } from "../../../fixtures/afo/groupF.js";
+import { crossGroup } from "../../../fixtures/afo/crossGroup.js";
 import { combined as oCombined } from "../../../fixtures/afo/combined.js";
-import { records as timing } from "../../../fixtures/afo/timing/input.js";
-import { endpoint } from "../../../fixtures/afo/uses.js";
 import { prettyToRaw } from "../../../src/sequence/pretty/adapter.js";
 import { computeInitialLayout as layout } from "../../../src/sequence/layout/layoutEngine.js";
 import { renderModelToSvgString as svg } from "../../../src/sequence/renderer/sequenceSvgRenderer.js";
-import { project, edit, resolve } from "../../../src/sequence/contracts/foundation.js";
+import { edit, resolve } from "../../../src/sequence/contracts/foundation.js";
 import { prepareNavigation, changeMode, rootPath, framePath, fragmentHierarchy } from "../../../src/sequence/editor/hierarchyState.js";
-import { moveLifeline, addMessage } from "../../../src/sequence/editor/editorState.js";
+import { moveLifeline } from "../../../src/sequence/editor/editorState.js";
 import { parseImportedJson, serializeLayout } from "../../../src/sequence/persistence/storage.js";
 import { regenerate } from "../../../src/sequence/features/annotations/model.js";
-import { setRegion, regions } from "../../../src/sequence/shared/coregion.js";
+import { regions } from "../../../src/sequence/shared/coregion.js";
 import { interactionEditorDefinition, saveMessageUse } from "../../../src/sequence/features/interaction/editing";
 
 let stopF, stopO;
@@ -40,24 +38,9 @@ it("Case 5: identical calls and signals keep isolated actuals in F1 use editing"
 });
 
 it("Case 6: F3 spans, A coregion, real gates, timing and annotations share one model and renderer", () => {
-  const raw=fCombined();
-  const [first,check,save,last]=raw.messages;
+  const raw=crossGroup();
   const firstRef=raw.references[0];
-  const from=endpoint(check.id,"send"), to=endpoint(save.id,"receive");
-  const all=project(raw,{
-    timing:timing(first.id,last.id),
-    orderingRecords:[
-      {kind:"gate",role:"formal",id:"entry",name:"request",side:"left",targets:[endpoint(first.id,"send")]},
-      {kind:"ordering",id:"after-check",targets:[from,to]},
-      {kind:"gate",role:"actual",id:"exit",name:"result",side:"right",scope:{kind:"ref",id:firstRef.id},targets:[endpoint(last.id,"receive")]},
-    ],
-    annotations:[
-      {kind:"stateInvariant",id:"ready",condition:"ready",position:"before",targets:[{kind:"lifeline",id:"Server"}]},
-      {kind:"noteAttachment",id:"note",text:"Check nested use",targets:[{kind:"execution",id:"inner",end:"finish"},{kind:"timeObservation",id:"t"}]},
-    ]
-  });
-  let m=prepareNavigation(layout(all));
-  m=setRegion(m,"unordered","Server",[{messageId:check.id,end:"send"},{messageId:check.id,end:"receive"}]);
+  const m=prepareNavigation(layout(raw));
   const before=svg(m);
   expect(before).toContain("data-coregion=\"unordered\"");
   expect(before.match(/activation-bar/g)).toHaveLength(3);
