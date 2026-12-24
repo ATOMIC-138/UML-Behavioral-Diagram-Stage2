@@ -1,5 +1,8 @@
 /** Unified Activity Diagram workspace (Groups Q&T Stage 1 3813259 + scoped mount + UI bugfixes). */
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { SharedLibraryContext } from './sharedLibraryContext';
+import { projectInput, proposeReferences } from '../activity/sharedSync';
+import { contextIdentity } from '../activity/semanticDocument';
+import { useContext, forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { loadActivityEngine, type ActivityEditorInstance } from '../activity/loadActivityEngine';
 import { useOptionalStructure } from './mns/structureContext';
 import { editFeature } from '../bdd/integration.mjs';
@@ -43,6 +46,10 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
     const [loadError, setLoadError] = useState<string | null>(null);
     const [ready, setReady] = useState(false);
     const interactions = useActivityInteractionEditor(isActive);
+    const shared = useContext(SharedLibraryContext);
+    const sharedRef = useRef(shared);
+    sharedRef.current = shared;
+    useEffect(()=>{ instanceRef.current?.refreshLibrary?.(); },[shared?.library,ready]);
     const structure = useOptionalStructure();
     const structureRef = useRef(structure);
     structureRef.current = structure;
@@ -62,6 +69,7 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
             isActive: () => isActiveRef.current,
             editInteraction: interactions.editInteraction,
             semantic: {
+              shared:()=>sharedRef.current, projectInput, proposeReferences, contextIdentity,
               generate: generateActivityProjection, draw: drawSemanticActivity, verifyPreview: verifyActivityPreview,
               partitionExample, objectExample, editPartitions, changePartition,
               structuralParts: () => {
@@ -352,6 +360,14 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
         <dialog id="pa-dialog">
           <form method="dialog" className="pa-form">
             <h2>由程序代數建立活動圖</h2>
+            <div className="row wide" hidden={!shared?.library.processes.length}>
+              <select id="ad-library" aria-label="Project process">
+                {shared?.library.processes.map(p=><option key={p.id} value={p.id}>{String(p.scope ?? '')} / {p.name} ({p.id})</option>)}
+              </select>
+              <button type="button" id="ad-read">載入共享流程</button>
+              <button type="button" id="ad-write">發布參照變更</button>
+              <output id="ad-sync" aria-live="polite" />
+            </div>
             <div className="row wide">
               <label htmlFor="pa-example">範例</label>
               <select id="pa-example" />

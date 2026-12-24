@@ -97,7 +97,7 @@ export function saveSession(session: Session, ...args: Parameters<typeof snapsho
 export function prepareProject(
   value: unknown,
   workspaces: ProjectWorkspaces,
-  prepareSharedLibraries?: (sharedLibraries: Record<string, unknown> | undefined) => () => void,
+  prepareSharedLibraries?: (sharedLibraries: Record<string, unknown> | undefined, diagrams: ProjectDocument['diagrams']) => () => void,
 ) {
   if (isRecord(value) && value.version === 1 && ['views', 'revisions', 'parked'].some(k => Object.hasOwn(value, k))) {
     throw new Error('舊版專案含有命名視圖資料。請選擇原始的 v2 專案，避免遺失視圖。');
@@ -106,7 +106,7 @@ export function prepareProject(
   const session = decoded?.session ?? emptySession();
   const project = readProject(decoded ? decoded.native : value);
   session.sharedLibraries = project.sharedLibraries as Session['sharedLibraries'];
-  const restoreShared = prepareSharedLibraries ? prepareSharedLibraries(project.sharedLibraries) : null;
+  const restoreShared = prepareSharedLibraries ? prepareSharedLibraries(project.sharedLibraries, project.diagrams) : null;
   // Check historical drawings with the same native parsers. Discard their
   // restore closures, so a bad archived drawing never replaces live work.
   const checked = new Set(Object.values(session.heads).map(w => w.revisionId));

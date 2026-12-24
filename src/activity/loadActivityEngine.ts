@@ -25,6 +25,10 @@ export interface ActivityEditorOptions {
   /** Edit a node in the shared interaction editor (Task 4); adds "Edit Interaction" to the node panel. */
   editInteraction?: (request: ActivityInteractionEditRequest) => void;
   semantic?: {
+    shared?: () => { library:import('../shared/libraries/model').Library; onChange:(library:import('../shared/libraries/model').Library)=>void } | null;
+    projectInput?:typeof import('./sharedSync').projectInput;
+    proposeReferences?:typeof import('./sharedSync').proposeReferences;
+    contextIdentity?:typeof import('./semanticDocument').contextIdentity;
     generate: typeof generateActivityProjection;
     draw: typeof drawSemanticActivity;
     verifyPreview: typeof verifyActivityPreview;
@@ -56,6 +60,7 @@ export interface ActivityEditorInstance {
   markProjectSaved?: () => void;
   exportProjectSnapshot: () => Record<string, unknown>;
   prepareProjectSnapshot: (snapshot: Record<string, unknown>) => (work?: ActivityView) => void;
+  refreshLibrary?: () => void;
   refreshPartitionTargets?: () => void;
   render: () => void;
   fit: () => void;

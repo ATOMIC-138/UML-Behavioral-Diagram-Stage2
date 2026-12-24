@@ -2769,6 +2769,36 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   const paExample = value => value === 'parameters' ? opts.semantic.parameterExample : value === 'partitions' ? opts.semantic.partitionExample : value === 'objects' ? opts.semantic.objectExample : value === 'data' ? opts.semantic.dataExample : value === 'branches' ? branchingExample : value === 'nested' ? nestedExample : UML.examples()[+value];
   const PA_EXAMPLES = UML.examples().filter(ex => !/^Invalid/.test(ex.category));
   const paDialog = $('#pa-dialog');
+  function refreshLibrary() {
+    const shared=opts.semantic?.shared?.();
+    if (!shared || !$('#ad-sync')) return;
+    const context=JSON.parse(state.projection?.contextKey || '{}');
+    const stale=context.library && opts.semantic.contextIdentity(context.library)!==opts.semantic.contextIdentity(shared.library);
+    $('#ad-write').disabled=!!stale || !context.processId || !state.projection?.graph?.nodes.some(n=>n.referenceId);
+    $('#ad-sync').textContent=stale ? '共享資料已變更，請重新載入' : context.processId || '';
+    if (stale && !paDialog.open) toast('共享資料已變更，圖面保留本機版本');
+  }
+  $('#ad-read')?.addEventListener('click',()=>{
+    try {
+      const p=opts.semantic.projectInput(opts.semantic.shared().library,$('#ad-library').value);
+      $('#pa-example').value='';
+      $('#pa-source').value=p.source;
+      $('#pa-context').value=JSON.stringify(p.context);
+      $('#pa-error').textContent='';
+    } catch(e) { $('#pa-error').textContent=e.message; }
+  });
+  $('#ad-write')?.addEventListener('click',()=>{
+    try {
+      const shared=opts.semantic.shared();
+      const ctx=JSON.parse(state.projection.contextKey);
+      const next=opts.semantic.proposeReferences(state.projection.graph,ctx,shared.library);
+      const target=next.processes.find(p=>p.id===ctx.processId);
+      if (confirm('更新共享流程 '+ctx.processId+' 的參照？其他本機編輯不會發布。\n'+target.expression)) {
+        shared.onChange(next);
+        $('#pa-error').textContent='';
+      }
+    } catch(e) { $('#pa-error').textContent=e.message; }
+  });
   function fillPA(ex) {
     $('#pa-source').value = ex.pa;
     $('#pa-context').value = JSON.stringify(ex.context || {}, null, 2);
@@ -2788,6 +2818,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (index != null) { sel.value = String(index); fillPA(UML.examples()[index]); }
     else if (!$('#pa-source').value) { sel.value = '0'; fillPA(UML.examples()[0]); }
     paDialog.showModal();
+    refreshLibrary();
   }
   $('#pa-example').addEventListener('change', e => { if (e.target.value !== '') fillPA(paExample(e.target.value)); });
   /** Builds a document from process algebra; returns false (and shows why) on errors. */
@@ -2952,7 +2983,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   return {
     render,
-    refreshPartitionTargets,
+    refreshLibrary, refreshPartitionTargets,
     fit,
     importJsonText,
     captureEditorState() {
