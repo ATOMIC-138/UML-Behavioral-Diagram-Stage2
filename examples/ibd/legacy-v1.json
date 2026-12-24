@@ -1,0 +1,19 @@
+{
+  "format": "internal-block-diagram",
+  "version": 1,
+  "blockName": "Field station",
+  "parts": [
+    { "id": "part-1", "name": "left", "type": "Sensor", "x": 160, "y": 140 },
+    { "id": "part-2", "name": "right", "type": "Sensor", "x": 160, "y": 320 },
+    { "id": "part-3", "name": "control", "type": "Controller", "x": 620, "y": 230 }
+  ],
+  "ports": [
+    { "id": "port-1", "name": "data", "type": "SampleLink", "partId": "part-1", "side": "right" },
+    { "id": "port-2", "name": "data", "type": "SampleLink", "partId": "part-2", "side": "right" },
+    { "id": "port-3", "name": "leftIn", "type": "~SampleLink", "partId": "part-3", "side": "left" }
+  ],
+  "connectors": [
+    { "id": "connector-1", "name": "samples", "source": "port-1", "target": "port-3" },
+    { "id": "connector-2", "name": "", "source": "port-2", "target": "port-3" }
+  ]
+}

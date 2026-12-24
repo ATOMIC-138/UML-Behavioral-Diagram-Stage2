@@ -13,7 +13,7 @@ function validate(s){
  const bounds=b=>assert(Number.isInteger(b?.lower)&&b.lower>=0&&(b.upper==="*"||Number.isInteger(b.upper)&&b.upper>=b.lower),"Invalid bounds");
  for(const d of s.definitions){assert(d.name?.trim(),"Missing definition name");if(d.ownerId)ref(d.ownerId,defs);for(const b of d.baseIds??[])ref(b,defs);ancestors(s,d.id)}
  for(const f of s.features){
-  assert(kinds.includes(f.kind)&&f.name?.trim(),"Invalid feature");
+  assert(kinds.includes(f.kind)&&typeof f.name==="string"&&(f.name.trim()||["part","reference","boundReference"].includes(f.kind)),"Invalid feature");
   assert(["declared","proposed"].includes(f.state??"declared"),"Invalid state");
   if(f.state==="proposed")assert(f.sourceIds?.length,"Proposal needs source");
   if(f.kind==="parameter"){assert(fs.get(f.ownerId)?.kind==="operation","Parameter owner");assert(["in","out","inout","return"].includes(f.direction)&&Number.isInteger(f.order)&&f.order>=0,"Parameter order/direction")}

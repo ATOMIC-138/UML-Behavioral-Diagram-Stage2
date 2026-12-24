@@ -102,6 +102,8 @@ export function projectIBD(lib,contextId){
   const flowIds=new Set();
   for(const f of c.itemFlows??[]){check(typeof f.id==="string"&&f.id&&!flowIds.has(f.id),"Duplicate item flow on "+c.id);flowIds.add(f.id);check(f.sourceEnd===0||f.sourceEnd===1,"Invalid item flow direction "+f.id);for(const t of f.conveyedIds??[])check(byId(lib.definitions,t),"Unknown conveyed type "+t)}
  }
+ const noteIds=new Set();
+ for(const note of context.notes??[]){check(typeof note.id==="string"&&note.id&&!noteIds.has(note.id),"Duplicate IBD note");noteIds.add(note.id);check(typeof note.body==="string"&&Array.isArray(note.annotated)&&note.annotated.every(a=>typeof a==="string"),"Invalid IBD note "+note.id)}
  const connectors=(context.connectors??[]).flatMap(c=>{
   if((c.source.rolePath?.length??0)>1||(c.target.rolePath?.length??0)>1)return [];
   const source=key(c.source),target=key(c.target);
@@ -178,7 +180,7 @@ export function write(lib){return M.writeLibrary(validateIntegrated(lib))}
 export function svg(lib,viewId){const p=projectS(lib,viewId);return engine.exportSvg(p.records,p.definitions,p.view,{sets:p.sets,frame:p.frame})}
 
 // Editable ibdContexts fields: connectors and view state (IBD task Q/T/L adds the view-state keys).
-const IBD_CONTEXT_KEYS=["partGeometry","portSides","connectors","portGeometry","name","hidden","expanded","compartments","bends","labels"];
+const IBD_CONTEXT_KEYS=["partGeometry","portSides","connectors","portGeometry","name","hidden","expanded","compartments","bends","labels","notes"];
 /** Resolves a connector endpoint inside `subjectId` (nested role path, then port path); throws when dangling. */
 function resolveIBDEndpoint(lib,n,subjectId,e){
  check(e&&typeof e==="object","Dangling IBD endpoint");

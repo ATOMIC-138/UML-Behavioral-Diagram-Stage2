@@ -71,7 +71,7 @@ const otherReferences = new Set(['ownerId', 'propertyId', 'targetId', 'occurrenc
   'baseTypeId', 'localTypeId', 'unitId', 'quantityKindId', 'classifierId', 'redefinesId',
   'definingFeatureId', 'defaultLiteralId', 'associationId']);
 const referenceLists = new Set(['parameterIds', 'literalIds', 'redefinedIds', 'slotIds',
-  'participantIds', 'connectorPropertyIds', 'portPath']);
+  'participantIds', 'connectorPropertyIds', 'portPath', 'providedInterfaceIds', 'requiredInterfaceIds']);
 
 function walk(value: unknown, visit: (record: Record<string, unknown>, key: string, child: unknown) => void) {
   if (Array.isArray(value)) {

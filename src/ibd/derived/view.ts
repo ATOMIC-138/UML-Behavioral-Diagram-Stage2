@@ -9,7 +9,10 @@ import type { Point } from '../../types/graph';
 export const PORT_SIDES = ['left', 'right', 'top', 'bottom'] as const;
 export type PortSide = (typeof PORT_SIDES)[number];
 
-export type CompartmentKind = 'values' | 'operations' | 'constraints' | 'behaviors';
+export type CompartmentKind = 'values' | 'parts' | 'references' | 'operations' | 'constraints' | 'behaviors' | 'flows';
+/** Compartments offered on parts and the frame, and on an enlarged port symbol. */
+export const PART_COMPARTMENTS: CompartmentKind[] = ['values', 'parts', 'references', 'operations', 'constraints', 'behaviors'];
+export const PORT_COMPARTMENTS: CompartmentKind[] = ['flows', 'values', 'parts', 'operations'];
 
 export interface IbdView {
   id: Id;

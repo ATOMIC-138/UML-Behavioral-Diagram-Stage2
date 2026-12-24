@@ -11,6 +11,7 @@ import {
   type ResolvedFeature,
   classifier,
   effectiveFeatures,
+  effectiveFlows,
   featuresOf,
   generalsOf,
   multiplicityText,
@@ -71,6 +72,13 @@ export interface PortOccurrence {
   provided: string[];
   required: string[];
   usageCount: number;
+  /** Interfaces drawn on an assembly connector instead of at this port. */
+  assembled: string[];
+  /** Compartments shown inside an enlarged symbol, and its box (outside a part, inside the frame). */
+  compartments: Array<{ title: string; lines: string[] }>;
+  symbol?: Box;
+  /** Where connectors and interface symbols attach. */
+  attach: Point;
 }
 
 export interface ConnectorEndOccurrence {
@@ -102,6 +110,12 @@ export interface ConnectorOccurrence {
   labelAt: Point;
   endLabels: Array<{ text: string; at: Point }>;
   flows: ItemFlowMarker[];
+  /** Delegation joins the owner's boundary port to its inside; every other connector is an assembly. */
+  role: 'assembly' | 'delegation';
+  /** Interfaces one end provides and the other requires: drawn as a ball in a socket. */
+  assemblies: Array<{ name: string; at: Point; labelAt: Point; /** Degrees, from the providing to the requiring end. */ angle: number }>;
+  /** Declared connector property: its box, joined to the connector by a dotted line. */
+  property?: { id: Id; label: string; box: Box; anchor: Point };
 }
 
 export interface NoteOccurrence {
@@ -161,6 +175,27 @@ export function portLabel(lib: IbdModel, p: Port): string {
   return `${portKindStereotype(p)}${p.name}${type ? ` : ${type}` : ''}${mult}`;
 }
 
+const plainMultiplicity = (m: Property['multiplicity']) => (m && !(m.lower === 1 && m.upper === 1) ? ` ${multiplicityText(m)}` : '');
+
+/** Compartments of a port symbol: its own effective flows (conjugation applied) and its type's features. */
+function portCompartments(lib: IbdModel, p: Port, kinds: string[] | undefined) {
+  return (kinds ?? []).flatMap((kind) => {
+    if (kind === 'flows') {
+      return [{ title: 'flow properties', lines: effectiveFlows(lib, p).map(({ flow, direction }) => `${direction} ${flow.name}${flow.typeId ? ` : ${typeLabel(lib, flow.typeId)}` : ''}`) }];
+    }
+    if (kind === 'operations') return [{ title: 'operations', lines: effectiveFeatureLines(lib, p) }];
+    return compartmentsFor(lib, p.typeId, [kind]);
+  });
+}
+
+/** Size of an enlarged port symbol; null for the ordinary square. */
+function portSymbolSize(lib: IbdModel, p: Port, kinds: string[] | undefined) {
+  const compartments = portCompartments(lib, p, kinds);
+  if (!compartments.length) return null;
+  const lines = compartments.flatMap((c) => [c.title, ...c.lines]);
+  return { compartments, width: Math.max(90, ...lines.map((l) => textWidth(l, 12) + 20)), height: lines.length * 16 + 10 };
+}
+
 function compartmentsFor(lib: IbdModel, typeId: Id | null | undefined, kinds: string[] | undefined) {
   if (!kinds?.length || !typeId) return [];
   const out: Array<{ title: string; lines: string[] }> = [];
@@ -170,6 +205,13 @@ function compartmentsFor(lib: IbdModel, typeId: Id | null | undefined, kinds: st
         .filter(({ record }) => record.kind === 'value')
         .map(({ record, inheritedFrom }) => `${inheritedFrom ? '^' : ''}${labelFor(lib, record)}`);
       out.push({ title: 'values', lines });
+    } else if (kind === 'parts' || kind === 'references') {
+      out.push({
+        title: kind,
+        lines: featuresOf(lib, typeId, 'properties')
+          .filter(({ record }) => record.kind === (kind === 'parts' ? 'part' : 'reference'))
+          .map(({ record, inheritedFrom }) => `${inheritedFrom ? '^' : ''}${labelFor(lib, record)}${plainMultiplicity(record.multiplicity)}`),
+      });
     } else if (kind === 'operations') {
       out.push({
         title: 'operations',
@@ -219,22 +261,28 @@ function defaultSide(direction: FlowDirection | null, boundary: boolean): PortSi
 function autoArrange(nodes: PartNode[], links: Array<{ from: string; to: string; directed: boolean }>, origin: Point, gapX = GAP_X) {
   const ids = nodes.map((n) => n.occurrence.key);
   const column = new Map<string, number>(ids.map((id) => [id, 0]));
-  for (let pass = 0; pass < ids.length; pass++) {
-    let changed = false;
-    for (const link of links) {
-      if (!column.has(link.from) || !column.has(link.to) || link.from === link.to) continue;
-      const want = column.get(link.from)! + 1;
-      if (link.directed && column.get(link.to)! < want && want <= ids.length) {
-        column.set(link.to, want);
-        changed = true;
+  const relax = () => {
+    for (let pass = 0; pass < ids.length; pass++) {
+      let changed = false;
+      for (const link of links) {
+        if (!column.has(link.from) || !column.has(link.to) || link.from === link.to) continue;
+        const want = column.get(link.from)! + 1;
+        if (link.directed && column.get(link.to)! < want && want <= ids.length) {
+          column.set(link.to, want);
+          changed = true;
+        }
       }
+      if (!changed) break;
     }
-    if (!changed) break;
-  }
+  };
+  relax();
   // Undirected: pull isolated-in-column neighbours next to each other.
   for (const link of links) {
     if (link.directed || !column.has(link.from) || !column.has(link.to)) continue;
-    if (column.get(link.from) === column.get(link.to)) column.set(link.to, column.get(link.from)! + 1);
+    if (column.get(link.from) !== column.get(link.to)) continue;
+    column.set(link.to, column.get(link.from)! + 1);
+    // Keep what the moved part feeds to its right.
+    relax();
   }
   const columns = new Map<number, PartNode[]>();
   for (const n of nodes) {
@@ -329,7 +377,7 @@ export function generateIbd(lib: IbdModel, view: IbdView): IbdScene {
     const lines = compartments.flatMap((c) => [c.title, ...c.lines]);
     const textW = Math.max(textWidth(occurrence.label, 14) + 40, ...lines.map((l) => textWidth(l, 12) + 24));
     let width = Math.max(PART_MIN_WIDTH, textW, (Math.max(portSides.top, portSides.bottom) + 1) * (portLabelWidth * 0.6 + 24));
-    let height = Math.max(PART_MIN_HEIGHT, (Math.max(portSides.left, portSides.right) + 1) * 26, 40 + lines.length * 16);
+    let height = Math.max(PART_MIN_HEIGHT, (Math.max(portSides.left, portSides.right) + 1) * 26, ...ports.map((p) => (Math.max(portSides.left, portSides.right) + 1) * ((portSymbolSize(lib, p.record, view.compartments[p.key])?.height ?? 0) + 8)), 40 + lines.length * 16);
     if (children.length) {
       // Children are arranged inside, relative to this box's top-left.
       arrange(children, record.typeId ? connectorsOwnedBy(record.typeId) : [], path, { x: PAD + 20, y: HEADER + 12 + lines.length * 16 });
@@ -365,7 +413,7 @@ export function generateIbd(lib: IbdModel, view: IbdView): IbdScene {
       return { from: a, to: b, directed: !!c.directed };
     });
     // Room between columns for the facing ports' labels and the item-flow labels on the connector.
-    const labelRoom = Math.max(0, ...nodes.flatMap((n) => (portSpecsByOwner.get(n.occurrence.key) ?? []).map((p) => textWidth(portLabel(lib, p.record), LABEL_FONT))));
+    const labelRoom = Math.max(0, ...nodes.flatMap((n) => (portSpecsByOwner.get(n.occurrence.key) ?? []).map((p) => Math.max(textWidth(portLabel(lib, p.record), LABEL_FONT), portSymbolSize(lib, p.record, view.compartments[p.key])?.width ?? 0))));
     const auto = autoArrange(nodes, links, origin, Math.min(460, Math.max(GAP_X, labelRoom * 2 + 90)));
     const placedBoxes: Box[] = [];
     for (const n of nodes) {
@@ -410,7 +458,8 @@ export function generateIbd(lib: IbdModel, view: IbdView): IbdScene {
   portSpecsByOwner.set('', boundarySpecs);
   const frameCompartments = compartmentsFor(lib, context.id, view.compartments['']);
   const allPortLabelWidth = Math.max(60, ...[...portSpecsByOwner.values()].flat().map((p) => textWidth(portLabel(lib, p.record), LABEL_FONT)));
-  const margin = Math.min(220, allPortLabelWidth + 40);
+  const symbolWidth = Math.max(0, ...[...portSpecsByOwner.values()].flat().map((p) => portSymbolSize(lib, p.record, view.compartments[p.key])?.width ?? 0));
+  const margin = Math.max(Math.min(220, allPortLabelWidth + 40), symbolWidth ? symbolWidth + 60 : 0);
   const topLevelBoxes = parts.filter((p) => p.depth === 0).map((p) => p.box);
   const compLines = frameCompartments.flatMap((c) => [c.title, ...c.lines]);
   const left = Math.min(0, ...topLevelBoxes.map((b) => b.x - margin));
@@ -477,6 +526,8 @@ export function generateIbd(lib: IbdModel, view: IbdView): IbdScene {
         }[side];
         const nested = nestedPortsOf(lib, spec.record);
         const isExpanded = expanded.has(spec.key) && nested.length > 0;
+        const enlarged = portSymbolSize(lib, spec.record, view.compartments[spec.key]);
+        const symbol = enlarged ? symbolBox(point, side, spec.boundary, enlarged.width, enlarged.height) : undefined;
         ports.push({
           key: spec.key, path: spec.path, port: spec.record, ownerKey, inheritedFrom: spec.inheritedFrom,
           boundary: spec.boundary, side, point, size: PORT,
@@ -485,6 +536,7 @@ export function generateIbd(lib: IbdModel, view: IbdView): IbdScene {
           provided: (spec.record.provided ?? []).map((id) => typeLabel(lib, id) || nameOf(lib, id)),
           required: (spec.record.required ?? []).map((id) => typeLabel(lib, id) || nameOf(lib, id)),
           usageCount: usagesOf(lib, spec.record.id).length,
+          assembled: [], compartments: enlarged?.compartments ?? [], symbol, attach: symbol ? outerEdge(symbol, side, spec.boundary) : point,
         });
         if (isExpanded) {
           // Nested ports sit on the outside of the parent port, along the same border.
@@ -501,7 +553,9 @@ export function generateIbd(lib: IbdModel, view: IbdView): IbdScene {
               key: pathKey(path), path, port: record, ownerKey, inheritedFrom, boundary: spec.boundary, side, point: at,
               parentPortKey: spec.key, size: NESTED_PORT, label: portLabel(lib, record), direction: portDirection(lib, record),
               expanded: false, hasNested: nestedPortsOf(lib, record).length > 0,
-              provided: [], required: [], usageCount: usagesOf(lib, record.id).length,
+              provided: (record.provided ?? []).map((id) => typeLabel(lib, id) || nameOf(lib, id)),
+              required: (record.required ?? []).map((id) => typeLabel(lib, id) || nameOf(lib, id)),
+              usageCount: usagesOf(lib, record.id).length, assembled: [], compartments: [], attach: at,
             });
           });
         }
@@ -515,7 +569,19 @@ export function generateIbd(lib: IbdModel, view: IbdView): IbdScene {
   // ----------------------------------------------------------------------------------------------
   const hiddenConnectors: Id[] = [];
   const connectors: ConnectorOccurrence[] = [];
-  const obstacleBoxes = parts.map((p) => ({ key: p.key, box: p.box }));
+  const obstacleBoxes = [
+    ...parts.map((p) => ({ key: p.key, box: p.box })),
+    ...ports.flatMap((p) => (p.symbol ? [{ key: p.key, box: p.symbol }] : [])),
+  ];
+  // Text already placed. Later labels take the first free position near their default one.
+  const taken: Box[] = [...ports.map(portLabelBox), ...ports.flatMap((p) => (p.symbol ? [p.symbol] : []))];
+  const place = (text: string, options: Point[]): Point => {
+    const w = textWidth(text, LABEL_FONT);
+    const box = (p: Point): Box => ({ x: p.x - w / 2, y: p.y - 11, width: w, height: 14 });
+    const at = options.find((p) => !taken.some((t) => overlaps(box(p), t, 1))) ?? options[0];
+    taken.push(box(at));
+    return at;
+  };
   for (const { prefix, connector: c } of allConnectorPairs) {
     const key = connectorKey(prefix, c.id);
     const resolved = c.ends.map((end) => {
@@ -524,13 +590,13 @@ export function generateIbd(lib: IbdModel, view: IbdView): IbdScene {
       for (let n = full.length; n > 0; n--) {
         const k = pathKey(full.slice(0, n));
         const portOcc = portByKey.get(k);
-        if (portOcc) return { path: full, key: k, exact: n === full.length, point: portOcc.point, box: undefined as Box | undefined };
+        if (portOcc) return { path: full, key: k, exact: n === full.length, point: portOcc.attach, box: undefined as Box | undefined };
         const partOcc = partByKey.get(k);
         if (partOcc) return { path: full, key: k, exact: n === full.length, point: { x: partOcc.box.x + partOcc.box.width / 2, y: partOcc.box.y + partOcc.box.height / 2 }, box: partOcc.box };
       }
       // A boundary port of the context.
       const boundary = portByKey.get(pathKey(full));
-      return boundary ? { path: full, key: boundary.key, exact: true, point: boundary.point, box: undefined } : null;
+      return boundary ? { path: full, key: boundary.key, exact: true, point: boundary.attach, box: undefined } : null;
     });
     if (resolved.some((r) => r === null)) {
       hiddenConnectors.push(c.id);
@@ -544,7 +610,7 @@ export function generateIbd(lib: IbdModel, view: IbdView): IbdScene {
     const start = a.box ? clip(a.point, b.point, a.box) : a.point;
     const end = b.box ? clip(b.point, a.point, b.box) : b.point;
     const sideOf = (k: string) => portByKey.get(k)?.side;
-    const exclude = new Set([...ancestorsOf(a.key), ...ancestorsOf(b.key)]);
+    const exclude = new Set([...ancestorsOf(a.key), ...ancestorsOf(b.key), a.key, b.key]);
     const points = view.bends[key]
       ? [start, ...view.bends[key], end]
       : route(start, end, sideOf(a.key), sideOf(b.key), !!portByKey.get(a.key)?.boundary, !!portByKey.get(b.key)?.boundary,
@@ -552,17 +618,22 @@ export function generateIbd(lib: IbdModel, view: IbdView): IbdScene {
     const typeName = c.typeId ? typeLabel(lib, c.typeId) || nameOf(lib, c.typeId) : '';
     const text = `${c.kind === 'binding' ? '«equal» ' : ''}${c.name}${typeName ? ` : ${typeName}` : ''}`;
     const mid = longestSegmentMidpoint(points);
-    const labelOffset = view.labels[key] ?? { dx: 0, dy: -10 };
     const endLabels = c.ends.flatMap((end, i) => {
       const parts: string[] = [];
-      if (end.role) parts.push(end.role);
+      const bound = end.associationEndId ? associationEndName(lib, end.associationEndId) : '';
+      if (end.role || bound) parts.push(end.role || bound);
       if (end.multiplicity) parts.push(multiplicityText(end.multiplicity));
       if (!parts.length) return [];
       const at = i === 0 ? points[0] : points[points.length - 1];
       const next = i === 0 ? points[1] : points[points.length - 2];
       const ux = Math.sign(next.x - at.x);
       const uy = Math.sign(next.y - at.y);
-      return [{ text: parts.join(' '), at: { x: at.x + ux * 18 + (uy ? 8 : 0), y: at.y + uy * 18 - (ux ? 6 : 0) } }];
+      const text = parts.join(' ');
+      // Below the line: the port's own label is above it.
+      const half = textWidth(text, LABEL_FONT) / 2;
+      const center = ux ? { x: at.x + ux * (half + 14), y: at.y + 15 } : { x: at.x + half + 8, y: at.y + uy * 20 };
+      const placed = place(text, [center, { x: center.x, y: center.y + 15 }, { x: center.x, y: center.y + 30 }]);
+      return [{ text, at: { x: placed.x - half, y: placed.y } }];
     });
     const flows = lib.itemFlows.filter((f) => f.connectorId === c.id).map((flow, i, all): ItemFlowMarker => {
       const forward = flow.sourceEnd === 0;
@@ -581,12 +652,45 @@ export function generateIbd(lib: IbdModel, view: IbdView): IbdScene {
       return {
         flow, key: flowKey, at, angle,
         label: item ? `${item} (${conveyed})` : conveyed,
-        labelAt: { x: at.x + (vertical ? 12 * side : 0) + offset.dx, y: at.y + (vertical ? 4 : 18) + offset.dy },
+        labelAt: (() => {
+          const base = { x: at.x + (vertical ? 12 * side : 0), y: at.y + (vertical ? 4 : 18) };
+          const p = place(item ? `${item} (${conveyed})` : conveyed, [base, { x: base.x, y: base.y + 15 }, { x: base.x, y: base.y + 30 }, { x: base.x, y: at.y - 12 }]);
+          return { x: p.x + offset.dx, y: p.y + offset.dy };
+        })(),
       };
     });
+    const portA = portByKey.get(a.key);
+    const portB = portByKey.get(b.key);
+    const assemblies = !(a.exact && b.exact && portA && portB) ? [] : ([[portA, portB, 0], [portB, portA, 180]] as const).flatMap(([from, to, turn]) =>
+      from.provided.filter((name) => to.required.includes(name)).map((name) => {
+        from.assembled.push(name);
+        to.assembled.push(name);
+        return { name, turn };
+      })).map(({ name, turn }, i) => {
+      const seg = longestSegment(points);
+      // Clear of the item-flow markers around the middle.
+      const t = Math.min(0.9, (flows.length ? 0.28 : 0.5) + i * Math.min(0.2, 36 / Math.max(1, seg.length)));
+      return {
+        name, at: { x: seg.a.x + (seg.b.x - seg.a.x) * t, y: seg.a.y + (seg.b.y - seg.a.y) * t },
+        labelAt: (() => { const c = { x: seg.a.x + (seg.b.x - seg.a.x) * t, y: seg.a.y + (seg.b.y - seg.a.y) * t }; return place(name, [16, 31, 46].map((dy) => ({ x: c.x, y: c.y - dy })).concat({ x: c.x, y: c.y + 26 })); })(),
+        angle: (Math.atan2(seg.b.y - seg.a.y, seg.b.x - seg.a.x) * 180) / Math.PI + turn,
+      };
+    });
+    const labelText = text.trim();
+    const freeLabel = labelText ? place(labelText, [10, 25, 40, 55].map((dy) => ({ x: mid.x, y: mid.y - dy })).concat({ x: mid.x, y: mid.y + 34 })) : mid;
+    const labelMove = view.labels[key] ?? { dx: 0, dy: 0 };
+    const labelAt = { x: freeLabel.x + labelMove.dx, y: freeLabel.y + labelMove.dy };
+    let connectorProperty: ConnectorOccurrence['property'];
+    if (c.property) {
+      const propertyText = `${c.property.name}${c.property.typeId ? ` : ${typeLabel(lib, c.property.typeId)}` : ''}`;
+      const offset = view.labels[`${key}!property`] ?? { dx: 0, dy: -64 };
+      const width = textWidth(propertyText, LABEL_FONT) + 24;
+      connectorProperty = { id: c.property.id, label: propertyText, anchor: mid, box: { x: mid.x + offset.dx - width / 2, y: mid.y + offset.dy - 13, width, height: 26 } };
+    }
     connectors.push({
+      role: c.ends.some((e) => !!lib.ports.find((p) => p.id === e.path[0])) ? 'delegation' : 'assembly', assemblies, property: connectorProperty,
       key, prefix, connector: c, ends: [stripBox(a), stripBox(b)], points,
-      label: text.trim(), labelAt: { x: mid.x + labelOffset.dx, y: mid.y + labelOffset.dy }, endLabels, flows,
+      label: labelText, labelAt, endLabels, flows,
     });
   }
 
@@ -594,22 +698,32 @@ export function generateIbd(lib: IbdModel, view: IbdView): IbdScene {
   // Notes and constraints annotating visible elements
   // ----------------------------------------------------------------------------------------------
   const visibleAnchor = (id: Id): Point | undefined => {
-    const part = parts.find((p) => p.property.id === id);
-    if (part) return { x: part.box.x + part.box.width, y: part.box.y };
-    const portOcc = ports.find((p) => p.port.id === id);
-    if (portOcc) return portOcc.point;
+    // An occurrence path: the element, or the nearest visible part around it when collapsed.
+    if (!hidden(id)) {
+      for (let path = id.split('/'); path.length; path = path.slice(0, -1)) {
+        const portAt = portByKey.get(pathKey(path));
+        if (portAt) return portAt.point;
+        const partAt = partByKey.get(pathKey(path));
+        if (partAt) return { x: partAt.box.x + partAt.box.width, y: partAt.box.y };
+      }
+    }
     const conn = connectors.find((c) => c.connector.id === id);
     if (conn) return longestSegmentMidpoint(conn.points);
     return undefined;
   };
   let noteY = frame.y + HEADER + 16;
   const notes: NoteOccurrence[] = lib.comments
-    .filter((n) => n.ownerId === context.id || n.annotated.some((id) => visibleAnchor(id)))
+    .filter((n) => (n.ownerId === context.id && !n.annotated.length) || n.annotated.some((id) => visibleAnchor(id)))
     .map((n) => {
       const lines = n.body.split('\n');
       const width = Math.max(120, ...lines.map((l) => textWidth(l, 12) + 28));
       const box = { x: frame.x + frame.width + 30, y: noteY, width, height: lines.length * 16 + 20 };
       noteY += box.height + 16;
+      const moved = view.labels[n.id];
+      if (moved) {
+        box.x += moved.dx;
+        box.y += moved.dy;
+      }
       return { id: n.id, box, lines, kind: n.kind ?? 'comment', anchors: n.annotated.map(visibleAnchor).filter(Boolean) as Point[] };
     });
 
@@ -641,6 +755,49 @@ export function generateIbd(lib: IbdModel, view: IbdView): IbdScene {
 const stripBox = (e: { path: Id[]; key: string; exact: boolean; point: Point }): ConnectorEndOccurrence => ({
   path: e.path, key: e.key, exact: e.exact, point: e.point,
 });
+
+/** Where a port's label is drawn (shared by the drawing and the label placement). */
+export function portLabelPosition(p: Pick<PortOccurrence, 'attach' | 'side' | 'boundary' | 'size' | 'symbol'>): { x: number; y: number; anchor: 'start' | 'middle' | 'end' } {
+  if (p.symbol) return { x: p.symbol.x + p.symbol.width / 2, y: p.symbol.y - 9, anchor: 'middle' };
+  // Labels sit outside a part, inside the frame.
+  const n = NORMAL[p.side];
+  const sign = p.boundary ? -1 : 1;
+  return {
+    x: p.attach.x + n.x * sign * (p.size / 2 + 6),
+    y: p.attach.y + n.y * sign * (p.size / 2 + 10) + (n.y === 0 ? -12 : 0),
+    anchor: n.x * sign < 0 ? 'end' : n.x * sign > 0 ? 'start' : 'middle',
+  };
+}
+
+function portLabelBox(p: PortOccurrence): Box {
+  const at = portLabelPosition(p);
+  const width = textWidth(p.label, LABEL_FONT);
+  return { x: at.anchor === 'start' ? at.x : at.anchor === 'end' ? at.x - width : at.x - width / 2, y: at.y - 7, width, height: 14 };
+}
+
+/** An enlarged port symbol straddles the border: it grows outside a part, and inside the frame. */
+function symbolBox(at: Point, side: PortSide, boundary: boolean, width: number, height: number): Box {
+  const n = NORMAL[side];
+  const sign = boundary ? -1 : 1;
+  const overlap = PORT / 2;
+  const reach = (len: number, dir: number) => (dir === 0 ? -len / 2 : dir > 0 ? -overlap : overlap - len);
+  return { x: at.x + reach(width, n.x * sign), y: at.y + reach(height, n.y * sign), width, height };
+}
+
+/** Middle of the symbol's far edge, away from its owner's border. */
+function outerEdge(box: Box, side: PortSide, boundary: boolean): Point {
+  const n = NORMAL[side];
+  const sign = boundary ? -1 : 1;
+  return { x: box.x + box.width / 2 + (n.x * sign * box.width) / 2, y: box.y + box.height / 2 + (n.y * sign * box.height) / 2 };
+}
+
+function associationEndName(lib: IbdModel, endId: Id): string {
+  for (const a of lib.associations) {
+    const end = a.ends.find((e) => e.id === endId);
+    if (end) return end.role || typeLabel(lib, end.typeId);
+  }
+  return nameOf(lib, endId);
+}
 
 function clip(center: Point, toward: Point, box: Box): Point {
   const dx = toward.x - center.x;

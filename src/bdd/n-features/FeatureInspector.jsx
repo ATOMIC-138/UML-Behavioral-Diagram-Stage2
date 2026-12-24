@@ -8,7 +8,7 @@ export function FeatureInspector({store,ownerId,onChange,makeId,onNavigate,onOpe
  const owned=f&&(()=>{let p=f.ownerId;const seen=new Set();while(!seen.has(p)){if(p===ownerId)return true;seen.add(p);const next=store.features.find(x=>x.id===p);if(!next)return false;p=next.ownerId}return false})();
  const commit=a=>{try{onChange(change(store,a));setError("");return true}catch(e){setError(e.message);return false}};
  const edit=patch=>commit({type:"update",id,patch});
- const typeOptions=(k,parent=ownerId,pk="ordinary")=>store.definitions.filter(d=>k==="reception"?d.kind==="signal":k==="part"?d.kind==="block":k==="port"&&pk==="proxy"?d.kind==="interfaceBlock":true);
+ const typeOptions=(k,parent=ownerId,pk="ordinary")=>store.definitions.filter(d=>k==="reception"?d.kind==="signal":k==="part"?["block","actor"].includes(d.kind):k==="port"&&pk==="proxy"?d.kind==="interfaceBlock":true);
  const rootTypes=typeOptions(kind,ownerId,newPortKind);
  const typeChoice=rootTypes.some(d=>d.id===newType)?newType:rootTypes[0]?.id??"";
  const needsType=k=>typed.includes(k)||["reception","behavior"].includes(k);

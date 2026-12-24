@@ -32,6 +32,9 @@ export interface StructureContextValue {
   canUndo: () => boolean;
   canRedo: () => boolean;
   navigateToDiagram?: (kind: string) => void;
+  /** The IBD the BDD asked to show; a new object for every request. */
+  ibdRequest?: { contextId: string } | null;
+  openIbd?: (contextId: string) => void;
 }
 
 export const StructureContext = createContext<StructureContextValue | null>(null);
