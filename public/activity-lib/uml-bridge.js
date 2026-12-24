@@ -38,6 +38,7 @@
       id: n.id, kind: AL.normType(n.type), label: n.label == null ? '' : String(n.label),
       x: n.x + n.width / 2, y: n.y + n.height / 2, w: n.width, h: n.height,
     };
+    if (n.combinedForkId) m.combinedForkId = n.combinedForkId;
     if (n.boundary) m.boundary = n.boundary;
     if (n.objectType) m.type = n.objectType;
     for (const k of UML_FIELDS) if (n[k] != null && n[k] !== '') m[k] = n[k];

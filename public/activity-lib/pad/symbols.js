@@ -340,7 +340,7 @@
           { size: STYLE.pinLabelSize, anchor: 'start', halo: true }) + '</g>';
     }
     const def = get(node.kind);
-    return `<g ${attrs({ 'data-id': node.id, 'data-kind': node.kind })}>${def.draw(node)}${drawPins(node)}</g>`;
+    return `<g ${attrs({ 'data-id': node.id, 'data-kind': node.kind, ...(node.combinedForkId && { 'data-join-id': node.id, 'data-fork-id': node.combinedForkId }) })}>${def.draw(node)}${drawPins(node)}</g>`;
   }
 
   AD.STYLE = STYLE;

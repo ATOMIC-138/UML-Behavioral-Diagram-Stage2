@@ -196,6 +196,7 @@
     }
     if (input.name && !doc.meta.name) doc.meta.name = input.name;
     if (input.title && !doc.meta.title) doc.meta.title = input.title;
+    validateCombined(doc);
     return { doc, warnings };
   }
 
@@ -324,9 +325,62 @@
     return view;
   }
 
+  function adjacentFork(doc, join) {
+    if (join.type !== 'join') return;
+    const links = doc.edges.filter(e => e.from === join.id);
+    if (links.length !== 1) return;
+    const link = links[0], fork = nodeById(doc, link.to);
+    if (fork?.type !== 'fork' || link.kind !== 'control' || link.name || link.label || link.constraint ||
+        doc.edges.filter(e => e.to === join.id).length < 2 ||
+        doc.edges.filter(e => e.to === fork.id).length !== 1 ||
+        doc.edges.filter(e => e.from === fork.id).length < 2) return;
+    if ([...(doc.regions || []), ...(doc.hierarchies || [])].some(r => {
+      const members = r.members || r.memberNodes || [];
+      return members.includes(join.id) !== members.includes(fork.id);
+    })) return;
+    return fork;
+  }
+
+  function validateCombined(doc) {
+    for (const n of doc.nodes) {
+      if (n.combinedForkId !== undefined && adjacentFork(doc, n)?.id !== n.combinedForkId)
+        throw Error('Invalid combined join/fork binding.');
+    }
+  }
+
+  // The selectable view and SVG share one bar. Keep both original nodes,
+  // the internal flow and its route untouched for splitting and undo.
+  function combinedView(doc) {
+    const pairs = new Map();
+    for (const join of doc.nodes) {
+      if (join.combinedForkId && nodeById(doc, join.combinedForkId)) pairs.set(join.combinedForkId, join);
+    }
+    if (!pairs.size) return doc;
+    const nodes = doc.nodes.filter(n => !pairs.has(n.id));
+    const edges = doc.edges.filter(e => !pairs.has(e.to)).map(edge => {
+      const join = pairs.get(edge.from);
+      if (!join) return edge;
+      const shown = { ...edge, from:join.id };
+      // A straight fork exit may no longer line up with the shared bar.
+      // Leave the bar normally before bending towards the destination.
+      if (!edge.waypoints?.length && edge.sourcePort?.side === 'bottom' && edge.targetPort?.side === 'top') {
+        const target = nodeById(doc, edge.to);
+        if (target && target.y > join.y + join.height) {
+          const start = AL.portPoint(join, edge.sourcePort);
+          const end = AL.portPoint(target, edge.targetPort);
+          const y = (start.y + end.y) / 2;
+          shown.waypoints = [{x:start.x,y}, {x:end.x,y}];
+        }
+      }
+      return shown;
+    });
+    return { ...doc, nodes, edges };
+  }
+
   function toDrawing(doc, opts) {
     syncLanes(doc);
-    return UML.toPadModel(doc, e => edgePoints(doc, e), opts);
+    const view = combinedView(doc);
+    return UML.toPadModel(view, e => edgePoints(view, e), opts);
   }
 
   // ===================================================== load / save ------
@@ -1048,6 +1102,7 @@
   function deleteNote(doc, id) { doc.notes = (doc.notes || []).filter(q => q.id !== id); }
 
   return {
+    adjacentFork, validateCombined, combinedView,
     attachBoundaries, FORMAT, VERSION, EDGE_KINDS, REGION_KINDS, normalize, isImplicit, shapeById, regionById, noteById, regionsOf, toDrawing, handlerView,
     smartLayout, placeNotes, setPins, addRegion, updateRegion, setNodeRegion, deleteRegion, removeNodes,
     addNote, moveNote, updateNote, deleteNote, contentRight, hasLayout, prepare, autoLayout, serialize, syncLanes, sortedLanes,

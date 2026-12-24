@@ -80,6 +80,13 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     let projection = change?.projection ?? state.projection;
     if (before.doc === JSON.stringify(doc) && before.projection === JSON.stringify(projection)) return;
     const previous = JSON.parse(before.doc);
+    try { M.validateCombined(doc); }
+    catch (error) {
+      state.doc = previous;
+      validateSelection(); afterChange(); renderProps();
+      toast(error.message, 5000);
+      return false;
+    }
     if (projection?.path === 'partitions') {
       try {
         if (!change?.projection) projection = opts.semantic.editPartitions(projection,doc);
@@ -380,7 +387,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!doc) return;
     const v = state.view;
     const view = HU.project(doc);
-    const shown = M.handlerView(view ? visibleDocument(doc, view) : doc, state.projection?.collapsed);
+    const shown = M.combinedView(M.handlerView(view ? visibleDocument(doc, view) : doc, state.projection?.collapsed));
     let drawing = '';
     try {
       const model = view ? UML.toPadModel(shown, e => M.edgePoints(shown, e)) : M.toDrawing(shown);
@@ -1363,6 +1370,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     renderProps();
   }
 
+  function combinedControl(doc, join) {
+    if (HU.active() || ![undefined, 'legacy', 'branches'].includes(state.projection?.path)) return '';
+    const fork = M.adjacentFork(doc, join);
+    if (!fork) return '';
+    const current = join.combinedForkId || '';
+    return '<div class="row"><label>Join / Fork</label><select data-field="combinedForkId">' +
+      opt('', '分開顯示', current) + opt(fork.id, '合併為單一橫條 · ' + fork.id, current) + '</select></div>';
+  }
+
   function renderProps() {
     fieldBefore = null;
     const box = $('#props');
@@ -1375,7 +1391,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const n = M.nodeById(doc, s.id);
       const semantic = semanticNode(n.id);
       const occurrence = semantic?.kind === 'action' ? semantic.occurrence : null;
-      const ins = doc.edges.filter(e => e.to === n.id).length, outs = doc.edges.filter(e => e.from === n.id).length;
+      const ins = doc.edges.filter(e => e.to === n.id).length, outs = doc.edges.filter(e => e.from === (n.combinedForkId || n.id)).length;
       const isObj = OBJECT_KINDS.includes(n.type), isBar = n.type === 'fork' || n.type === 'join';
       const actionLike = !['initial', 'activityFinal', 'flowFinal', 'decision', 'merge', 'fork', 'join', 'connector'].includes(n.type);
       const regionOf = (doc.regions || []).find(r => r.members.includes(n.id));
@@ -1390,6 +1406,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         ${isObj ? `<div class="row"><label>型別</label><input type="text" data-field="objectType" value="${esc(n.objectType || '')}" placeholder="例如 Order"></div>
         <div class="row"><label>狀態</label><input type="text" data-field="state" value="${esc(n.state || '')}" placeholder="例如 paid"></div>` : ''}
         ${n.type === 'join' ? `<div class="row"><label>joinSpec</label><input type="text" data-field="joinSpec" value="${esc(n.joinSpec || '')}" placeholder="例如 ready"></div>` : ''}
+        ${n.type === 'join' ? combinedControl(doc, n) : ''}
         ${isBar ? `<div class="row"><label>方向</label><select data-field="orientation">${opt('', '水平', n.orientation || '')}${opt('vertical', '垂直', n.orientation || '')}</select></div>` : ''}
         ${actionLike && !isObj ? `<div class="row"><label>關鍵字</label><input type="text" data-field="keyword" value="${esc(n.keyword || '')}" placeholder="例如 «iterative»"></div>` : ''}
         ${actionLike ? pinFields(n, semantic || dataMode()) : ''}
@@ -1544,6 +1561,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const doc = state.doc;
     const before = partitionMode() || dataMode() ? snapshot() : fieldBefore || snapshot();
     let val = e.target.value;
+    if (s.kind === 'node' && f === 'combinedForkId' && !HU.active()) {
+      const draft = structuredClone(doc);
+      const join = M.nodeById(draft, s.id);
+      if (val) join.combinedForkId = val;
+      else delete join.combinedForkId;
+      commit(snapshot(), { doc: draft });
+      renderProps();
+      return;
+    }
     if (state.projection?.path === 'branches' && s.kind === 'edge') {
       const selectedEdge = doc.edges.find(edge => edge.id === s.id);
       if (f === 'branchTarget') {

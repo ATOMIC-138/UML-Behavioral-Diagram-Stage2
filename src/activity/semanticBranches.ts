@@ -1,3 +1,4 @@
+import { validateCombined } from './semanticCombined';
 import { exchangeMembers, parallelChanges, remapMembers } from './semanticParallel';
 import { contextIdentity } from './semanticDocument';
 import type { ActivityEditorInput, ActivityProjectionEngine, ActivityLayoutMode } from './semanticIntegration';
@@ -45,9 +46,12 @@ export function branchGraph(input: ActivityEditorInput, groups: BranchGroup[]) {
     if ((kind === 'flowFinal' || kind === 'activityFinal') && edges.some(e => e.from === n.id)) {
       throw Error('A terminal path cannot continue.');
     }
-    return { id: n.id, kind, label: n.label, interaction: n.interaction, joinSpec: text(n.joinSpec),
+    if (n.combinedForkId !== undefined && (typeof n.combinedForkId !== 'string' || !n.combinedForkId))
+      throw Error('Invalid combined fork ID.');
+    return { id: n.id, kind, ...(n.combinedForkId && { combinedForkId: n.combinedForkId }), label: n.label, interaction: n.interaction, joinSpec: text(n.joinSpec),
       incoming: kind === 'join' ? edges.filter(e => e.to === n.id).map(e => e.id) : undefined };
   }).sort(byId);
+  validateCombined(nodes, edges);
   const branches = groups.map(group => {
     const outgoing = edges.filter(e => e.from === group.head);
     if (group.kind === 'alt' && outgoing.some(e => e.guard && !/^\[.+\]$/.test(e.guard))) {
@@ -81,7 +85,12 @@ export function validateBranchChange(base: Graph, next: Graph) {
   const changes = parallelChanges(base, next);
   const expected = remapMembers(base, changes);
   for (const node of expected.nodes) {
-    if (node.kind === 'join') node.joinSpec = next.nodes.find(n => n.id === node.id)?.joinSpec;
+    if (node.kind === 'join') {
+      const edited = next.nodes.find(n => n.id === node.id);
+      node.joinSpec = edited?.joinSpec;
+      if (edited?.combinedForkId !== undefined) node.combinedForkId = edited.combinedForkId;
+      else delete node.combinedForkId;
+    }
   }
   for (const edge of expected.edges) {
     const changed = next.edges.find(e => e.id === edge.id);
@@ -104,6 +113,7 @@ export function validateBranchChange(base: Graph, next: Graph) {
       operand.entryEdgeId = entry.id;
     }
   }
+  validateCombined(expected.nodes, expected.edges);
   if (contextIdentity(expected) !== contextIdentity(next)) throw Error('Invalid branch topology or terminal flow.');
   return changes;
 }
@@ -127,7 +137,11 @@ export function freshBranches(projection: BranchProjection, layout: ActivityLayo
   const changes = validateBranchChange(base, projection.graph);
   if (changes.size) input = engine.fromProcessAlgebra(projection.source, context, layout, changes);
   for (const n of input.nodes) {
-    if (n.type === 'join') n.joinSpec = projection.graph.nodes.find(node => node.id === n.id)?.joinSpec;
+    if (n.type === 'join') {
+      const join = projection.graph.nodes.find(node => node.id === n.id);
+      n.joinSpec = join?.joinSpec;
+      if (join?.combinedForkId) n.combinedForkId = join.combinedForkId;
+    }
   }
   // Follow the route to the desired target. The edge ID and guard travel together.
   const fields = projection.graph.edges;
