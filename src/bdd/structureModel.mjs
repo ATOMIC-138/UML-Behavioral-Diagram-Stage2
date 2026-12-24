@@ -1,5 +1,7 @@
 // M group: authoritative record model, independent of React and geometry.
-const KINDS = ["block","valueType","unit","quantityKind","enumeration","signal","dataType","primitiveType","constraintBlock","associationBlock","instanceSpecification","interfaceBlock","interface"];
+const KINDS = ["block","valueType","unit","quantityKind","enumeration","signal","dataType","primitiveType","constraintBlock","associationBlock","instanceSpecification","interfaceBlock","interface","actor"];
+// A role may be unnamed (shown as ": Type"); every other feature needs a name.
+const UNNAMED_KINDS=["part","reference","boundReference"];
 function copy(x){return JSON.parse(JSON.stringify(x))}
 
 function fail(message){throw new Error(message)}
@@ -31,7 +33,7 @@ function validate(p){
  if(!(f.kind==="parameter"&&parent?.kind==="operation")&&!((["port","flow","proxyPort","fullPort","ordinaryPort"].includes(f.kind))&&["port","proxyPort","fullPort","ordinaryPort"].includes(parent?.kind)))fail("Missing or invalid feature owner "+f.id);
  const seen=new Set([f.id]);let owner=f.ownerId;while(fs.has(owner)){if(seen.has(owner))fail("Feature ownership cycle");seen.add(owner);owner=fs.get(owner).ownerId}if(!ds.has(owner))fail("Missing root feature owner");
  }
- if(typeof f.name!=="string"||!f.name.trim()||typeof f.kind!=="string")fail("Invalid feature "+f.id);
+ if(typeof f.name!=="string"||(!f.name.trim()&&!UNNAMED_KINDS.includes(f.kind))||typeof f.kind!=="string")fail("Invalid feature "+f.id);
  requireRef(ds,f.typeId,"feature type");requireRef(fs,f.redefinesId,"redefinition");for(const id of f.redefinedIds??[])requireRef(fs,id,"redefinition");requireRef(fs,f.definingFeatureId,"slot feature");requireRef(fs,f.defaultLiteralId,"default literal");
  if(f.defaultLiteralId!=null&&(fs.get(f.defaultLiteralId).kind!=="literal"||fs.get(f.defaultLiteralId).ownerId!==f.typeId))fail("Default literal does not belong to type");
  }

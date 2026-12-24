@@ -8,7 +8,7 @@ type StructureFamily = (typeof families)[number];
 const DEFINITION_KINDS = new Set([
   'block', 'valueType', 'unit', 'quantityKind', 'enumeration', 'signal',
   'dataType', 'primitiveType', 'constraintBlock', 'associationBlock',
-  'instanceSpecification', 'interfaceBlock', 'interface',
+  'instanceSpecification', 'interfaceBlock', 'interface', 'actor',
 ]);
 
 function inferFamily(row: RecordData): StructureFamily {

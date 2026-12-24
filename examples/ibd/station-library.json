@@ -1,0 +1,715 @@
+{
+  "format": "block-definition-diagram",
+  "version": 2,
+  "packages": [
+    {
+      "id": "pkg",
+      "name": "System"
+    }
+  ],
+  "definitions": [
+    {
+      "id": "B1",
+      "name": "Station",
+      "kind": "block",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "B2",
+      "name": "Sensor",
+      "kind": "block",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "B3",
+      "name": "Controller",
+      "kind": "block",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "Q1",
+      "name": "FrequencyQuantity",
+      "kind": "quantityKind"
+    },
+    {
+      "id": "U1",
+      "name": "Hertz",
+      "kind": "unit",
+      "symbol": "Hz",
+      "quantityKindId": "Q1"
+    },
+    {
+      "id": "V1",
+      "name": "Frequency",
+      "kind": "valueType",
+      "unitId": "U1",
+      "quantityKindId": "Q1"
+    },
+    {
+      "id": "T1",
+      "name": "Sample",
+      "kind": "dataType"
+    },
+    {
+      "id": "T2",
+      "name": "Reset",
+      "kind": "signal"
+    },
+    {
+      "id": "I1",
+      "name": "SampleLink",
+      "kind": "interfaceBlock"
+    },
+    {
+      "id": "Integer",
+      "kind": "primitiveType",
+      "name": "Integer"
+    },
+    {
+      "id": "B4",
+      "kind": "block",
+      "name": "SpecializedSensor",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "G1B",
+      "kind": "block",
+      "name": "Gateway",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "G2B",
+      "kind": "block",
+      "name": "Radio",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "G3B",
+      "kind": "block",
+      "name": "Antenna",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "AC1",
+      "kind": "actor",
+      "name": "Operator",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "IF9",
+      "kind": "interface",
+      "name": "Calibrate",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "PWR",
+      "kind": "interfaceBlock",
+      "name": "PowerLink",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "AB1",
+      "kind": "associationBlock",
+      "name": "Cable",
+      "ownerId": "pkg"
+    },
+    {
+      "id": "G4B",
+      "kind": "block",
+      "name": "Hub",
+      "ownerId": "pkg"
+    }
+  ],
+  "features": [
+    {
+      "id": "R1",
+      "ownerId": "B1",
+      "name": "left",
+      "kind": "part",
+      "typeId": "B2",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "R2",
+      "ownerId": "B1",
+      "name": "right",
+      "kind": "part",
+      "typeId": "B2",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "R3",
+      "ownerId": "B1",
+      "name": "control",
+      "kind": "part",
+      "typeId": "B3",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "F1",
+      "ownerId": "B2",
+      "name": "sampleRate",
+      "kind": "value",
+      "typeId": "V1",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "P1",
+      "ownerId": "B2",
+      "name": "data",
+      "kind": "port",
+      "typeId": "I1",
+      "portKind": "proxy",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "P2",
+      "ownerId": "B3",
+      "name": "leftIn",
+      "kind": "port",
+      "typeId": "I1",
+      "conjugated": true,
+      "portKind": "proxy",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "P3",
+      "ownerId": "B3",
+      "name": "rightIn",
+      "kind": "port",
+      "typeId": "I1",
+      "conjugated": true,
+      "portKind": "proxy",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "IF1",
+      "ownerId": "I1",
+      "name": "reading",
+      "kind": "flow",
+      "typeId": "T1",
+      "direction": "out",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "IF2",
+      "ownerId": "I1",
+      "name": "reset",
+      "kind": "flow",
+      "typeId": "T2",
+      "direction": "in",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "O1",
+      "ownerId": "B2",
+      "kind": "operation",
+      "name": "read"
+    },
+    {
+      "id": "A1",
+      "ownerId": "O1",
+      "kind": "parameter",
+      "name": "channel",
+      "typeId": "Integer",
+      "direction": "in",
+      "order": 0,
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "A2",
+      "ownerId": "O1",
+      "kind": "parameter",
+      "name": "result",
+      "typeId": "T1",
+      "direction": "return",
+      "order": 1,
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "O2",
+      "ownerId": "B2",
+      "kind": "operation",
+      "name": "read"
+    },
+    {
+      "id": "O3",
+      "ownerId": "B2",
+      "kind": "operation",
+      "name": "unused"
+    },
+    {
+      "id": "PF1",
+      "ownerId": "PWR",
+      "kind": "flow",
+      "name": "supply",
+      "typeId": "Integer",
+      "direction": "in",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "GP1",
+      "ownerId": "G1B",
+      "kind": "port",
+      "portKind": "proxy",
+      "name": "power",
+      "typeId": "PWR",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "GA",
+      "ownerId": "G3B",
+      "kind": "port",
+      "portKind": "proxy",
+      "name": "feed",
+      "typeId": "PWR",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "GR",
+      "ownerId": "G2B",
+      "kind": "part",
+      "name": "antenna",
+      "typeId": "G3B",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "GRP",
+      "ownerId": "G2B",
+      "kind": "port",
+      "portKind": "full",
+      "name": "link",
+      "typeId": "I1",
+      "providedInterfaceIds": [
+        "IF9"
+      ],
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "GCP",
+      "ownerId": "G4B",
+      "kind": "port",
+      "portKind": "proxy",
+      "name": "uplink",
+      "typeId": "I1",
+      "conjugated": true,
+      "requiredInterfaceIds": [
+        "IF9"
+      ],
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "GV",
+      "ownerId": "G4B",
+      "kind": "value",
+      "name": "channels",
+      "typeId": "Integer",
+      "defaultValue": "4",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "GPR",
+      "ownerId": "G1B",
+      "kind": "part",
+      "name": "radio",
+      "typeId": "G2B",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "GPH",
+      "ownerId": "G1B",
+      "kind": "part",
+      "name": "hub",
+      "typeId": "G4B",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "GPO",
+      "ownerId": "G1B",
+      "kind": "reference",
+      "name": "user",
+      "typeId": "AC1",
+      "lower": 0,
+      "upper": "*"
+    },
+    {
+      "id": "R4",
+      "ownerId": "G1B",
+      "name": "mainAntenna",
+      "kind": "boundReference",
+      "typeId": "G3B",
+      "path": [
+        "GPR",
+        "GR"
+      ],
+      "pathBounds": {
+        "lower": 1,
+        "upper": 1
+      },
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "KP1",
+      "ownerId": "G1B",
+      "kind": "connectorProperty",
+      "name": "cable",
+      "typeId": "AB1",
+      "connectorId": "wire1",
+      "ibdContextId": "IBD2"
+    }
+  ],
+  "relationships": [
+    {
+      "id": "C1",
+      "kind": "composition",
+      "sourceId": "B1",
+      "targetId": "B2",
+      "ends": [
+        {
+          "id": "E1",
+          "propertyId": "R1",
+          "typeId": "B2",
+          "role": "left",
+          "ownerId": "B1",
+          "lower": 1,
+          "upper": 1
+        }
+      ]
+    },
+    {
+      "id": "C2",
+      "kind": "composition",
+      "sourceId": "B1",
+      "targetId": "B2",
+      "ends": [
+        {
+          "id": "E2",
+          "propertyId": "R2",
+          "typeId": "B2",
+          "role": "right",
+          "ownerId": "B1",
+          "lower": 1,
+          "upper": 1
+        }
+      ]
+    },
+    {
+      "id": "C3",
+      "kind": "composition",
+      "sourceId": "B1",
+      "targetId": "B3",
+      "ends": [
+        {
+          "id": "E3",
+          "propertyId": "R3",
+          "typeId": "B3",
+          "role": "control",
+          "ownerId": "B1",
+          "lower": 1,
+          "upper": 1
+        }
+      ]
+    },
+    {
+      "id": "G1",
+      "kind": "generalization",
+      "sourceId": "B4",
+      "targetId": "B2"
+    },
+    {
+      "id": "composition:GR",
+      "kind": "composition",
+      "sourceId": "G2B",
+      "targetId": "G3B",
+      "ends": [
+        {
+          "id": "composition:GR:whole",
+          "typeId": "G2B"
+        },
+        {
+          "id": "composition:GR:part",
+          "typeId": "G3B",
+          "propertyId": "GR",
+          "role": "antenna",
+          "ownerId": "G2B",
+          "lower": 1,
+          "upper": 1
+        }
+      ]
+    },
+    {
+      "id": "composition:GPR",
+      "kind": "composition",
+      "sourceId": "G1B",
+      "targetId": "G2B",
+      "ends": [
+        {
+          "id": "composition:GPR:whole",
+          "typeId": "G1B"
+        },
+        {
+          "id": "composition:GPR:part",
+          "typeId": "G2B",
+          "propertyId": "GPR",
+          "role": "radio",
+          "ownerId": "G1B",
+          "lower": 1,
+          "upper": 1
+        }
+      ]
+    },
+    {
+      "id": "composition:GPH",
+      "kind": "composition",
+      "sourceId": "G1B",
+      "targetId": "G4B",
+      "ends": [
+        {
+          "id": "composition:GPH:whole",
+          "typeId": "G1B"
+        },
+        {
+          "id": "composition:GPH:part",
+          "typeId": "G4B",
+          "propertyId": "GPH",
+          "role": "hub",
+          "ownerId": "G1B",
+          "lower": 1,
+          "upper": 1
+        }
+      ]
+    },
+    {
+      "id": "AS1",
+      "kind": "association",
+      "name": "Cabling",
+      "sourceId": "G2B",
+      "targetId": "G4B",
+      "associationBlockId": "AB1",
+      "ends": [
+        {
+          "id": "AE1",
+          "typeId": "G2B",
+          "role": "sender"
+        },
+        {
+          "id": "AE2",
+          "typeId": "G4B",
+          "role": "receiver"
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "id": "view",
+      "name": "Station BDD",
+      "scope": {
+        "kind": "all"
+      },
+      "geometry": {}
+    }
+  ],
+  "uses": [
+    {
+      "id": "USE1",
+      "receiverTypeId": "B2",
+      "roleId": "R1",
+      "operationId": "O1",
+      "arguments": [
+        "7"
+      ]
+    }
+  ],
+  "ibdContexts": [
+    {
+      "id": "IBD1",
+      "subjectId": "B1",
+      "connectors": [
+        {
+          "id": "wire1",
+          "source": {
+            "roleId": "R1",
+            "portPath": [
+              "P1"
+            ]
+          },
+          "target": {
+            "roleId": "R3",
+            "portPath": [
+              "P2"
+            ]
+          },
+          "itemFlows": [
+            {
+              "id": "flow1",
+              "sourceEnd": 0,
+              "conveyedIds": [
+                "T1"
+              ]
+            },
+            {
+              "id": "flow2",
+              "sourceEnd": 1,
+              "conveyedIds": [
+                "T2"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wire2",
+          "source": {
+            "roleId": "R2",
+            "portPath": [
+              "P1"
+            ]
+          },
+          "target": {
+            "roleId": "R3",
+            "portPath": [
+              "P3"
+            ]
+          },
+          "itemFlows": [
+            {
+              "id": "flow1",
+              "sourceEnd": 0,
+              "conveyedIds": [
+                "T1"
+              ]
+            }
+          ]
+        }
+      ],
+      "portSides": {},
+      "name": "Worked example"
+    },
+    {
+      "id": "IBD2",
+      "subjectId": "G1B",
+      "connectors": [
+        {
+          "id": "wire1",
+          "name": "c1",
+          "source": {
+            "roleId": "GPR",
+            "portPath": [
+              "GRP"
+            ],
+            "associationEndId": "AE1"
+          },
+          "target": {
+            "roleId": "GPH",
+            "portPath": [
+              "GCP"
+            ],
+            "associationEndId": "AE2"
+          },
+          "typeId": "AB1",
+          "itemFlows": [
+            {
+              "id": "flow1",
+              "sourceEnd": 0,
+              "conveyedIds": [
+                "T1"
+              ]
+            },
+            {
+              "id": "flow2",
+              "sourceEnd": 1,
+              "conveyedIds": [
+                "T2"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "wire2",
+          "name": "supply",
+          "source": {
+            "roleId": null,
+            "portPath": [
+              "GP1"
+            ]
+          },
+          "target": {
+            "roleId": "GPR",
+            "rolePath": [
+              "GPR",
+              "GR"
+            ],
+            "portPath": [
+              "GA"
+            ]
+          }
+        },
+        {
+          "id": "wire3",
+          "source": {
+            "roleId": "GPO"
+          },
+          "target": {
+            "roleId": "GPR"
+          }
+        }
+      ],
+      "portSides": {},
+      "partGeometry": {},
+      "notes": [
+        {
+          "id": "note1",
+          "body": "cable length < 5 m",
+          "kind": "constraint",
+          "annotated": [
+            "IBD2::wire1"
+          ]
+        }
+      ],
+      "name": "Full notation",
+      "hidden": [],
+      "expanded": [
+        "GPR"
+      ],
+      "compartments": {
+        "GPH/GCP": [
+          "flows"
+        ],
+        "GPH": [
+          "values"
+        ]
+      },
+      "portGeometry": {},
+      "bends": {},
+      "labels": {
+        "IBD2::note1": {
+          "dx": -620,
+          "dy": 390
+        }
+      }
+    }
+  ],
+  "legacyBindings": [],
+  "generalizationSets": []
+}

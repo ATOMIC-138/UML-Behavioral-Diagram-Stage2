@@ -147,8 +147,8 @@ export interface Connector {
   ends: [ConnectorEnd, ConnectorEnd];
   /** Declared direction: from end 0 to end 1 (absent = undirected; click order never sets it). */
   directed?: boolean;
-  /** Connector property representing this connection, when declared. */
-  propertyId?: Id;
+  /** Connector property representing this connection, when declared (canonical `connectorProperty`). */
+  property?: { id: Id; name: string; typeId: Id | null };
   source?: Provenance;
   [extra: string]: unknown;
 }
@@ -168,7 +168,7 @@ export interface Comment {
   ownerId: Id;
   body: string;
   kind?: 'comment' | 'constraint';
-  /** Annotated declarations (part, port, connector…). */
+  /** Annotated elements: occurrence paths (`R2/P1`) or derived connector IDs. */
   annotated: Id[];
 }
 

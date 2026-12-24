@@ -7,10 +7,10 @@ import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { polylinePath } from '../../editor/geometry';
 import type { Point } from '../../types/graph';
-import { directionGlyph, type IbdScene, type PartOccurrence, type PortOccurrence } from './generate';
+import { directionGlyph, portLabelPosition, type IbdScene, type PartOccurrence, type PortOccurrence } from './generate';
 import type { PortSide } from './view';
 
-export type IbdElementKind = 'part' | 'port' | 'connector' | 'flow' | 'note';
+export type IbdElementKind = 'part' | 'port' | 'connector' | 'flow' | 'note' | 'label' | 'property' | 'resize';
 
 interface Props {
   scene: IbdScene;
@@ -72,7 +72,16 @@ export function IbdSceneDrawing({ scene, view = { x: 0, y: 0, scale: 1 }, select
             <circle key={i} className="ibd-collapsed-end" cx={i === 0 ? c.points[0].x : c.points.at(-1)!.x} cy={i === 0 ? c.points[0].y : c.points.at(-1)!.y} r={3} />
           ))}
           {c.connector.directed && <ArrowHead at={c.points.at(-1)!} from={c.points.at(-2)!} />}
-          {c.label && <text className="ibd-label" textAnchor="middle" x={c.labelAt.x} y={c.labelAt.y}>{c.label}</text>}
+          {c.assemblies.map((s) => (
+            <g key={s.name} className="ibd-assembly" data-interface={s.name}>
+              <g transform={`translate(${s.at.x} ${s.at.y}) rotate(${s.angle})`}>
+                <path className="ibd-assembly-gap" d="M -6 0 H 10" />
+                <circle className="ibd-ball ibd-outline" r={6} />
+                <path className="ibd-socket ibd-outline" d="M 0 -10 A 10 10 0 0 1 0 10" />
+              </g>
+              <text className="ibd-label" textAnchor="middle" x={s.labelAt.x} y={s.labelAt.y}>{s.name}</text>
+            </g>
+          ))}
           {c.endLabels.map((l, i) => <text key={i} className="ibd-label ibd-end-label" x={l.at.x} y={l.at.y}>{l.text}</text>)}
         </g>
       ))}
@@ -83,6 +92,25 @@ export function IbdSceneDrawing({ scene, view = { x: 0, y: 0, scale: 1 }, select
           <text className="ibd-label ibd-flow-label" x={f.labelAt.x} y={f.labelAt.y} textAnchor="middle">{f.label}</text>
         </g>
       )))}
+
+      {scene.connectors.filter((c) => c.label).map((c) => (
+        <g key={`${c.key}!label`} className="ibd-connector-label" data-label-of={c.key} onPointerDown={interactive ? (event) => onElement?.('label', c.key, event) : undefined}>
+          <text className="ibd-label" textAnchor="middle" x={c.labelAt.x} y={c.labelAt.y}>{c.label}</text>
+        </g>
+      ))}
+
+      {scene.connectors.map((c) => c.property && (
+        <g key={`${c.key}!property`} className="ibd-connector-property" data-property={c.property.id} onPointerDown={interactive ? (event) => onElement?.('property', c.key, event) : undefined}>
+          <line className="ibd-note-anchor" x1={c.property.anchor.x} y1={c.property.anchor.y} x2={c.property.box.x + c.property.box.width / 2} y2={c.property.box.y + c.property.box.height / 2} />
+          <rect className="ibd-part-box ibd-outline" {...c.property.box} />
+          <text className="ibd-compartment-line" textAnchor="middle" dominantBaseline="central" x={c.property.box.x + c.property.box.width / 2} y={c.property.box.y + 13}>{c.property.label}</text>
+        </g>
+      ))}
+
+      {interactive && scene.parts.filter((p) => p.key === selected).map((p) => (
+        <rect key="resize" className="ibd-resize" aria-label={`Resize ${p.label}`} x={p.box.x + p.box.width - 5} y={p.box.y + p.box.height - 5} width={10} height={10}
+          onPointerDown={(event) => onElement?.('resize', p.key, event as unknown as PointerEvent<SVGGElement>)} />
+      ))}
 
       {scene.ports.map((p) => <PortShape key={p.key} port={p} itemProps={itemProps} />)}
 
@@ -107,7 +135,8 @@ function PartShape({ part, itemProps }: { part: PartOccurrence; itemProps: ItemP
   return (
     <g className={`ibd-part ibd-part-${kind}${part.depth ? ' ibd-nested' : ''}`} {...itemProps('part', part.key, `${kind === 'reference' ? 'Reference' : kind === 'value' ? 'Value' : 'Part'} ${part.label}`)}>
       <rect className={`ibd-part-box ibd-outline${kind === 'reference' ? ' ibd-dashed' : ''}`} {...box} rx={kind === 'value' ? 6 : 0} />
-      <text className="ibd-part-label" textAnchor="middle" dominantBaseline="central" x={box.x + box.width / 2} y={titleY}>{part.label}</text>
+      {part.type?.kind === 'actor' && <ActorFigure x={box.x + 16} y={box.y + box.height / 2} />}
+      <text className="ibd-part-label" textAnchor="middle" dominantBaseline="central" x={box.x + box.width / 2 + (part.type?.kind === 'actor' ? 10 : 0)} y={titleY}>{part.label}</text>
       {part.multiplicity && <text className="ibd-label ibd-multiplicity" textAnchor="end" x={box.x + box.width - 6} y={box.y + 14}>{part.multiplicity}</text>}
       {part.hasInternals && !part.recursive && (
         <text className="ibd-expander" x={box.x + 6} y={box.y + 14}>{part.expanded ? '⊟' : '⊞'}</text>
@@ -129,23 +158,28 @@ function PartShape({ part, itemProps }: { part: PartOccurrence; itemProps: ItemP
 }
 
 function PortShape({ port, itemProps }: { port: PortOccurrence; itemProps: ItemProps }) {
-  const { point, side, boundary, size } = port;
+  const { side, boundary, size, symbol } = port;
+  // Everything outside an enlarged symbol (label, interfaces) starts from its outer edge.
+  const point = port.attach;
   const n = OUT[side];
   const sign = boundary ? -1 : 1;
-  // Labels sit outside a part, inside the frame.
-  const lx = point.x + n.x * sign * (size / 2 + 6);
-  const ly = point.y + n.y * sign * (size / 2 + 10);
-  const anchor = n.x * sign < 0 ? 'end' : n.x * sign > 0 ? 'start' : 'middle';
+  const labelAt = portLabelPosition(port);
   const glyph = directionGlyph(port.direction, side, boundary);
   const interfaces = [
     ...port.provided.map((name) => ({ name, kind: 'provided' as const })),
     ...port.required.map((name) => ({ name, kind: 'required' as const })),
-  ];
+  ].filter((i) => !port.assembled.includes(i.name));
   return (
     <g className={`ibd-port ibd-port-${port.port.kind}${port.parentPortKey ? ' ibd-port-nested' : ''}`} {...itemProps('port', port.key, portAccessibleName(port))}>
-      <rect className="ibd-port-hit" x={point.x - 11} y={point.y - 11} width={22} height={22} />
-      <rect className="ibd-port-box ibd-outline" x={point.x - size / 2} y={point.y - size / 2} width={size} height={size} />
-      {glyph && <text className="ibd-port-glyph" textAnchor="middle" dominantBaseline="central" x={point.x} y={point.y + 0.5}>{glyph}</text>}
+      <rect className="ibd-port-hit" {...(symbol ?? { x: point.x - 11, y: point.y - 11, width: 22, height: 22 })} />
+      <rect className="ibd-port-box ibd-outline" {...(symbol ?? { x: point.x - size / 2, y: point.y - size / 2, width: size, height: size })} />
+      {symbol && port.compartments.flatMap((c, ci, all) => {
+        const before = all.slice(0, ci).reduce((sum, x) => sum + x.lines.length + 1, 0);
+        return [c.title, ...c.lines].map((line, i) => (
+          <text key={`${c.title}-${i}`} className={i === 0 ? 'ibd-compartment-title' : 'ibd-compartment-line'} x={symbol.x + 8} y={symbol.y + 16 + (before + i) * 16}>{line}</text>
+        ));
+      })}
+      {glyph && !symbol && <text className="ibd-port-glyph" textAnchor="middle" dominantBaseline="central" x={point.x} y={point.y + 0.5}>{glyph}</text>}
       {interfaces.map((itf, i) => {
         const len = 22 + i * 4;
         const shift = (i - (interfaces.length - 1) / 2) * 16;
@@ -163,10 +197,14 @@ function PortShape({ port, itemProps }: { port: PortOccurrence; itemProps: ItemP
           </g>
         );
       })}
-      <text className="ibd-label ibd-port-label" textAnchor={anchor} dominantBaseline="central" x={lx} y={ly + (n.y === 0 ? -12 : 0)}>{port.label}</text>
+      <text className="ibd-label ibd-port-label" textAnchor={labelAt.anchor} dominantBaseline="central" x={labelAt.x} y={labelAt.y}>{port.label}</text>
       {port.hasNested && !port.parentPortKey && <text className="ibd-label ibd-expander" x={point.x + 8} y={point.y + 16}>{port.expanded ? '⊟' : '⊞'}</text>}
     </g>
   );
+}
+
+function ActorFigure({ x, y }: Point) {
+  return <path className="ibd-actor ibd-outline" d={`M ${x} ${y - 4} v 10 m -7 -6 h 14 m -7 6 l -6 8 m 6 -8 l 6 8 M ${x + 4} ${y - 8} a 4 4 0 1 1 -8 0 a 4 4 0 1 1 8 0`} />;
 }
 
 /** "Port name : Type" first (what people search for), the stereotype after it. */
@@ -183,7 +221,7 @@ function ArrowHead({ at, from }: { at: Point; from: Point }) {
 
 /** Bounding box of everything drawn (frame and notes). */
 export function sceneBounds(scene: IbdScene) {
-  const boxes = [scene.frame, ...scene.notes.map((n) => n.box)];
+  const boxes = [scene.frame, ...scene.notes.map((n) => n.box), ...scene.connectors.flatMap((c) => (c.property ? [c.property.box] : []))];
   const x = Math.min(...boxes.map((b) => b.x));
   const y = Math.min(...boxes.map((b) => b.y));
   return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y };
@@ -197,7 +235,7 @@ text{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;fill:#26374a}.ibd
 .ibd-part-label{font-size:14px}.ibd-label,.ibd-compartment-line{font-size:12px}.ibd-compartment-title{font-size:11px;font-style:italic}
 .ibd-port-glyph{font-size:9px}.ibd-flow-marker{fill:#26374a}.ibd-arrow{stroke:#26374a;stroke-width:1.5;fill:none}
 .ibd-note-box{fill:#fffbe6;stroke:#26374a}.ibd-note-anchor{stroke:#26374a;stroke-dasharray:3 3}.ibd-collapsed-end{fill:#26374a}
-.ibd-expander,.ibd-usage{display:none}`;
+.ibd-assembly-gap{stroke:#fff;stroke-width:4}.ibd-actor,.ibd-socket{fill:none}.ibd-expander,.ibd-usage{display:none}`;
 
 /** Standalone SVG without selection, focus or editing handles. */
 export function exportIbdSvg(scene: IbdScene): string {
