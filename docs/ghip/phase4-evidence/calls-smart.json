@@ -1,0 +1,388 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "dataLayout": "smart",
+    "source": {
+      "processAlgebra": "iCall . iOp . iCall . C",
+      "context": {
+        "interactions": {
+          "iCall": {
+            "arguments": [
+              "order"
+            ],
+            "kind": "call",
+            "outputs": [
+              "box : Box"
+            ],
+            "reference": "Pack",
+            "returnValue": "box"
+          },
+          "iOp": {
+            "arguments": [
+              "box"
+            ],
+            "inputs": [
+              "box : Box"
+            ],
+            "kind": "operationCall",
+            "operation": "send",
+            "operationRefId": "op4",
+            "outputs": [
+              "receipt : Receipt"
+            ],
+            "receiverRoleId": "desk",
+            "returnValue": "receipt",
+            "signature": "send(Box)"
+          }
+        }
+      }
+    },
+    "lastAutoLayout": {
+      "algorithm": "swimlane-sugiyama",
+      "layers": 5,
+      "reversedEdges": 0,
+      "dummyNodes": 0,
+      "laneOrderInput": [
+        "main"
+      ],
+      "laneOrder": [
+        "main"
+      ],
+      "laneSearch": "keep",
+      "candidatesEvaluated": 1,
+      "layeredCrossings": 0,
+      "laneSpan": 0,
+      "timeMs": 0.4
+    },
+    "layoutState": "auto",
+    "name": "calls-edited",
+    "sourceStale": true,
+    "savedAt": "2026-12-24T13:50:22.921Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "implicit": true,
+      "order": 0,
+      "name": "",
+      "x": 0,
+      "width": 450,
+      "height": 490
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n1.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box"
+        }
+      ],
+      "x": 135,
+      "y": 124,
+      "width": 146,
+      "height": 54
+    },
+    {
+      "id": "n2",
+      "type": "action",
+      "invocation": {
+        "kind": "operation",
+        "operation": "send",
+        "signature": "sendV2(Box)",
+        "operationRefId": "op5",
+        "receiverRoleId": "desk",
+        "arguments": [
+          "box"
+        ],
+        "returnValue": "receipt"
+      },
+      "interaction": "iOp",
+      "label": "iOp",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n2.in.box",
+          "name": "box",
+          "dir": "in",
+          "type": "Box"
+        },
+        {
+          "id": "n2.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt"
+        }
+      ],
+      "x": 122,
+      "y": 226,
+      "width": 172,
+      "height": 50
+    },
+    {
+      "id": "n3",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Ship",
+        "arguments": [
+          "new"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n3.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box"
+        }
+      ],
+      "x": 136,
+      "y": 324,
+      "width": 144,
+      "height": 54
+    },
+    {
+      "id": "n4",
+      "type": "initial",
+      "lane": "main",
+      "label": "",
+      "x": 199,
+      "y": 58,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "n5",
+      "type": "connector",
+      "label": "C",
+      "lane": "main",
+      "continuation": true,
+      "x": 196,
+      "y": 426,
+      "width": 24,
+      "height": 24
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n2",
+      "to": "n3",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n1",
+      "to": "n2",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e3",
+      "from": "n4",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e4",
+      "from": "n3",
+      "to": "n5",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [],
+  "notes": [],
+  "activityData": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n1.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box"
+            }
+          ]
+        },
+        {
+          "id": "n2",
+          "type": "action",
+          "invocation": {
+            "kind": "operation",
+            "operation": "send",
+            "signature": "sendV2(Box)",
+            "operationRefId": "op5",
+            "receiverRoleId": "desk",
+            "arguments": [
+              "box"
+            ],
+            "returnValue": "receipt"
+          },
+          "interaction": "iOp",
+          "label": "iOp",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n2.in.box",
+              "name": "box",
+              "dir": "in",
+              "type": "Box"
+            },
+            {
+              "id": "n2.out.receipt",
+              "name": "receipt",
+              "dir": "out",
+              "type": "Receipt"
+            }
+          ]
+        },
+        {
+          "id": "n3",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Ship",
+            "arguments": [
+              "new"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n3.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box"
+            }
+          ]
+        },
+        {
+          "id": "n4",
+          "type": "initial",
+          "lane": "main"
+        },
+        {
+          "id": "n5",
+          "type": "connector",
+          "label": "C",
+          "lane": "main",
+          "continuation": true
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n2",
+          "to": "n3",
+          "kind": "control"
+        },
+        {
+          "id": "e2",
+          "from": "n1",
+          "to": "n2",
+          "kind": "control"
+        },
+        {
+          "id": "e3",
+          "from": "n4",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "e4",
+          "from": "n3",
+          "to": "n5",
+          "kind": "control"
+        }
+      ],
+      "regions": [],
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": ""
+        }
+      ],
+      "notes": []
+    }
+  }
+}

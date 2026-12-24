@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
-module.exports=async({command,moveEdgeRoute,generate,click,scope,selectNode,selectEdge,exportData,evaluate,undo,redo,download,setField,prop})=>{
+module.exports=async({artifacts,state,waitFor,command,moveEdgeRoute,generate,click,scope,selectNode,selectEdge,exportData,evaluate,undo,redo,download,setField,prop})=>{
   const choose=(field,value)=>evaluate((selector,value)=>{
     const input=document.querySelector(selector);
     input.value=value;
@@ -20,6 +20,45 @@ module.exports=async({command,moveEdgeRoute,generate,click,scope,selectNode,sele
       assert.ok(!svg.includes('NaN'));
     }
   };
+  if(process.argv.includes('--phase4')){
+    const library=structuredClone(require('../../examples/group-c-libraries/LibraryExample.json'));
+    const run=async index=>{
+      const p=library.processes[index];
+      assert.equal(await generate(p.expression,'smart',{interactions:{},library,processId:p.id}),null);
+    };
+    await run(1);
+    await selectNode('n2');
+    await choose('invoke-arguments','["port"]');
+    await undo();
+    await redo();
+    const edited=await exportData('station');
+    assert.deepEqual(edited.nodes.find(n=>n.usageId==='S2').invocation.arguments,['port']);
+    await run(0);
+    const {root}=await command('DOM.getDocument');
+    const {nodeId}=await command('DOM.querySelector',{nodeId:root.nodeId,selector:'input[aria-label="Open File (Smart)"]'});
+    const file=require('node:path').join(artifacts,'station.json');
+    await command('DOM.setFileInputFiles',{nodeId,files:[file]});
+    await waitFor('station reload',async()=> (await state()).nodes.length===edited.nodes.length);
+    assert.deepEqual((await exportData('station-reloaded')).activityData.graph,edited.activityData.graph);
+    await check('station-operation','Read');
+    library.processes.push({id:'P3',name:'Ship',expression:'iShip . C',references:[]});
+    await run(0);
+    await selectNode('n1');
+    await choose('processRef','Ship');
+    assert.equal((await exportData('rebound')).nodes.find(n=>n.ref).targetProcessId,'P3');
+    await click(scope+'[data-cmd=open-process]');
+    assert.equal(await evaluate(()=>document.querySelector('dialog[open] img')?.alt),'Ship');
+    await evaluate(()=>document.querySelector('dialog[open] button').click());
+    await check('station-process','Ship');
+    library.interactions.push({id:'I2',name:'Read sensor'});
+    const source='([interrupt[I1: iRecover . C]]: ([catch["B2": iHandle . C]]: iWork . C))';
+    assert.equal(await generate(source,'smart',{interactions:{},library,options:{regionConditions:{}}}),null);
+    await evaluate(()=>{document.querySelector('[data-event-edge]').value='I2'});
+    await click(scope+'[data-cmd=apply-handlers]');
+    assert.equal((await exportData('rebound-event')).edges.find(e=>e.kind==='interrupt').handler.targetId,'I2');
+    await check('station-event','I2');
+    return;
+  }
   if(process.argv.includes('--phase3-extra')){
     const cases=require('../activity/phase3Cases.cjs');
     for(const kind of ['expansion','interruptible']){

@@ -1,4 +1,4 @@
-import { bindLibrary, libraryContext } from './libraryBindings';
+import { bindLibrary, libraryContext, checkLibraryGraph } from './libraryBindings';
 import { sharedAction, actionValues } from './semanticActionParameters';
 import { flowProperties } from './semanticFlowRates';
 import { declaredBindings } from './activityDeclaration';
@@ -484,6 +484,7 @@ export function verifyActivityPreview(input: ActivityEditorInput, projection: Ac
   if (projection.path === 'legacy') return;
   if (projection.path === 'partitions') return verifyPartitions(input,projection);
   if (projection.path === 'data') {
+    checkLibraryGraph(input, JSON.parse(projection.contextKey));
     const source = input.meta?.source;
     if (!isRecord(source) || source.processAlgebra !== projection.source ||
         contextIdentity(source.context) !== projection.contextKey ||

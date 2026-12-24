@@ -1,4 +1,5 @@
 import { readLibrary, libraryIssues, type RecordData } from '../shared/libraries/model';
+import { parseProcess, type ProcessNode } from '../conversion/processLanguage';
 import { saveProcessRecord } from '../shared/libraries/process';
 import { linkedDefinition } from '../shared/libraries/interaction';
 import type { ActivityEditorInput } from './semanticIntegration';
@@ -11,7 +12,17 @@ export function bindLibrary(input: ActivityEditorInput, context: Context, source
   if (issues.length) throw Error(issues.join(', '));
   const process = lib.processes.find(p => p.id === context.processId);
   if (context.processId !== undefined && process?.expression !== source) throw Error('Invalid library process');
+  const occurrences: ProcessNode[] = [];
+  function visit(n:ProcessNode) {
+    if (n.kind==='interaction') occurrences.push(n);
+    n.children.forEach(visit);
+    n.attributes?.forEach(a=>a.bodies.forEach(visit));
+  }
   if (process) {
+    const {ast} = parseProcess(source);
+    if (!ast) throw Error('Invalid library expression');
+    visit(ast);
+    occurrences.sort((a,b)=>a.operator.span.start.offset-b.operator.span.start.offset);
     const calls = input.nodes.filter(n => n.ref);
     const refs = [...process.references as RecordData[]].sort((a,b)=>Number(a.start)-Number(b.start));
     if (calls.length !== refs.length) throw Error('Missing process reference');
@@ -28,11 +39,13 @@ export function bindLibrary(input: ActivityEditorInput, context: Context, source
       if (!native && (site.diagram !== 'AD' || site.processId !== undefined)) continue;
       const node = native ? input.nodes.filter(n => n.interaction === site.token)[Number(site.ordinal)]
         : input.nodes.find(n => n.id === site.element);
-      if (!node || node.libraryBinding || native && (!Number.isInteger(site.ordinal) ||
+      const span = occurrences.filter(n=>n.operator.text===site.token)[Number(site.ordinal)]?.operator.span;
+      if (!node || node.libraryBinding || site.localId && site.localId!==node.interaction ||
+          native && (!Number.isInteger(site.ordinal) || !span || site.start!==span.start.offset || site.end!==span.end.offset ||
           source.slice(Number(site.start), Number(site.end)) !== site.token)) throw Error('Invalid library site ' + site.id);
       node.usageId = site.id;
       const role = (site.bindings as Context | undefined)?.roleId;
-      if (role && node.invocation) Object.assign(node.invocation,{receiverRoleId:role});
+      if (role && (node.invocation as Context)?.kind==='operation') (node.invocation as Context).receiverRoleId = role;
       node.libraryBinding = { libraryId: lib.libraryId, usageId: usage.id, siteId: site.id,
         interactionId: usage.interactionId, conditionId: usage.conditionId, bindings: site.bindings ?? null };
     }
@@ -66,9 +79,9 @@ export function libraryContext(context: Context): Context {
     const d = linkedDefinition(lib,{id,extra:{librarySiteId:site.id}});
     const op = lib.structure.find(t=>t.id===d.operationRefId && t.kind==='operation');
     if (d.operationRefId && !op) throw Error('Invalid library operation');
-    const definition = { ...d.ad, label:d.name ?? id, receiverTypeId:d.receiverTypeId, arguments:d.arguments, returnValue:d.returnValue,
+    const definition = { ...d.ad, label:d.name ?? id, receiverTypeId:op ? op.ownerId : d.receiverTypeId, arguments:d.arguments, returnValue:d.returnValue,
       ...(op ? {kind:'operationCall', operation:d.operation ?? op.name, signature:d.signature,
-        operationRefId:op.id, receiverTypeId:op.ownerId, receiverRoleId:d.receiverRoleId}
+        operationRefId:op.id, receiverRoleId:d.receiverRoleId}
         : d.behavior?.reference ? {kind:'call',reference:d.behavior.reference} : {}),
       ...(interactions[id] as Context) };
     if (seen.has(id) && seen.get(id)!==usage.interactionId) throw Error('Conflicting definitions for '+id);
@@ -81,6 +94,8 @@ export function libraryContext(context: Context): Context {
 export function checkLibraryGraph(input: ActivityEditorInput, context: Context) {
   if (context.library === undefined) return;
   const lib = readLibrary(context.library);
+  const issues = libraryIssues(lib);
+  if (issues.length) throw Error(issues.join(', '));
   for (const region of (input.regions ?? []) as Context[]) {
     const conditional = region.conditional as {clauses:Context[]} | undefined;
     for (const clause of conditional?.clauses ?? []) {
@@ -97,6 +112,7 @@ export function checkLibraryGraph(input: ActivityEditorInput, context: Context) 
       if (!feature || feature.recordFamily!=='features' || !feature.typeId || feature.typeId!==port.elementTypeId)
         throw Error('Invalid typed collection feature');
     }
+    if (node.referenceId && !node.targetProcessId) throw Error('Missing process target');
     if (node.targetProcessId && !lib.processes.some(p=>p.id===node.targetProcessId && p.name===node.ref))
       throw Error('Invalid process target');
     const binding = node.libraryBinding as Context | undefined;
@@ -106,6 +122,8 @@ export function checkLibraryGraph(input: ActivityEditorInput, context: Context) 
         !lib.interactions.some(i=>i.id===usage.interactionId) || binding.siteId!==node.usageId ||
         !(usage.sites as RecordData[]).some(s=>s.id===node.usageId)) throw Error('Invalid occurrence');
     const a = node.invocation as Context | undefined;
+    if (a?.kind==='operation' && a.receiverRoleId && !lib.structure.some(role=>
+        role.id===a.receiverRoleId && role.typeId===a.receiverTypeId)) throw Error('Invalid receiver role');
     if (a?.kind==='operation' && !lib.structure.some(o=>o.kind==='operation' &&
         o.id===a.operationRefId && o.ownerId===a.receiverTypeId)) throw Error('Invalid operation owner');
   }

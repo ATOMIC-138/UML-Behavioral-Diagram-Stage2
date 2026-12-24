@@ -187,10 +187,10 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await waitFor('Activity startup', async () => (await state())?.nodes.length > 0);
   await tab('Activity Diagram');
 
-  if (process.argv.includes('--phase3') || process.argv.includes('--phase3-extra')) {
-    await require('./activity-phase3.cjs')({command,moveEdgeRoute,generate,state,click,scope,selectNode,selectEdge,exportData,evaluate,undo,redo,download,setField,prop});
+  if (process.argv.includes('--phase4') || process.argv.includes('--phase3') || process.argv.includes('--phase3-extra')) {
+    await require('./activity-phase3.cjs')({artifacts,waitFor,command,moveEdgeRoute,generate,state,click,scope,selectNode,selectEdge,exportData,evaluate,undo,redo,download,setField,prop});
     assert.deepEqual(runtimeErrors,[]);
-    console.log('PASS Phase 3',artifacts);
+    console.log(process.argv.includes('--phase4') ? 'PASS Phase 4' : 'PASS Phase 3',artifacts);
     return;
   }
   if (process.argv.includes('--phase3-a')) {

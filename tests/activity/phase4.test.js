@@ -114,3 +114,14 @@ it('retains real operand boundaries without granting AD compatibility',()=>{
   expect(()=>inspectWeakOperands('i1 strict i2')).toThrow();
   expect(()=>inspectWeakOperands('i1 seq')).toThrow();
 });
+
+it('rejects swapped ordinals even for identical tokens',()=>{
+  const lib=structuredClone(example);
+  lib.usages[0].sites.reverse().forEach((s,i)=>s.ordinal=i);
+  expect(()=>processGraph(lib)).toThrow(/site/);
+});
+it('rejects a non-role structure reference',()=>{
+  const lib=structuredClone(example);
+  lib.usages[0].sites[0].bindings.roleId='B2';
+  expect(()=>processGraph(lib)).toThrow(/role/);
+});
