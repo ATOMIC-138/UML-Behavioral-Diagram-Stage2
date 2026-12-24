@@ -1,4 +1,6 @@
 import { readLibrary, libraryIssues, type RecordData } from '../shared/libraries/model';
+import { saveProcessRecord } from '../shared/libraries/process';
+import { linkedDefinition } from '../shared/libraries/interaction';
 import type { ActivityEditorInput } from './semanticIntegration';
 
 type Context = Record<string, unknown>;
@@ -9,6 +11,17 @@ export function bindLibrary(input: ActivityEditorInput, context: Context, source
   if (issues.length) throw Error(issues.join(', '));
   const process = lib.processes.find(p => p.id === context.processId);
   if (context.processId !== undefined && process?.expression !== source) throw Error('Invalid library process');
+  if (process) {
+    const calls = input.nodes.filter(n => n.ref);
+    const refs = [...process.references as RecordData[]].sort((a,b)=>Number(a.start)-Number(b.start));
+    if (calls.length !== refs.length) throw Error('Missing process reference');
+    refs.forEach((ref,i)=>{
+      if (calls[i].ref !== ref.token || source.slice(Number(ref.start), Number(ref.end)) !== ref.token ||
+          !lib.processes.some(p => p.id === ref.targetProcessId)) throw Error('Invalid process reference');
+      calls[i].targetProcessId = ref.targetProcessId;
+      calls[i].referenceId = ref.id;
+    });
+  }
   for (const usage of lib.usages) {
     for (const site of usage.sites as RecordData[]) {
       const native = process && site.processId === process.id;
@@ -18,6 +31,8 @@ export function bindLibrary(input: ActivityEditorInput, context: Context, source
       if (!node || node.libraryBinding || native && (!Number.isInteger(site.ordinal) ||
           source.slice(Number(site.start), Number(site.end)) !== site.token)) throw Error('Invalid library site ' + site.id);
       node.usageId = site.id;
+      const role = (site.bindings as Context | undefined)?.roleId;
+      if (role && node.invocation) Object.assign(node.invocation,{receiverRoleId:role});
       node.libraryBinding = { libraryId: lib.libraryId, usageId: usage.id, siteId: site.id,
         interactionId: usage.interactionId, conditionId: usage.conditionId, bindings: site.bindings ?? null };
     }
@@ -32,4 +47,75 @@ export function bindLibrary(input: ActivityEditorInput, context: Context, source
     h.libraryId = lib.libraryId;
     h.targetId = target.id;
   }
+}
+
+// Adapt Group C's shared occurrence records before the native builder creates pins.
+export function libraryContext(context: Context): Context {
+  if (context.library === undefined || context.processId === undefined) return context;
+  const lib = readLibrary(context.library);
+  const interactions: Context = {...context.interactions as Context};
+  const definitions: Context = {};
+  for (const p of lib.processes) {
+    if (!p.name || Object.hasOwn(definitions,p.name)) throw Error('Ambiguous library process');
+    definitions[p.name] = {kind:'AD',source:p.expression};
+  }
+  const seen = new Map<string,string>();
+  for (const usage of lib.usages) for (const site of usage.sites as RecordData[]) {
+    if (site.processId !== context.processId || typeof site.token !== 'string') continue;
+    const id = site.token;
+    const d = linkedDefinition(lib,{id,extra:{librarySiteId:site.id}});
+    const op = lib.structure.find(t=>t.id===d.operationRefId && t.kind==='operation');
+    if (d.operationRefId && !op) throw Error('Invalid library operation');
+    const definition = { ...d.ad, label:d.name ?? id, receiverTypeId:d.receiverTypeId, arguments:d.arguments, returnValue:d.returnValue,
+      ...(op ? {kind:'operationCall', operation:d.operation ?? op.name, signature:d.signature,
+        operationRefId:op.id, receiverTypeId:op.ownerId, receiverRoleId:d.receiverRoleId}
+        : d.behavior?.reference ? {kind:'call',reference:d.behavior.reference} : {}),
+      ...(interactions[id] as Context) };
+    if (seen.has(id) && seen.get(id)!==usage.interactionId) throw Error('Conflicting definitions for '+id);
+    seen.set(id,String(usage.interactionId));
+    interactions[id] = definition;
+  }
+  return {...context,definitions,interactions};
+}
+
+export function checkLibraryGraph(input: ActivityEditorInput, context: Context) {
+  if (context.library === undefined) return;
+  const lib = readLibrary(context.library);
+  for (const node of input.nodes) {
+    if (node.targetProcessId && !lib.processes.some(p=>p.id===node.targetProcessId && p.name===node.ref))
+      throw Error('Invalid process target');
+    const binding = node.libraryBinding as Context | undefined;
+    if (!binding) continue;
+    const usage = lib.usages.find(u=>u.id===binding.usageId);
+    if (!usage || binding.libraryId!==lib.libraryId || usage.interactionId!==binding.interactionId ||
+        !lib.interactions.some(i=>i.id===usage.interactionId) || binding.siteId!==node.usageId ||
+        !(usage.sites as RecordData[]).some(s=>s.id===node.usageId)) throw Error('Invalid occurrence');
+    const a = node.invocation as Context | undefined;
+    if (a?.kind==='operation' && !lib.structure.some(o=>o.kind==='operation' &&
+        o.id===a.operationRefId && o.ownerId===a.receiverTypeId)) throw Error('Invalid operation owner');
+  }
+}
+
+// Only rewrite formal ref tokens. Preserve unrelated records and shift usage spans.
+export function exportProcessBindings(input: ActivityEditorInput, context: Context) {
+  checkLibraryGraph(input,context);
+  const library = readLibrary(context.library);
+  const process = library.processes.find(p=>p.id===context.processId);
+  if (!process) throw Error('Missing process');
+  let expression = String(process.expression);
+  for (const ref of [...process.references as RecordData[]].sort((a,b)=>Number(b.start)-Number(a.start))) {
+    const node = input.nodes.find(n=>n.referenceId===ref.id);
+    const start = Number(ref.start), end = Number(ref.end);
+    if (!node?.ref || expression.slice(start,end)!==ref.token) throw Error('Stale reference');
+    expression = expression.slice(0,start)+node.ref+expression.slice(end);
+    ref.targetProcessId = node.targetProcessId;
+    const delta = node.ref.length-(end-start);
+    for (const u of library.usages) for (const site of u.sites as RecordData[]) {
+      if (site.processId===process.id && Number(site.start)>=end) {
+        site.start = Number(site.start)+delta;
+        site.end = Number(site.end)+delta;
+      }
+    }
+  }
+  return saveProcessRecord(library,{...process,expression});
 }

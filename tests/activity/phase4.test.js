@@ -30,3 +30,46 @@ it('resolves an existing exit from an AD usage site',()=>{
   const graph=round('i1 . i2 . C',library,{options:{dataBindings}});
   expect(graph.edges.filter(e=>e.kind==='interrupt')).toMatchObject([{id:'e1',from:'n1',to:'n2',triggerUsageId:'S4'}]);
 });
+
+function processGraph(library,index=1){
+  const p=library.processes[index];
+  return round(p.expression,library,{processId:p.id});
+}
+it('projects StationLab sites independently',()=>{
+  const nodes=processGraph(example).nodes.filter(n=>n.libraryBinding);
+  expect(nodes.map(n=>[n.usageId,n.invocation.operationRefId,n.invocation.receiverRoleId])).toEqual([
+    ['S1','OP1','left'],['S2','OP1','right'],['S3','OP1','left']]);
+});
+it('navigates the referenced process by stable ID',()=>{
+  expect(processGraph(example,0).nodes.find(n=>n.ref)).toMatchObject({targetProcessId:'P2',referenceId:'PR1'});
+});
+it('imports shared behavior pins and results',()=>{
+  const lib=structuredClone(example);
+  lib.interactions=[{id:'I1',name:'Read',behavior:{reference:'Acquire'},arguments:['port'],returnValue:'value',
+    ad:{inputs:['port : Port'],outputs:['value : Sample']}}];
+  const n=processGraph(lib).nodes.find(n=>n.usageId==='S2');
+  expect(n.invocation).toMatchObject({kind:'behavior',reference:'Acquire',arguments:['port'],returnValue:'value'});
+  expect(n.pins).toHaveLength(2);
+});
+
+import { exportProcessBindings } from '../../src/activity/libraryBindings';
+it('writes a rebound ref through Group C without mutating the input',()=>{
+  const library=structuredClone(example);
+  library.processes.push({name:'Next',id:'P3',expression:'i2 . C',references:[]});
+  const graph=processGraph(library,0);
+  Object.assign(graph.nodes.find(n=>n.ref),{targetProcessId:'P3',ref:'Next'});
+  const result=exportProcessBindings(graph,{library,processId:'P1'});
+  expect(result.processes[0].expression).toBe('ref Next');
+  expect(library.processes[0].expression).toBe('ref Acquire');
+  expect(processGraph(result,0).nodes.find(n=>n.ref).targetProcessId).toBe('P3');
+});
+it('preserves specialized targets and typed outputs',()=>{
+  const lib=structuredClone(example);
+  lib.interactions=[{id:'I1',name:'Read',receiverTypeId:'B2',ad:{kind:'createObject',outputs:['sensor : Sensor']}}];
+  expect(processGraph(lib).nodes.find(n=>n.usageId==='S2').specialAction.target).toBe('B2');
+});
+it('rejects missing operations',()=>{
+  const lib=structuredClone(example);
+  lib.interactions[0].operationRefId='B2';
+  expect(()=>processGraph(lib)).toThrow(/operation/);
+});

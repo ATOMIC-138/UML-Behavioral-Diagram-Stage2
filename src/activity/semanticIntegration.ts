@@ -1,4 +1,4 @@
-import { bindLibrary } from './libraryBindings';
+import { bindLibrary, libraryContext } from './libraryBindings';
 import { sharedAction, actionValues } from './semanticActionParameters';
 import { flowProperties } from './semanticFlowRates';
 import { declaredBindings } from './activityDeclaration';
@@ -135,7 +135,7 @@ function activityError(code: string, path: string, message: string): never {
 }
 
 function inspectContext(value: unknown) {
-  const context = value ?? {};
+  const context = isRecord(value) ? libraryContext(value) : value ?? {};
   if (!isRecord(context)) activityError('INVALID_CONTEXT', '$.context', 'Interaction definitions must be a JSON object.');
   const entries = context.interactions ?? Object.fromEntries(Object.entries(context)
     .filter(([key]) => !nativeFields.has(key) && !checkFields.has(key)));

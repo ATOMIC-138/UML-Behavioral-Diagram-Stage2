@@ -1,3 +1,4 @@
+import { checkLibraryGraph } from './libraryBindings';
 import { validateEntries, validateInputs, validateSpecial } from './semanticRoles';
 import { validateConditional } from './semanticConditional';
 import { validateStructuredLoop } from './semanticStructuredLoop';
@@ -38,7 +39,7 @@ export function dataGraph(input: ActivityEditorInput) {
   validateSelectionOwners(input);
   const nodes = input.nodes.map(n => fields<Node>({lane: 'main', ...n,
     decisionInputBehavior: readDecisionInputBehavior(n.type, n.decisionInputBehavior)},
-    'type libraryBinding invocation specialAction interaction usageId ref label lane pins boundary parameterId objectType state keyword joinSpec orientation continuation selectionBehavior decisionInputBehavior ' + actionKeys(n.type)));
+    'type referenceId targetProcessId libraryBinding invocation specialAction interaction usageId ref label lane pins boundary parameterId objectType state keyword joinSpec orientation continuation selectionBehavior decisionInputBehavior ' + actionKeys(n.type)));
   const activity = input.meta?.activity as Activity | undefined;
   const parameters = activity === undefined ? undefined : parameterIndex(activity);
   for (const n of input.nodes) {
@@ -203,6 +204,7 @@ export function editData(previous: DataProjection, input: ActivityEditorInput): 
       !previous.graph.edges.some(e=>e.from===old.id || e.to===old.id)) &&
       next.boundary.regionId === old.boundary.regionId, 'Cannot reassign a boundary');
   }
+  checkLibraryGraph(graph, JSON.parse(previous.contextKey));
   return { ...previous, graph };
 }
 
@@ -212,6 +214,7 @@ export function startLocalData(input: ActivityEditorInput): DataProjection {
 
 export function freshData(p: DataProjection, layout: ActivityLayoutMode): ActivityEditorInput {
   const graph = dataGraph(p.graph);
+  checkLibraryGraph(graph, JSON.parse(p.contextKey));
   check(contextIdentity(graph) === contextIdentity(p.graph), 'Invalid data graph');
   return { ...graph, meta: { ...graph.meta, dataLayout: layout, source: { processAlgebra: p.source, context: JSON.parse(p.contextKey) } } };
 }

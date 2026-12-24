@@ -2020,7 +2020,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         const n = M.nodeById(doc, s.id);
         const specialPins = hasBoundPins(n.type);
         if (dataMode() && f==='processRef' && n.ref) {
-          M.updateNodeOnly(doc,n.id,{ref:val,label:val});
+          const target = JSON.parse(state.projection.contextKey).library?.processes.find(p=>p.name===val);
+          M.updateNodeOnly(doc,n.id,{ref:val,label:val,...(target ? {targetProcessId:target.id} : {})});
         } else if (dataMode() && f.startsWith('invoke-') && n.invocation) {
           const a = {...n.invocation}, key=f.slice(7);
           if (!val.trim()) delete a[key];
@@ -2329,7 +2330,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         const def=context.definitions?.[ref];
         if (def?.kind!=='AD' || !def.source) return toast('Missing process');
         try {
-          const child=M.prepare(UML.fromProcessAlgebra(def.source,{interactions:context.interactions || {}},'smart')).doc;
+          const process=context.library?.processes.find(p=>p.id===M.nodeById(doc,s.id)?.targetProcessId);
+          const child=M.prepare(process ? opts.semantic.generate({name:ref,source:def.source,
+            context:{library:context.library,processId:process.id,interactions:{}}},'smart',UML).input :
+            UML.fromProcessAlgebra(def.source,{interactions:context.interactions || {}},'smart')).doc;
           const dialog=document.createElement('dialog');
           const image=document.createElement('img');
           image.alt=ref;
