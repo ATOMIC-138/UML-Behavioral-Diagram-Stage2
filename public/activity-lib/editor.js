@@ -1343,7 +1343,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       <div class="row"><label for="interrupt-trigger">觸發位置</label><select id="interrupt-trigger"></select></div>
       <div class="row"><label for="interrupt-exit">中斷出口</label><select id="interrupt-exit"></select></div>
       <p class="muted small" aria-live="polite"></p>
-      <div class="btn-row"><button type="button" id="interrupt-apply">套用中斷</button><button type="button" id="interrupt-cancel">取消</button></div>`;
+      <div class="btn-row"><button type="button" id="interrupt-apply">套用中斷</button><button type="button" id="interrupt-remove">解除中斷</button><button type="button" id="interrupt-cancel">取消</button></div>`;
     const region = panel.querySelector('#interrupt-region');
     const trigger = panel.querySelector('#interrupt-trigger');
     const exit = panel.querySelector('#interrupt-exit');
@@ -1361,12 +1361,22 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       exit.innerHTML = edges.filter(e => e.kind === 'control' && members.has(e.source.nodeId) && !members.has(e.target.nodeId)
         && !bindings.some(b => b !== binding && b.exitEdgeId === e.id))
         .map(e => opt(e.id, shapeName(state.doc, e.source.nodeId) + ' → ' + shapeName(state.doc, e.target.nodeId) + ' · ' + e.id, preferred)).join('');
+      panel.querySelector('#interrupt-remove').hidden = !binding;
       apply.disabled = !trigger.value || !exit.value;
       hint.textContent = !trigger.value ? '請選取至少一個互動節點。' : !exit.value ? '需要一條從區域內通往區域外的控制流。'
         : '出口的終點將成為處理節點。其他出口保留原有連線。';
     }
     for (const control of panel.querySelectorAll('[data-member], #interrupt-region')) control.onchange = refresh;
     refresh();
+    panel.querySelector('#interrupt-remove').onclick = () => {
+      if (!binding || !synced()) return;
+      if (structural(draft => {
+        const edge = draft.edges.find(e => e.id === binding.exitEdgeId);
+        edge.kind = 'control';
+        delete edge.interruptRegionId;
+        return [{ type:'unbind-interrupt', bindingId:binding.id }];
+      })) { renderProps(); render(); }
+    };
     panel.querySelector('#interrupt-cancel').onclick = renderProps;
     apply.onclick = () => {
       if (!synced() || apply.disabled) return;
@@ -1688,6 +1698,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const structured = dataMode() && r.kind === 'structured';
       const parent = structured && doc.regions.find(p=>p.kind==='structured' && p.members.includes(r.id));
       h = `<h2>區域 ${esc(r.id)}</h2>
+        ${r.kind==='interruptible' ? '<label>額外邊距<input type="number" min="0" max="300" data-field="padding" value="'+esc(r.padding||0)+'"></label>' : ''}
         ${r.kind === 'expansion' ? `<div class="row"><label>模式</label><select data-field="mode">${['iterative','parallel','stream'].map(v => opt(v,v,r.mode)).join('')}</select></div>
         <div class="row"><label>額外邊距</label><input type="number" min="0" max="300" data-field="padding" value="${r.padding || 0}"></div>`
           : `<div class="row"><label>類型</label><select data-field="kind">${opt('interruptible', '可中斷區域 Interruptible', r.kind)}${opt('structured', '結構化節點 «structured»', r.kind)}</select></div>`}
@@ -1733,7 +1744,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const fields = doc.edges.filter(edge => edge.handler).map(edge => {
         const { kind, event, conditionId } = edge.handler;
         const target = esc(shapeName(doc, edge.to));
-        if (kind === 'accept') return `<p>普通接收 ${esc(event)} → ${target}</p>`;
+        if (kind === 'accept' || kind === 'interrupt') return '<label>' +
+          (kind === 'accept' ? '普通接收 ' : '中斷事件 ') + esc(event) + ' → ' + target +
+          '<input data-event-edge="' + esc(edge.id) + '" value="' + esc(event) + '"></label>';
         if (!['region', 'catch'].includes(kind)) return '';
         const title = kind === 'region' ? '區域條件 ID' : '例外型別';
         return `<label>${title} · ${esc(edge.from)} → ${target}
@@ -2165,6 +2178,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         try {
           const { source, contextKey, collapsed } = state.projection;
           const context = JSON.parse(contextKey);
+          for (const field of propsBox.querySelectorAll('[data-event-edge]')) {
+            const edge = state.doc.edges.find(e => e.id === field.dataset.eventEdge);
+            if (edge.handler.event !== field.value.trim())
+              (context.options.handlerEvents ??= {})[edge.id] = field.value.trim();
+          }
           for (const field of propsBox.querySelectorAll('[data-handler-id]')) {
             const edge = state.doc.edges.find(e => e.id === field.dataset.handlerId);
             const value = field.value.trim();
@@ -2180,6 +2198,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           for (const edge of doc.edges.filter(e => e.handler)) {
             const next = input.edges.find(e => e.id === edge.id);
             edge.handler = next.handler;
+            if (['accept','interrupt'].includes(edge.handler.kind)) {
+              M.nodeById(doc, edge.from).label = input.nodes.find(n=>n.id===edge.from).label;
+            }
             if (edge.kind === 'exception') {
               edge.name = next.name;
               const target = M.nodeById(doc, edge.to) || M.regionById(doc, edge.to);

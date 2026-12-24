@@ -133,3 +133,27 @@ describe('nested region integrity', () => {
       .toThrow(/Ambiguous/);
   });
 });
+
+it('rebinds exactly one accept and types independent catch pins without cloning paths',()=>{
+  const pa='([interrupt[iCancel: iRecover . C]]: ([accept[iCancel: iAudit . C]]: ([catch["Error": iHandle . C, "Timeout": iRetry . C]]: iWork . C)))';
+  const options={regionConditions:{}};
+  const run=()=>generateActivityProjection({name:'Events',source:pa,context:{interactions:{},options}},'smart',uml);
+  const base=run().input;
+  const exit=base.edges.find(e=>e.kind==='interrupt');
+  const catches=base.edges.filter(e=>e.kind==='exception');
+  options.handlerEvents={[exit.id]:'CancelSecond'};
+  options.exceptionTypes={[catches[1].id]:'Late'};
+  const {input,projection}=run();
+  expect(input.edges.map(e=>e.id)).toEqual(base.edges.map(e=>e.id));
+  const saved=restoreActivity(JSON.parse(JSON.stringify(saveActivity(model.serialize(model.prepare(input).doc),projection))),uml);
+  for(const layout of ['smart','structured']){
+    const doc=model.prepare(freshActivity(saved,layout,uml)).doc;
+    verifyActivityPreview(doc,saved);
+    expect(doc.edges.filter(e=>e.kind==='interrupt')).toMatchObject([{id:exit.id,interruptRegionId:exit.interruptRegionId,handler:{triggerNodeId:exit.from,event:'CancelSecond'}}]);
+    expect(doc.edges.find(e=>e.handler?.kind==='accept')).toMatchObject({kind:'control',handler:{event:'iCancel'}});
+    expect(doc.edges.filter(e=>e.kind==='exception').map(e=>e.name)).toEqual(['Error','Late']);
+    expect(uml.exportSVG(model.toDrawing(doc))).toContain('CancelSecond');
+  }
+  options.handlerEvents={bad:'oops'};
+  expect(run).toThrow(/Unknown accept/);
+});

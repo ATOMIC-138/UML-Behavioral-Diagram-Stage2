@@ -175,8 +175,9 @@
       const width = Math.max(r-l,...['«conditional» '+region.label,...lines].map(s=>AD.text.textWidth(s,AD.STYLE.keywordSize)*1.1));
       return {x:l-REGION_PAD,y:t-top,width:width+2*REGION_PAD,height:b-t+top+REGION_PAD};
     }
-    const top = REGION_PAD + (region.label ? REGION_LABEL : 0) + (region.loop ? 32 : 0);
-    return { x: l - REGION_PAD, y: t - top, width: r - l + 2 * REGION_PAD, height: b - t + top + REGION_PAD };
+    const pad = REGION_PAD + (region.kind === 'interruptible' ? Math.max(0, Number(region.padding) || 0) : 0);
+    const top = pad + (region.label ? REGION_LABEL : 0) + (region.loop ? 32 : 0);
+    return { x: l - pad, y: t - top, width: r - l + 2 * pad, height: b - t + top + pad };
   }
   /** Edge endpoint: a node, or a region used as a structured node. */
   function shapeById(doc, id) {

@@ -101,6 +101,7 @@
       this.regionConditions = this.ctx.options.regionConditions;
       this.usedConditions = new Set();
       this.usedTypes = new Set();
+      this.usedEvents = new Set();
       this.counters = { n: 0, e: 0, r: 0, p: 0, q: 0 };
       this.nodeById = new Map();
       this.byInteraction = new Map();
@@ -651,8 +652,15 @@
         if (handler.empty) exits.push({ ref: accept.id, kind: interrupt ? 'interrupt' : 'control' });
         else {
           const edge = this.addEdge(accept.id, handler.entry, { kind: interrupt ? 'interrupt' : 'control' });
-          if (this.regionConditions) edge.handler = { kind: at.kind, event: h.event,
-            protectedNodes: [...body.nodes], protectedRegions: [...body.regions] };
+          if (this.regionConditions) {
+            const refs = this.ctx.options.handlerEvents || {};
+            const event = Object.hasOwn(refs, edge.id) ? refs[edge.id] : h.event;
+            if (typeof event !== 'string' || !event.trim()) fail('Missing event reference');
+            this.usedEvents.add(edge.id);
+            if (event !== h.event) accept.label = event;
+            edge.handler = { kind: at.kind, event, protectedNodes: [...body.nodes], protectedRegions: [...body.regions] };
+            if (interrupt || event !== h.event) edge.handler.triggerNodeId = accept.id;
+          }
           exits.push(...handler.exits);
           nodes.push(...handler.nodes);
           regions.push(...handler.regions);
@@ -663,6 +671,9 @@
       let region = null;
       if (interrupt) {
         region = this.addRegion('interruptible', '', [...body.nodes, ...accepts], [...body.regions]);
+        for (const edge of this.model.edges) {
+          if (edge.handler?.kind === 'interrupt' && accepts.includes(edge.source)) edge.interruptRegionId = region.id;
+        }
         for (const { event, conditionId, target } of wide) {
           const edge = this.addEdge(region.id, target, { kind: 'interrupt' });
           edge.handler = { kind: 'region', event, conditionId };
@@ -760,6 +771,9 @@
         whole = this.seq(whole, this.single(this.addNode('connector', 'C', { continuation: true }, null)));
       }
       if (this.regionConditions) {
+        for (const id of Object.keys(this.ctx.options.handlerEvents || {})) {
+          if (!this.usedEvents.has(id)) fail('Unknown accept edge: ' + id);
+        }
         for (const event of Object.keys(this.regionConditions)) {
           if (!this.usedConditions.has(event)) fail('Unknown interrupt event: ' + event);
         }

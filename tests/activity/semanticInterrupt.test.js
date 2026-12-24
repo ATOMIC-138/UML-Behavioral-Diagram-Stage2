@@ -185,3 +185,17 @@ describe('Scenario A persistence', () => {
     expect(() => restoreActivity(saved)).toThrow();
   });
 });
+
+it('retires just the interrupt role and keeps both original exits and the resized membership',()=>{
+  const before=scenarioA();
+  const result=applyActivityTransaction(before,[{type:'unbind-interrupt',bindingId:'binding'}]);
+  expect(result.ok).toBe(true);
+  expect(result.document.interruptBindings).toEqual([]);
+  expect(result.document.edges).toEqual(before.edges);
+  expect(result.document.retiredIds.elements).toContain('binding');
+  const doc=model.prepare(drawSemanticActivity(result.document,'iWork . iWork . C',{},'smart',uml)).doc;
+  const region=doc.regions[0], box=uml.regionBox(doc,region);
+  model.updateRegion(doc,region.id,{padding:6});
+  expect(uml.regionBox(doc,region).width).toBeCloseTo(box.width+12);
+  expect(region.members).toEqual(['first','second']);
+});

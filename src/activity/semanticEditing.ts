@@ -13,6 +13,7 @@ type EditableEndpoint = { nodeId: string; pinId?: string };
 /** Commands carry model IDs so a batch can refer to elements created earlier in the batch. */
 export type ActivityEdit =
   | { type: 'create-interruptible-region'; region: ActivityInterruptibleRegion }
+  | { type: 'unbind-interrupt'; bindingId:string }
   | { type: 'bind-interrupt'; binding: ActivityInterruptBinding }
   | { type: 'rebind-interrupt'; bindingId: string; exitEdgeId: string; triggerUsageId?: string }
   | { type: 'create-interaction'; interaction: ActivityInteractionDefinition }
@@ -130,6 +131,13 @@ export function applyActivityTransaction(
           reserve(edit.binding.id, elementIds, '$.interruptBindings', retiredElements);
           bindings.push({ ...edit.binding });
           return;
+        case 'unbind-interrupt': {
+          const index = bindings.findIndex(binding => binding.id === edit.bindingId);
+          if (index < 0) throw new ActivitySemanticError('UNKNOWN_BINDING', '$.interruptBindings', 'Unknown interrupt binding.');
+          bindings.splice(index, 1);
+          retiredElements.add(edit.bindingId);
+          return;
+        }
         case 'rebind-interrupt': {
           const index = bindings.findIndex(binding => binding.id === edit.bindingId);
           if (index < 0) throw new ActivitySemanticError('UNKNOWN_BINDING', '$.interruptBindings', 'Unknown interrupt binding.');
@@ -331,7 +339,7 @@ export function applyActivityTransaction(
     const updated: ActivitySemanticDocument = {
       ...document, interactions, conditions, nodes, edges,
       ...(regions.length && { interruptibleRegions: regions }),
-      ...(bindings.length && { interruptBindings: bindings }),
+      ...(document.interruptBindings || bindings.length ? { interruptBindings: bindings } : {}),
       ...(retiredElements.size || retiredUsages.size
         ? { retiredIds: { elements: [...retiredElements], usages: [...retiredUsages] } } : {}),
     };

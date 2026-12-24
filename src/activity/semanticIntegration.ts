@@ -46,7 +46,7 @@ export interface ActivityProjectionEngine {
 // Handler records are derived from the PA and explicit condition/type overrides.
 // Keep layout, routing and collapse state out of the behavioral comparison.
 export function handlerGraph(input: ActivityEditorInput) {
-  const regions = input.regions;
+  const regions = input.regions ?? [];
   if (input.edges.some(e => e.probability !== undefined && !isProbability(e.probability)))
     throw Error('Invalid handler edge probability.');
   if (input.edges.some(e => e.weight !== undefined && (typeof e.weight !== 'string' || !e.weight.trim())))
@@ -159,8 +159,8 @@ function inspectContext(value: unknown) {
     legacyReason = 'Declared Activity parameters';
   } else if (isRecord(opts) && opts.dataBindings && Object.keys(opts).length === 1) {
     legacyReason = 'Local Activity data bindings';
-  } else if (isRecord(opts) && isRecord(opts.regionConditions) && Object.keys(opts.regionConditions).length &&
-      Object.keys(opts).every(k => k === 'regionConditions' || k === 'exceptionTypes') &&
+  } else if (isRecord(opts) && isRecord(opts.regionConditions) && (opts.handlerEvents === undefined || isRecord(opts.handlerEvents)) &&
+      Object.keys(opts).every(k => k === 'regionConditions' || k === 'handlerEvents' || k === 'exceptionTypes') &&
       (opts.exceptionTypes === undefined || isRecord(opts.exceptionTypes))) {
     legacyReason = 'Native region handlers';
   } else if (opts != null && (!isRecord(opts) || Object.keys(opts).length)) {
@@ -325,8 +325,8 @@ export function generateActivityProjection(
       throw Error('Unsupported combined Activity data scope');
     }
     if (isRecord(context.options) && context.options.regionConditions) {
-      if (named || !input.edges.some(e => isRecord(e.handler) && e.handler.kind === 'region')) {
-        throw Error('Expected a region condition on a native interrupt handler.');
+      if (named || !input.edges.some(e => isRecord(e.handler))) {
+        throw Error('Expected a native handler.');
       }
       if (previous?.path === 'handlers' && previous.source === source && previous.contextKey === contextKey) {
         applyHandlerAnnotations(input.edges, previous.graph.edges);

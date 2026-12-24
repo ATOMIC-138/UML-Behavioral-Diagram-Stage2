@@ -24,11 +24,13 @@ module.exports = async function scenarioB({ tool, evaluate, scope, click, state,
   await selectEdge(ordinary.id);
   await setField(prop('weight'), '2');
   await evaluate((wide, caught) => {
+    document.querySelector('[data-event-edge]').value='UpdatedEvent';
     document.querySelector('[data-handler-id="' + wide + '"]').value = 'paymentTimeout';
     document.querySelector('[data-handler-id="' + caught + '"]').value = 'CardError';
   }, wide.id, caught.id);
   await click(scope + '[data-cmd=apply-handlers]');
   const edited = await exportData('nested-edited');
+  assert.equal(edited.edges.find(e=>e.id===ordinary.id).handler.event,'UpdatedEvent');
   assert.equal(edited.edges.find(e => e.id === ordinary.id).weight, '2');
   assert.equal(edited.edges.find(e => e.id === wide.id).handler.conditionId, 'paymentTimeout');
   assert.equal(edited.nodes.find(n => n.id === caught.to).pins.find(p => p.id === caught.targetPin).type, 'CardError');

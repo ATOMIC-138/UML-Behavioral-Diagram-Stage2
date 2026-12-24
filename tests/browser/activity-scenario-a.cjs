@@ -47,6 +47,8 @@ module.exports = async function scenarioA({ generate, state, click, scope, selec
     document.querySelector('#interrupt-exit').value = exit;
   }, usage, cancel);
   await click(scope + '#interrupt-apply');
+  await setField(prop('padding'),'4');
+  assert.equal((await exportData('resized')).regions[0].padding,4);
   const before = await verify(cancel, 'interrupt-bound');
   const moveAndRoute = async (id, name) => {
     for (const node of [first, second]) {
@@ -74,6 +76,13 @@ module.exports = async function scenarioA({ generate, state, click, scope, selec
   assert.deepEqual(await verify(cancel, 'interrupt-undo'), before);
   await redo();
   assert.deepEqual(await verify(normal, 'interrupt-redo'), after);
+  await selectNode(second.id);
+  await click(scope + '[data-cmd=edit-interrupt]');
+  await click(scope + '#interrupt-remove');
+  const removed = await exportData('ordinary-exits');
+  assert.deepEqual(removed.edges.filter(e=>[cancel,normal].includes(e.id)).map(e=>e.kind),['control','control']);
+  await undo();
+  assert.deepEqual(await verify(normal,'restored-role'),after);
   for (const id of [cancel, normal]) {
     await selectEdge(id);
     await click(scope + '[data-cmd=reset-edge]');

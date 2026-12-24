@@ -182,6 +182,11 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await waitFor('Activity startup', async () => (await state())?.nodes.length > 0);
   await tab('Activity Diagram');
 
+  if (process.argv.includes('--phase3-a')) {
+    await require('./activity-scenario-a.cjs')({ generate, state, click, scope, selectNode, exportData, evaluate, valueOf, undo, redo, download, setField, prop, selectEdge, moveEdgeRoute });
+    assert.deepEqual(runtimeErrors, []);
+    return;
+  }
   if (process.argv.includes('--data-demo') || process.argv.includes('--lanes') || process.argv.includes('--partition-demo') || process.argv.includes('--collections')) {
     const tool = name=>click(scope+'[data-action="'+name+'"]');
     const choose = (field,value)=>evaluate((selector,value)=>{
