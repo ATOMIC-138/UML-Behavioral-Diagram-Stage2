@@ -1,4 +1,5 @@
 import {
+  useContext,
   useImperativeHandle,
   useRef,
   useState,
@@ -7,11 +8,18 @@ import {
 } from 'react';
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
 import { downloadFile } from '../shared/download';
+import { SequenceWorkspace } from './SequenceWorkspace';
+import { FileButton } from './FileButton';
+import { SharedLibraryContext } from './sharedLibraryContext';
+import { collections, readLibrary } from '../shared/libraries/model';
+import type { SequenceLayoutModel } from '../sequence/types';
+import { renderModelToSvgString } from '../sequence/renderer/sequenceSvgRenderer.js';
 
 import {
   sizes,
   format,
   parseDrawing,
+  parseInlineSequence,
   type Node,
   type Kind,
   type Drawing,
@@ -35,8 +43,11 @@ export function InteractionOverviewWorkspace({
   isActive: boolean;
   ref?: Ref<DiagramWorkspaceHandle>;
 }) {
+  const shared = useContext(SharedLibraryContext);
   const [error, setError] = useState('');
   const [doc, setDoc] = useState<Drawing>({ nodes: [], flows: [] });
+  const [editingInlineId, setEditingInlineId] = useState('');
+  const editingInline = doc.nodes.find(node => node.id === editingInlineId && node.kind === 'Inline SD');
   const [tool, setTool] = useState<Kind | 'Select' | 'Control Flow'>('Select');
   const [selected, select] = useState('');
   const [source, setSource] = useState('');
@@ -44,14 +55,14 @@ export function InteractionOverviewWorkspace({
   const drag = useRef<{ id: string; dx: number; dy: number } | null>(null);
   const [view, setView] = useState('0 0 1000 600');
   function fit(nodes: Node[]) {
-    const x = Math.min(0, ...nodes.map((n) => n.x - 100)),
-      y = Math.min(0, ...nodes.map((n) => n.y - 60));
+    const x = Math.min(0, ...nodes.map((n) => n.x - Math.max(100, sizes[n.kind][0] + 20))),
+      y = Math.min(0, ...nodes.map((n) => n.y - Math.max(60, sizes[n.kind][1] + 20)));
     setView(
       [
         x,
         y,
-        Math.max(1000, ...nodes.map((n) => n.x + 100)) - x,
-        Math.max(600, ...nodes.map((n) => n.y + 60)) - y,
+        Math.max(1000, ...nodes.map((n) => n.x + Math.max(100, sizes[n.kind][0] + 20))) - x,
+        Math.max(600, ...nodes.map((n) => n.y + Math.max(60, sizes[n.kind][1] + 20))) - y,
       ].join(' '),
     );
   }
@@ -65,6 +76,7 @@ export function InteractionOverviewWorkspace({
         setError('');
         drag.current = null;
         setDoc(data);
+        setEditingInlineId('');
         fit(data.nodes);
         select('');
         setSource('');
@@ -77,6 +89,7 @@ export function InteractionOverviewWorkspace({
         setError('');
         drag.current = null;
         setDoc(data);
+        setEditingInlineId('');
         fit(data.nodes);
         select('');
         setSource('');
@@ -92,6 +105,10 @@ export function InteractionOverviewWorkspace({
     if (!matrix) return null;
     return new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
   }
+  function updateInline(id: string, model: SequenceLayoutModel) {
+    setDoc(prev => ({ ...prev, nodes: prev.nodes.map(node => node.id === id && node.kind === 'Inline SD' ? { ...node, inlineSd: structuredClone(model) } : node) }));
+  }
+  const inlineNode = doc.nodes.find(node => node.id === selected && node.kind === 'Inline SD');
   const item =
     doc.nodes.find((n) => n.id === selected) ??
     doc.flows.find((f) => f.id === selected);
@@ -120,6 +137,24 @@ export function InteractionOverviewWorkspace({
           ),
         )}
         <button onClick={() => fit(doc.nodes)}>Fit to View</button>
+        {inlineNode && <>
+          <FileButton label="Import Inline SD" onFile={file => {
+            const id = inlineNode.id;
+            file.text().then(text => {
+              const parsed = JSON.parse(text);
+              let importedLibrary;
+              if (parsed.model?.processId && shared) {
+                if (!parsed.model.library) parsed.model.library = shared.library;
+                else if (!collections.some(key => shared.library[key].length)) importedLibrary = readLibrary(parsed.model.library);
+              }
+              const model = parseInlineSequence(JSON.stringify(parsed));
+              updateInline(id, model);
+              if (importedLibrary) shared?.onChange(importedLibrary);
+              setError('');
+            }).catch(err => setError(String(err)));
+          }} />
+          <button disabled={!inlineNode.inlineSd} onClick={() => setEditingInlineId(inlineNode.id)}>Edit Inline SD</button>
+        </>}
         <button
           data-save-json
           onClick={() =>
@@ -176,11 +211,17 @@ export function InteractionOverviewWorkspace({
             ? '拖曳節點移動，點選節點或箭頭可編輯標籤。'
             : '點選空白畫布放置 ' + tool}
       </small>
+      {editingInline?.inlineSd && isActive && <div className="iod-inline-editor">
+        <header className="toolbar"><strong>Inline SD: {editingInline.label || editingInline.id}</strong><button onClick={() => setEditingInlineId('')}>Return to IOD</button></header>
+        <SequenceWorkspace key={editingInline.id} isActive={isActive} inlineModel={editingInline.inlineSd}
+          onInlineChange={model => updateInline(editingInline.id, model)} />
+      </div>}
       <svg
         aria-label="Interaction Overview canvas"
         ref={svg}
         viewBox={view}
         style={{
+          display: editingInline?.inlineSd ? 'none' : undefined,
           width: '100%',
           flex: 1,
           minHeight: 250,
@@ -332,6 +373,12 @@ export function InteractionOverviewWorkspace({
               <path d="M0 -22 L26 0 L0 22 L-26 0Z" />
             ) : n.kind === 'Fork / Join' ? (
               <rect x="-48" y="-5" width="96" height="10" fill="#222" />
+            ) : n.kind === 'Inline SD' ? (
+              <>
+                <rect x="-150" y="-100" width="300" height="200" />
+                {n.inlineSd && <image x="-145" y="-79" width="290" height="175" href={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderModelToSvgString(n.inlineSd))}`} pointerEvents="none" />}
+                <text x="-144" y="-85" stroke="none" fill="#222">sd</text>
+              </>
             ) : (
               <>
                 <rect x="-76" y="-32" width="152" height="64" />

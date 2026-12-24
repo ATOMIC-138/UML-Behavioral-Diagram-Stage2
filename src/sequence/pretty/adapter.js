@@ -1,3 +1,4 @@
+import { prepareLibraryProjection } from "./libraryProjection.js";
 import { covered } from "../shared/coregion.js";
 import { bindSites } from "../shared/usage.js";
 import { asyncMessage } from "../shared/asyncMessage.js";
@@ -15,7 +16,10 @@ const types = new Map(Object.entries({
 
 // Convert the Pretty renderer's logical input before K's initial layout runs.
 export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarchyInstalled && !!model?.references } = {}) {
-  const order = hierarchy ? collectUses() : null;
+  const official = prepareLibraryProjection(model, algebra);
+  const officialUses = [];
+  const usageOverrides = [];
+  const order = hierarchy || official ? collectUses() : null;
   if (!Array.isArray(model?.participants) || !model.participants.length) {
     throw new Error("Pretty input requires model.participants.");
   }
@@ -45,31 +49,41 @@ export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarc
       return node.items.flatMap(item => visit(item, parentId, parentOperandIndex));
     }
     if (node.kind === "message") {
-      const m = model.interactions?.[node.id];
+      const linked = official?.resolve(node);
+      const m = linked?.message ?? model.interactions?.[node.id];
       if (!m || !types.has(m.type) || (m.label !== undefined && typeof m.label !== "string") ||
           (m.type === "found" ? m.from != null : !participants.has(m.from)) ||
           (m.type === "lost" ? m.to != null : !participants.has(m.to))) {
         throw new Error("Invalid interaction or endpoint: " + node.id);
       }
-      const id = "occ" + (messages.length + 1);
-      messages.push({ ...asyncMessage(m), id, interaction: node.id,
+      const id = linked?.id ?? "occ" + (messages.length + 1);
+      messages.push({ ...asyncMessage(m), id, interaction: linked?.interaction ?? node.id,
         sender: m.from ?? "", receiver: m.to ?? "", label: m.label, type: types.get(m.type), side: m.side,
         ...(m.guard !== undefined ? { guard: m.guard } : {}) });
-      order?.child("message", messages.at(-1), parentId, parentOperandIndex);
+      if (linked) {
+        const message = messages.at(-1);
+        message.siteId = linked.id;
+        message.usageId = linked.id;
+        officialUses.push({ siteId: linked.id, usageId: linked.id, interaction: linked.interaction });
+        const overrides = { guard: m.guard ?? null, ...(linked.site.bindings?.arguments !== undefined ? { arguments: linked.site.bindings.arguments } : {}), ...(linked.site.bindings?.returnValue !== undefined ? {returnValue: linked.site.bindings.returnValue} : {}) };
+        usageOverrides.push({ kind: "messageProperties", id, targets: [{kind:"message", id}], overrides });
+      }
+      order?.child("message", messages.at(-1), parentId, parentOperandIndex, undefined, linked?.id);
       return [{ kind: "message", id: messages.at(-1).id }];
     }
     if (node.kind === "ref") {
+      const binding = official?.reference(node);
       const ref = model.references?.[node.name];
       if (!ref?.participants?.length || ref.participants.some(id => !participants.has(id))) {
         throw new Error("Invalid reference participants: " + node.name);
       }
-      const id = "ref" + (references.length + 1);
+      const id = binding?.id ?? "ref" + (references.length + 1);
       references.push({ id, label: ref.label ?? node.name,
         lifelineIds: ref.participants, afterMessageId: messages.at(-1)?.id,
         ...(parentId ? { parentFragmentId: parentId, parentOperandIndex } : {}),
         ...(typeof ref.targetDiagramId === 'string' ? { targetDiagramId: ref.targetDiagramId, height: Number.isFinite(ref.height) ? ref.height : 56 } : {}),
         ...(ref.participantBindings ? { participantBindings: structuredClone(ref.participantBindings) } : {}) });
-      order?.child("ref", references.at(-1), parentId, parentOperandIndex, node.name);
+      order?.child("ref", references.at(-1), parentId, parentOperandIndex, binding?.targetProcessId ?? node.name, binding?.id);
       return [{ kind: "ref", id: references.at(-1).id }];
     }
     const frame = { id: "fragment" + (fragments.length + 1), parentId, ...(parentOperandIndex !== undefined ? { parentOperandIndex } : {}), type: node.op,
@@ -93,8 +107,10 @@ export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarc
     }
     return [{ kind: "fragment", id: frame.id }];
   }
-  visit(parse(algebra, { revisedPA: true }));
-  bindSites(messages, model.messageUsages);
+  visit(parse(algebra, { revisedPA: true, officialProcess: Boolean(official) }));
+  official?.finish();
+  const sites = official ? officialUses : model.messageUsages;
+  bindSites(messages, sites);
   for (const region of model.coregions ?? []) covered({messages},region);
   const activations = (model.activations ?? []).map(a => {
     if (!participants.has(a.participant) || !Number.isInteger(a.start) || !Number.isInteger(a.end) ||
@@ -103,9 +119,12 @@ export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarc
       endMessageId: messages[a.end-1].id, level: a.depth ?? 0 };
   });
   const raw = { diagramId: diagramId || model.title || "pretty-diagram", title: model.title,
-    meta: { source: algebra, context: { ...(model.coregions ? {coregions:structuredClone(model.coregions)} : {}), ...(model.messageUsages ? {messageUsages: structuredClone(model.messageUsages)} : {}), ...(model.library || model.structure ? { structure: model.library?.structure ?? model.structure } : {}), participants: model.participants, interactions: model.interactions, references: model.references, title: model.title, parameters: model.parameters } },
+    meta: { source: algebra, context: { ...(model.coregions ? {coregions:structuredClone(model.coregions)} : {}), ...(sites ? {messageUsages: structuredClone(sites)} : {}), ...(official ? {libraryLink: official.link} : {}), ...(model.library || model.structure ? { structure: model.library?.structure ?? model.structure } : {}), participants: model.participants, interactions: official?.interactions ?? model.interactions, references: model.references, title: model.title, parameters: model.parameters } },
     ...(model.interactionDefinitions ? { interactionDefinitions: model.interactionDefinitions } : {}),
     lifelines, messages, fragments, references, activations,
     notes: [...(model.notes ?? []), ...(model.constraints ?? []).map(c => ({...c, text: "{" + c.text + "}"}))] };
-  return order ? order.finish(raw, projectInteractionDiagram) : projectInteractionDiagram(raw);
+  return order ? order.finish(raw, draft => {
+    if (official) draft.meta.afo.records.push(...usageOverrides);
+    return projectInteractionDiagram(draft);
+  }) : projectInteractionDiagram(raw);
 }

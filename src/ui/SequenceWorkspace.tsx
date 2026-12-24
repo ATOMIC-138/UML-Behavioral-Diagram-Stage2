@@ -1,5 +1,5 @@
 /** Unified Sequence Diagram workspace (Groups J&K latest ce23186 + Zoom/Fit + Smart Open). */
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { makeWindowSpec, resolveWindowModel, restoreViewGeometry } from '../sequence/editor/windowView.js';
 import { makeViewFile, makeViewUrl, newViewToken, readViewFile } from '../sequence/editor/portableView.js';
 import { readProcessAlgebra } from '../conversion/source';
@@ -41,16 +41,29 @@ import type {
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
 import { downloadFile } from '../shared/download';
 import { FileButton } from './FileButton';
+import { SharedLibraryContext } from './sharedLibraryContext';
+import { prettyToRaw } from '../sequence/pretty/adapter.js';
+import { preserveLibraryLinks } from '../sequence/pretty/regenerateLibrary.js';
+import { collections, readLibrary } from '../shared/libraries/model';
 import { useSequenceInteractionEditor } from './useInteractionEditors';
 import '../sequence/editor/editor.css';
 
 export interface SequenceWorkspaceProps {
   isActive?: boolean;
   onNewDocument?: () => void;
+  /** IOD owns the snapshot; the editor is identical to standalone SD. */
+  inlineModel?: SequenceLayoutModel;
+  onInlineChange?: (model: SequenceLayoutModel) => void;
 }
 
 export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWorkspaceProps>(
-  function SequenceWorkspace({ isActive = true, onNewDocument }, ref) {
+  function SequenceWorkspace({ isActive = true, onNewDocument, inlineModel, onInlineChange }, ref) {
+    const sharedLibrary = useContext(SharedLibraryContext);
+    const sharedLibraryRef = useRef(sharedLibrary);
+    sharedLibraryRef.current = sharedLibrary;
+    const inlineInitial = useRef(inlineModel);
+    const inlineChange = useRef(onInlineChange);
+    inlineChange.current = onInlineChange;
     const [documentVersion, setDocumentVersion] = useState(0);
     const executionToolbar = useRef<HTMLDivElement>(null);
     const timingHost = useRef<HTMLDivElement>(null);
@@ -112,17 +125,20 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
             setZoomPercent(Math.round(nextScale * 100));
           },
           onViewChange() {
+            if (editorRef.current) inlineChange.current?.(editorRef.current.getModel());
             setIsDirty(true);
             setStatus({text: "Viewport modified — Save to Browser or Save JSON to keep this view.", isError: false});
           },
           onChange(nextModel) {
             setModelSummary(nextModel);
+            inlineChange.current?.(nextModel);
             setIsDirty(true);
             setStatus({ text: '有未儲存的修改（點擊 Save to Browser 儲存至瀏覽器，或 Ctrl+S 下載 JSON）', isError: false });
           },
         });
         setModelSummary(editorRef.current.getModel());
       }
+      if (editorRef.current) inlineChange.current?.(editorRef.current.getModel());
     }, [interactions.close]);
 
     const openPresetByIndex = useCallback(
@@ -165,8 +181,15 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     const importJsonText = useCallback(
       (text: string, filename: string) => {
         try {
-          const view = readViewFile(JSON.parse(text));
-          const imported = view ? null : parseImportedJson(text, computeInitialLayout);
+          const parsed = JSON.parse(text);
+          const view = readViewFile(parsed);
+          const shared = sharedLibraryRef.current;
+          let importedLibrary;
+          if (!view && parsed.model?.processId && shared) {
+            if (!parsed.model.library) parsed.model.library = shared.library;
+            else if (!collections.some(key => shared.library[key].length)) importedLibrary = readLibrary(parsed.model.library);
+          }
+          const imported = view ? null : parseImportedJson(JSON.stringify(parsed), computeInitialLayout);
           const model = view ? {
             ...restoreViewGeometry(resolveWindowModel(view.spec), view.model ?? loadWindowView(view.spec.key)),
             navigationContext: view.spec.context, navigationViewKey: view.spec.key,
@@ -177,6 +200,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
             ? localPath(model, absolutePath(view.spec.source, view.spec.path)) : null;
           if (initialPath) resolveOccurrence(model, initialPath);
           applyImportedModel(model, true);
+          if (importedLibrary) shared?.onChange(importedLibrary);
           if (initialPath) editorRef.current?.restoreFocus(initialPath);
           onNewDocument?.();
           const kindMsg =
@@ -199,7 +223,11 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     useEffect(() => {
       const release = installGroupF();
       const uninstall = installGroupO();
-      openPresetByIndex(0);
+      if (inlineInitial.current) {
+        openedModelRef.current = structuredClone(inlineInitial.current);
+        ensureEditor(structuredClone(inlineInitial.current));
+        setStatus({ text: "Inline SD — edits saved in IOD", isError: false });
+      } else openPresetByIndex(0);
       const host = canvasHostRef.current;
       const editor = editorRef.current;
       const detachOrdering = host && editor && attachOrdering(host, editor);
@@ -212,7 +240,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
         uninstall();
         release();
       };
-    }, [openPresetByIndex]);
+    }, [openPresetByIndex, ensureEditor]);
 
     useEffect(() => {
       const host = canvasHostRef.current;
@@ -396,7 +424,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
         } catch (error) { setStatus({text:String(error), isError:true}); }
         return;
       }
-      if (!current.navigationContext && (hasInteractionDefinitionData(current) || current.meta?.afo || current.meta?.context?.coregions || current.meta?.context?.messageUsages)) {
+      if (!current.navigationContext && (inlineInitial.current || hasInteractionDefinitionData(current) || current.meta?.afo || current.meta?.context?.coregions || current.meta?.context?.messageUsages)) {
         try {
           const fresh = regenerateInteractionLayout(current);
           ensureEditor(fresh);
@@ -475,7 +503,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     return (
       <div className="workspace sequence-workspace">
         <nav className="toolbar" aria-label="循序圖工具列">
-          <div className="toolbar-group">
+          {!inlineInitial.current && <div className="toolbar-group">
             <select
               aria-label="循序圖範例"
               value={selectedPreset}
@@ -487,9 +515,24 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
                 </option>
               ))}
             </select>
-          </div>
+            {sharedLibrary?.library.processes.some(row => row.context && typeof row.context === "object" && Array.isArray((row.context as {participants?: unknown}).participants)) && <select aria-label="Generate SD from Process Library" value="" onChange={event => {
+              const row = sharedLibrary.library.processes.find(p => p.id === event.target.value);
+              if (!row) return;
+              try {
+                const context = row.context as Record<string, unknown>;
+                const raw = prettyToRaw({diagramId: row.id, algebra: String(row.expression), model: {...context, title: row.name, processId: row.id, library: sharedLibrary.library}});
+                applyImportedModel(computeInitialLayout(preserveLibraryLinks(editorRef.current?.getModel(), raw)), true);
+                onNewDocument?.();
+                setStatus({text: "Generated from Process Library", isError: false});
+              } catch (error) {setStatus({text: String(error), isError: true});}
+            }}>
+              <option value="">Generate from Process Library…</option>
+              {sharedLibrary.library.processes.filter(row => row.context && typeof row.context === "object" && Array.isArray((row.context as {participants?: unknown}).participants)).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+            </select>}
+          </div>}
 
           <div className="toolbar-group">
+            {!inlineInitial.current && <>
             <button
               type="button"
               className={isDirty ? 'btn-accent is-dirty' : 'btn-accent'}
@@ -506,6 +549,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
               onFile={handleImportFile}
               title="開啟 Sequence LayoutModel、RawDiagram 或 Pretty Sequence JSON"
             />
+            </>}
             <button type="button" data-save-json onClick={handleExportJson} title="下載循序圖 JSON 存檔 (Ctrl+S)">
               Save JSON
             </button>

@@ -285,7 +285,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       editMessage({
         messageId: message.id, model, creating: true,
         commit(nextModel) {
-          if (state === opened) commitFromDialog(cloneModel(nextModel));
+          return state === opened ? commitFromDialog(cloneModel(nextModel)) : false;
         },
       });
       return;
@@ -312,7 +312,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
         messageId: msg.id,
         model: cloneModel(state),
         commit(nextModel) {
-          if (state === opened) commitFromDialog(cloneModel(nextModel));
+          return state === opened ? commitFromDialog(cloneModel(nextModel)) : false;
         },
         remove() {
           if (state === opened) commitFromDialog(deleteMessage(state, msg.id));

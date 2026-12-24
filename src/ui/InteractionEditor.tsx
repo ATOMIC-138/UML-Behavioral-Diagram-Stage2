@@ -34,6 +34,7 @@ export interface InteractionEditorProps {
   participants?: InteractionParticipant[];
   /** An element may stay unlinked (SMD transitions, AD nodes); SD messages always have an id. */
   idRequired?: boolean;
+  managedSequenceSite?: boolean;
   sequenceScope?: { value: 'use' | 'definition'; change?(scope: 'use' | 'definition'): void };
   onSave(definition: InteractionDefinition): void;
   onClose(): void;
@@ -83,7 +84,8 @@ export function InteractionEditor(props: InteractionEditorProps) {
     cardRef.current?.focus({ preventScroll: true });
   };
 
-  const shared = useContext(SharedLibraryContext);
+  const sharedContext = useContext(SharedLibraryContext);
+  const shared = props.managedSequenceSite ? null : sharedContext;
   const exchange = shared?.library;
   const exchangeRef = useRef(exchange);
   exchangeRef.current = exchange;

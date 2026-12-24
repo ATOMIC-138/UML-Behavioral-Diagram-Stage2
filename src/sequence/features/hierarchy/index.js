@@ -44,8 +44,8 @@ export function collectUses() {
       records.push(branch);
       branches.set(JSON.stringify([frameId, index]), branch);
     },
-    child(kind, item, parent, index, definition) {
-      item.id = newId(kind);
+    child(kind, item, parent, index, definition, stableId) {
+      item.id = stableId ?? newId(kind);
       if (kind === "ref") {
         item.targetDiagramId ??= definition;
         item.height ??= 56;

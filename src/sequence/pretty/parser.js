@@ -48,10 +48,10 @@ function projectProcess(node, source) {
   switch (node.kind) {
     case "group": return children[0];
     case "marker": return { kind: "terminal", value: node.operator.text };
-    case "ref": return { kind: "ref", name: node.reference.text };
+    case "ref": return { kind: "ref", name: node.reference.text, span: [node.reference.span.start.offset, node.reference.span.end.offset] };
     case "interaction":
       if (details.length) break;
-      return message(node.operator.text);
+      return { ...message(node.operator.text), span: [node.operator.span.start.offset, node.operator.span.end.offset] };
     case "seq": case "par": case "strict": case "alt":
       return fragment(node.kind, children, { guards: (node.guards ?? []).map(g => guard(g.text)) });
     case "ignore": case "consider":
@@ -71,7 +71,12 @@ function projectProcess(node, source) {
   throw new Error("Unsupported Sequence process node: " + node.kind);
 }
 
-export function parse(source, { revisedPA = false } = {}) {
+export function parse(source, { revisedPA = false, officialProcess = false } = {}) {
+  if (officialProcess) {
+    const parsed = parseProcess(source);
+    if (!parsed.ast) throw new Error(parsed.diagnostics.map(d => d.message).join("\n"));
+    return projectProcess(parsed.ast, source);
+  }
   const { ast, diagnostics } = parseExpression(source, "sequence");
   if (ast) return toSequenceAst(ast);
   if (revisedPA) {
