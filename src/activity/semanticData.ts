@@ -1,3 +1,4 @@
+import { structuredIndex } from './semanticStructured';
 import { validFlow } from './semanticFlowRates';
 import { actionKeys, validateAction } from './semanticActions';
 import type { ProcessNode } from '../conversion/processLanguage';
@@ -5,7 +6,7 @@ import { contextIdentity } from './semanticDocument';
 import type { ActivityEditorInput, ActivityLayoutMode } from './semanticIntegration';
 
 type Row = Record<string, unknown> & {id: string};
-type Region = Row & {members: string[]};
+type Region = Row & {members: string[]; pins?:Pin[]};
 type Pin = Row & {dir: 'in' | 'out'};
 type Node = Row & {pins?: Pin[], boundary?: {regionId: string; dir: 'in' | 'out'; collection: string; elementType: string}};
 export interface DataProjection {
@@ -33,11 +34,11 @@ export function dataGraph(input: ActivityEditorInput) {
     check(validFlow(e) && (e.rateKind === undefined || e.kind === 'object'), 'Invalid object flow rate');
     return fields<Row>({kind: 'control', ...e}, 'from to kind sourcePin targetPin label name constraint conditionId rateKind rate units');
   });
-  const regions = ((input.regions ?? []) as Region[]).map(r => fields(r, 'kind label members mode'));
+  const regions = ((input.regions ?? []) as Region[]).map(r => fields(r, r.kind === 'structured' ? 'kind label members pins' : 'kind label members mode'));
   const lanes = ((input.lanes ?? []) as Row[]).map((l, order) => ({...fields({...l, order}, 'implicit order'), name: l.name ?? ''}));
   const notes = ((input.notes ?? []) as Row[]).map(n => fields(n, 'text attachTo'));
   const ids = new Set<string>();
-  for (const row of [...nodes, ...edges, ...regions, ...nodes.flatMap(n => n.pins ?? [])]) {
+  for (const row of [...nodes, ...edges, ...regions, ...regions.flatMap(r=>r.pins ?? []), ...nodes.flatMap(n => n.pins ?? [])]) {
     check(valid(row.id) && !ids.has(row.id), 'Duplicate or missing ID: ' + row.id);
     ids.add(row.id);
   }
@@ -57,7 +58,11 @@ export function dataGraph(input: ActivityEditorInput) {
   for (const r of regions) {
     check(['structured','interruptible','expansion'].includes(String(r.kind)), 'Unknown region kind');
     check(Array.isArray(r.members) && r.members.length && new Set(r.members).size === r.members.length &&
-      r.members.every(id => byId.has(id) && !byId.get(id)?.boundary), 'Invalid region membership');
+      r.members.every(id => (byId.has(id) && !byId.get(id)?.boundary) ||
+        (r.kind==='structured' && regions.some(child=>child.id===id && child.kind==='structured'))), 'Invalid region membership');
+    for (const pin of r.pins ?? []) {
+      check(valid(pin.name) && ['in','out'].includes(pin.dir) && validFlow(pin), 'Invalid structured pin');
+    }
     if (r.kind !== 'expansion') continue;
     check(r.members.some(id => ['action','call'].includes(String(byId.get(id)?.type))), 'Expansion requires a body action');
     check(['iterative','parallel','stream'].includes(String(r.mode)), 'Invalid expansion mode');
@@ -66,6 +71,8 @@ export function dataGraph(input: ActivityEditorInput) {
         'Expected one expansion node per direction');
     }
   }
+  const {index,contains} = structuredIndex(regions,edges);
+  for (const r of regions) if (r.kind==='structured') byId.set(r.id,{...r,type:'structured'});
   for (const e of edges) {
     check(valid(e.from) && valid(e.to), 'Missing flow endpoint');
     const a = byId.get(e.from), b = byId.get(e.to);
@@ -75,6 +82,7 @@ export function dataGraph(input: ActivityEditorInput) {
       continue;
     }
     const endpoint = (n: Node, peer: Node, pin: unknown, dir: string) => {
+      if (n.type==='structured' && contains(n.id,peer.id)) dir = dir==='in' ? 'out' : 'in';
       if (objects.includes(String(n.type))) check(!pin, 'Object endpoints cannot use a pin');
       // PrettyAD's inline shorthand permits an unpinned action adjacent to an object.
       else if (!pin && n.type === 'action' && objects.includes(String(peer.type)) && !peer.boundary &&
@@ -93,7 +101,7 @@ export function dataGraph(input: ActivityEditorInput) {
         check(a.boundary?.regionId === r.id || b.boundary?.regionId === r.id, 'Use an expansion node');
     }
   }
-  return { nodes, edges, regions, lanes, notes };
+  return { nodes, edges, regions, lanes, notes, ...(index.length && {structured:index}) };
 }
 
 export function editData(previous: DataProjection, input: ActivityEditorInput): DataProjection {
@@ -127,11 +135,17 @@ export function bindData(input: ActivityEditorInput, overlay: unknown) {
   const extra = overlay as {nodes: Node[]; edges: Row[]};
   check(Array.isArray(extra.nodes) && Array.isArray(extra.edges), 'Invalid local Activity overlay');
   const resolve = (key: unknown) => {
-    const matches = input.nodes.filter(n => n.interaction === key || n.id === key);
+    const matches = [...input.nodes.filter(n => n.interaction === key || n.id === key),
+      ...((input.regions ?? []) as Region[]).filter(r=>r.kind==='structured' && r.id===key)];
     check(matches.length === 1, 'Ambiguous or missing occurrence: ' + key);
     return matches[0] as Node;
   };
   input.nodes.push(...structuredClone(extra.nodes));
+  const containers = (overlay as {structured?:Region[]}).structured;
+  if (containers !== undefined) {
+    check(Array.isArray(containers) && containers.every(r=>r.kind==='structured'), 'Invalid structured nodes');
+    input.regions = structuredClone(containers);
+  }
   for (const edge of extra.edges) {
     const a = resolve(edge.from), b = resolve(edge.to);
     const pin = (n: Node, dir: string, id: unknown) => {

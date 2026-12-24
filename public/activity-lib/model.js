@@ -436,13 +436,23 @@
       const placed = UML.PrettyAD.layoutDiagram({
         version: 1,
         nodes: doc.nodes.map(n => ({ ...n, kind: n.type, type: n.objectType, x: undefined, y: undefined })),
-        edges: doc.edges.map(e => ({ id: e.id, kind: e.kind, source: e.from, target: e.to })),
+        // Container endpoints are derived from their members after rank placement.
+        edges: doc.edges.filter(e => !regionById(doc,e.from) && !regionById(doc,e.to))
+          .map(e => ({ id: e.id, kind: e.kind, source: e.from, target: e.to })),
       });
+      // Reserve the nesting depth above/below each rank before deriving boxes.
+      const margins = new Map();
+      for (const point of placed.nodes) {
+        const depth = regionsOf(doc, point.id).filter(id=>regionById(doc,id).kind==='structured').length;
+        const node = nodeById(doc, point.id);
+        Object.assign(node, AL.nodeSize(node, true));
+        if (depth) margins.set(point.y, Math.max(margins.get(point.y) || 0, UML.layoutMargin(node,depth).y));
+      }
       for (const point of placed.nodes) {
         const n = nodeById(doc, point.id);
-        Object.assign(n, AL.nodeSize(n, true));
         n.x = point.x + 170 - n.width / 2;
         n.y = point.y + HEADER_H - n.height / 2;
+        for (const [rank, margin] of margins) if (rank <= point.y) n.y += rank === point.y ? margin : 2 * margin;
       }
       placeExpansionControls(doc);
       attachBoundaries(doc);
@@ -684,7 +694,7 @@
     }
     if (doc.meta.dataLayout && t.type === 'centralBuffer' && edge.kind === 'object') {
       const incoming = doc.edges.filter(e => e.kind === 'object' && e.to === t.id)
-        .sort((a, b) => nodeById(doc, a.from).x - nodeById(doc, b.from).x);
+        .sort((a, b) => shapeById(doc, a.from).x - shapeById(doc, b.from).x);
       if (incoming.length > 1) {
         const [start, end] = opts.ports || AL.choosePorts(s, t);
         opts.ports = [start, { ...end, side: 'top', ratio: (incoming.indexOf(edge) + 1) / (incoming.length + 1) }];
