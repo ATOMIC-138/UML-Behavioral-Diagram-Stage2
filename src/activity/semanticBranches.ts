@@ -69,7 +69,12 @@ export function branchGraph(input: ActivityEditorInput, groups: BranchGroup[]) {
 
 type Graph = ReturnType<typeof branchGraph>;
 
-// Only allow changes to text, or a permutation of existing targets within a decision.
+// A par owns a synchronization structure. Only alt and explicit fork allow
+// existing entry flows to exchange targets within their own group.
+function targetGroup(graph: Graph, head: string) {
+  return graph.branches.find(g => g.head === head && (g.kind === 'alt' || g.kind === 'fork'));
+}
+
 // Compare against a known graph so a saved file cannot invent a continuation.
 export function validateBranchChange(base: Graph, next: Graph) {
   const expected = structuredClone(base);
@@ -83,9 +88,9 @@ export function validateBranchChange(base: Graph, next: Graph) {
     edge.constraint = changed.constraint;
     edge.guard = changed.guard;
     if (edge.from !== changed.from || edge.to === changed.to) continue;
-    const group = expected.branches.find(g => g.head === edge.from && g.kind === 'alt');
+    const group = targetGroup(expected, edge.from);
     if (!group?.operands.some(o => o.entry === edge.to) || !group.operands.some(o => o.entry === changed.to)) {
-      throw Error('Only decision targets within the same choice can be exchanged.');
+      throw Error('Targets must belong to the same decision or explicit fork.');
     }
     edge.to = changed.to;
   }
@@ -117,7 +122,7 @@ export function freshBranches(projection: BranchProjection, layout: ActivityLayo
   const fields = projection.graph.edges;
   for (const e of input.edges) {
     const original = base.edges.find(item => item.id === e.id)!;
-    const group = base.branches.find(g => g.head === original.from && g.kind === 'alt');
+    const group = targetGroup(base, original.from);
     const updated = group?.operands.some(o => o.entry === original.to)
       ? fields.find(item => item.from === original.from && item.to === original.to)!
       : fields.find(item => item.id === original.id)!;

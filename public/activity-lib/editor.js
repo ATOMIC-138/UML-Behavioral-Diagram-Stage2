@@ -1363,17 +1363,18 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (!pins.length) return '';
         return `<div class="row"><label>${field === 'sourcePin' ? '起點 pin' : '終點 pin'}</label><select data-field="${field}">${opt('', '（節點外框）', e[field] || '')}${pins.map(p => opt(p.id, p.name || p.role || p.id, e[field] || '')).join('')}</select></div>`;
       };
-      const decision = state.projection?.path === 'branches' &&
-        state.projection.graph.branches.find(g => g.kind === 'alt' && g.head === e.from && g.operands.some(o => o.entry === e.to));
-      const endpointField = field => decision && field === 'to'
-        ? `<select data-field="branchTarget" title="交換同一決策的兩個分支目標">${decision.operands.filter(o => o.entry)
+      const targetGroup = state.projection?.path === 'branches' &&
+        state.projection.graph.branches.find(g => (g.kind === 'alt' || g.kind === 'fork') &&
+          g.head === e.from && g.operands.some(o => o.entry === e.to));
+      const endpointField = field => targetGroup && field === 'to'
+        ? `<select data-field="branchTarget" title="交換同一${targetGroup.kind === 'fork' ? '顯式 Fork' : '決策'}的兩個分支目標">${targetGroup.operands.filter(o => o.entry)
           .map(o => opt(o.entry, shapeName(doc, o.entry) + ' · ' + o.entry, e.to)).join('')}</select>`
         : synced() || dataMode()
         ? `<select data-field="${field}">${doc.nodes.map(n => opt(n.id, (n.label || n.type) + ' · ' + n.id, e[field])).join('')}</select>`
         : `<span>${esc(shapeName(doc, e[field]))}</span>`;
       h = `<h2>連線 ${esc(e.id)}</h2>
         <div class="row"><label>起點</label>${endpointField('from')}</div>
-        <div class="row"><label>終點</label>${endpointField('to')}</div>
+        <div class="row"><label>${targetGroup?.kind === 'fork' ? 'Fork 目標（交換）' : '終點'}</label>${endpointField('to')}</div>
         <div class="row"><label>類型</label><select data-field="kind">${EDGE_KIND_NAMES.map(([v, t]) => opt(v, t, e.kind || 'control')).join('')}</select></div>
         <div class="row"><label>Guard</label><input type="text" data-field="label" value="${esc(e.label || '')}" placeholder="例如 [approved]"></div>
         ${semanticProperty(s, 'label') ? `<p class="muted small" data-shared-guard ${hasSharedGuard(e) ? '' : 'hidden'}>此欄只修改這條控制流。其他連線會保留原本的共用條件。</p>` : ''}

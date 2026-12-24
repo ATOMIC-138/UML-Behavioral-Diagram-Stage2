@@ -79,5 +79,7 @@ module.exports = async function scenarioC({ tool, evaluate, scope, click, state,
     await waitFor(mode, () => evaluate(mode => document.querySelector('.activity-workspace #toast').textContent.endsWith(' ' + mode), mode));
     await verify('branch-' + mode, await exportData('branch-' + mode));
   }
+  await require('./activity-explicit-fork.cjs')({ initial: edited, file, tool, evaluate, state, waitFor, exportData,
+    selectEdge, prop, setField, choose, svg, undo, redo, newSession, upload });
   console.log('PASS Scenario C guards, decision targets, joinSpec, finals, history, Smart Open and both fresh layouts');
 };
