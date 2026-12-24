@@ -1,0 +1,141 @@
+[
+  {
+    "type": "acceptTime",
+    "before": {
+      "id": "n2",
+      "type": "acceptTime",
+      "interaction": "iWait",
+      "label": "after 2 h",
+      "lane": "main",
+      "trigger": "relative",
+      "timeExpression": "2 h"
+    },
+    "after": {
+      "id": "n2",
+      "type": "acceptTime",
+      "interaction": "iWait",
+      "label": "at 2027-01-01T12:00:00Z",
+      "lane": "main",
+      "trigger": "absolute",
+      "timeExpression": "2027-01-01T12:00:00Z"
+    },
+    "undoMatchesBefore": true,
+    "redoMatchesAfter": true
+  },
+  {
+    "type": "send",
+    "before": {
+      "id": "n3",
+      "type": "send",
+      "interaction": "iSend",
+      "label": "Notify",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n3.in.order",
+          "name": "order",
+          "dir": "in",
+          "type": "Order"
+        },
+        {
+          "id": "n3.in.address",
+          "name": "address",
+          "dir": "in",
+          "type": "Email"
+        },
+        {
+          "id": "n3.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt"
+        }
+      ]
+    },
+    "after": {
+      "id": "n3",
+      "type": "send",
+      "interaction": "iSend",
+      "label": "Notify",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n3.in.order",
+          "name": "order",
+          "dir": "in",
+          "type": "Order"
+        },
+        {
+          "id": "n3.in.address",
+          "name": "address",
+          "dir": "in",
+          "type": "Email"
+        },
+        {
+          "id": "n3.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt"
+        }
+      ],
+      "signalRef": "Confirmed",
+      "payload": "order.id",
+      "target": "Customer",
+      "payloadPinIds": [
+        "n3.in.order"
+      ]
+    },
+    "undoMatchesBefore": true,
+    "redoMatchesAfter": true
+  },
+  {
+    "type": "raise",
+    "before": {
+      "id": "n4",
+      "type": "raise",
+      "label": "raise Failure",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n4.in.exception",
+          "name": "exception",
+          "dir": "in",
+          "type": "Failure",
+          "role": "value"
+        },
+        {
+          "id": "n4.in.backup",
+          "name": "backup",
+          "dir": "in",
+          "type": "Timeout"
+        }
+      ],
+      "exception": "Failure",
+      "valuePinId": "n4.in.exception"
+    },
+    "after": {
+      "id": "n4",
+      "type": "raise",
+      "label": "raise Timeout",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n4.in.exception",
+          "name": "exception",
+          "dir": "in",
+          "type": "Failure"
+        },
+        {
+          "id": "n4.in.backup",
+          "name": "backup",
+          "dir": "in",
+          "type": "Timeout",
+          "role": "value"
+        }
+      ],
+      "exception": "Timeout",
+      "valuePinId": "n4.in.backup"
+    },
+    "undoMatchesBefore": true,
+    "redoMatchesAfter": true
+  }
+]
