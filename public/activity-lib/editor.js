@@ -1445,6 +1445,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (n.boundary) h = `<h2>${n.boundary.dir === 'in' ? 'Input' : 'Output'} Expansion Node</h2>
         <div class="row"><label>集合</label><input data-field="collection" value="${esc(n.boundary.collection)}"></div>
         <div class="row"><label>元素型別</label><input data-field="elementType" value="${esc(n.boundary.elementType)}"></div>
+        <label>方向<select data-field="boundaryDir" ${doc.edges.some(e=>e.from===n.id || e.to===n.id)?'disabled':''}>
+          ${opt('in','Input',n.boundary.dir)}${opt('out','Output',n.boundary.dir)}</select></label>
+        <button data-cmd="delete">刪除擴展節點</button>
         <p>Region · ${esc(n.boundary.regionId)}</p>${expansionFields(doc, n)}`;
       else h = `<h2>節點 ${esc(n.id)}${n.interaction ? ` <span class="muted">· ${esc(n.interaction)}</span>` : ''}</h2>
         <div class="row"><label>類型</label><select data-field="type">${TYPES.map(([v, t]) => opt(v, t, n.type)).join('')}</select></div>
@@ -1511,6 +1514,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>額外邊距</label><input type="number" min="0" max="300" data-field="padding" value="${r.padding || 0}"></div>`
           : `<div class="row"><label>類型</label><select data-field="kind">${opt('interruptible', '可中斷區域 Interruptible', r.kind)}${opt('structured', '結構化節點 «structured»', r.kind)}</select></div>`}
         <div class="row"><label>標籤</label><input type="text" data-field="label" value="${esc(r.label || '')}"></div>
+        ${dataMode() && r.kind==='expansion' ? '<button data-cmd="add-boundary" data-dir="in">新增輸入集合</button>'+
+          '<button data-cmd="add-boundary" data-dir="out">新增輸出集合</button>'+
+          '<button data-cmd="wrap-structured">建立外層結構化節點</button>' : ''}
         ${structured ? '<div class="row"><label>父節點</label><select data-field="structuredParent">' +
           opt('', '頂層', parent?.id || '') + doc.regions.filter(p=>p.kind==='structured' && p.id!==r.id && !M.regionsOf(doc,p.id).includes(r.id))
             .map(p=>opt(p.id,p.label+' · '+p.id,parent?.id)).join('') + '</select></div>' +
@@ -1711,7 +1717,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           pin[f === 'pin-name' ? 'name' : 'type'] = val.trim();
           if (specialPins) opts.semantic.actions.validateAction({ ...n, pins });
           M.setPins(doc, n.id, pins);
-        } else if (n.boundary && ['collection', 'elementType'].includes(f)) n.boundary[f] = val.trim();
+        } else if (n.boundary && f==='boundaryDir') n.boundary.dir = val;
+        else if (n.boundary && ['collection', 'elementType'].includes(f)) n.boundary[f] = val.trim();
         else if (f === 'x' || f === 'y') M.moveNode(doc, s.id, f === 'x' ? +val : n.x, f === 'y' ? +val : n.y);
         else if (f === 'width' || f === 'height') { n[f] = Math.max(4, +val || n[f]); M.updateEdgesForNode(doc, s.id); }
         else if (f === 'pins') {
@@ -1780,7 +1787,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     fieldBefore = snapshot();
     if (f.startsWith('pin-') && ['send','raise','accept'].includes(M.nodeById(doc,s.id)?.type)) renderProps();
     else if (dataMode() && f.startsWith('pin-')) refreshSemanticFields();
-    if (['type', 'lane', 'region', 'pins', 'kind', 'orientation', 'from', 'to', 'structuredPins', 'boundaryName'].includes(f)) renderProps();
+    if (['type', 'lane', 'region', 'pins', 'kind', 'orientation', 'from', 'to', 'structuredPins', 'boundaryName', 'boundaryDir'].includes(f)) renderProps();
   });
   propsBox.addEventListener('click', e => {
     const cmd = e.target.dataset && e.target.dataset.cmd;
@@ -1883,6 +1890,22 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         break;
       }
       case 'edit-interrupt': return interruptInspector(false);
+      case 'add-boundary': {
+        if (!dataMode() || s.kind!=='region') return;
+        const draft = structuredClone(doc);
+        const owner = M.regionById(draft,s.id);
+        const dir = e.target.dataset.dir;
+        const member = M.nodeById(draft,owner.members[0]);
+        const names = new Set(draft.nodes.filter(n=>n.boundary?.regionId===s.id).map(n=>n.boundary.collection));
+        const prefix = dir==='in'?'inputs':'outputs';
+        let i = 1;
+        while (names.has(prefix+i)) i++;
+        const node = M.addNode(draft,{type:'object',label:'',lane:member.lane,x:member.x,y:member.y,
+          boundary:{regionId:s.id,dir,collection:prefix+i,elementType:'Object'}});
+        if (commit(snapshot(),{doc:draft})!==false) select('node',node.id);
+        renderProps(); render();
+        return;
+      }
       case 'new-expansion': {
         const n = M.nodeById(doc, s.id);
         const region = mutate(() => {

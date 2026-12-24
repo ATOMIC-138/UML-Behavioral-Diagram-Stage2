@@ -312,7 +312,7 @@ export function generateActivityProjection(
         call.pins = contextPins.get(ref)?.map(({direction, ...pin}, index) =>
           ({ ...pin, id: call.id + '.parameter.' + index, dir: direction }));
       }
-      expandBody(input, expansion);
+      expandBody(input, expansion, overlay);
     }
     const basicData = input.nodes.some(n => n.type === 'centralBuffer') &&
       !input.nodes.some(n => ['decision','merge','join','fork'].includes(String(n.type))) &&

@@ -4,7 +4,7 @@ const { join } = require('node:path');
 const { normalized, notation } = require('../activity/semanticSnapshot.cjs');
 
 module.exports = async function persistence({
-  command, evaluate, attach, targetId, preview, artifacts, tab, tool, selectNode, selectEdge,
+  command, evaluate, attach, generate, targetId, preview, artifacts, tab, tool, selectNode, selectEdge,
   state, waitFor, exportData, download, prop, setField, click, undo, redo, choose, scope, existing, created, interruptFile,
 }) {
   const upload = async (file, selector = 'input[aria-label="Open File (Smart)"]') => {
@@ -34,6 +34,9 @@ module.exports = async function persistence({
     writeFileSync(join(artifacts, name + '.png'), Buffer.from(data, 'base64'));
   };
   const svg = async name => readFileSync(await download('export-svg', '.svg', name), 'utf8');
+  const focused = {command,artifacts,screenshot,tool,evaluate,scope,click,state,waitFor,exportData,selectNode,
+    selectEdge,prop,setField,choose,download,svg,undo,redo,newSession,upload,tab,generate};
+  if (process.argv.includes('--collections')) return require('./activity-collections.cjs')(focused);
   const current = await exportData('before-2c');
   const edge = current.edges.find(e => e.kind === 'control' && e.to === existing.id);
   await selectEdge(edge.id);

@@ -158,7 +158,13 @@
     if (!Number.isFinite(l)) return null;
     if (region.kind === 'expansion') {
       const margin = 56 + Math.max(0, Number(region.padding) || 0);
-      const width = Math.max(360, r - l + 112) + 2 * (margin - 56);
+      const ports = doc.nodes.filter(n=>n.boundary?.regionId===region.id);
+      const spans = ['in','out'].map(dir=>{
+        const row = ports.filter(p=>p.boundary.dir===dir);
+        return row.length * Math.max(160,...row.map(p=>96+2*AD.text.textWidth(
+          p.boundary.collection+' : '+p.boundary.elementType, AD.STYLE.pinLabelSize)));
+      });
+      const width = Math.max(360, ...spans, r - l + 112) + 2 * (margin - 56);
       return { x: (l + r - width) / 2, y: t - margin, width, height: b - t + 2 * margin };
     }
     if (region.conditional) {

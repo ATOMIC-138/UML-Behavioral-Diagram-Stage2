@@ -2,11 +2,11 @@ type Container = {id:string; kind?:unknown; label?:unknown; members:string[]};
 type Link = {id:string; from?:unknown; to?:unknown; kind?:unknown};
 
 // Direct ownership is stored in members. Rebuild the index from identities only.
-export function structuredIndex(regions:Container[], edges:Link[]) {
+export function structuredIndex(regions:Container[], edges:Link[], boundaries:[string,string][] = []) {
   const groups = regions.filter(r=>r.kind==='structured');
-  const owners = new Map<string,string>();
-  for (const r of groups) {
-    if (typeof r.label !== 'string' || !r.label.trim()) throw Error('Structured node requires a name');
+  const owners = new Map<string,string>(boundaries);
+  for (const r of regions.filter(r=>r.kind==='structured' || r.kind==='expansion')) {
+    if (r.kind==='structured' && (typeof r.label !== 'string' || !r.label.trim())) throw Error('Structured node requires a name');
     for (const id of r.members) {
       if (owners.has(id)) throw Error('Multiple structured parents');
       owners.set(id,r.id);

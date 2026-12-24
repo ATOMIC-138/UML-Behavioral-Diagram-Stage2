@@ -66,7 +66,7 @@ export function dataGraph(input: ActivityEditorInput) {
     check(['structured','interruptible','expansion'].includes(String(r.kind)), 'Unknown region kind');
     check(Array.isArray(r.members) && r.members.length && new Set(r.members).size === r.members.length &&
       r.members.every(id => (byId.has(id) && !byId.get(id)?.boundary) ||
-        (r.kind==='structured' && regions.some(child=>child.id===id && child.kind==='structured'))), 'Invalid region membership');
+        (r.kind==='structured' && regions.some(child=>child.id===id && ['structured','expansion'].includes(String(child.kind))))), 'Invalid region membership');
     for (const pin of r.pins ?? []) {
       check(valid(pin.name) && ['in','out'].includes(pin.dir) && validFlow(pin), 'Invalid structured pin');
     }
@@ -76,11 +76,12 @@ export function dataGraph(input: ActivityEditorInput) {
     check(r.members.some(id => ['action','call'].includes(String(byId.get(id)?.type))), 'Expansion requires a body action');
     check(['iterative','parallel','stream'].includes(String(r.mode)), 'Invalid expansion mode');
     for (const dir of ['in','out']) {
-      check(nodes.filter(n => n.boundary?.regionId === r.id && n.boundary.dir === dir).length === 1,
-        'Expected one expansion node per direction');
+      const ports = nodes.filter(n => n.boundary?.regionId === r.id && n.boundary.dir === dir);
+      check(ports.length && new Set(ports.map(n=>n.boundary!.collection.trim())).size === ports.length,
+        'Provide at least one distinct collection per direction');
     }
   }
-  const {index,contains} = structuredIndex(regions,edges);
+  const {index,contains} = structuredIndex(regions,edges,nodes.filter(n=>n.boundary).map(n=>[n.id,n.boundary!.regionId]));
   for (const r of regions) if (r.kind==='structured') byId.set(r.id,{...r,type:'structured'});
   for (const e of edges) {
     check(valid(e.from) && valid(e.to), 'Missing flow endpoint');
@@ -127,7 +128,8 @@ export function editData(previous: DataProjection, input: ActivityEditorInput): 
   const nodes = new Map(graph.nodes.map(n => [n.id, n]));
   for (const old of previous.graph.nodes) {
     const next = nodes.get(old.id);
-    if (next && old.boundary) check(next.boundary?.dir === old.boundary.dir &&
+    if (next && old.boundary) check(next.boundary && (next.boundary.dir === old.boundary.dir ||
+      !previous.graph.edges.some(e=>e.from===old.id || e.to===old.id)) &&
       next.boundary.regionId === old.boundary.regionId, 'Cannot reassign a boundary');
   }
   return { ...previous, graph };
@@ -153,7 +155,7 @@ export function bindData(input: ActivityEditorInput, overlay: unknown) {
   const containers = (overlay as {structured?:Region[]}).structured;
   if (containers !== undefined) {
     check(Array.isArray(containers) && containers.every(r=>r.kind==='structured'), 'Invalid structured nodes');
-    input.regions = structuredClone(containers);
+    input.regions = [...((input.regions ?? []) as Region[]), ...structuredClone(containers)];
   }
   for (const edge of extra.edges) {
     const a = resolve(edge.from), b = resolve(edge.to);
@@ -167,7 +169,7 @@ export function bindData(input: ActivityEditorInput, overlay: unknown) {
 }
 
 // The shared checker owns the attribute grammar. PrettyAD only sees the accepted body span.
-export function expandBody(input: ActivityEditorInput, ast: ProcessNode) {
+export function expandBody(input: ActivityEditorInput, ast: ProcessNode, overlay?:unknown) {
   const attr = ast.attributes![0];
   const body = input.nodes.filter(n => n.type !== 'initial' && n.type !== 'connector' && n.type !== 'activityFinal');
   check(!(input.regions as Region[])?.length && body.length && body.every(n => ['action','call'].includes(String(n.type))),
@@ -177,7 +179,14 @@ export function expandBody(input: ActivityEditorInput, ast: ProcessNode) {
   for (const dir of ['in', 'out'] as const) {
     const incoming = dir === 'in';
     const owner = (incoming ? body[0] : body[body.length - 1]) as Node;
-    const pins = owner.pins?.filter(p => p.dir === dir) ?? [];
+    // Explicit boundary flows in the existing AD overlay disambiguate additional pins.
+    // Only the one remaining typed pin can take the PA binding.
+    const extra = overlay as {nodes:Node[];edges:Row[]} | undefined;
+    const bound = new Set(extra?.edges?.filter(e=>
+      (incoming ? e.to : e.from)===owner.id && extra.nodes.some(n=>
+        n.id===(incoming ? e.from : e.to) && n.boundary?.regionId===regionId && n.boundary.dir===dir)
+    ).map(e=>incoming ? e.targetPin : e.sourcePin));
+    const pins = owner.pins?.filter(p => p.dir === dir && !bound.has(p.id)) ?? [];
     check(pins.length <= 1, 'Ambiguous expansion pin binding');
     const pin = pins[0];
     check(pin && valid(pin.type), 'Missing typed expansion ' + dir + ' pin. Supply inputs and outputs in interactions.');

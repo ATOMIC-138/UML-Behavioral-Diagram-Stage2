@@ -182,6 +182,20 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await waitFor('Activity startup', async () => (await state())?.nodes.length > 0);
   await tab('Activity Diagram');
 
+  if (process.argv.includes('--collections')) {
+    const tool = name=>click(scope+'[data-action="'+name+'"]');
+    const choose = (field,value)=>evaluate((selector,value)=>{
+      const input=document.querySelector(selector);
+      input.value=value;
+      if (input.value!==value) throw Error('Missing '+value);
+      input.dispatchEvent(new Event('change',{bubbles:true}));
+    },prop(field),value);
+    await require('./activity-semantic-persistence.cjs')({command,evaluate,attach,artifacts,tab,tool,
+      selectNode,selectEdge,state,waitFor,exportData,download,prop,setField,click,undo,redo,choose,scope,generate});
+    assert.deepEqual(runtimeErrors,[]);
+    console.log('PASS focused browser',artifacts);
+    return;
+  }
   if (process.argv.includes('--actions') || process.argv.includes('--accept-event')) {
     await require('./activity-action-semantics.cjs')({ command, evaluate, attach, artifacts, tab, generate, selectNode,
       state, waitFor, exportData, setField, click, undo, redo, scope });

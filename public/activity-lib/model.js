@@ -396,7 +396,8 @@
       const owner = regionById(doc, n.boundary.regionId);
       const box = owner && UML.regionBox(doc, owner);
       if (!box) continue;
-      const x = box.x + box.width / 2 - 28;
+      const peers = doc.nodes.filter(p=>p.boundary?.regionId===owner.id && p.boundary.dir===n.boundary.dir);
+      const x = box.x + box.width * (peers.indexOf(n)+0.5)/peers.length - 28;
       const y = box.y + (n.boundary.dir === 'in' ? 0 : box.height) - 7;
       if (n.x === x && n.y === y && n.width === 56 && n.height === 14) continue;
       Object.assign(n, { x, y, width: 56, height: 14 });
