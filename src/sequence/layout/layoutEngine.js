@@ -1,3 +1,4 @@
+import { usageFields } from "../shared/usage.js";
 import { asyncMessage } from "../shared/asyncMessage.js";
 import { objectType } from "../shared/objectType.js";
 import { loopBoundsLabel } from "../shared/fragmentProperties.js";
@@ -310,6 +311,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
     }
     const positioned = {
       ...asyncMessage(msg),
+      ...usageFields(msg),
       id: msg.id,
       interaction: msg.interaction,
       sender: msg.sender ?? "",

@@ -1,3 +1,4 @@
+import { editReply, syncUsages } from "../shared/usage.js";
 import { asyncMessage } from "../shared/asyncMessage.js";
 import { objectType, objectFields, syncParticipant } from "../shared/objectType.js";
 import { sequenceSnapshot, sequenceFragmentId, sequenceReferenceId } from '../../shared/hierarchy/adapters/sequence/model.ts';
@@ -589,6 +590,8 @@ export function addMessage(
   };
 
   next.messages.push(message);
+  editReply(next, message, properties);
+  if (next.meta?.context?.messageUsages) syncUsages(next);
   return { model: next, message };
 }
 
@@ -620,6 +623,8 @@ export function updateMessage(model, messageId, patch = {}) {
   if (msg.type === "lost") msg.receiver = "";
   if (msg.type === "self" && msg.sender) msg.receiver = msg.sender;
 
+  editReply(next, msg, patch);
+  if (next.meta?.context?.messageUsages) syncUsages(next);
   // Messages of the same interaction share the edited fields (Task 4, src/shared/interaction).
   return shareSequenceMessageEdit(model, next, messageId);
 }
@@ -630,6 +635,7 @@ export function updateMessage(model, messageId, patch = {}) {
 export function deleteMessage(model, messageId) {
   const next = cloneModel(model);
   next.messages = next.messages.filter((m) => m.id !== messageId);
+  if (next.meta?.context?.messageUsages || next.messages.some(m => m.replyToUsageId)) syncUsages(next);
   for (const frag of next.fragments) {
     if (Array.isArray(frag.messageIds)) {
       frag.messageIds = frag.messageIds.filter((id) => id !== messageId);

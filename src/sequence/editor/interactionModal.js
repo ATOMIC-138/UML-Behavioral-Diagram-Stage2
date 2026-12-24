@@ -440,7 +440,7 @@ export function createElementModal(containerEl) {
     }
   }
 
-  function openMessageDialog({ message = null, lifelines = [], onSave, onDelete }) {
+  function openMessageDialog({ messages = [], message = null, lifelines = [], onSave, onDelete }) {
     const isEdit = Boolean(message);
     const llOptions = lifelines.map((l) => ({
       value: l.id,
@@ -451,7 +451,7 @@ export function createElementModal(containerEl) {
       message?.receiver || (lifelines[1]?.id ?? lifelines[0]?.id ?? "");
 
     let typeSelect;
-    let identity, values;
+    let identity, values, call, returned, bindings;
     let senderSelect;
     let receiverSelect;
     let labelInput;
@@ -476,6 +476,13 @@ export function createElementModal(containerEl) {
 
         identity = makeInput(message?.signalRefId ?? message?.operationRefId ?? "", "Declaration ID");
         values = makeInput((message?.payload ?? message?.arguments ?? []).join(", "), "Comma-separated");
+        call = makeSelect([{value:"", label:"Unbound"}, ...messages.filter(m =>
+          ["self","synchronous","asynchronous"].includes(m.type) && m.asyncKind !== "signal"
+        ).map(m => ({value:m.id, label:m.id + " · " + m.interaction}))],
+          message?.replyToUsageId ? messages.find(m => m.usageId === message.replyToUsageId)?.id : "");
+        returned = makeInput((message?.returnedValues ?? []).join(", "), "Comma-separated");
+        bindings = makeInput((message?.resultBindings ?? []).join(", "), "Comma-separated");
+        const replyFields = [makeField("Reply to call",call),makeField("Returned values",returned),makeField("Result bindings",bindings)];
         const declaration = makeField("Operation / signal ID", identity);
         const data = makeField("Arguments / payload", values);
         const senderField = makeField("Sender lifeline", senderSelect);
@@ -483,6 +490,7 @@ export function createElementModal(containerEl) {
 
         const syncVisibility = () => {
           const t = typeSelect.value;
+          for (const field of replyFields) field.hidden = t !== "reply";
           declaration.hidden = data.hidden = !["signal", "asynchronous"].includes(t);
           senderField.hidden = t === "found";
           receiverField.hidden = t === "lost" || t === "self";
@@ -492,7 +500,7 @@ export function createElementModal(containerEl) {
 
         container.append(
           makeField("UML message type", typeSelect),
-          declaration, data, senderField,
+          declaration, data, ...replyFields, senderField,
           receiverField,
           makeField("Label / interaction", labelInput),
           makeField("Guard condition (optional)", guardInput)
@@ -516,6 +524,11 @@ export function createElementModal(containerEl) {
         const label = labelInput.value.trim();
         const guard = guardInput.value.trim();
         onSave({
+          ...(type === "reply" ? {
+            replyToMessageId: call.value,
+            returnedValues: returned.value.split(",").map(v => v.trim()).filter(Boolean),
+            resultBindings: bindings.value.split(",").map(v => v.trim()).filter(Boolean),
+          } : {}),
           type: type === "signal" ? "asynchronous" : type,
           ...(["signal","asynchronous"].includes(type) ? {
             asyncKind: type === "signal" ? "signal" : "call",

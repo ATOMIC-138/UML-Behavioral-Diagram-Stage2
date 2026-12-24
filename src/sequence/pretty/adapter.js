@@ -1,3 +1,4 @@
+import { bindSites } from "../shared/usage.js";
 import { asyncMessage } from "../shared/asyncMessage.js";
 import { objectType } from "../shared/objectType.js";
 import { parse } from "./parser.js";
@@ -84,6 +85,7 @@ export function prettyToRaw({ diagramId, algebra, model }) {
     return [{ kind: "fragment", id: frame.id }];
   }
   visit(parse(algebra));
+  bindSites(messages, model.messageUsages);
   const activations = (model.activations ?? []).map(a => {
     if (!participants.has(a.participant) || !Number.isInteger(a.start) || !Number.isInteger(a.end) ||
         a.start < 1 || a.end < a.start || a.end > messages.length) throw new Error("Invalid activation interval.");
@@ -91,7 +93,7 @@ export function prettyToRaw({ diagramId, algebra, model }) {
       endMessageId: messages[a.end-1].id, level: a.depth ?? 0 };
   });
   return { diagramId: diagramId || model.title || "pretty-diagram", title: model.title,
-    meta: { source: algebra, context: { ...(model.library || model.structure ? { structure: model.library?.structure ?? model.structure } : {}), participants: model.participants, interactions: model.interactions, references: model.references } },
+    meta: { source: algebra, context: { ...(model.messageUsages ? {messageUsages: structuredClone(model.messageUsages)} : {}), ...(model.library || model.structure ? { structure: model.library?.structure ?? model.structure } : {}), participants: model.participants, interactions: model.interactions, references: model.references } },
     ...(model.interactionDefinitions ? { interactionDefinitions: model.interactionDefinitions } : {}),
     lifelines, messages, fragments, references, activations,
     notes: [...(model.notes ?? []), ...(model.constraints ?? []).map(c => ({...c, text: "{" + c.text + "}"}))] };

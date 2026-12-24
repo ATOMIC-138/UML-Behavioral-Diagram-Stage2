@@ -255,6 +255,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     if (navigationOnly()) return;
     cancelDrawMode();
     elementModal.openMessageDialog({
+      messages: state.messages,
       message: null,
       lifelines: state.lifelines,
       onSave(spec) {
@@ -268,7 +269,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     if (navigationOnly()) return;
     const msg = state.messages.find((m) => m.id === messageId);
     if (!msg) return;
-    if (editMessage) {
+    if (editMessage && msg.type !== "reply") {
       // The dialog edits the model it was opened on: if another model was loaded meanwhile, do nothing.
       const opened = state;
       editMessage({
@@ -284,6 +285,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       return;
     }
     elementModal.openMessageDialog({
+      messages: state.messages,
       message: msg,
       lifelines: state.lifelines,
       onSave(patch) {
