@@ -165,7 +165,10 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   const prop = field => scope + '#props [data-field="' + field + '"]';
 
   const loopMode = process.argv.includes('--loop');
-  const sample = require(loopMode ? '../activity/structuredLoopSample.cjs' : '../activity/structuredSample.cjs');
+  const conditionalMode = process.argv.includes('--conditional');
+  const sample = require(conditionalMode ? '../activity/conditionalSample.cjs' : loopMode ? '../activity/structuredLoopSample.cjs' : '../activity/structuredSample.cjs');
+  const supplied = conditionalMode && structuredClone(sample);
+  if (conditionalMode) delete sample.context.options.dataBindings.structured[0].conditional;
   if (loopMode) delete sample.context.options.dataBindings.structured[0].loop;
   await newSession();
   const region = async id => {
@@ -177,11 +180,79 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
     await waitFor('region '+id,()=>evaluate(selector=>!!document.querySelector(selector),prop('structuredPins')));
   };
   const graph = async name=>(await exportData(name)).activityData.graph;
+  if (conditionalMode) {
+    assert.equal(await generate(supplied.source,'smart',supplied.context),null);
+    await loaded();
+    const generated = await graph('generated');
+    assert.deepEqual(generated.regions[0].conditional,supplied.context.options.dataBindings.structured[0].conditional);
+    assert.equal(generated.edges.find(e=>e.id==='before').from,'n2');
+  }
   assert.equal(await generate(sample.source,'smart',sample.context),null);
   await loaded();
   const original=await graph('original');
   let expected;
-  if (loopMode) {
+  if (conditionalMode) {
+    await region('quote');
+    const button=cmd=>click(scope+'[data-cmd="'+cmd+'"]');
+    const apply=()=>button('apply-conditional');
+    await click(scope+'[data-conditional-editor] summary');
+    for(const key of ['low','high']) {
+      await button('clause-add');
+      await evaluate(key=>{
+        const row=document.querySelector('#props [data-clause]:last-child');
+        const set=(selector,value)=>{
+          const field=row.querySelector(selector);
+          field.value=value;
+          if(field.value!==value) throw Error('Missing '+value);
+          field.dispatchEvent(new Event('change',{bubbles:true}));
+        };
+        set('[data-role-id="test-'+key+'"]','test');
+        set('[data-role-id="body-'+key+'"]','body');
+        set('[data-condition]',key+' rate');
+        set('[data-decider]',key+'OK');
+        set('[data-result-id=price]',key+'Price');
+        set('[data-result-id=fee]',key+'Fee');
+      },key);
+    }
+    await apply();
+    const first=await graph('first');
+    const clauses=first.regions[0].conditional.clauses;
+    assert.equal(clauses.length,2);
+    assert.notEqual(clauses[0].id,clauses[1].id);
+    assert.deepEqual(clauses.map(c=>c.decider),['lowOK','highOK']);
+    const row=scope+'#props [data-clause]:first-child ';
+    const choose=(selector,value)=>evaluate((s,v)=>{document.querySelector(s).value=v;},row+selector,value);
+    await choose('[data-decider]','highOK');
+    await apply();
+    assert.deepEqual(await graph('invalid'),first);
+    await undo();
+    assert.deepEqual(await graph('undo-create'),original);
+    await redo();
+    assert.deepEqual(await graph('redo-create'),first);
+    await region('quote');
+    await setField(scope+'[data-boundary-id=price]','renamed');
+    const renamed=await graph('renamed');
+    assert.equal(renamed.regions[0].pins.find(p=>p.id==='price').name,'renamed');
+    assert.equal(renamed.edges.find(e=>e.id==='after').sourcePin,'price');
+    await click(row+'[data-cmd=clause-remove]');
+    await apply();
+    const reduced=await graph('reduced');
+    assert.deepEqual(reduced.regions[0].members,['test-high','body-high']);
+    assert.equal(reduced.regions[0].conditional.clauses.length,1);
+    await undo();
+    await region('quote');
+    await click(row+'[data-cmd=clause-down]');
+    await setField(row+'[data-condition]','x < 5');
+    await choose('[data-result-id=price]','highFee');
+    await choose('[data-result-id=fee]','highPrice');
+    await apply();
+    expected=await graph('edited');
+    assert.deepEqual(expected.regions[0].conditional.clauses,[{...clauses[1],condition:'x < 5',
+      bindings:[{result:'price',bodyOutput:'highFee'},{result:'fee',bodyOutput:'highPrice'}]},clauses[0]]);
+    await undo();
+    assert.deepEqual(await graph('undo-edit'),renamed);
+    await redo();
+  } else if (loopMode) {
     await region('repeat');
     await click(scope+'[data-loop-editor] summary');
     const choose = (key,value)=>evaluate((key,value)=>{
@@ -251,11 +322,20 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
     const xml = await svg(mode+'-svg');
 
 
-    for(const id of loopMode ? ['«loop»','Test Last','count &lt; 9','seed','total','Counter'] : ['outer-in','inner-in','inner-out','outer-out','Named orders','Validate']) assert.ok(xml.includes(id),id);
+    for(const id of conditionalMode ? ['«conditional»','highFee → price','x &lt; 5','data-pin="fee"','test-low','body-high'] : loopMode ? ['«loop»','Test Last','count &lt; 9','seed','total','Counter'] : ['outer-in','inner-in','inner-out','outer-out','Named orders','Validate']) assert.ok(xml.includes(id),id);
     for(const edge of expected.edges) assert.ok(xml.includes('data-edge="'+edge.id+'"'));
     await screenshot(mode);
   }
-  if (loopMode) {
+  if (conditionalMode) {
+    await region('quote');
+    await click(scope+'#props [data-cmd=delete]');
+    const removed=await graph('deleted');
+    assert.equal(removed.regions.length,0);
+    assert.ok(!removed.edges.some(e=>e.from==='quote'||e.to==='quote'));
+    await undo();
+    await same('undo-delete');
+    console.log('PASS 7.3 conditional creation, clauses, bindings, rejection, history, isolated reopen, layouts, SVG and deletion');
+  } else if (loopMode) {
     console.log('PASS 7.2 loop creation, edit, invalid decider, history, JSON, isolated project, layouts and SVG');
   } else {
   assert.equal(await generate('i1 . i2 . C','smart',{options:{dataBindings:{nodes:[],edges:[]}}}),null);

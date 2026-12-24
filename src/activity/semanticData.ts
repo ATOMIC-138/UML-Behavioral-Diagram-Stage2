@@ -1,3 +1,4 @@
+import { validateConditional } from './semanticConditional';
 import { validateStructuredLoop } from './semanticStructuredLoop';
 import { structuredIndex } from './semanticStructured';
 import { validFlow } from './semanticFlowRates';
@@ -35,9 +36,12 @@ export function dataGraph(input: ActivityEditorInput) {
     check(validFlow(e) && (e.rateKind === undefined || e.kind === 'object'), 'Invalid object flow rate');
     return fields<Row>({kind: 'control', ...e}, 'from to kind sourcePin targetPin label name constraint conditionId rateKind rate units');
   });
-  for (const r of (input.regions ?? []) as Region[])
+  for (const r of (input.regions ?? []) as Region[]) {
+    check(r.conditional === undefined || (r.kind === 'structured' && r.loop === undefined &&
+      r.conditional && typeof r.conditional === 'object'), 'Conditional requires an exclusive structured owner');
     check(r.loop === undefined || r.kind === 'structured', 'Loop requires a structured owner');
-  const regions = ((input.regions ?? []) as Region[]).map(r => fields(r, r.kind === 'structured' ? 'kind label members pins loop' : 'kind label members mode'));
+  }
+  const regions = ((input.regions ?? []) as Region[]).map(r => fields(r, r.kind === 'structured' ? 'kind label members pins loop conditional' : 'kind label members mode'));
   const lanes = ((input.lanes ?? []) as Row[]).map((l, order) => ({...fields({...l, order}, 'implicit order'), name: l.name ?? ''}));
   const notes = ((input.notes ?? []) as Row[]).map(n => fields(n, 'text attachTo'));
   const ids = new Set<string>();
@@ -67,6 +71,7 @@ export function dataGraph(input: ActivityEditorInput) {
       check(valid(pin.name) && ['in','out'].includes(pin.dir) && validFlow(pin), 'Invalid structured pin');
     }
     if (r.kind==='structured') validateStructuredLoop(r,nodes,ids);
+    validateConditional(r,nodes,ids);
     if (r.kind !== 'expansion') continue;
     check(r.members.some(id => ['action','call'].includes(String(byId.get(id)?.type))), 'Expansion requires a body action');
     check(['iterative','parallel','stream'].includes(String(r.mode)), 'Invalid expansion mode');

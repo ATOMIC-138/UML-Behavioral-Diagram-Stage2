@@ -48,7 +48,7 @@
   // Derive positions only on drawing copies. Keep explicit offsets and the stored pins intact.
   function drawingPins(n) {
     const pins = n.pins.map(cleanPin);
-    if (!['send', 'raise', 'accept'].includes(n.type)) return pins;
+    if (!['send', 'raise', 'accept', 'region'].includes(n.type)) return pins;
     for (const side of ['left','right','top','bottom']) {
       const group = pins.filter(p => (p.side || (p.dir === 'in' ? 'left' : 'right')) === side);
       if (group.length < 2) continue;
@@ -131,11 +131,14 @@
   }
 
   // ============================================================== regions --
-  /**
-   * Interruptible regions and structured nodes are stored by membership only;
-   * their rectangle always follows the member nodes, so moving a node keeps
-   * the region around it.
-   */
+  function clauseLines(r) {
+    return r.conditional.clauses.map((c,i)=>[
+      (i+1)+'. ['+c.condition+']  Test: '+c.test.join(', ')+' → '+c.decider,
+      'Body: '+c.body.join(', ')+'   '+c.bindings.map(b=>b.bodyOutput+' → '+b.result).join('    ')
+    ]);
+  }
+
+  // Derive the rectangle from current member extents, including nested regions.
   function regionBox(doc, region, seen) {
     if (region.collapsedBox) return region.collapsedBox;
     seen = seen || new Set();
@@ -157,6 +160,12 @@
       const margin = 56 + Math.max(0, Number(region.padding) || 0);
       const width = Math.max(360, r - l + 112) + 2 * (margin - 56);
       return { x: (l + r - width) / 2, y: t - margin, width, height: b - t + 2 * margin };
+    }
+    if (region.conditional) {
+      const lines = clauseLines(region).flat();
+      const top = REGION_PAD + REGION_LABEL + lines.length*18;
+      const width = Math.max(r-l,...['«conditional» '+region.label,...lines].map(s=>AD.text.textWidth(s,AD.STYLE.keywordSize)*1.1));
+      return {x:l-REGION_PAD,y:t-top,width:width+2*REGION_PAD,height:b-t+top+REGION_PAD};
     }
     const top = REGION_PAD + (region.label ? REGION_LABEL : 0) + (region.loop ? 32 : 0);
     return { x: l - REGION_PAD, y: t - top, width: r - l + 2 * REGION_PAD, height: b - t + top + REGION_PAD };
@@ -246,7 +255,8 @@
         id: r.id, kind: r.kind, label: r.kind === 'expansion' ? '«' + r.mode + '» ' + (r.label || '') : r.label || '',
         x: b.x, y: b.y, w: b.width, h: b.height, members: (r.members || []).slice(),
         ...(r.loop && {loop: r.loop}),
-        pins: (r.pins || []).map(cleanPin),
+        ...(r.conditional && {conditional:r.conditional, clauseLines:clauseLines(r)}),
+        pins: drawingPins({...b, type:'region', pins:r.pins || []}),
       });
       ids.add(r.id);
     }

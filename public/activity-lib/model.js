@@ -428,6 +428,30 @@
     }
   }
 
+  // One row per clause for unranked actions. Leave explicit lanes and control ranks alone.
+  function placeConditionalActions(doc) {
+    if (!doc.meta.dataLayout || !isImplicit(doc)) return;
+    for (const r of doc.regions) {
+      if (!r.conditional || doc.edges.some(e=>e.kind==='control' &&
+        (r.members.includes(e.from) || r.members.includes(e.to)))) continue;
+      const others = doc.nodes.filter(n=>!r.members.includes(n.id)).map(n=>UML.extentBox(n));
+      const left = Math.max(0,...others.map(b=>b.x+b.width)) + 112;
+      let top = HEADER_H + 104 + 36*r.conditional.clauses.length;
+      for (const c of r.conditional.clauses) {
+        let x = left, height = 0;
+        for (const id of [...c.test,...c.body]) {
+          const n = nodeById(doc,id);
+          const box = UML.extentBox(n);
+          n.x += x-box.x;
+          n.y += top-box.y;
+          x += box.width + 64;
+          height = Math.max(height,box.height);
+        }
+        top += height + 48;
+      }
+    }
+  }
+
   // Independent loop actions have no sequential control edges to rank them.
   // Lay them out in execution order without inventing flows in the graph.
   function placeLoopActions(doc) {
@@ -480,6 +504,7 @@
       }
       placeExpansionControls(doc);
       placeLoopActions(doc);
+      placeConditionalActions(doc);
       attachBoundaries(doc);
       for (const edge of doc.edges) resetEdge(doc, edge);
       placeNotes(doc, true);
@@ -600,7 +625,8 @@
     if (doc.meta.partitionView) layoutPartitions(doc);
     attachBoundaries(doc);
     placeLoopActions(doc);
-    if (doc.regions.some(r => r.kind === 'expansion' || r.loop)) for (const edge of doc.edges) resetEdge(doc, edge);
+    placeConditionalActions(doc);
+    if (doc.regions.some(r => r.kind === 'expansion' || r.loop || r.conditional)) for (const edge of doc.edges) resetEdge(doc, edge);
     placeNotes(doc, true);
     doc.meta = Object.assign({}, doc.meta, { lastAutoLayout: laid.layout, layoutState: 'auto' });
     syncLanes(doc);

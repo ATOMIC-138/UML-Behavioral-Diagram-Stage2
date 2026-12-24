@@ -171,6 +171,15 @@
     for (const r of m.regions) {
       const dash = r.kind === 'interruptible' ? '8 5' : '5 4';
       let out = `<rect ${attrs({ x: r.x, y: r.y, width: r.w, height: r.h, rx: 14, ry: 14, fill: 'none', stroke: STYLE.stroke, 'stroke-width': STYLE.strokeWidth, 'stroke-dasharray': dash })}/>`;
+      if (r.clauseLines) {
+        r.clauseLines.forEach((lines,i)=>{
+          out += '<g '+attrs({'data-clause':r.conditional.clauses[i].id})+'>';
+          lines.forEach((line,j)=>{
+            out += text(r.x+12+12*j,r.y+32+36*i+18*j,line,{size:STYLE.keywordSize,anchor:'start'});
+          });
+          out += '</g>';
+        });
+      }
       if (r.loop) {
         const loop = r.loop;
         const style = {size: STYLE.keywordSize, anchor:'start'};
@@ -179,7 +188,7 @@
           'Test: '+loop.test.join(',')+'  Body: '+loop.body.join(',') :
           'Body: '+loop.body.join(',')+'  Test: '+loop.test.join(',')),style);
       }
-      if (r.label) out += text(r.x + 12, r.y + 13, (r.loop?'«loop» ':'')+r.label, { size: STYLE.keywordSize, anchor: 'start' });
+      if (r.label) out += text(r.x + 12, r.y + 13, (r.loop?'«loop» ':r.conditional?'«conditional» ':'')+r.label, { size: STYLE.keywordSize, anchor: 'start' });
       const owner = { x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h };
       for (const pin of r.pins || []) {
         const g = pinGeometry(owner, pin);

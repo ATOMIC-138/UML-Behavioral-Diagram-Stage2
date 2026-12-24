@@ -1385,6 +1385,47 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       vars+'<button data-cmd="apply-loop">套用迴圈</button></details>';
   }
 
+  function clauseFields(doc,r,c) {
+    const actions = doc.nodes.filter(n=>['action','call','send','accept','acceptTime'].includes(n.type) &&
+      !doc.regions.some(other=>other!==r && other.kind==='structured' && other.members.includes(n.id)));
+    const outputs = actions.flatMap(n=>(n.pins || []).filter(p=>p.dir==='out'));
+    const options = value=>opt('','—',value || '') + outputs.map(p=>opt(p.id,p.name+' · '+p.id,value)).join('');
+    const roles = actions.map(n=>{
+      const role = c.test.includes(n.id)?'test':c.body.includes(n.id)?'body':'';
+      return '<label>'+esc(n.label)+' · '+esc(n.id)+'<select data-role-id="'+esc(n.id)+'">'+
+        opt('','—',role)+opt('test','Test',role)+opt('body','Body',role)+'</select></label>';
+    }).join('');
+    const results = (r.pins || []).filter(p=>p.dir==='out').map(p=>
+      '<label>Body → '+esc(p.name)+' · '+esc(p.id)+'<select data-result-id="'+esc(p.id)+'">'+
+      options(c.bindings.find(b=>b.result===p.id)?.bodyOutput)+'</select></label>').join('');
+    return '<fieldset data-clause="'+esc(c.id)+'"><legend>Clause · '+esc(c.id)+'</legend>'+
+      '<button data-cmd="clause-up">上移</button><button data-cmd="clause-down">下移</button>'+
+      '<button data-cmd="clause-remove">移除</button>'+roles+
+      '<label>條件<input data-condition value="'+esc(c.condition)+'"></label>'+
+      '<label>Decider<select data-decider>'+options(c.decider)+'</select></label>'+results+
+      '<label>前置子句 ID（逗號分隔）<input data-predecessors value="'+esc(c.predecessors?.join(', '))+'"></label></fieldset>';
+  }
+
+  function conditionalInspector(doc,r) {
+    if (r.loop || r.members.some(id=>!M.nodeById(doc,id))) return '';
+    return '<details '+(r.conditional?'open':'')+' data-conditional-editor><summary>Conditional Node</summary>'+
+      '<p>每個動作只能指定一次。未指定的動作會留在容器外。</p><div data-clauses>'+
+      (r.conditional?.clauses || []).map(c=>clauseFields(doc,r,c)).join('')+'</div>'+
+      '<button data-cmd="clause-add">新增子句</button><button data-cmd="apply-conditional">套用條件節點</button>'+
+      (r.conditional?'<button data-cmd="clear-conditional">還原為一般結構化節點</button>':'')+'</details>';
+  }
+
+  function readClause(row) {
+    const c = {id:row.dataset.clause,test:[],body:[],condition:row.querySelector('[data-condition]').value.trim(),
+      decider:row.querySelector('[data-decider]').value,bindings:[]};
+    for (const field of row.querySelectorAll('[data-role-id]')) if (field.value) c[field.value].push(field.dataset.roleId);
+    for (const field of row.querySelectorAll('[data-result-id]'))
+      c.bindings.push({result:field.dataset.resultId,bodyOutput:field.value});
+    const prior = row.querySelector('[data-predecessors]').value.trim();
+    if (prior) c.predecessors = prior.split(',').map(id=>id.trim());
+    return c;
+  }
+
   function renderProps() {
     fieldBefore = null;
     const box = $('#props');
@@ -1475,7 +1516,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
             .map(p=>opt(p.id,p.label+' · '+p.id,parent?.id)).join('') + '</select></div>' +
           '<div class="row"><label>邊界 Pins</label><textarea rows="3" data-field="structuredPins" placeholder="in item : Item @left">' +
           esc((r.pins || []).map(pinLine).join('\n')) + '</textarea></div>' +
-          '<button data-cmd="wrap-structured">建立外層結構化節點</button>' + loopInspector(doc,r) : ''}
+          (r.conditional ? (r.pins || []).map(p=>'<label>Pin · '+esc(p.id)+
+            '<input data-field="boundaryName" data-boundary-id="'+esc(p.id)+'" value="'+esc(p.name)+'"></label>').join('') : '') +
+          '<button data-cmd="wrap-structured">建立外層結構化節點</button>' + (r.conditional?'':loopInspector(doc,r)) + conditionalInspector(doc,r) : ''}
         <div class="row"><label>成員</label><span>${r.members.map(m => esc(shapeName(doc, m))).join('、') || '—'}</span></div>
         <p class="muted small">區域的大小會跟著成員節點自動調整。在節點的屬性中選擇「區域」即可加入或移出。${used ? `有 ${used} 條連線以此區域為端點。` : ''}</p>
         <div class="btn-row"><button class="danger" data-cmd="delete">刪除區域（保留節點）</button></div>`;
@@ -1718,7 +1761,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       } else if (s.kind === 'note') {
         M.updateNote(doc, s.id, { [f]: val });
       } else if (s.kind === 'region') {
-        if (dataMode() && f === 'structuredParent') {
+        if (dataMode() && f === 'boundaryName') {
+          const r = M.regionById(doc,s.id);
+          const pin = r.pins.find(p=>p.id===e.target.dataset.boundaryId);
+          if (r.pins.some(p=>p!==pin && p.dir===pin.dir && p.name===val.trim())) throw Error('同方向的 pin 需要不同名稱。');
+          pin.name = val.trim();
+        } else if (dataMode() && f === 'structuredParent') {
           for (const p of doc.regions) if (p.kind==='structured') p.members = p.members.filter(id=>id!==s.id);
           if (val) M.regionById(doc,val).members.push(s.id);
         } else if (dataMode() && f === 'structuredPins') {
@@ -1732,7 +1780,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     fieldBefore = snapshot();
     if (f.startsWith('pin-') && ['send','raise','accept'].includes(M.nodeById(doc,s.id)?.type)) renderProps();
     else if (dataMode() && f.startsWith('pin-')) refreshSemanticFields();
-    if (['type', 'lane', 'region', 'pins', 'kind', 'orientation', 'from', 'to'].includes(f)) renderProps();
+    if (['type', 'lane', 'region', 'pins', 'kind', 'orientation', 'from', 'to', 'structuredPins', 'boundaryName'].includes(f)) renderProps();
   });
   propsBox.addEventListener('click', e => {
     const cmd = e.target.dataset && e.target.dataset.cmd;
@@ -1848,6 +1896,34 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         });
         select('region', region.id); render();
         break;
+      }
+      case 'clause-add':
+      case 'clause-up':
+      case 'clause-down':
+      case 'clause-remove': {
+        const rows = propsBox.querySelector('[data-clauses]');
+        const row = e.target.closest('[data-clause]');
+        if (cmd==='clause-add') rows.insertAdjacentHTML('beforeend',clauseFields(doc,M.regionById(doc,s.id),
+          {id:crypto.randomUUID(),test:[],body:[],bindings:[]}));
+        else if (cmd==='clause-remove') row.remove();
+        else if (cmd==='clause-up' && row.previousElementSibling) row.previousElementSibling.before(row);
+        else if (cmd==='clause-down' && row.nextElementSibling) row.nextElementSibling.after(row);
+        return;
+      }
+      case 'clear-conditional':
+      case 'apply-conditional': {
+        if (!dataMode() || s.kind!=='region') return;
+        const draft = structuredClone(doc);
+        const r = M.regionById(draft,s.id);
+        if (cmd==='clear-conditional') delete r.conditional;
+        else {
+          const clauses = Array.from(propsBox.querySelectorAll('[data-clause]'),readClause);
+          r.conditional = {clauses};
+          r.members = clauses.flatMap(c=>[...c.test,...c.body]);
+        }
+        commit(snapshot(),{doc:draft});
+        renderProps(); render();
+        return;
       }
       case 'apply-loop': {
         if (!dataMode() || s.kind!=='region') return;
