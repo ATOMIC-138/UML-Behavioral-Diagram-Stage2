@@ -1312,6 +1312,20 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     };
   }
 
+  function expansionFields(doc, node) {
+    if (!dataMode()) return '';
+    return M.expansionBindings(doc, node.id).map(row => {
+      const title = row.side === 'element' ? '區內元素' : '區外集合';
+      const options = row.choices.map((c, i) => opt(JSON.stringify([c.nodeId, c.pinId ?? null]),
+        c.label, i === row.selected ? JSON.stringify([c.nodeId, c.pinId ?? null]) : '')).join('');
+      return '<div class="row"><label>' + title + (row.edgeId ? ' · ' + esc(row.edgeId) : '') +
+        '</label><select aria-label="' + title + '" data-expansion="' + row.side +
+        '" data-flow="' + esc(row.edgeId || '') + '"' + (options ? '' : ' disabled') + '>' +
+        '<option value="" disabled' + (row.selected < 0 ? ' selected' : '') + '>' +
+        (options ? '選擇綁定端點' : '尚無可用端點') + '</option>' + options + '</select></div>';
+    }).join('');
+  }
+
   function renderProps() {
     fieldBefore = null;
     const box = $('#props');
@@ -1328,10 +1342,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const isObj = OBJECT_KINDS.includes(n.type), isBar = n.type === 'fork' || n.type === 'join';
       const actionLike = !['initial', 'activityFinal', 'flowFinal', 'decision', 'merge', 'fork', 'join', 'connector'].includes(n.type);
       const regionOf = (doc.regions || []).find(r => r.members.includes(n.id));
-      if (n.boundary) h = `<h2>Expansion Node · ${esc(n.boundary.dir)}</h2>
+      if (n.boundary) h = `<h2>${n.boundary.dir === 'in' ? 'Input' : 'Output'} Expansion Node</h2>
         <div class="row"><label>集合</label><input data-field="collection" value="${esc(n.boundary.collection)}"></div>
         <div class="row"><label>元素型別</label><input data-field="elementType" value="${esc(n.boundary.elementType)}"></div>
-        <p>Region · ${esc(n.boundary.regionId)}</p>`;
+        <p>Region · ${esc(n.boundary.regionId)}</p>${expansionFields(doc, n)}`;
       else h = `<h2>節點 ${esc(n.id)}${n.interaction ? ` <span class="muted">· ${esc(n.interaction)}</span>` : ''}</h2>
         <div class="row"><label>類型</label><select data-field="type">${TYPES.map(([v, t]) => opt(v, t, n.type)).join('')}</select></div>
         <div class="row"><label>${occurrence ? '此 occurrence 的標籤' : isObj ? '名稱' : '文字'}</label><textarea data-field="label" rows="2">${esc(n.label)}</textarea></div>
@@ -1458,6 +1472,17 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   const propsBox = $('#props');
+  propsBox.addEventListener('change', event => {
+    const { expansion, flow } = event.target.dataset;
+    if (!expansion || !dataMode() || state.sel?.kind !== 'node' || HU.active()) return;
+    try {
+      const [nodeId, pinId] = JSON.parse(event.target.value);
+      const draft = structuredClone(state.doc);
+      M.bindExpansion(draft, state.sel.id, expansion, flow || undefined, nodeId, pinId ?? undefined);
+      commit(snapshot(), { doc: draft });
+    } catch (error) { toast(error.message, 5000); }
+    renderProps();
+  });
   propsBox.addEventListener('change',handlePartition);
   propsBox.addEventListener('click',handlePartition);
   propsBox.addEventListener('focusin', () => { fieldBefore = snapshot(); });

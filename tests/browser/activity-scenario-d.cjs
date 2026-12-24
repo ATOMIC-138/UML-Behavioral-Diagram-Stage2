@@ -186,5 +186,7 @@ module.exports = async function scenarioD({ command, artifacts, screenshot, tool
   await submit();
   assert.equal((await exportData('d-draft')).activityData.graph.nodes.find(n => n.id === 'items').boundary.collection, 'draftOrders');
   await evaluate(() => document.querySelector('.nv-trigger[aria-expanded=true]')?.click());
+  await require('./activity-expansion-bindings.cjs')({ newSession, tool, evaluate, selectNode, prop,
+    setField, exportData, undo, redo, saveProject, upload, loaded, svg, screenshot });
   console.log('PASS D shared buffer, boundary drag, resize, history, isolated projects, JSON, browser, SVG and both fresh layouts', artifacts);
 };

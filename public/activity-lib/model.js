@@ -337,6 +337,59 @@
    *  - Pure logical data                  -> smart initial layout
    */
   // Boundary boxes are derived from the current body, never independent layout anchors.
+  // Derive both bindings from existing object flows. Never key them by display text.
+  function expansionBindings(doc, id) {
+    const boundary = nodeById(doc, id)?.boundary;
+    const owner = boundary && regionById(doc, boundary.regionId);
+    if (owner?.kind !== 'expansion') throw Error('Missing expansion owner');
+    const rows = [];
+    for (const side of ['element', 'collection']) {
+      const inside = side === 'element';
+      const target = inside === (boundary.dir === 'in');
+      const field = target ? 'to' : 'from';
+      const pinKey = target ? 'targetPin' : 'sourcePin';
+      const choices = [];
+      for (const node of doc.nodes) {
+        if (node.boundary || owner.members.includes(node.id) !== inside) continue;
+        if (doc.regions.some(r => r.kind === 'expansion' && r !== owner && r.members.includes(node.id))) continue;
+        const label = (node.label || node.type) + ' [' + node.id + ']';
+        if (['object', 'centralBuffer', 'dataStore'].includes(node.type)) {
+          choices.push({ nodeId: node.id, label });
+        } else {
+          for (const pin of node.pins || []) {
+            if (pin.dir !== (target ? 'in' : 'out')) continue;
+            choices.push({ nodeId: node.id, pinId: pin.id,
+              label: label + ' · ' + pin.name + (pin.type ? ' : ' + pin.type : '') + ' [' + pin.id + ']' });
+          }
+        }
+      }
+      const edges = doc.edges.filter(e => e.kind === 'object' && e[target ? 'from' : 'to'] === id);
+      for (const edge of edges.length ? edges : [null]) {
+        rows.push({ side, field, pinKey, edgeId: edge?.id, choices,
+          selected: choices.findIndex(c => c.nodeId === edge?.[field] && c.pinId === edge?.[pinKey]) });
+      }
+    }
+    return rows;
+  }
+
+  function bindExpansion(doc, id, side, edgeId, nodeId, pinId) {
+    const row = expansionBindings(doc, id).find(r => r.side === side && r.edgeId === edgeId);
+    const choice = row?.choices.find(c => c.nodeId === nodeId && c.pinId === pinId);
+    if (!choice) throw Error('Invalid expansion endpoint');
+    const { field, pinKey } = row;
+    if (!edgeId) {
+      return addEdge(doc, field === 'to' ? id : nodeId, field === 'to' ? nodeId : id,
+        { kind: 'object', ...(pinId && { [pinKey]: pinId }) });
+    }
+    const edge = doc.edges.find(e => e.id === edgeId);
+    if (edge[field] === nodeId && edge[pinKey] === pinId) return edge;
+    edge[field] = nodeId;
+    if (pinId) edge[pinKey] = pinId;
+    else delete edge[pinKey];
+    resetEdge(doc, edge);
+    return edge;
+  }
+
   function attachBoundaries(doc) {
     for (const n of doc.nodes) {
       if (!n.boundary) continue;
@@ -1048,6 +1101,7 @@
   function deleteNote(doc, id) { doc.notes = (doc.notes || []).filter(q => q.id !== id); }
 
   return {
+    expansionBindings, bindExpansion,
     attachBoundaries, FORMAT, VERSION, EDGE_KINDS, REGION_KINDS, normalize, isImplicit, shapeById, regionById, noteById, regionsOf, toDrawing, handlerView,
     smartLayout, placeNotes, setPins, addRegion, updateRegion, setNodeRegion, deleteRegion, removeNodes,
     addNote, moveNote, updateNote, deleteNote, contentRight, hasLayout, prepare, autoLayout, serialize, syncLanes, sortedLanes,
