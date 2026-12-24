@@ -21,6 +21,10 @@ import { StructureProvider, SharedBlockDefinitionWorkspace, SharedInternalBlockW
 import type { StructureHandle } from './ui/mns/structureContext';
 import { collectBehaviorEvidence } from './ui/mns/behaviorEvidence';
 
+import { SharedLibraryContext } from './ui/sharedLibraryContext';
+import { ProjectLibraryManager } from './ui/ProjectLibraryManager';
+import { emptyLibrary, isLibrary, readLibrary, type Library } from './shared/libraries/model';
+import { migrateProcessRegistry } from './shared/libraries/process';
 import { FileButton } from './ui/FileButton';
 import { SequenceWorkspace } from './ui/SequenceWorkspace';
 import { StateMachineWorkspace, type StateMachineWorkspaceHandle } from './ui/StateMachineWorkspace';
@@ -57,6 +61,12 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
 
   const [projectFilename, setProjectFilename] = useState('behavioral-diagrams.project.json');
   const [session, setSession] = useState(emptySession);
+  const [library, setLibrary] = useState(emptyLibrary);
+  const [pendingLibrary, setPendingLibrary] = useState<Library | null>(null);
+  function changeLibrary(next: Library) {
+    setLibrary(next);
+    setSession(current => ({ ...current, status: 'dirty' }));
+  }
   const [incoming, setIncoming] = useState<NamedView>();
   const viewPicker = useRef<HTMLInputElement>(null);
   const newMachine = useCallback(() => setSession(s => newDrawing(s, 'state-machine')), []);
@@ -154,7 +164,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       const activeDiagram = isProjectKind(activeTab) ? activeTab : 'state-machine';
       const editors = getProjectWorkspaces();
       const sharedStructure = structureRef.current?.exportStructureSnapshot?.();
-      const { text, next } = saveSession(session, editors, activeDiagram, sharedStructure ? { structure: sharedStructure } : undefined);
+      const { text, next } = saveSession(session, editors, activeDiagram, { ...(sharedStructure ? { structure: sharedStructure } : {}), exchange: library });
       downloadFile(projectFilename, text, 'application/json');
       setSession(next);
       Object.values(editors).forEach(editor => editor.markProjectSaved?.());
@@ -165,7 +175,15 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   };
 
   const prepare = (value: unknown) => prepareProject(value, getProjectWorkspaces(),
-    shared => structureRef.current?.prepareStructureSnapshot?.(shared?.structure) ?? (() => {}));
+    (shared, diagrams) => {
+      const restoreStructure = structureRef.current?.prepareStructureSnapshot?.(shared?.structure);
+      const nextLibrary = shared?.exchange === undefined ? migrateProcessRegistry(emptyLibrary(), diagrams['state-machine']) : readLibrary(shared.exchange);
+      return () => {
+        restoreStructure?.();
+        setLibrary(nextLibrary);
+        setPendingLibrary(null);
+      };
+    });
 
   function importView(base: Session, target: NamedView, located?: { project: ProjectV2; filename: string }) {
     if (located) {
@@ -208,6 +226,10 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         const view = readViewFile(parsed);
         needsProject(session, view);
         setIncoming(view);
+        return;
+      }
+      if (isLibrary(parsed)) {
+        setPendingLibrary(readLibrary(parsed));
         return;
       }
       if (isProjectFile(parsed)) {
@@ -358,6 +380,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         </div>
       )}
 
+      <SharedLibraryContext.Provider value={{ library, onChange: changeLibrary }}>
       <StructureProvider
         structureRef={structureRef}
         onNavigateDiagram={(kind: DiagramKind) => {
@@ -368,8 +391,11 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         }}
         readEvidence={() => collectBehaviorEvidence({'state-machine': smRef.current, sequence: seqRef.current, activity: actRef.current})}
       >
+        <ProjectLibraryManager library={library} onChange={changeLibrary}
+          pending={pendingLibrary} onPending={setPendingLibrary} />
         {processTargets[activeTab] && <ProcessInspector
           initialTarget={processTargets[activeTab]!}
+          library={library} onLibraryChange={changeLibrary}
           loadCurrent={() => workspaces[activeTab].current?.getProcessAlgebra?.()}
           onGenerated={result => {
             const fallback = openConversionPreview(result);
@@ -394,6 +420,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
           <SharedInternalBlockWorkspace ref={ibdRef} isActive={activeTab === 'internal-block'} />
         </div>
       </StructureProvider>
+      </SharedLibraryContext.Provider>
     </div>
   );
 }

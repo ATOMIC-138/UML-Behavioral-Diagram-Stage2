@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UML/SysML shared libraries",
+  "type": "object",
+  "required": ["format", "version", "libraryId", "processes", "interactions", "conditions", "structure", "usages"],
+  "properties": {
+    "format": {"const":"uml-sysml-libraries"},
+    "version": {"const":1},
+    "libraryId": {"type":"string","minLength":1},
+    "processes": {"type":"array","items":{"allOf":[{"$ref":"#/$defs/record"},{"required":["name","expression","references"],"properties":{
+      "name":{"type":"string","minLength":1},"expression":{"type":"string"},"references":{"type":"array","items":{"$ref":"#/$defs/record"}}
+    }}]}},
+    "interactions": {"type":"array","items":{"$ref":"#/$defs/record"}},
+    "conditions": {"type":"array","items":{"allOf":[{"$ref":"#/$defs/record"},{"required":["triggers","guard"],"properties":{
+      "triggers":{"type":"array","items":{"type":["string","object"]}},"guard":{"type":["string","null"]}
+    }}]}},
+    "structure": {"type":"array","items":{"$ref":"#/$defs/record"}},
+    "usages": {"type":"array","items":{"allOf":[{"$ref":"#/$defs/record"},{"required":["interactionId","conditionId","wrapper","sites"],"properties":{
+      "interactionId":{"type":"string","minLength":1},"conditionId":{"type":["string","null"]},
+      "wrapper":{"type":["object","null"],"properties":{"pre":{"type":"string"},"post":{"type":"string"}},
+        "anyOf":[{"type":"null"},{"required":["pre"]},{"required":["post"]}]},
+      "sites":{"type":"array","items":{"$ref":"#/$defs/record"}}
+    }}]}}
+  },
+  "$defs": {"record":{"type":"object","required":["id"],"properties":{
+    "id":{"type":"string","minLength":1},"name":{"type":"string"}
+  }}}
+}

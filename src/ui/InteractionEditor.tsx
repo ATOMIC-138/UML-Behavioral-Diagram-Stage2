@@ -4,13 +4,15 @@
  * listed first; the other common fields (caller, callee, operation, pre / post, behavior references…)
  * can be filled in any diagram and are kept in the document's interaction library.
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { formatSignature, parseSignature } from '../shared/interaction/signature';
 import type { DiagramKind, InteractionDefinition, InteractionLibrary, MessageSort } from '../shared/interaction/types';
 import * as B from '../bdd/integration.mjs';
 import { definitionFromDraft, draftFromDefinition, list, MESSAGE_SORT_OPTIONS, opt, validateDefinition, type Draft } from './interactionDraft';
 import { listDeclaredOperations, listDeclaredSignals, useOptionalStructure } from './mns/structureContext';
+import { linkedDefinition, linkedUsage, publishInteraction } from '../shared/libraries/interaction';
+import { SharedLibraryContext } from './sharedLibraryContext';
 import './interactionEditor.css';
 
 export interface InteractionParticipant {
@@ -79,12 +81,19 @@ export function InteractionEditor(props: InteractionEditorProps) {
     cardRef.current?.focus({ preventScroll: true });
   };
 
+  const shared = useContext(SharedLibraryContext);
+  const exchange = shared?.library;
   useEffect(() => {
-    setBase(definition);
-    setDraft(definition ? draftFromDefinition(definition) : null);
+    const linked = definition && exchange ? linkedDefinition(exchange, definition) : definition;
+    const usage = definition && exchange ? linkedUsage(exchange, definition) : undefined;
+    setSharedInteractionId(typeof usage?.interactionId === 'string' ? usage.interactionId : '');
+    setSharedConditionId(typeof usage?.conditionId === 'string' ? usage.conditionId : '');
+    setBase(linked);
+    setDraft(linked ? draftFromDefinition(linked) : null);
     setError(null);
-  }, [definition]);
-
+  }, [definition, exchange]);
+  const [sharedInteractionId, setSharedInteractionId] = useState('');
+  const [sharedConditionId, setSharedConditionId] = useState('');
   const structure = useOptionalStructure();
   const declaredOps = useMemo(() => listDeclaredOperations(structure?.lib ?? null), [structure?.lib]);
   const declaredSignals = useMemo(() => listDeclaredSignals(structure?.lib ?? null), [structure?.lib]);
@@ -128,6 +137,48 @@ export function InteractionEditor(props: InteractionEditorProps) {
       formatSignature({ owner: draft.callee.trim() || undefined, operation: draft.operation.trim(), arguments: list(draft.args), returnValue: opt(draft.returnValue) }),
     );
   };
+
+  function loadSharedInteraction(id: string) {
+    setSharedInteractionId(id);
+    const row = shared?.library.interactions.find(item => item.id === id);
+    if (!row || !base) return;
+    const next = { ...row, id: base.id, caller: base.caller, callee: base.callee,
+      guard: base.guard, pre: base.pre, post: base.post,
+      smd: { ...row.smd as InteractionDefinition['smd'], triggers: base.smd?.triggers,
+        inheritedGuards: base.smd?.inheritedGuards, inheritedSources: base.smd?.inheritedSources },
+    } as InteractionDefinition;
+    setBase(next);
+    setDraft(draftFromDefinition(next));
+  }
+
+  function loadSharedCondition(id: string) {
+    setSharedConditionId(id);
+    const row = shared?.library.conditions.find(item => item.id === id);
+    if (!row || !draft) return;
+    const triggers = (row.triggers as unknown[]).filter((item): item is string => typeof item === 'string');
+    const fields = draftFromDefinition({ id: draft.id, guard: row.guard as string | undefined, smd: { triggers } });
+    setDraft({ ...draft, guard: fields.guard, triggers: fields.triggers });
+  }
+
+  function saveShared() {
+    if (!shared || !base || !draft) return;
+    try {
+      const next = definitionFromDraft(base, draft, diagram);
+      const problem = validateDefinition(next, diagram, idRequired);
+      if (problem) throw new Error(problem);
+      const published = publishInteraction(shared.library, next, diagram, elementLabel,
+        sharedInteractionId || undefined, sharedConditionId || undefined);
+      const attributes = next.extra?.attributes as Record<string, unknown> | undefined;
+      const extra = diagram === 'smd'
+        ? { ...next.extra, attributes: { ...attributes, librarySiteId: published.siteId } }
+        : { ...next.extra, librarySiteId: published.siteId };
+      props.onSave({ ...next, extra });
+      shared.onChange(published.library);
+      props.onClose();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : String(error));
+    }
+  }
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -509,6 +560,19 @@ export function InteractionEditor(props: InteractionEditorProps) {
           <button type="button" onClick={props.onClose}>
             Cancel（取消）
           </button>
+          {shared && <>
+            <select aria-label="Shared interaction" value={sharedInteractionId}
+              onChange={event => loadSharedInteraction(event.target.value)}>
+              <option value="">New shared interaction</option>
+              {shared.library.interactions.map(row => <option key={row.id} value={row.id}>{row.name || row.id}</option>)}
+            </select>
+            <select aria-label="Shared condition" value={sharedConditionId}
+              onChange={event => loadSharedCondition(event.target.value)}>
+              <option value="">Use local condition</option>
+              {shared.library.conditions.map(row => <option key={row.id} value={row.id}>{row.name || row.id}</option>)}
+            </select>
+            <button type="button" onClick={saveShared}>Save to Shared Library</button>
+          </>}
           <button type="submit" className="ie-primary">
             Save interaction（儲存互動）
           </button>
