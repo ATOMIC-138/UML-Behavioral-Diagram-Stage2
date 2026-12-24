@@ -26,7 +26,7 @@ import { ProjectLibraryManager } from './ui/ProjectLibraryManager';
 import { collections, emptyLibrary, isLibrary, readLibrary, type Library } from './shared/libraries/model';
 
 const hasLibraryData = (lib: Library) => collections.some(k => lib[k].length > 0);
-import { migrateProcessRegistry } from './shared/libraries/process';
+
 import { FileButton } from './ui/FileButton';
 import { SequenceWorkspace } from './ui/SequenceWorkspace';
 import { StateMachineWorkspace, type StateMachineWorkspaceHandle } from './ui/StateMachineWorkspace';
@@ -186,10 +186,10 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   };
 
   const prepare = (value: unknown) => prepareProject(value, getProjectWorkspaces(),
-    (shared, diagrams) => {
+    shared => {
       const restoreStructure = structureRef.current?.prepareStructureSnapshot?.(shared?.structure);
       const hadExchange = shared?.exchange !== undefined;
-      const nextLibrary = hadExchange ? readLibrary(shared.exchange) : migrateProcessRegistry(emptyLibrary(), diagrams['state-machine']);
+      const nextLibrary = hadExchange ? readLibrary(shared.exchange) : emptyLibrary();
       return () => {
         restoreStructure?.();
         hasPersistedExchange.current = hadExchange;
@@ -404,8 +404,6 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         }}
         readEvidence={() => collectBehaviorEvidence({'state-machine': smRef.current, sequence: seqRef.current, activity: actRef.current})}
       >
-        <ProjectLibraryManager library={library} onChange={changeLibrary}
-          pending={pendingLibrary} onPending={setPendingLibrary} />
         {processTargets[activeTab] && <ProcessInspector
           initialTarget={processTargets[activeTab]!}
           loadCurrent={() => workspaces[activeTab].current?.getProcessAlgebra?.()}
@@ -415,6 +413,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
             if (!fallback) showNotice('Opened the generated diagram preview.');
           }}
         />}
+        {(activeTab==='activity' || pendingLibrary) && <ProjectLibraryManager library={library} onChange={changeLibrary}
+          pending={pendingLibrary} onPending={setPendingLibrary} />}
         <div className="workspace-slot" hidden={activeTab !== 'state-machine'}>
           <StateMachineWorkspace ref={smRef} onNewDocument={newMachine} isActive={activeTab === 'state-machine'} />
         </div>

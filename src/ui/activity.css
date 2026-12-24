@@ -401,3 +401,20 @@
 .activity-workspace .partition-item { margin:8px 0; border-top:1px solid #cbd5e1; padding:8px 0; }
 .activity-workspace .partition-item summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; }
 .activity-workspace .partition-item .btn-row { flex-wrap:wrap; }
+
+/* Keep labels beside their own controls in the narrow properties column. */
+.activity-workspace #props fieldset:has([data-field^="invoke-"]) {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+.activity-workspace #props fieldset:has([data-field^="invoke-"]) label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.activity-workspace #props fieldset:has([data-field^="invoke-"]) :is(input,select) {
+  width: 100%;
+  min-width: 0;
+}
