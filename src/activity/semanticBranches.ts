@@ -1,8 +1,12 @@
-import { contextIdentity } from './semanticDocument';
+import { validateLoop } from './semanticLoop';
+import { validateCombined } from './semanticCombined';
+import { exchangeMembers, parallelChanges, remapMembers } from './semanticParallel';
+import { contextIdentity, isProbability } from './semanticDocument';
+import { readDecisionInputBehavior } from './semanticDecisionInput';
 import type { ActivityEditorInput, ActivityProjectionEngine, ActivityLayoutMode } from './semanticIntegration';
 
 interface BranchGroup {
-  kind: 'alt' | 'par' | 'fork';
+  kind: 'alt' | 'par' | 'fork' | 'loop';
   head: string;
   tail?: string;
   operands: { id: string; entry: string | null; members: string[]; exits: string[] }[];
@@ -12,6 +16,8 @@ export interface BranchProjection {
   path: 'branches';
   source: string;
   contextKey: string;
+  // Immutable source operands. Edited targets and parallel membership live in graph.
+  strictSequences?: unknown;
   graph: ReturnType<typeof branchGraph>;
 }
 
@@ -37,16 +43,29 @@ export function branchGraph(input: ActivityEditorInput, groups: BranchGroup[]) {
   if (!supportsBranches({ ...input, branchGroups: groups })) throw Error('Unsupported branch structure.');
   const edges = input.edges.map(e => {
     if (typeof e.from !== 'string' || typeof e.to !== 'string' || e.sourcePin || e.targetPin) throw Error('Invalid control flow.');
-    return { id: e.id, from: e.from, to: e.to, guard: text(e.label), name: text(e.name), constraint: text(e.constraint) };
+    if (e.probability !== undefined && !isProbability(e.probability)) throw Error('Invalid branch probability.');
+    return { id: e.id, from: e.from, to: e.to, guard: text(e.label), name: text(e.name),
+      constraint: text(e.constraint), weight: text(e.weight), probability: e.probability };
   }).sort(byId);
+  // Inner C / © exits are consumed by the enclosing sequence. Only the
+  // outermost open exit may be represented by a shared connector.
+  const connectors = input.nodes.filter(n => n.type === 'connector');
+  if (connectors.length > 1 || connectors.some(n => n.label !== 'C' || n.continuation === false ||
+    !edges.some(e => e.to === n.id) || edges.some(e => e.from === n.id))) {
+    throw Error('Invalid exposed continuation.');
+  }
   const nodes = input.nodes.map(n => {
     const kind = String(n.type);
     if ((kind === 'flowFinal' || kind === 'activityFinal') && edges.some(e => e.from === n.id)) {
       throw Error('A terminal path cannot continue.');
     }
-    return { id: n.id, kind, label: n.label, interaction: n.interaction, joinSpec: text(n.joinSpec),
+    if (n.combinedForkId !== undefined && (typeof n.combinedForkId !== 'string' || !n.combinedForkId))
+      throw Error('Invalid combined fork ID.');
+    return { id: n.id, kind, ...(n.combinedForkId && { combinedForkId: n.combinedForkId }), label: n.label, interaction: n.interaction, joinSpec: text(n.joinSpec),
+      decisionInputBehavior: readDecisionInputBehavior(kind, n.decisionInputBehavior),
       incoming: kind === 'join' ? edges.filter(e => e.to === n.id).map(e => e.id) : undefined };
   }).sort(byId);
+  validateCombined(nodes, edges);
   const branches = groups.map(group => {
     const outgoing = edges.filter(e => e.from === group.head);
     if (group.kind === 'alt' && outgoing.some(e => e.guard && !/^\[.+\]$/.test(e.guard))) {
@@ -61,6 +80,7 @@ export function branchGraph(input: ActivityEditorInput, groups: BranchGroup[]) {
       const exitIds = entry ? edges.filter(e => exits.includes(e.from) && !members.includes(e.to)).map(e => e.id) : [edge.id];
       return { id, entry, members, exits, entryEdgeId: edge.id, exitIds };
     });
+    if (group.kind === 'loop') validateLoop(group.head, group.tail, operands, edges);
     if (available.size) throw Error('Unexpected branch entry.');
     return { kind: group.kind, head: group.head, tail: group.tail, operands };
   });
@@ -69,58 +89,112 @@ export function branchGraph(input: ActivityEditorInput, groups: BranchGroup[]) {
 
 type Graph = ReturnType<typeof branchGraph>;
 
-// Only allow changes to text, or a permutation of existing targets within a decision.
+// A par owns a synchronization structure. Only alt and explicit fork allow
+// existing entry flows to exchange targets within their own group.
+function targetGroup(graph: Graph, head: string) {
+  return graph.branches.find(g => g.head === head && (g.kind === 'alt' || g.kind === 'fork'));
+}
+
 // Compare against a known graph so a saved file cannot invent a continuation.
 export function validateBranchChange(base: Graph, next: Graph) {
-  const expected = structuredClone(base);
+  const changes = parallelChanges(base, next);
+  const expected = remapMembers(base, changes);
   for (const node of expected.nodes) {
-    if (node.kind === 'join') node.joinSpec = next.nodes.find(n => n.id === node.id)?.joinSpec;
+    const edited = next.nodes.find(n => n.id === node.id);
+    if (node.kind === 'join') {
+      node.joinSpec = edited?.joinSpec;
+      if (edited?.combinedForkId !== undefined) node.combinedForkId = edited.combinedForkId;
+      else delete node.combinedForkId;
+    }
+    if (node.kind === 'decision') node.decisionInputBehavior = readDecisionInputBehavior(node.kind, edited?.decisionInputBehavior);
   }
   for (const edge of expected.edges) {
     const changed = next.edges.find(e => e.id === edge.id);
     if (!changed) throw Error('Missing control flow.');
     edge.name = changed.name;
     edge.constraint = changed.constraint;
+    edge.weight = changed.weight;
+    edge.probability = changed.probability;
     edge.guard = changed.guard;
+    // Carry annotations by flow ID; editing them belongs to the annotation inspector.
     if (edge.from !== changed.from || edge.to === changed.to) continue;
-    const group = expected.branches.find(g => g.head === edge.from && g.kind === 'alt');
-    if (!group?.operands.some(o => o.entry === edge.to) || !group.operands.some(o => o.entry === changed.to)) {
-      throw Error('Only decision targets within the same choice can be exchanged.');
+    const group = targetGroup(expected, edge.from);
+    if (!group || !base.edges.some(e => e.from === edge.from && e.to === changed.to)) {
+      throw Error('Targets must belong to the same decision or explicit fork.');
     }
     edge.to = changed.to;
   }
   for (const group of expected.branches) {
+    // A bypass goes to the enclosing continuation, without an entry node.
+    const destinations = (graph: Graph) => graph.edges.filter(e => e.from === group.head).map(e => e.to).sort();
+    if (group.kind === 'alt' && contextIdentity(destinations(base)) !== contextIdentity(destinations(expected)))
+      throw Error('A branch cannot lose its entry.');
+    const bypass = expected.edges.filter(e => e.from === group.head && !group.operands.some(o => o.entry === e.to)).sort(byId);
     for (const operand of group.operands) {
-      if (!operand.entry) continue;
+      if (!operand.entry) {
+        const flow = bypass.shift();
+        if (!flow) throw Error('Missing bypass.');
+        operand.entryEdgeId = flow.id;
+        operand.exitIds = [flow.id];
+        continue;
+      }
       const entry = expected.edges.find(e => e.from === group.head && e.to === operand.entry);
       if (!entry) throw Error('A branch cannot lose its entry.');
       operand.entryEdgeId = entry.id;
     }
   }
+  for (const group of expected.branches) {
+    if (group.kind === 'loop') validateLoop(group.head, group.tail, group.operands, expected.edges);
+  }
+  validateCombined(expected.nodes, expected.edges);
   if (contextIdentity(expected) !== contextIdentity(next)) throw Error('Invalid branch topology or terminal flow.');
+  return changes;
 }
 
-export function editBranches(projection: BranchProjection, drawing: ActivityEditorInput): BranchProjection {
+export function editBranches(projection: BranchProjection, drawing: ActivityEditorInput,
+  exchange?: { head:string; first:string; second:string }): BranchProjection {
   const graph = branchGraph(drawing, projection.graph.branches);
   validateBranchChange(projection.graph, graph);
+  if (exchange) {
+    const next = exchangeMembers(graph, exchange.head, exchange.first, exchange.second);
+    validateBranchChange(graph, next);
+    return { ...projection, graph:next };
+  }
   return { ...projection, graph };
 }
 
 export function freshBranches(projection: BranchProjection, layout: ActivityLayoutMode, engine: ActivityProjectionEngine) {
-  const input = engine.fromProcessAlgebra(projection.source, JSON.parse(projection.contextKey), layout);
+  const computations = new Map<string, string>();
+  for (const node of projection.graph.nodes) {
+    const behavior = readDecisionInputBehavior(node.kind, node.decisionInputBehavior);
+    if (behavior !== undefined) computations.set(node.id, behavior);
+  }
+  const context = JSON.parse(projection.contextKey);
+  let input = engine.fromProcessAlgebra(projection.source, context, layout, undefined, computations);
+  if (projection.strictSequences !== undefined &&
+    contextIdentity(projection.strictSequences) !== contextIdentity(input.strictSequences))
+    throw Error('Invalid strict sequence source binding.');
   const base = branchGraph(input, input.branchGroups as BranchGroup[]);
-  validateBranchChange(base, projection.graph);
+  const changes = validateBranchChange(base, projection.graph);
+  if (changes.size) input = engine.fromProcessAlgebra(projection.source, context, layout, changes, computations);
   for (const n of input.nodes) {
-    if (n.type === 'join') n.joinSpec = projection.graph.nodes.find(node => node.id === n.id)?.joinSpec;
+    if (n.type === 'join') {
+      const join = projection.graph.nodes.find(node => node.id === n.id);
+      n.joinSpec = join?.joinSpec;
+      if (join?.combinedForkId) n.combinedForkId = join.combinedForkId;
+    }
   }
   // Follow the route to the desired target. The edge ID and guard travel together.
   const fields = projection.graph.edges;
   for (const e of input.edges) {
     const original = base.edges.find(item => item.id === e.id)!;
-    const group = base.branches.find(g => g.head === original.from && g.kind === 'alt');
-    const updated = group?.operands.some(o => o.entry === original.to)
-      ? fields.find(item => item.from === original.from && item.to === original.to)!
-      : fields.find(item => item.id === original.id)!;
+    const group = targetGroup(base, original.from);
+    const slot = group?.operands.find(o => o.entryEdgeId === original.id);
+    const id = slot ? projection.graph.branches.find(g => g.head === original.from)!
+      .operands.find(o => o.id === slot.id)!.entryEdgeId : original.id;
+    const updated = fields.find(item => item.id === id)!;
+    if (updated.weight !== undefined) e.weight = updated.weight;
+    if (updated.probability !== undefined) e.probability = updated.probability;
     Object.assign(e, { id: updated.id, name: updated.name, label: updated.guard, constraint: updated.constraint });
   }
   return input;

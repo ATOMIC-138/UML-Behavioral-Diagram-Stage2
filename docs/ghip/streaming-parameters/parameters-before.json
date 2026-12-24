@@ -1,0 +1,449 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "activity": {
+      "version": 1,
+      "id": "review",
+      "name": "Review reports",
+      "parameters": [
+        {
+          "id": "draft",
+          "name": "Draft",
+          "direction": "in",
+          "typeId": "Report"
+        },
+        {
+          "id": "revision",
+          "name": "Revision",
+          "direction": "in",
+          "typeId": "Report"
+        },
+        {
+          "id": "approved",
+          "name": "Approved",
+          "direction": "out",
+          "typeId": "Report"
+        }
+      ]
+    },
+    "dataLayout": "smart",
+    "source": {
+      "processAlgebra": "iReview . C",
+      "context": {
+        "interactions": {
+          "iReview": {
+            "inputs": [
+              "item : Report"
+            ],
+            "label": "Review",
+            "outputs": [
+              "result : Report"
+            ]
+          }
+        },
+        "options": {
+          "activityDeclaration": {
+            "id": "review",
+            "name": "Review reports",
+            "parameters": [
+              {
+                "direction": "in",
+                "id": "draft",
+                "name": "Draft",
+                "typeId": "Report"
+              },
+              {
+                "direction": "in",
+                "id": "revision",
+                "name": "Revision",
+                "typeId": "Report"
+              },
+              {
+                "direction": "out",
+                "id": "approved",
+                "name": "Approved",
+                "typeId": "Report"
+              }
+            ],
+            "version": 1
+          },
+          "dataBindings": {
+            "edges": [
+              {
+                "from": "source",
+                "id": "read",
+                "to": "iReview"
+              },
+              {
+                "from": "iReview",
+                "id": "write",
+                "to": "destination"
+              }
+            ],
+            "nodes": [
+              {
+                "id": "source",
+                "parameterId": "draft",
+                "type": "object"
+              },
+              {
+                "id": "destination",
+                "parameterId": "approved",
+                "type": "object"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "lastAutoLayout": {
+      "algorithm": "swimlane-sugiyama",
+      "layers": 3,
+      "reversedEdges": 0,
+      "dummyNodes": 0,
+      "laneOrderInput": [
+        "main"
+      ],
+      "laneOrder": [
+        "main"
+      ],
+      "laneSearch": "keep",
+      "candidatesEvaluated": 1,
+      "layeredCrossings": 0,
+      "laneSpan": 0,
+      "timeMs": 0.5
+    },
+    "layoutState": "auto",
+    "autoMetrics": {
+      "nodes": 5,
+      "edges": 4,
+      "lanes": 1,
+      "crossings": 0,
+      "edgeNodeIntersections": 0,
+      "nodeOverlaps": 0,
+      "nodesOutsideLane": 1,
+      "totalEdgeLength": 391,
+      "bends": 8,
+      "upwardEdges": 1,
+      "laneSpan": 0,
+      "area": 102194
+    },
+    "processAlgebraSynchronized": true,
+    "savedAt": "2026-12-24T09:03:57.834Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "implicit": true,
+      "order": 0,
+      "name": "",
+      "x": 0,
+      "width": 480,
+      "height": 300
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "interaction": "iReview",
+      "label": "Review",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n1.in.item",
+          "name": "item",
+          "dir": "in",
+          "type": "Report"
+        },
+        {
+          "id": "n1.out.result",
+          "name": "result",
+          "dir": "out",
+          "type": "Report"
+        }
+      ],
+      "x": 112,
+      "y": 142,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "n2",
+      "type": "initial",
+      "lane": "main",
+      "label": "",
+      "x": 100,
+      "y": 67,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "n3",
+      "type": "connector",
+      "label": "C",
+      "lane": "main",
+      "continuation": true,
+      "x": 89,
+      "y": 236,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "id": "source",
+      "type": "object",
+      "label": "Draft",
+      "lane": "main",
+      "parameterId": "draft",
+      "objectType": "Report",
+      "x": -109.5,
+      "y": 149.5,
+      "width": 105,
+      "height": 36
+    },
+    {
+      "id": "destination",
+      "type": "object",
+      "label": "Approved",
+      "lane": "main",
+      "parameterId": "approved",
+      "objectType": "Report",
+      "x": 288,
+      "y": 149.5,
+      "width": 132,
+      "height": 36
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n2",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 109,
+          "y": 118
+        },
+        {
+          "x": 151,
+          "y": 118
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.40625
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n1",
+      "to": "n3",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 151,
+          "y": 206
+        },
+        {
+          "x": 101,
+          "y": 206
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.40625
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "read",
+      "from": "source",
+      "to": "n1",
+      "kind": "object",
+      "targetPin": "n1.in.item",
+      "waypoints": [
+        {
+          "x": 86,
+          "y": 167.5
+        },
+        {
+          "x": 86,
+          "y": 162
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n1.in.item"
+      }
+    },
+    {
+      "id": "write",
+      "from": "n1",
+      "to": "destination",
+      "kind": "object",
+      "sourcePin": "n1.out.result",
+      "waypoints": [
+        {
+          "x": 253,
+          "y": 162
+        },
+        {
+          "x": 253,
+          "y": 167.5
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n1.out.result"
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [],
+  "notes": [],
+  "activityData": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "interaction": "iReview",
+          "label": "Review",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n1.in.item",
+              "name": "item",
+              "dir": "in",
+              "type": "Report"
+            },
+            {
+              "id": "n1.out.result",
+              "name": "result",
+              "dir": "out",
+              "type": "Report"
+            }
+          ]
+        },
+        {
+          "id": "n2",
+          "type": "initial",
+          "lane": "main"
+        },
+        {
+          "id": "n3",
+          "type": "connector",
+          "label": "C",
+          "lane": "main",
+          "continuation": true
+        },
+        {
+          "id": "source",
+          "type": "object",
+          "label": "Draft",
+          "lane": "main",
+          "parameterId": "draft",
+          "objectType": "Report"
+        },
+        {
+          "id": "destination",
+          "type": "object",
+          "label": "Approved",
+          "lane": "main",
+          "parameterId": "approved",
+          "objectType": "Report"
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n2",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "e2",
+          "from": "n1",
+          "to": "n3",
+          "kind": "control"
+        },
+        {
+          "id": "read",
+          "from": "source",
+          "to": "n1",
+          "kind": "object",
+          "targetPin": "n1.in.item"
+        },
+        {
+          "id": "write",
+          "from": "n1",
+          "to": "destination",
+          "kind": "object",
+          "sourcePin": "n1.out.result"
+        }
+      ],
+      "regions": [],
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": ""
+        }
+      ],
+      "notes": [],
+      "meta": {
+        "activity": {
+          "version": 1,
+          "id": "review",
+          "name": "Review reports",
+          "parameters": [
+            {
+              "id": "draft",
+              "name": "Draft",
+              "direction": "in",
+              "typeId": "Report"
+            },
+            {
+              "id": "revision",
+              "name": "Revision",
+              "direction": "in",
+              "typeId": "Report"
+            },
+            {
+              "id": "approved",
+              "name": "Approved",
+              "direction": "out",
+              "typeId": "Report"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

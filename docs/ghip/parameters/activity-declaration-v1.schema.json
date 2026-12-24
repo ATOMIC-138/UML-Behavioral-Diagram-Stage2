@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GHIP ActivityDeclaration v1",
+  "type": "object",
+  "required": [
+    "version",
+    "id",
+    "name",
+    "parameters"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "id": {
+      "$ref": "#/$defs/text"
+    },
+    "name": {
+      "$ref": "#/$defs/text"
+    },
+    "parameters": {
+      "type": "array",
+      "description": "Parameter IDs must be unique within the activity. Names may repeat.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "typeId",
+          "direction"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/text"
+          },
+          "name": {
+            "$ref": "#/$defs/text"
+          },
+          "typeId": {
+            "$ref": "#/$defs/text"
+          },
+          "direction": {
+            "enum": [
+              "in",
+              "out",
+              "inout",
+              "return"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S"
+    }
+  }
+}

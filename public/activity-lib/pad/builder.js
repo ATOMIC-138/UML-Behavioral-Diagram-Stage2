@@ -35,10 +35,10 @@
   'use strict';
   const AD = (root.PrettyAD = root.PrettyAD || {});
 
-  const ACTION_KINDS = ['action', 'call', 'accept', 'acceptTime', 'send', 'raise'];
+  const ACTION_KINDS = ['action', 'call', 'accept', 'acceptTime', 'send', 'raise', 'structuralFeature', 'linkAction'];
   const OBJECT_KINDS = ['object', 'centralBuffer', 'dataStore'];
   const CONTROL_KINDS = ['initial', 'activityFinal', 'flowFinal', 'connector', 'decision', 'merge', 'fork', 'join'];
-  const DEFINABLE_KINDS = ['action', 'call', 'accept', 'acceptTime', 'send', 'object', 'centralBuffer', 'dataStore'];
+  const DEFINABLE_KINDS = [...ACTION_KINDS.filter(kind => kind !== 'raise'), ...OBJECT_KINDS];
   const KIND_ALIASES = {
     buffer: 'centralBuffer', centralbuffer: 'centralBuffer', datastore: 'dataStore', timeEvent: 'acceptTime',
     time: 'acceptTime', signal: 'send', sendSignal: 'send', acceptEvent: 'accept', event: 'accept', callBehavior: 'call'
@@ -86,6 +86,12 @@
     return fail(`${owner}: each pin must be a string like "order : Order" or {"name": "order", "type": "Order"}`);
   }
 
+  function actionPin(node, name, dir) {
+    const pins = (node.pins || []).filter(pin => pin.name === name && pin.dir === dir);
+    if (pins.length !== 1) fail(`Interaction ${node.interaction}: select one ${dir} pin named "${name}"`);
+    return pins[0].id;
+  }
+
   const stripBrackets = (g) => String(g).trim().replace(/^\[(.*)\]$/s, '$1').trim();
 
   class Builder {
@@ -116,7 +122,8 @@
 
     addEdge(source, target, props = {}) {
       const edge = { id: this.nextId('e'), kind: props.kind || 'control', source, target };
-      for (const key of ['guard', 'constraint', 'label', 'route', 'bypass', 'sourcePin', 'targetPin', 'flowStyle', 'rateKind', 'rate', 'units']) {
+      for (const key of ['guard', 'constraint', 'label', 'route', 'bypass', 'sourcePin', 'targetPin', 'flowStyle',
+        'rateKind', 'rate', 'units', 'transformationBehavior', 'transformation', 'selectionBehavior', 'weight', 'probability']) {
         if (props[key] != null && props[key] !== '') edge[key] = props[key];
       }
       this.model.edges.push(edge);
@@ -222,6 +229,26 @@
         };
       }
       if (pins.length) node.pins = pins.map((p) => ({ id: `${node.id}.${p.dir}.${p.name}`, ...p }));
+      if (kind === 'structuralFeature') {
+        const { operation, featureRef, objectPin, valuePin } = d.structuralFeature || {};
+        node.structuralFeature = { operation, featureRef, objectPinId: actionPin(node, objectPin, 'in') };
+        if (operation !== 'clear' || valuePin !== undefined) {
+          node.structuralFeature.valuePinId = actionPin(node, valuePin, operation === 'read' ? 'out' : 'in');
+        }
+      }
+      if (kind === 'linkAction') {
+        const { operation, associationRef, ends, resultEndRef, objectPin } = d.linkAction || {};
+        node.linkAction = { operation, associationRef };
+        if (resultEndRef !== undefined) node.linkAction.resultEndRef = resultEndRef;
+        if (objectPin !== undefined) node.linkAction.objectPinId = actionPin(node, objectPin, 'in');
+        if (ends !== undefined) {
+          if (!Array.isArray(ends) || !ends.every(end => end && typeof end === 'object')) {
+            fail(`Interaction ${id}: link ends must be a list of bindings`);
+          }
+          node.linkAction.ends = ends.map(end => ({ endRef: end.endRef,
+            pinId: actionPin(node, end.pin, operation === 'read' && end.endRef === resultEndRef ? 'out' : 'in') }));
+        }
+      }
       if (kind === 'accept') {
         if (forceKind === 'accept') node.handlerTrigger = true;
         else node.acceptEvent = { eventRef: id, nodeId: node.id, interactionId: id };
@@ -357,13 +384,33 @@
       }
     }
 
+    ordered(ast, parts) {
+      const source = ast.strictSource;
+      const flows = [];
+      const result = parts.reduce((left, right) => {
+        const start = this.model.edges.length;
+        const joined = this.seq(left, right);
+        flows.push(...this.model.edges.slice(start).map(e => e.id));
+        return joined;
+      });
+      if (source) {
+        const id = source.operator + '@' + source.offset;
+        (this.model.strictSequences ||= []).push({ id, ...source, flows,
+          operands: parts.map((p, index) => ({
+            id: id + '#' + index, entry: p.entry, exits: p.exits.map(x => x.ref), members: [...p.nodes]
+          }))
+        });
+      }
+      return result;
+    }
+
     // ---------------- AST dispatch ----------------
     build(ast, scope) {
       switch (ast.type) {
         case 'continue': return this.empty();
         case 'terminate': return this.terminal(scope);
-        case 'prefix': return this.seq(this.single(this.interaction(ast.id, scope)), this.build(ast.next, scope));
-        case 'sequence': return ast.branches.map((b) => this.build(b, scope)).reduce((a, b) => this.seq(a, b), this.empty());
+        case 'prefix': return this.ordered(ast, [this.single(this.interaction(ast.id, scope)), this.build(ast.next, scope)]);
+        case 'sequence': return this.ordered(ast, ast.branches.map(b => this.build(b, scope)));
         case 'alt': case 'par': case 'fork': return this.branch(ast, scope);
         case 'join': return this.single(this.addNode('join', '', ast.cond ? { joinSpec: ast.cond } : {}, scope));
         case 'ref': {
@@ -462,6 +509,14 @@
       let constraint;
       if (ast.max != null) constraint = ast.min != null ? `{min = ${ast.min}, max = ${ast.max}}` : `{max = ${ast.max}}`;
       this.addEdge(decision.id, body.entry, { guard: `[${cond}]`, constraint });
+      // Record both arms before the enclosing sequence supplies the exit target.
+      (this.model.branchGroups ||= []).push({
+        kind: 'loop', head: decision.id, tail: merge.id,
+        operands: [
+          { id: decision.id + '#body', entry: body.entry, members: [...body.nodes], exits: body.exits.map(x => x.ref) },
+          { id: decision.id + '#exit', entry: null, members: [], exits: [] }
+        ]
+      });
       this.connect(body.exits.map((x) => ({ ...x, route: 'loopBack' })), merge.id);
       return {
         tree: { t: 'loop', merge: merge.id, decision: decision.id, body: body.tree },
@@ -803,8 +858,13 @@
         const inPin = this.findPin(to, flow.toPin, 'in', what);
         if (flow.object == null) {
           this.addEdge(from.id, to.id, { kind: 'object', sourcePin: outPin.id, targetPin: inPin.id, flowStyle: 'side',
-            rateKind: flow.rateKind, rate: flow.rate, units: flow.units });
+            rateKind: flow.rateKind, rate: flow.rate, units: flow.units, transformationBehavior: flow.transformationBehavior,
+            transformation: flow.transformation,
+            selectionBehavior: flow.selectionBehavior, weight: flow.weight, probability: flow.probability });
           return;
+        }
+        if (flow.transformationBehavior !== undefined || flow.transformation !== undefined) {
+          fail(`${what} requires a transformation binding on a direct object flow or an individual edge`);
         }
         const spec = typeof flow.object === 'string' ? { label: flow.object } : flow.object;
         const kind = KIND_ALIASES[spec.kind] || spec.kind || 'object';

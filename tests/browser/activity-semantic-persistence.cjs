@@ -234,7 +234,7 @@ module.exports = async function persistence({
   const members = d => d.hierarchies.map(h => [h.id, h.parentId, h.entryNode, h.memberNodes]);
   assert.deepEqual(members(after), members(grouped));
   console.log('PASS isolated project, browser storage, Smart Open, rollback, edits, both projections and SVG', artifacts);
-  await require('./activity-scenario-b.cjs')({ tool, evaluate, scope, click, state, waitFor, exportData,
+  await require('./activity-scenario-b.cjs')({ tool, evaluate, scope, click, state, waitFor, exportData, selectEdge, setField, prop,
     download, svg, undo, redo, newSession, upload });
   await require('./activity-scenario-c.cjs')({ tool, evaluate, scope, click, state, waitFor, exportData,
     selectNode, selectEdge, prop, setField, choose, download, svg, undo, redo, newSession, upload });
@@ -242,5 +242,5 @@ module.exports = async function persistence({
     exportData, selectNode, selectEdge, prop, setField, choose, download, svg, undo, redo, newSession, upload });
   await require('./activity-scenario-e.cjs')({command,artifacts,screenshot,tool,evaluate,scope,click,state,waitFor,
     exportData,selectNode,prop,setField,download,svg,undo,redo,newSession,upload,tab});
-  return upload;
+  return { upload, newSession };
 };

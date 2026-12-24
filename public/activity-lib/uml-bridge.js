@@ -29,17 +29,19 @@
 
   const clone = o => JSON.parse(JSON.stringify(o));
   const isNum = v => typeof v === 'number' && Number.isFinite(v);
-  const UML_FIELDS = ['state', 'keyword', 'joinSpec', 'orientation', 'trigger', 'timeExpression', 'signalRef', 'payload', 'target', 'payloadPinIds', 'valuePinId', 'acceptEvent', 'handlerTrigger'];
+  const UML_FIELDS = ['state', 'keyword', 'joinSpec', 'orientation', 'trigger', 'timeExpression', 'signalRef', 'payload', 'target', 'payloadPinIds', 'valuePinId', 'acceptEvent', 'handlerTrigger', 'structuralFeature', 'linkAction', 'selectionBehavior', 'decisionInputBehavior'];
 
   // ================================================================ sizes --
   /** PrettyAD node (centre coordinates) for a document node (top-left coordinates). */
-  function padNode(n) {
+  function padNode(n, streaming = false) {
     const m = {
       id: n.id, kind: AL.normType(n.type), label: n.label == null ? '' : String(n.label),
       x: n.x + n.width / 2, y: n.y + n.height / 2, w: n.width, h: n.height,
     };
+    if (n.combinedForkId) m.combinedForkId = n.combinedForkId;
     if (n.boundary) m.boundary = n.boundary;
     if (n.objectType) m.type = n.objectType;
+    if (n.parameterId && streaming === true) m.streaming = true;
     for (const k of UML_FIELDS) if (n[k] != null && n[k] !== '') m[k] = n[k];
     if (n.lane != null) m.lane = n.lane;
     if (Array.isArray(n.pins) && n.pins.length) m.pins = drawingPins(n);
@@ -48,7 +50,7 @@
   // Derive positions only on drawing copies. Keep explicit offsets and the stored pins intact.
   function drawingPins(n) {
     const pins = n.pins.map(cleanPin);
-    if (!['send', 'raise', 'accept', 'region'].includes(n.type)) return pins;
+    if (!['send', 'raise', 'accept', 'region', 'structuralFeature', 'linkAction'].includes(n.type)) return pins;
     for (const side of ['left','right','top','bottom']) {
       const group = pins.filter(p => (p.side || (p.dir === 'in' ? 'left' : 'right')) === side);
       if (group.length < 2) continue;
@@ -75,14 +77,14 @@
   }
 
   /** Size of the UML symbol of a document node (installed into the layout engine). */
-  function symbolSize(n) {
+  function symbolSize(n, streaming = false) {
     if (n.boundary) return { width: 56, height: 14 };
     const kind = AL.normType(n.type);
     if (kind === 'fork' || kind === 'join') {
       const t = AD.STYLE.barThickness;
       return n.orientation === 'vertical' ? { width: t, height: BAR_LENGTH } : { width: BAR_LENGTH, height: t };
     }
-    const m = padNode(Object.assign({}, n, { x: 0, y: 0, width: 0, height: 0 }));
+    const m = padNode(Object.assign({}, n, { x: 0, y: 0, width: 0, height: 0 }), streaming);
     delete m.w; delete m.h;
     S.measureNode(m);
     return { width: Math.ceil(m.w), height: Math.ceil(m.h) };
@@ -249,11 +251,35 @@
       frame.labelX = index > 0 ? cuts[index-1]+10 : 10;
     }
   }
+  // A parameter declaration owns Streaming, even when several nodes show it.
+  function streamingParameters(doc) {
+    const params = doc.meta?.activity?.parameters;
+    return new Set(Array.isArray(params) ? params.filter(p => p?.streaming === true).map(p => p.id) : []);
+  }
+
+  function activityFrame(doc) {
+    const activity = doc.meta?.activity;
+    if (!Array.isArray(activity?.parameters)) return null;
+    const body = doc.nodes.filter(n => !n.parameterId);
+    const ports = doc.nodes.filter(n => n.parameterId);
+    if (!body.length || !ports.length) return null;
+    const gap = 80 + Math.max(...ports.map(n => n.width)) / 2;
+    const x = Math.min(...body.map(n => n.x)) - gap;
+    const y = Math.min(...body.map(n => n.y)) - 64;
+    return { id: 'activity-frame', label: 'act ' + activity.name, x, y, headerH: 30,
+      w: Math.max(...body.map(n => n.x + n.width)) + gap - x,
+      h: Math.max(60 + ports.reduce((sum,n) => sum + n.height + 20, 0),
+        Math.max(...body.map(n => n.y + n.height)) + 42 - y) };
+  }
+
   function toPadModel(doc, pointsOf, opts) {
     opts = opts || {};
     const model = { version: 1, nodes: [], edges: [], regions: [], partitions: [], notes: [] };
+    const frame = activityFrame(doc);
+    if (frame) model.partitions.push(frame);
     const ids = new Set();
-    for (const n of doc.nodes) { model.nodes.push(padNode(n)); ids.add(n.id); }
+    const streaming = streamingParameters(doc);
+    for (const n of doc.nodes) { model.nodes.push(padNode(n, streaming.has(n.parameterId))); ids.add(n.id); }
     for (const r of doc.regions || []) {
       const b = regionBox(doc, r);
       if (!b) continue;
@@ -286,9 +312,13 @@
       if (pe.kind === 'exception' && e.targetPin) pe.targetPin = e.targetPin;
       if (e.label) pe.guard = e.label;
       if (e.constraint) pe.constraint = e.constraint;
+      if (e.kind === 'object' && e.selectionBehavior) pe.selectionBehavior = { ...e.selectionBehavior };
+      if (e.kind === 'object' && e.transformationBehavior) pe.transformationBehavior = { ...e.transformationBehavior };
       if (e.kind === 'object' && e.rateKind) {
         for (const key of ['rateKind', 'rate', 'units']) if (e[key] !== undefined) pe[key] = e[key];
       }
+      if (e.weight) pe.weight = e.weight;
+      if (e.probability !== undefined) pe.probability = e.probability;
       if (e.name) pe.label = e.name;
       model.edges.push(pe);
     }
@@ -448,7 +478,8 @@
     });
 
     const doc = { lanes, nodes, regions, edges: [], notes: [], meta: Object.assign({}, meta || {}) };
-    if (model.branchGroups && !model.hasLoop) doc.branchGroups = clone(model.branchGroups);
+    if (model.strictSequences) doc.strictSequences = clone(model.strictSequences);
+    if (model.branchGroups) doc.branchGroups = clone(model.branchGroups);
     const tmp = { nodes, regions };
     for (const e of model.edges) {
       const o = { id: e.id, from: e.source, to: e.target, kind: e.kind || 'control' };
@@ -456,9 +487,14 @@
       if (e.handler) o.handler = clone(e.handler);
       if (e.guard) o.label = e.guard;
       if (e.constraint) o.constraint = e.constraint;
+      if (e.kind === 'object' && e.selectionBehavior) o.selectionBehavior = { ...e.selectionBehavior };
+      if (e.transformationBehavior !== undefined) o.transformationBehavior = e.transformationBehavior;
+      if (e.transformation !== undefined) o.transformation = e.transformation;
       if (e.kind === 'object' && e.rateKind) {
         for (const key of ['rateKind', 'rate', 'units']) if (e[key] !== undefined) o[key] = e[key];
       }
+      if (e.weight) o.weight = e.weight;
+      if (e.probability !== undefined) o.probability = e.probability;
       if (e.label) o.name = e.label;
       if (e.sourcePin) o.sourcePin = e.sourcePin;
       if (e.targetPin) o.targetPin = e.targetPin;
@@ -494,9 +530,41 @@
    * layout: 'structured' keeps PrettyAD's structured layout, 'smart' leaves
    * the coordinates out so the editor's smart initial placement runs.
    */
-  function fromProcessAlgebra(source, context, layout) {
-    const ast = AD.parseProcessAlgebra(source, context);
+  function fromProcessAlgebra(source, context, layout, members, decisionInputs) {
+    let ast;
+    try { ast = AD.parseProcessAlgebra(source, context); }
+    catch (error) {
+      if (!(error instanceof AD.ParseError)) throw error;
+      ast = AD.processAlgebraSyntax.revisedStrict(source);
+      if (!ast) throw error;
+    }
     const sem = AD.buildActivityDiagram(ast, context);
+    // Apply validated action identities before measurement and routing.
+    if (members?.size) {
+      const resolve = id => members.get(id) ?? id;
+      const visit = tree => {
+        if (!tree) return;
+        if (tree.t === 'node') tree.id = resolve(tree.id);
+        for (const child of tree.items || tree.branches || []) visit(child);
+      };
+      visit(sem.layoutTree);
+      for (const edge of sem.edges) {
+        edge.source = resolve(edge.source);
+        edge.target = resolve(edge.target);
+      }
+      for (const group of sem.branchGroups) for (const operand of group.operands) {
+        operand.members = operand.members.map(resolve);
+        operand.exits = operand.exits.map(resolve);
+        if (operand.entry) operand.entry = resolve(operand.entry);
+      }
+    }
+    if (decisionInputs?.size) {
+      for (const node of sem.nodes) {
+        if (node.kind === 'decision' && decisionInputs.has(node.id)) {
+          node.decisionInputBehavior = decisionInputs.get(node.id);
+        }
+      }
+    }
     if (sem.partitions.length && !sem.regions.length && !sem.hasLoop && (!sem.axes || sem.axes.length <= 2) && AD.importPartitions) {
       const input = fromPadModel(sem, { source: { processAlgebra: source, context: context || {} } });
       return AD.importPartitions(input, sem, layout, context?.options?.partitionBindings);
@@ -513,7 +581,7 @@
   }
 
   return {
-    partitionHeader, padNode, symbolSize, extentBox, layoutMargin, regionBox, shapeById, pinPort, toPadModel, drawingMarkup, exportSVG,
+    streamingParameters, activityFrame, partitionHeader, padNode, symbolSize, extentBox, layoutMargin, regionBox, shapeById, pinPort, toPadModel, drawingMarkup, exportSVG,
     isPadModel, fromPadModel, fromProcessAlgebra, noteSize, portFromPoint, cleanPin,
     kinds: () => S.kinds(), examples: () => AD.examples || [], PrettyAD: AD, clone,
   };

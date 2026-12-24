@@ -4,10 +4,10 @@
 
 | 整列狀態 | 筆數 |
 | --- | ---: |
-| VERIFIED | 29 |
+| VERIFIED | 50 |
 | IMPLEMENTED BUT UNVERIFIED | 0 |
-| PARTIAL | 29 |
-| MISSING | 10 |
+| PARTIAL | 16 |
+| MISSING | 2 |
 | BLOCKED | 0 |
 | 合計 | 68 |
 
@@ -15,8 +15,14 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 
 ## 證據索引
 
-- BC 為 [B+C 整合驗收與交接](bc-integration.md)。7.5、9.9 的本機測試通過，跨組契約未驗，保留 PARTIAL。
+- [整合驗收與 7.1 追加測試](final-integration.md)涵蓋 A、B、C 和 Julie 的成果。各分支交接文件保留當時的測試與限制。
+- [第二輪整合驗收](integration-round2.md)涵蓋 9.6、9.7 與既有連線屬性和活動參數的回歸測試。
+
+- A9 涵蓋 [11 項語意與持久化測試](../../tests/activity/structuralLinkActions.test.js)及 [Chrome 驗收](../../tests/browser/activity-structural-link-actions.cjs)。Chrome 透過 `node tests/browser/activity-semantic-integration.cjs --structural-link-actions` 驗證 GUI 建立與編輯、SVG 操作標籤、Undo／Redo、Save Project 重開、Smart／Structured Fresh Projection，以及既有物件流的 Pin ID。GUI 在本機圖或已同步的 Activity 資料圖中，以節點類型開啟操作設定。參照欄位接受本機特徵、關聯與關聯端識別值。
+- BC 為 [B+C 整合驗收與交接](bc-integration.md)。9.9 詳見[驗收](streaming-parameters/README.md)。7.5 的本機測試通過，跨組契約未驗，保留 PARTIAL。
 - E6 為[情境 E 驗證報告](scenario-e-verification.md)、[分區測試](../../tests/activity/semanticPartitions.test.js)、[Chrome 操作](../../tests/browser/activity-scenario-e.cjs)及 src/activity/semanticPartitions.ts。7.6–7.13 的 V 限本專案已實測的 Required result，含 Station V2 結構庫及本機配置對照。外組 IUT、配置交換、任意混合圖仍待驗收。7.5 的最新綁定範圍見 BC。
+- O6 為[物件與資料存放區驗收](object-store-verification.md)。範例 L19、L20、L21 在 Smart 與 Structured 均使用 data 路徑，另以不含 Central Buffer 的圖驗證編輯及重建。
+
 
 - D6 為[情境 D 驗證報告](scenario-d-verification.md)、[語意測試](../../tests/activity/semanticData.test.js)、[Chrome 操作](../../tests/browser/activity-scenario-d.cjs)及 src/activity/semanticData.ts。相較 A～C 的 12／40／16，6.6、6.10 已驗證，7.4 已驗證，7.5 部分完成。外部集合資料尚無正式綁定契約。
 
@@ -53,17 +59,17 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | 5.1 | Initial node | Generate the correct entry automatically. Preserve the entry of a nested activity. | V | V | V | V | V | V | PARTIAL | E,B,H | S,H | 基本入口及子活動成員可保留，未驗證嵌套入口完整生成。 | 加入多層入口 fresh 驗收。 |
 | 5.2 | Flow final | Draw the circle containing an X. A terminated branch must not acquire an outgoing edge to the merge. | V | V | V | V | V | V | VERIFIED | C6,E,P,C | S,L | 三路選擇與平行分支的局部終止皆無出邊。 | 補迴圈混合情境。 |
 | 5.3 | Activity final | Use the bullseye where activityFinal governs termination. Keep other final nodes unaffected. | V | V | V | V | V | V | VERIFIED | E,P,C,L28 | S,L | 已驗證兩種 final 的差異和既有 activityFinal 屬性。 | 補上嵌套控制流生成。 |
-| 5.4 | Continuation | Connect C or © to the enclosing continuation. Reuse the connector where it remains exposed. | P | V | V | P | P | P | PARTIAL | P,L2 | S,L | 支援簡單 C，未驗證所有複合 continuation 及 ©。 | 保存 enclosing continuation 的參照。 |
-| 5.5 | Strict sequence | Connect exits to entries for ., strict and >>. Support bare actions and compound operands from the revised parser. | P | P | V | P | P | P | PARTIAL | P,L1,L10 | S,L | 線性圖可重建，未保存全部 strict 運算與複合邊界。 | 保留原運算子與 operand ID。 |
+| 5.4 | Continuation | Connect C or © to the enclosing continuation. Reuse the connector where it remains exposed. | V | V | V | V | V | V | VERIFIED | [驗收](HANDOFF-continuation-binding.md) | S,L | 保存 | 見整合驗收。 |
+| 5.5 | Strict sequence | Connect exits to entries for ., strict and >>. Support bare actions and compound operands from the revised parser. | V | V | V | V | V | V | VERIFIED | [驗收](HANDOFF-strict-sequence.md) | S,L | C、© | 見整合驗收。 |
 | 5.6 | Weak sequence | When accepted for AD, use the supplied dependencies. Retain seq and its operand boundaries. Do not impose an extra global barrier. | M | M | P | M | M | M | MISSING | — | L | 共用符號不足以表示弱序依賴。 | 與 parser 組確認 seq 的依賴輸入。 |
-| 5.7 | Decision | Project alt as guarded choices. Include bypass branches and preserve each operand’s guard. | V | V | V | P | V | V | PARTIAL | C6,L4,L6 | S,L | Guard 與 operand 入邊已連結，含空分支往返。 | 補空分支改接及混合區域。 |
+| 5.7 | Decision | Project alt as guarded choices. Include bypass branches and preserve each operand’s guard. | V | V | V | V | V | V | VERIFIED | [驗收](HANDOFF-decision-bypass.md) | S,L | 的外層延續關係。 | 見整合驗收。 |
 | 5.8 | Merge | Reconnect continuing alternatives. A merge must remain distinct from a synchronizing join. | V | V | V | V | V | V | VERIFIED | C6,L6 | S,L | Decision 目標互換後，只有延續路徑進入 Merge，與 Join 分離。 | 補迴圈混合範例。 |
-| 5.9 | Parallel branches | Generate the split and synchronization for par. Keep branch membership through edits. | V | V | V | P | V | V | PARTIAL | C6,L7,L10 | S,L | par 成員與同步節點可重新生成。 | 補平行分支成員編輯。 |
-| 5.10 | Explicit fork | Support explicit branch targets. Retain the difference between fork and a complete par structure. | V | V | V | P | V | V | PARTIAL | C6,L8 | S,L | fork 與 par 分別保存指定目標及成員。 | 補 Fork 目標編輯。 |
+| 5.9 | Parallel branches | Generate the split and synchronization for par. Keep branch membership through edits. | V | V | V | V | V | V | VERIFIED | [驗收](HANDOFF-parallel-branches.md) | S,L | 嚴格順序保留重複動作及複合邊界。 | 見整合驗收。 |
+| 5.10 | Explicit fork | Support explicit branch targets. Retain the difference between fork and a complete par structure. | V | V | V | V | V | V | VERIFIED | [驗收](HANDOFF-explicit-fork.md) | S,L | 交換決策分支與旁路目標時保留條件。 | 見整合驗收。 |
 | 5.11 | Explicit join | Keep the specified incoming flows and shared join identity. Do not infer pairings just from drawing order. | V | V | V | V | V | V | VERIFIED | C6,L8,L9 | S,L | 兩條具名入邊及 Join ID 在重開、重排後一致。 | 補跨 PA 修訂對照。 |
 | 5.12 | Join specification | Preserve join[cond] and display {joinSpec = …}. Keep named incoming edges identifiable after edits. | V | V | V | V | V | V | VERIFIED | C6,C,L9 | S,L | joinSpec 修改、復原、重做、具名入邊、SVG 及雙投影通過。 | 補更長條件的排版測試。 |
-| 5.13 | Combined join / fork | Allow one bar to show a join followed by a fork. Preserve the two roles, join condition and outgoing flow identities. | M | P | P | P | P | M | PARTIAL | L8（普通 bar） | L | 沒有同一 bar 的兩種角色紀錄。 | 定義雙角色、條件與出口 ID。 |
-| 5.14 | Loop control flow | Retain the test, loop back, exit, guard and optional bounds. Edit the loop as a unit. See page 5 for a structured Loop Node. | M | P | V | P | P | M | PARTIAL | L5,L29 | L | 迴路可畫，無完整單元交易。 | 保存測試、回邊、退出與 bounds。 |
+| 5.13 | Combined join / fork | Allow one bar to show a join followed by a fork. Preserve the two roles, join condition and outgoing flow identities. | V | V | V | V | V | V | VERIFIED | [驗收](HANDOFF-combined-join-fork.md) | L | 平行分支可交換成員並保持同步。 | 見整合驗收。 |
+| 5.14 | Loop control flow | Retain the test, loop back, exit, guard and optional bounds. Edit the loop as a unit. See page 5 for a structured Loop Node. | V | V | V | V | V | V | VERIFIED | [驗收](HANDOFF-loop-control.md) | L | 顯式叉分可重設目標並保留分支識別。 | 見整合驗收。 |
 
 ## 6　Data, pins, edges and annotations
 
@@ -72,23 +78,23 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | 6.1 | Input pins | Attach each input to its action and retain its identity when the name changes. | V | V | V | V | V | V | VERIFIED | B,P | S | 已驗證輸入 pin 改名及端點。批次改名視為替換。 | 補同名 pin 的 ID 選單。 |
 | 6.2 | Output pins | Connect each result to the designated outgoing flow. Keep unused outputs visible. | V | V | V | V | V | V | VERIFIED | B,P | S | 已驗證指定輸出及未使用輸出。 | 補大量輸出時的標籤碰撞測試。 |
 | 6.3 | Typed pins and labels | Preserve name, direction, type and side. Keep existing connections when editing a pin. | V | V | V | V | V | V | VERIFIED | B,P,G | S | 直接連線、型別、方向、side 與 ID 已測。 | 擴充多側 pin 的幾何測試。 |
-| 6.4 | Object node | Show a typed object separately from an action. Keep shared objects identifiable across flows. | V | V | V | P | V | V | PARTIAL | D6,L19,L20 | S,L | D 支援獨立物件及改接。L19、L20 沿用相容路徑。 | 補測共用一般物件 GUI。 |
-| 6.5 | Object state | Display [state] apart from the object name and type. Make all three fields editable. | V | V | V | P | V | V | PARTIAL | D6,L20 | S,L | D 的 Pending、Order、ready 分欄保存。 | 補測一般物件三欄逐項編輯。 |
+| 6.4 | Object node | Show a typed object separately from an action. Keep shared objects identifiable across flows. | V | V | V | V | V | V | VERIFIED | O6,L19,L20 | S,L | 具型別物件 n2 同時連接 e4、e3，編輯重建後 ID 與 Pin 不變。 | 補混合控制流案例。 |
+| 6.5 | Object state | Display [state] apart from the object name and type. Make all three fields editable. | V | V | V | V | V | V | VERIFIED | O6,L19,L20 | S,L | 逐欄編輯名稱、型別、狀態，兩種 SVG 均保留獨立狀態行。 | 外部型別相容性另驗。 |
 | 6.6 | Central Buffer Node | Reuse «centralBuffer». Two producers sharing one buffer must not generate two copies. | V | V | V | V | V | V | VERIFIED | D6,L21 | S,L | 兩個具名輸出 ID 共用 queue，Chrome 也另建 Buffer 並實接兩條流。 | 擴充更多來源的佈線測試。 |
-| 6.7 | Data Store Node | Preserve «datastore» and the identity of its attached flows. | V | V | V | P | V | V | PARTIAL | D6,L21 | S,L | store 與 archive 可獨立重建，尚未逐一驗證資料庫屬性編輯。 | 驗證資料庫節點改名及狀態。 |
-| 6.8 | Activity Parameter Node | Place the typed node on the activity boundary. Bind it to an input, output or other declared parameter. | M | M | M | M | M | M | MISSING | — | L | 無活動邊界參數節點。 | 定義邊界方向與 parameter ID。 |
+| 6.7 | Data Store Node | Preserve «datastore» and the identity of its attached flows. | V | V | V | V | V | V | VERIFIED | O6,D6,L21 | S,L | n4 改名、改型別及狀態後保留 «datastore»、e2、e1 及端點。 | 補混合區域案例。 |
+| 6.8 | Activity Parameter Node | Place the typed node on the activity boundary. Bind it to an input, output or other declared parameter. | V | V | V | V | V | V | VERIFIED | [驗收](julie-handoff.md) | L | 同一橫條保留匯合與叉分、條件及出口。 | 見整合驗收。 |
 | 6.9 | Control flow | Preserve direction, source and destination when rerouting. Keep control and data connections distinct. | V | V | V | V | V | V | VERIFIED | B,P,E | S | 已驗證控制流重接、方向與物件流分離。 | 延伸至區域端點。 |
 | 6.10 | Object flow | Use objectFlows or equivalent bindings. Preserve direct pin links and paths via object nodes independently of control flow. | V | V | V | V | V | V | VERIFIED | D6,B,P | S,L | 支援直接 pin、物件中繼與邊界 ID，改接與刪除不改控制流。 | 擴充其他 legacy 複合圖。 |
 | 6.11 | Edge guard | Bind conditions to the intended edge, including else. Keep the guard separate from the edge name. | V | V | V | V | V | V | VERIFIED | C6,B,P,C | S,L | 三路含 else 與名稱分開保存，拒絕重複 else。 | 補跨圖條件 ID 對照。 |
 | 6.12 | Edge name | Project ordinary named edges too. The native path already uses edge labels for exceptions. | V | V | V | V | V | V | VERIFIED | B,P | S | 普通命名邊可編輯並重建，未擴充 parser。 | 接入上游命名邊資料。 |
-| 6.13 | Edge constraint | Keep constraints separate from names and guards. Reuse existing loop-bound labels. | V | V | V | V | V | V | PARTIAL | D6,B,P,L5 | S,L | dispatch、[ready]、{batch} 分欄重建。loop bounds 未語意化。 | 加入 bounds 的型別與標籤。 |
-| 6.14 | Notes and comments | Keep the text and attachment. Shared conversion generates some wrapper notes. Preserve independent user notes too. | M | P | V | P | P | M | PARTIAL | B,L30 | L | 附註與附著可畫，新增註解使語意過期。 | 按 usage 或元素 ID 保存 attachment。 |
+| 6.13 | Edge constraint | Keep constraints separate from names and guards. Reuse existing loop-bound labels. | V | V | V | V | V | V | PARTIAL | D6,B,P,L5 | S,L | 保留名稱、條件、限制及迴圈界限。 | 補同一迴圈邊的混合標註驗收。 |
+| 6.14 | Notes and comments | Keep the text and attachment. Shared conversion generates some wrapper notes. Preserve independent user notes too. | V | V | V | V | V | V | VERIFIED | [註解驗收](notes/README.md),L30 | S,L | 共用轉換的 pre、post 與手動附著、獨立註解可一起重開專案及重建。 | 延伸至含區域或 pseudostate 的轉換。 |
 
 ## 7　Regions, partitions and SysML notation
 
 | ID | 原功能名 | Required result | 語意 | 生成 | 繪製 | GUI | 儲存 | Fresh | 整列 | 測試 | 來源 | 限制與範圍 | 下一步 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 7.1 | Structured Activity Node | Generate a named container and its members. Preserve nesting, boundary pins and external links. | M | P | V | P | P | M | PARTIAL | L26,H | L,H | 有區域框及階層，缺結構節點完整邊界語意。 | 保存巢狀區域、邊界 pin 和外部連結。 |
+| 7.1 | Structured Activity Node | Generate a named container and its members. Preserve nesting, boundary pins and external links. | V | V | V | V | V | V | VERIFIED | [7.1 驗收](HANDOFF-structured-activity.md) | L | 本機資料綁定可保存巢狀成員、邊界 Pin 與內外連線，兩種排版重建通過。 | 跨組交換格式尚待確認。 |
 | 7.2 | Structured Loop Node | Retain setup, test, body, test position and loop variables. A back edge alone loses these distinctions. | M | M | P | P | P | M | PARTIAL | L5（一般迴路） | L | 回邊未表示 setup、test、body 與 loop variables。 | 建立 Loop Node 子結構。 |
 | 7.3 | Conditional Node | Keep clauses, tests, bodies and result bindings. Distinguish this node from an ordinary decision and merge. | M | M | P | P | P | M | PARTIAL | L4（一般選擇） | L | 無獨立 clause、body 和結果綁定。 | 新增條件子句及輸出。 |
 | 7.4 | Expansion Region | Project expansion[mode] on the region. Display and edit iterative, parallel or stream mode. | V | V | V | V | V | V | VERIFIED | D6 | S,L | 已接受的頂層 expansion AST，三種模式及單一動作或 ref 本體。需具型別的 pin。 | 補巢狀與多集合區域。 |
@@ -117,15 +123,15 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 
 | ID | 原功能名 | Required result | 語意 | 生成 | 繪製 | GUI | 儲存 | Fresh | 整列 | 測試 | 來源 | 限制與範圍 | 下一步 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 9.1 | Structural feature actions | Represent read, write, add, remove and clear operations with the selected structural feature, object and value pins. | M | M | P | P | M | M | MISSING | — | L | 一般 action 無結構特徵操作欄位。 | 定義操作種類、feature、object 和 value。 |
-| 9.2 | Link actions | Retain create, destroy, read or clear link behavior, association and end bindings. | M | M | P | P | M | M | MISSING | — | L | 沒有 association end 綁定。 | 建立 link action 及兩端 ID。 |
+| 9.1 | Structural feature actions | Represent read, write, add, remove and clear operations with the selected structural feature, object and value pins. | V | V | V | V | V | V | VERIFIED | A9 | S、L | 保留結構特徵參照與 Pin ID。Read 綁定輸出 Pin，Write／Add／Remove 綁定值輸入 Pin，Clear 綁定物件輸入 Pin。 | — |
+| 9.2 | Link actions | Retain create, destroy, read or clear link behavior, association and end bindings. | V | V | V | V | V | V | VERIFIED | A9 | S、L | 適用雙端關聯。Create／Destroy 綁定兩個輸入端，Read 綁定一個輸入端與一個結果端，Clear 綁定關聯與物件輸入 Pin。 | — |
 | 9.3 | Other specialized actions | Map the action kinds supplied by the library, including object creation or destruction, value and variable actions. Retain kind, target and typed pins. | M | P | P | P | P | M | PARTIAL | L23（部分動作） | L | 現有 action 種類未涵蓋物件、變數與值。 | 與 library 組列舉 kind 和 typed pin。 |
-| 9.4 | Edge weight | Store the weight expression and generate its annotation. A generic constraint field can supply the text placement. | M | M | P | P | M | M | MISSING | — | L | 一般限制文字無 weight 表達式。 | 加入 weight 欄位和獨立標註。 |
-| 9.5 | Selection behavior | Bind the selection behavior to the correct object flow or node and display its reference. | M | M | M | M | M | M | MISSING | — | L | 無選擇行為 reference。 | 設定節點或物件流的選擇行為。 |
-| 9.6 | Transformation behavior | Preserve the transforming behavior and source and result types. Label the affected object flow. | M | M | M | M | M | M | MISSING | — | L | 無轉換與前後型別。 | 保存 transformation ID 和型別。 |
-| 9.7 | Decision input behavior | Keep the decision’s input computation separate from outgoing guards. Show it beside the decision. | M | M | M | M | M | M | MISSING | — | L | decision 計算與 guard 未區分。 | 定義 decision input behavior。 |
+| 9.4 | Edge weight | Store the weight expression and generate its annotation. A generic constraint field can supply the text placement. | V | V | V | V | V | V | VERIFIED | [權重驗收](edge-weight/README.md) | S,L | 控制流與物件流獨立保存 weight，產生標註並保留條件、限制與端點。 | 已驗證同一條邊的權重、機率與速率。 |
+| 9.5 | Selection behavior | Bind the selection behavior to the correct object flow or node and display its reference. | V | V | V | V | V | V | VERIFIED | [驗收](selection-behavior.md) | L | 迴圈條件與界限可一併編輯。 | 見整合驗收。 |
+| 9.6 | Transformation behavior | Preserve the transforming behavior and source and result types. Label the affected object flow. | V | V | V | V | V | V | VERIFIED | [第二輪](integration-round2.md) | S,L | 保留轉換參照與型別，驗證與 Selection、Weight、Probability、Rate 和 Streaming 共存。 | — |
+| 9.7 | Decision input behavior | Keep the decision’s input computation separate from outgoing guards. Show it beside the decision. | V | V | V | V | V | V | VERIFIED | [第二輪](integration-round2.md) | S,L | 運算式或參照屬於 Decision 節點，Guard 由既有出邊管理。驗證平行成員重排後的重建。 | — |
 | 9.8 | Decision input flow | Identify the additional input edge and preserve its decision input role through reconnection. | M | M | M | M | M | M | MISSING | — | L | 缺專用輸入流角色。 | 重接時保留 decision input edge ID。 |
-| 9.9 | Streaming parameters and pins | Display and edit streaming on each applicable parameter or pin independently of direction. | P | P | P | P | P | P | PARTIAL | BC | S,L | 輸入、輸出 Pin 與 Call 參數可獨立切換；6.8 邊界參數尚未交付。 | 取得正式參數 ID 後驗證邊界 GUI 及重開。 |
+| 9.9 | Streaming parameters and pins | Display and edit streaming on each applicable parameter or pin independently of direction. | V | V | V | V | V | V | VERIFIED | [驗收](streaming-parameters/README.md) | S,L | 活動邊界參數、Call 參數與 Pin 可分別編輯、顯示與重建。 | 跨組格式待確認。 |
 | 9.10 | Continuous rate | Preserve «continuous» and any rate or units on the specified model element. | V | V | V | V | V | V | VERIFIED | BC | S,L | Action、Call Pin 與物件流保留 continuous、值及單位。 | 新增邊界參數後另驗適用範圍。 |
 | 9.11 | Discrete rate | Preserve «discrete» and any rate or units. Keep this separate from streaming. | V | V | V | V | V | V | VERIFIED | BC | S,L | 同上適用範圍，discrete 與 Streaming 分開保存。 | 新增邊界參數後另驗適用範圍。 |
-| 9.12 | Probability | Attach the probability to the designated branch or outcome. Keep its value distinct from a Boolean guard and an edge weight. | M | M | M | M | M | M | MISSING | — | S | 無機率欄位。 | 加入獨立於 guard 和 weight 的 probability。 |
+| 9.12 | Probability | Attach the probability to the designated branch or outcome. Keep its value distinct from a Boolean guard and an edge weight. | V | V | V | V | V | V | VERIFIED | [驗收](../../tests/activity/edgeProbability.test.js) | S | v1宣告支援建立、重綁、方向、型別及專案重開。正式跨組格式待確認。 | 見整合驗收。 |

@@ -1,4 +1,6 @@
+import type { SelectionBehavior } from './semanticSelection';
 import { flowProperties, type RateProperties } from './semanticFlowRates';
+import type { TransformationBehavior } from './semanticTransformation';
 import {
   ACTIVITY_SEMANTIC_FORMAT, ActivitySemanticError, validateActivitySemantics,
   type ActivityInterruptBinding, type ActivityInterruptibleRegion, type ActivityCondition, type ActivityInteractionDefinition, type ActivityPin, type ActivityProcessReference,
@@ -18,8 +20,11 @@ export type ActivityEdit =
   | { type: 'set-occurrence-label'; usageId: string; label?: string }
   | { type: 'delete-node'; nodeId: string }
   | { type: 'replace-pins'; nodeId: string; pins: ActivityPin[] }
+  | { type: 'object-selection'; edgeId:string; binding?:SelectionBehavior }
   | { type: 'object-rate'; edgeId: string; properties: RateProperties }
-  | { type: 'edge-text'; edgeId: string; field: 'name' | 'constraint'; value: string }
+  | { type: 'object-transformation'; edgeId: string; binding?: TransformationBehavior }
+  | { type: 'edge-text'; edgeId: string; field: 'name' | 'constraint' | 'weight'; value: string }
+  | { type: 'edge-probability'; edgeId: string; value?: number }
   | { type: 'delete-occurrence'; usageId: string }
   | { type: 'create-condition'; condition: ActivityCondition }
   | { type: 'update-condition'; conditionId: string; expression: string }
@@ -186,12 +191,39 @@ export function applyActivityTransaction(
           edges[index] = updated;
           return;
         }
+        case 'object-selection': {
+          const index = position(edges, edit.edgeId, '$.edges');
+          const edge = edges[index];
+          if (edge.kind !== 'object') throw Error('Expected object flow');
+          const next = {...edge};
+          if (edit.binding) next.selectionBehavior = {...edit.binding};
+          else delete next.selectionBehavior;
+          edges[index] = next;
+          return;
+        }
         case 'object-rate': {
           const index = position(edges, edit.edgeId, '$.edges');
           const edge = edges[index];
           if (edge.kind !== 'object') throw Error('Expected object flow');
           const { rateKind, rate, units, ...rest } = edge;
           edges[index] = { ...rest, ...flowProperties({ ...edit.properties }) };
+          return;
+        }
+        case 'edge-probability': {
+          const index = position(edges, edit.edgeId, '$.edges');
+          const edge = { ...edges[index] };
+          if (edit.value === undefined) delete edge.probability;
+          else edge.probability = edit.value;
+          edges[index] = edge;
+          return;
+        }
+        case 'object-transformation': {
+          const index = position(edges, edit.edgeId, '$.edges');
+          const edge = { ...edges[index] };
+          if (edge.kind !== 'object') throw new ActivitySemanticError('INVALID_EDGE', '$.edges', 'Expected object flow');
+          if (edit.binding === undefined) delete edge.transformationBehavior;
+          else edge.transformationBehavior = structuredClone(edit.binding);
+          edges[index] = edge;
           return;
         }
         case 'edge-text': {

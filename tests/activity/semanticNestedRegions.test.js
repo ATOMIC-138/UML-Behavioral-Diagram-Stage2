@@ -10,6 +10,28 @@ const context = { interactions: {}, options: { regionConditions: { iCancel: 'ord
 const generate = (layout, options = context) => generateActivityProjection({ source, context: options, name: 'Nested' }, layout, uml);
 
 describe('nested handlers', () => {
+  it('preserves a weight on a nested flow while validating source-owned handler bindings', () => {
+    const { input, projection } = generate('smart');
+    const doc = model.prepare(input).doc;
+    const edge = doc.edges.find(e => e.handler?.kind === 'accept');
+    edge.weight = 'batchSize';
+    edge.probability = 0;
+    projection.graph.edges.find(e => e.id === edge.id).probability = 0;
+    projection.graph.edges.find(e => e.id === edge.id).weight = edge.weight;
+    const saved = JSON.parse(JSON.stringify(saveActivity(model.serialize(doc), projection)));
+    const restored = restoreActivity(saved, uml);
+    for (const layout of ['smart', 'structured']) {
+      const fresh = freshActivity(restored, layout, uml);
+      expect(fresh.edges.find(e => e.id === edge.id).weight).toBe('batchSize');
+      expect(fresh.edges.find(e => e.id === edge.id).probability).toBe(0);
+    }
+    saved.edges.find(e => e.id === edge.id).weight = 'other';
+    expect(() => restoreActivity(saved, uml)).toThrow();
+    saved.edges.find(e => e.id === edge.id).weight = ' ';
+    saved.activityHandlers.graph.edges.find(e => e.id === edge.id).weight = ' ';
+    expect(() => restoreActivity(saved, uml)).toThrow(/weight/);
+  });
+
   it.each(['smart', 'structured'])('keeps independent scopes in %s', layout => {
     const { input, projection } = generate(layout);
     expect(projection.path).toBe('handlers');

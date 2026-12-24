@@ -340,14 +340,15 @@
     for (const q of model.notes || []) add(q.x - q.w / 2, q.y - q.h / 2, q.x + q.w / 2, q.y + q.h / 2);
     for (const e of model.edges) {
       for (const p of e.points || []) add(p[0] - 1, p[1] - 1, p[0] + 1, p[1] + 1);
-      if (e.rateKind && e.points?.length > 1 && AD.renderer) {
-        for (const label of AD.renderer.edgeLabels(e).filter(item => item.rate)) {
-          const width = textWidth(label.text, AD.STYLE.labelSize) + 8;
-          const left = label.anchor === 'middle' ? label.x - width / 2 : label.x;
-          add(left, label.y - 10, left + width, label.y + 10);
+      const labels = [e.guard, e.constraint, e.label].filter(Boolean);
+      const edgeAnnotations = e.weight || e.probability !== undefined;
+      if ((edgeAnnotations || e.rateKind || e.transformationBehavior) && e.points?.length >= 2 && AD.renderer) {
+        for (const label of AD.renderer.edgeLabels(e).filter(item => edgeAnnotations || item.rate || item.transformation)) {
+          const width = textWidth(label.text, AD.STYLE.labelSize);
+          const left = label.x - (label.anchor === 'end' ? width : label.anchor === 'middle' ? width / 2 : 0);
+          add(left - 4, label.y - 12, left + width + 4, label.y + 12);
         }
       }
-      const labels = [e.guard, e.constraint, e.label].filter(Boolean);
       if (labels.length && e.points && e.points.length) {
         const w = Math.max(...labels.map((s) => textWidth(s, AD.STYLE.labelSize))) + 12;
         const [x, y] = e.lightning || e.points[0];

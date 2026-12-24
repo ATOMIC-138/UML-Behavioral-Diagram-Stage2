@@ -10,6 +10,27 @@ function start(){
   expect(projection.path).toBe('data');
   return {projection,doc:model.prepare(input).doc};
 }
+it.each(['smart','structured'])('retains a declared activity input on a nested boundary in %s', layout => {
+  const project = structuredClone(sample);
+  const data = project.context.options.dataBindings;
+  data.activity = { version: 1, id: 'orders', name: 'Orders',
+    parameters: [{ id: 'item', name: 'Input item', direction: 'in', typeId: 'Item' }] };
+  data.nodes.push({ id: 'source', type: 'object', parameterId: 'item' });
+  const entry = data.edges.find(e => e.id === 'enter');
+  Object.assign(entry, { from: 'source', weight: '2', probability: 0 });
+  const { input, projection } = generateActivityProjection(project, layout, uml);
+  const doc = model.prepare(input).doc;
+  const file = JSON.parse(JSON.stringify(saveActivity(model.serialize(doc), projection)));
+  const restored = restoreActivity(file, uml);
+  const rebuilt = model.prepare(freshActivity(restored, layout, uml)).doc;
+  expect(rebuilt.meta.activity).toEqual(data.activity);
+  expect(rebuilt.edges.find(e => e.id === 'enter')).toMatchObject(entry);
+  expect(restored.graph.structured.find(g => g.id === 'outer').external).toContain('enter');
+  expect(editData(restored, rebuilt).graph).toEqual(projection.graph);
+  rebuilt.meta.activity.parameters[0].direction = 'out';
+  expect(() => editData(restored, rebuilt)).toThrow();
+});
+
 it.each(['smart','structured'])('preserves nested ownership and boundary links without geometry %s',layout=>{
   const {doc,projection}=start();
   doc.regions[1].label='Checked';

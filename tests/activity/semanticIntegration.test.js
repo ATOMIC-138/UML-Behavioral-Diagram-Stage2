@@ -202,7 +202,7 @@ describe.each(['smart', 'structured'])('Review: guard binding (%s)', layout => {
       { iPass: { guard: 'fallback' } }, { '[retry]': 'iPass', '[else]': 'iOther' }],
   ])('keeps %s without duplicate or overwritten labels', (_case, source, interactions, labels) => {
     const { input, projection } = build(source, { interactions }, layout);
-    expect(projection.path).toBe(source.includes('loop[') ? 'legacy' : 'branches');
+    expect(projection.path).toBe('branches');
     const doc = prepare(input);
     const edges = doc.edges.filter(edge => edge.label);
     const targets = new Map(doc.nodes.map(node => [node.id, node.label]));

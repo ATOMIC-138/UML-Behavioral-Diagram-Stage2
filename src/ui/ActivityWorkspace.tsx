@@ -5,9 +5,11 @@ import { useOptionalStructure } from './mns/structureContext';
 import { editFeature } from '../bdd/integration.mjs';
 import { partitionExample, objectExample, structuralParts } from '../activity/partitionExample';
 import { editPartitions, changePartition } from '../activity/semanticPartitions';
-import { dataExample } from '../activity/dataExample';
+import { dataExample, parameterExample } from '../activity/dataExample';
+import { selectionBehavior } from '../activity/semanticSelection';
+import { normalizeTransformationSnapshot } from '../activity/semanticTransformation';
 import { actions } from '../activity/semanticActions';
-import { editData } from '../activity/semanticData';
+import { editData, startLocalData } from '../activity/semanticData';
 import { editBranches } from '../activity/semanticBranches';
 import { saveActivity, restoreActivity, freshActivity } from '../activity/semanticPersistence';
 import { editActivityProperty } from '../activity/semanticGuiEditing';
@@ -72,7 +74,8 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
                 if (!store || feature?.kind !== 'part' || feature.name !== from) throw Error('結構目標已變更，請先同步');
                 store.update(lib => editFeature(lib,{type:'update',id,patch:{name}}));
               },
-              dataExample, actions, editData, editBranches, editProperty: editActivityProperty, save: saveActivity, restore: restoreActivity, fresh: freshActivity,
+              dataExample, parameterExample, selectionBehavior, actions, editData, startLocalData, normalizeTransformationSnapshot,
+              editBranches, editProperty: editActivityProperty, save: saveActivity, restore: restoreActivity, fresh: freshActivity,
             },
           });
           instanceRef.current = instance;
