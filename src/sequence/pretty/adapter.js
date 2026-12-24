@@ -1,3 +1,4 @@
+import { objectType } from "../shared/objectType.js";
 import { parse } from "./parser.js";
 import { loopBoundsLabel } from "../shared/fragmentProperties.js";
 
@@ -11,7 +12,10 @@ export function prettyToRaw({ diagramId, algebra, model }) {
   if (!Array.isArray(model?.participants) || !model.participants.length) {
     throw new Error("Pretty input requires model.participants.");
   }
-  const lifelines = model.participants.map(({ id, label, role }) => ({ id, label, ...(role !== undefined ? { role } : {}) }));
+  const lifelines = model.participants.map(p => ({
+    id: p.id, label: p.label, ...(p.role !== undefined ? { role: p.role } : {}),
+    ...objectType(p, model.library?.structure ?? model.structure),
+  }));
   const participants = new Set(lifelines.map(line => line.id));
   if (participants.size !== lifelines.length || lifelines.some(line => !line.id || typeof line.id !== "string")) {
     throw new Error("Each participant needs a unique string ID.");
@@ -86,7 +90,7 @@ export function prettyToRaw({ diagramId, algebra, model }) {
       endMessageId: messages[a.end-1].id, level: a.depth ?? 0 };
   });
   return { diagramId: diagramId || model.title || "pretty-diagram", title: model.title,
-    meta: { source: algebra, context: { participants: model.participants, interactions: model.interactions, references: model.references } },
+    meta: { source: algebra, context: { ...(model.library || model.structure ? { structure: model.library?.structure ?? model.structure } : {}), participants: model.participants, interactions: model.interactions, references: model.references } },
     ...(model.interactionDefinitions ? { interactionDefinitions: model.interactionDefinitions } : {}),
     lifelines, messages, fragments, references, activations,
     notes: [...(model.notes ?? []), ...(model.constraints ?? []).map(c => ({...c, text: "{" + c.text + "}"}))] };

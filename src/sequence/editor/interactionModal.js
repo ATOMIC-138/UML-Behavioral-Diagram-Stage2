@@ -525,6 +525,7 @@ export function createElementModal(containerEl) {
     let idInput;
     let labelInput;
     let roleSelect;
+    const binding = {};
 
     openForm({
       title: isEdit ? `Edit Lifeline (${lifeline.id})` : "Add UML Lifeline",
@@ -544,6 +545,13 @@ export function createElementModal(containerEl) {
           makeField("Display label", labelInput),
           makeField("UML participant role", roleSelect)
         );
+        for (const [key, title] of Object.entries({
+          instanceId: "Instance ID", instanceName: "Instance name",
+          typeId: "Type ID", typeName: "Type name",
+        })) {
+          binding[key] = makeInput(lifeline?.[key] ?? "", "Optional object binding");
+          container.append(makeField(title, binding[key]));
+        }
         return isEdit ? labelInput : idInput;
       },
       onSubmit() {
@@ -551,6 +559,7 @@ export function createElementModal(containerEl) {
           id: idInput.value.trim(),
           label: labelInput.value.trim(),
           role: roleSelect.value,
+          ...Object.fromEntries(Object.entries(binding).map(([k, field]) => [k, field.value.trim()])),
         });
       },
     });

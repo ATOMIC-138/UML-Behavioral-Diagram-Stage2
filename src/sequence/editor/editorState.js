@@ -1,3 +1,4 @@
+import { objectType, objectFields, syncParticipant } from "../shared/objectType.js";
 import { sequenceSnapshot, sequenceFragmentId, sequenceReferenceId } from '../../shared/hierarchy/adapters/sequence/model.ts';
 import { mutations } from '../../shared/hierarchy/core/mutations.ts';
 import { encloseChildren, hasFragmentTopGuard } from "../layout/nesting.js";
@@ -464,7 +465,7 @@ export function updateFragment(model, fragmentId, patch = {}) {
 /**
  * Adds a new lifeline to the right of existing lifelines.
  */
-export function addLifeline(model, { id, label, role = "participant" }) {
+export function addLifeline(model, { id, label, role = "participant", ...binding }) {
   const next = cloneModel(model);
   const existingIds = new Set(next.lifelines.map((l) => l.id));
   let finalId = (id && String(id).trim()) || "";
@@ -484,6 +485,8 @@ export function addLifeline(model, { id, label, role = "participant" }) {
     ...(label && String(label).trim() ? { label: String(label).trim() } : {}),
     ...(role && role !== "participant" ? { role } : {}),
   };
+  Object.assign(lifeline, objectType(binding, next.meta?.context?.structure));
+  syncParticipant(next, lifeline);
   next.lifelines.push(lifeline);
   next.lifelines.sort((a, b) => a.x - b.x);
   return { model: next, lifeline };
@@ -506,6 +509,10 @@ export function updateLifeline(model, lifelineId, patch = {}) {
     if (patch.role && patch.role !== "participant") ll.role = patch.role;
     else delete ll.role;
   }
+  const binding = objectType({ ...ll, ...patch }, next.meta?.context?.structure);
+  for (const key of objectFields) delete ll[key];
+  Object.assign(ll, binding);
+  syncParticipant(next, ll);
   return next;
 }
 
@@ -515,6 +522,8 @@ export function updateLifeline(model, lifelineId, patch = {}) {
 export function deleteLifeline(model, lifelineId) {
   const next = cloneModel(model);
   next.lifelines = next.lifelines.filter((l) => l.id !== lifelineId);
+  const context = next.meta?.context;
+  if (Array.isArray(context?.participants)) context.participants = context.participants.filter(p => p.id !== lifelineId);
   const removedMsgIds = new Set();
   next.messages = next.messages.filter((m) => {
     const keep = m.sender !== lifelineId && m.receiver !== lifelineId;

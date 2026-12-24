@@ -14,6 +14,10 @@ export interface SequenceExtensionRecord {
 type SequenceMeta = ProcessAlgebraMeta & { afo?: { version: 1; revision?: string; records: SequenceExtensionRecord[] } };
 
 export interface SequenceLifeline {
+  instanceId?: string;
+  instanceName?: string;
+  typeId?: string;
+  typeName?: string;
   id: string;
   label?: string;
   role?: string;

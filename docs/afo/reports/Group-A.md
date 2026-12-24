@@ -10,4 +10,4 @@
 
 ## 恢復工作
 
-下一步在 group/a-sd 核對 Object : Type 的結構化身分與屬性編輯，接續 async call/signal、reply、coregion、其餘 1–23 與 Workspace 驗收。完成後才推送 Group A。integration/afo-sd 工作樹已建立，仍在 edd4b701685170bb66b36834e399d19cd9af50f9。整合前重新 fetch 並確認 F b6286b9、O 9c35729、upstream 6813f9f 的後續變更。尚未進行三組合併、正式共用資料回寫、IOD、完整測試、瀏覽器驗收或官方提交。
+Object : Type 已在 pretty 入口、編輯器、layout 接入 instanceId、instanceName、typeId、typeName。model.library.structure 或 context.structure 的 ID 決定顯示名稱。objectType、afoProcess、afoExistingContract 共 19/19 通過。正式 Workspace 瀏覽器和官方 Library 端到端同步仍待驗。下一步處理 async call/signal、reply、coregion、其餘 1–23 與 Workspace 驗收。完成後才推送 Group A。integration/afo-sd 工作樹已建立，仍在 edd4b701685170bb66b36834e399d19cd9af50f9。整合前重新 fetch 並確認 F b6286b9、O 9c35729、upstream 6813f9f 的後續變更。尚未進行三組合併、正式共用資料回寫、IOD、完整測試、瀏覽器驗收或官方提交。

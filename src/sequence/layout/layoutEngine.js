@@ -1,3 +1,4 @@
+import { objectType } from "../shared/objectType.js";
 import { loopBoundsLabel } from "../shared/fragmentProperties.js";
 import { centerDistance } from "../../shared/layout/core.js";
 import { indexSequenceFragments, sequenceFragmentId } from '../../shared/hierarchy/adapters/sequence/model.ts';
@@ -33,6 +34,7 @@ function normalizeLifelines(rawLifelines = []) {
       : {
           id: entry.id,
           ...(entry.label !== undefined ? { label: entry.label } : {}),
+          ...objectType(entry),
           ...(entry.role !== undefined ? { role: entry.role } : {}),
           ...(entry.headerWidth !== undefined ? { headerWidth: entry.headerWidth } : {}),
         }
