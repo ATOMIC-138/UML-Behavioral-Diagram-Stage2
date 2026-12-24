@@ -428,6 +428,30 @@
     }
   }
 
+  // Independent loop actions have no sequential control edges to rank them.
+  // Lay them out in execution order without inventing flows in the graph.
+  function placeLoopActions(doc) {
+    if (!doc.meta.dataLayout || !isImplicit(doc)) return;
+    for (const r of doc.regions) {
+      const loop = r.loop;
+      if (!loop || r.kind!=='structured' || !Array.isArray(loop.setup) ||
+          !Array.isArray(loop.test) || !Array.isArray(loop.body)) continue;
+      if (doc.edges.some(e=>e.kind==='control' && (r.members.includes(e.from) || r.members.includes(e.to)))) continue;
+      const phases = loop.testedFirst ? [loop.setup,loop.test,loop.body] : [loop.setup,loop.body,loop.test];
+      const nodes = phases.flat().map(id=>nodeById(doc,id));
+      if (!nodes.length || nodes.some(n=>!n)) continue;
+      const others = doc.nodes.filter(n=>!nodes.includes(n)).map(n=>UML.extentBox(n));
+      let x = Math.max(0,...others.map(b=>b.x+b.width)) + 96;
+      const y = Math.max(HEADER_H+96, Math.min(...nodes.map(n=>n.y)));
+      for (const n of nodes) {
+        const box = UML.extentBox(n);
+        n.x += x-box.x;
+        n.y = y;
+        x += box.width + 54;
+      }
+    }
+  }
+
   function prepare(input, layoutOptions, restoreEmpty = false) {
     const { doc, warnings } = normalize(input);
     let mode;
@@ -455,6 +479,7 @@
         for (const [rank, margin] of margins) if (rank <= point.y) n.y += rank === point.y ? margin : 2 * margin;
       }
       placeExpansionControls(doc);
+      placeLoopActions(doc);
       attachBoundaries(doc);
       for (const edge of doc.edges) resetEdge(doc, edge);
       placeNotes(doc, true);
@@ -574,7 +599,8 @@
     placeExpansionControls(doc);
     if (doc.meta.partitionView) layoutPartitions(doc);
     attachBoundaries(doc);
-    if (doc.regions.some(r => r.kind === 'expansion')) for (const edge of doc.edges) resetEdge(doc, edge);
+    placeLoopActions(doc);
+    if (doc.regions.some(r => r.kind === 'expansion' || r.loop)) for (const edge of doc.edges) resetEdge(doc, edge);
     placeNotes(doc, true);
     doc.meta = Object.assign({}, doc.meta, { lastAutoLayout: laid.layout, layoutState: 'auto' });
     syncLanes(doc);

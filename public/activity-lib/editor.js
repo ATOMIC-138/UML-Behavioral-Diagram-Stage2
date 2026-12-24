@@ -1356,6 +1356,35 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     }).join('');
   }
 
+  // Keep the whole draft in the inspector until all role and pin references validate.
+  function loopInspector(doc,r) {
+    const loop = r.loop;
+    const members = r.members.map(id=>M.nodeById(doc,id));
+    if (members.some(n=>!n)) return '';
+    const outputs = members.flatMap(n=>(n.pins || []).filter(p=>p.dir==='out'));
+    const options = (pins,current) => opt('', '—', current || '') +
+      pins.map(p=>opt(p.id,(p.name || '')+' · '+p.id,current)).join('');
+    const roles = members.map(n=>{
+      const role = ['setup','test','body'].find(key=>loop?.[key].includes(n.id));
+      return '<div class="row"><label>'+esc(n.label)+' · '+esc(n.id)+'</label><select data-loop-member="'+esc(n.id)+'">'+
+        ['setup','test','body'].map(key=>opt(key,key,role)).join('')+'</select></div>';
+    }).join('');
+    const pins = r.pins || [];
+    const vars = pins.filter(p=>p.dir==='in').map(p=>{
+      const v = loop?.variables.find(x=>x.input===p.id);
+      return '<fieldset data-loop-input="'+esc(p.id)+'"><legend>變數輸入 '+esc(p.name)+'</legend>'+
+        '<input aria-label="變數名稱" data-loop-name placeholder="留空不綁定" value="'+esc(v?.name)+'">'+
+        '<label>Body 輸出<select data-loop-update>'+options(outputs,v?.bodyOutput)+'</select></label>'+
+        '<label>結果<select data-loop-result>'+options(pins.filter(x=>x.dir==='out'),v?.result)+'</select></label></fieldset>';
+    }).join('');
+    return '<details '+(loop?'open':'')+' data-loop-editor><summary>Loop Node</summary>'+roles+
+      '<label>測試位置<select data-loop-position>'+opt('first','Test First',loop?.testedFirst!==false?'first':'')+
+      opt('last','Test Last',loop?.testedFirst===false?'last':'')+'</select></label>'+
+      '<label>條件<input data-loop-condition value="'+esc(loop?.condition)+'"></label>'+
+      '<label>Decider<select data-loop-decider>'+options(outputs,loop?.decider)+'</select></label>'+
+      vars+'<button data-cmd="apply-loop">套用迴圈</button></details>';
+  }
+
   function renderProps() {
     fieldBefore = null;
     const box = $('#props');
@@ -1446,7 +1475,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
             .map(p=>opt(p.id,p.label+' · '+p.id,parent?.id)).join('') + '</select></div>' +
           '<div class="row"><label>邊界 Pins</label><textarea rows="3" data-field="structuredPins" placeholder="in item : Item @left">' +
           esc((r.pins || []).map(pinLine).join('\n')) + '</textarea></div>' +
-          '<button data-cmd="wrap-structured">建立外層結構化節點</button>' : ''}
+          '<button data-cmd="wrap-structured">建立外層結構化節點</button>' + loopInspector(doc,r) : ''}
         <div class="row"><label>成員</label><span>${r.members.map(m => esc(shapeName(doc, m))).join('、') || '—'}</span></div>
         <p class="muted small">區域的大小會跟著成員節點自動調整。在節點的屬性中選擇「區域」即可加入或移出。${used ? `有 ${used} 條連線以此區域為端點。` : ''}</p>
         <div class="btn-row"><button class="danger" data-cmd="delete">刪除區域（保留節點）</button></div>`;
@@ -1819,6 +1848,29 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         });
         select('region', region.id); render();
         break;
+      }
+      case 'apply-loop': {
+        if (!dataMode() || s.kind!=='region') return;
+        const draft = structuredClone(doc);
+        const r = M.regionById(draft,s.id);
+        if (r.kind!=='structured') return;
+        const loop = {setup:[],test:[],body:[],variables:[],
+          testedFirst:propsBox.querySelector('[data-loop-position]').value==='first',
+          condition:propsBox.querySelector('[data-loop-condition]').value.trim(),
+          decider:propsBox.querySelector('[data-loop-decider]').value};
+        for (const field of propsBox.querySelectorAll('[data-loop-member]')) loop[field.value].push(field.dataset.loopMember);
+        for (const row of propsBox.querySelectorAll('[data-loop-input]')) {
+          const input = row.dataset.loopInput;
+          const name = row.querySelector('[data-loop-name]').value.trim();
+          const bodyOutput = row.querySelector('[data-loop-update]').value;
+          const result = row.querySelector('[data-loop-result]').value;
+          if (name || bodyOutput || result) loop.variables.push({
+            id:r.loop?.variables.find(v=>v.input===input)?.id || crypto.randomUUID(),name,input,bodyOutput,result});
+        }
+        r.loop = loop;
+        commit(snapshot(),{doc:draft});
+        renderProps(); render();
+        return;
       }
       case 'wrap-structured': {
         if (!dataMode() || s.kind!=='region') return;

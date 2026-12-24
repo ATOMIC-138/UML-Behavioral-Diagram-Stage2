@@ -158,7 +158,7 @@
       const width = Math.max(360, r - l + 112) + 2 * (margin - 56);
       return { x: (l + r - width) / 2, y: t - margin, width, height: b - t + 2 * margin };
     }
-    const top = REGION_PAD + (region.label ? REGION_LABEL : 0);
+    const top = REGION_PAD + (region.label ? REGION_LABEL : 0) + (region.loop ? 32 : 0);
     return { x: l - REGION_PAD, y: t - top, width: r - l + 2 * REGION_PAD, height: b - t + top + REGION_PAD };
   }
   /** Edge endpoint: a node, or a region used as a structured node. */
@@ -245,6 +245,7 @@
       model.regions.push({
         id: r.id, kind: r.kind, label: r.kind === 'expansion' ? '«' + r.mode + '» ' + (r.label || '') : r.label || '',
         x: b.x, y: b.y, w: b.width, h: b.height, members: (r.members || []).slice(),
+        ...(r.loop && {loop: r.loop}),
         pins: (r.pins || []).map(cleanPin),
       });
       ids.add(r.id);

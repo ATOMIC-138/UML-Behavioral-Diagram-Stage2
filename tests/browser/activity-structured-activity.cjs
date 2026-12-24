@@ -164,7 +164,9 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   const loaded = () => waitFor('data',async () => (await state()).projectionPath === 'data');
   const prop = field => scope + '#props [data-field="' + field + '"]';
 
-  const sample = require('../activity/structuredSample.cjs');
+  const loopMode = process.argv.includes('--loop');
+  const sample = require(loopMode ? '../activity/structuredLoopSample.cjs' : '../activity/structuredSample.cjs');
+  if (loopMode) delete sample.context.options.dataBindings.structured[0].loop;
   await newSession();
   const region = async id => {
     const point = await evaluate(id=>{
@@ -178,9 +180,51 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   assert.equal(await generate(sample.source,'smart',sample.context),null);
   await loaded();
   const original=await graph('original');
+  let expected;
+  if (loopMode) {
+    await region('repeat');
+    await click(scope+'[data-loop-editor] summary');
+    const choose = (key,value)=>evaluate((key,value)=>{
+      const select=document.querySelector('#props [data-loop-'+key+']');
+      select.value=value;
+      if(select.value!==value) throw Error('Missing option '+value);
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+    },key,value);
+    const apply=()=>click(scope+'[data-cmd=apply-loop]');
+    await choose('member="check"','test');
+    await choose('member="step"','body');
+    await choose('decider','ok');
+    await setField(scope+'[data-loop-condition]','count < 5');
+    await setField(scope+'[data-loop-name]','count');
+    await choose('update','next');
+    await choose('result','total');
+    await apply();
+    const first=await graph('first');
+    const loop=first.regions[0].loop;
+    assert.deepEqual([loop.setup,loop.test,loop.body],[['init'],['check'],['step']]);
+    assert.equal(loop.testedFirst,true);
+    assert.equal(loop.decider,'ok');
+    assert.ok(loop.variables[0].id);
+    await choose('decider','next');
+    await apply();
+    assert.deepEqual(await graph('invalid'),first);
+    await undo();
+    assert.deepEqual(await graph('undo-create'),original);
+    await redo();
+    assert.deepEqual(await graph('redo-create'),first);
+    await region('repeat');
+    await choose('position','last');
+    await setField(scope+'[data-loop-condition]','count < 9');
+    await apply();
+    expected=await graph('edited');
+    assert.deepEqual(expected.regions[0].loop,{...loop,testedFirst:false,condition:'count < 9'});
+    await undo();
+    assert.deepEqual(await graph('undo-edit'),first);
+    await redo();
+  } else {
   await region('outer');
   await setField(prop('label'),'Named orders');
-  const expected=await graph('edited');
+  expected=await graph('edited');
   assert.equal(expected.regions.find(r=>r.id==='outer').label,'Named orders');
   assert.equal(expected.structured.find(r=>r.id==='inner').parent,'outer');
   await setField(prop('structuredPins'),'in item : Item @left');
@@ -188,6 +232,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await undo();
   assert.deepEqual(await graph('undo'),original);
   await redo();
+  }
   const same=async name=>assert.deepEqual(await graph(name),expected);
   await same('redo');
   const file = await download('export-json','.json','transfer');
@@ -206,10 +251,13 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
     const xml = await svg(mode+'-svg');
 
 
-    for(const id of ['outer-in','inner-in','inner-out','outer-out','Named orders','Validate']) assert.ok(xml.includes(id),id);
+    for(const id of loopMode ? ['«loop»','Test Last','count &lt; 9','seed','total','Counter'] : ['outer-in','inner-in','inner-out','outer-out','Named orders','Validate']) assert.ok(xml.includes(id),id);
     for(const edge of expected.edges) assert.ok(xml.includes('data-edge="'+edge.id+'"'));
     await screenshot(mode);
   }
+  if (loopMode) {
+    console.log('PASS 7.2 loop creation, edit, invalid decider, history, JSON, isolated project, layouts and SVG');
+  } else {
   assert.equal(await generate('i1 . i2 . C','smart',{options:{dataBindings:{nodes:[],edges:[]}}}),null);
   await loaded();
   await selectNode('n1');
@@ -226,6 +274,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await redo();
   assert.deepEqual(await graph('redo-wrap'),wrapped);
   console.log('PASS 7.1 creation, nesting, pins, rejection, undo, redo, isolated JSON and project, both layouts and SVG');
+  }
   assert.deepEqual(runtimeErrors,[]);
   console.log('Evidence',artifacts);
 })().catch(error => {
