@@ -1342,7 +1342,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         ${isBar ? `<div class="row"><label>方向</label><select data-field="orientation">${opt('', '水平', n.orientation || '')}${opt('vertical', '垂直', n.orientation || '')}</select></div>` : ''}
         ${actionLike && !isObj ? `<div class="row"><label>關鍵字</label><input type="text" data-field="keyword" value="${esc(n.keyword || '')}" placeholder="例如 «iterative»"></div>` : ''}
         ${opts.semantic?.actions?.fields(n, esc, opt) || ''}
-        ${actionLike ? pinFields(n, semantic || dataMode() || ['send','raise'].includes(n.type)) : ''}
+        ${actionLike ? pinFields(n, semantic || dataMode() || ['send','raise','accept'].includes(n.type)) : ''}
         <div class="row"><label>泳道</label><select data-field="lane">${doc.lanes.map(l => opt(l.id, l.implicit ? '（無泳道）' : l.name, n.lane)).join('')}</select></div>
         <div class="row"><label>區域</label><select data-field="region">${opt('', '（無）', regionOf ? regionOf.id : '')}${(doc.regions || []).map(r => opt(r.id, `${r.kind === 'expansion' ? '擴展' : r.kind === 'structured' ? '結構化' : '可中斷'} ${r.label || ''} (${r.id})`, regionOf ? regionOf.id : '')).join('')}</select></div>
         <div class="row"><label>X / Y</label><div class="pair"><input type="number" data-field="x" value="${r1(n.x)}"><input type="number" data-field="y" value="${r1(n.y)}"></div></div>
@@ -1530,7 +1530,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       }
       if (s.kind === 'node') {
         const n = M.nodeById(doc, s.id);
-        const specialPins = ['send', 'raise'].includes(n.type);
+        const specialPins = ['send', 'raise', 'accept'].includes(n.type);
         if ((dataMode() || specialPins) && ['pin-name', 'pin-type'].includes(f)) {
           const pins = structuredClone(n.pins);
           const pin = pins.find(p => p.id === e.target.dataset.pinId);
@@ -1592,7 +1592,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     } catch (err) { toast(err.message, 5000); renderProps(); return; }
     commit(before);
     fieldBefore = snapshot();
-    if (f.startsWith('pin-') && ['send','raise'].includes(M.nodeById(doc,s.id)?.type)) renderProps();
+    if (f.startsWith('pin-') && ['send','raise','accept'].includes(M.nodeById(doc,s.id)?.type)) renderProps();
     else if (dataMode() && f.startsWith('pin-')) refreshSemanticFields();
     if (['type', 'lane', 'region', 'pins', 'kind', 'orientation', 'from', 'to'].includes(f)) renderProps();
   });
@@ -1794,6 +1794,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   // --------------------------------------------------- file operations --
   function prepareInput(data, strict = false) {
     const result = M.prepare(data, layoutOptions(), strict);
+    // Older nested layouts identify the trigger on the outgoing handler edge.
+    for (const node of result.doc.nodes.filter(n => n.type === 'accept')) {
+      if (result.doc.edges.some(e => e.from === node.id && ['accept','interrupt'].includes(e.handler?.kind)))
+        node.handlerTrigger = true;
+      opts.semantic?.actions?.validateAction(node);
+    }
     if (strict && (result.mode !== 'restored' || result.warnings.length)) {
       throw new Error('Activity project data has invalid elements or missing layout coordinates.');
     }
@@ -1938,6 +1944,13 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     try {
       const layout = $('#fresh-layout').value;
       const input = opts.semantic.fresh(state.projection, layout, UML);
+      // Handler scope is regenerated from PA. Ordinary Accept bindings belong to the occurrence.
+      if (state.projection.path === 'handlers') {
+        for (const node of input.nodes.filter(n => n.type === 'accept' && !n.handlerTrigger)) {
+          const old = M.nodeById(state.doc, node.id);
+          if (old?.acceptEvent) node.acceptEvent = structuredClone(old.acceptEvent);
+        }
+      }
       copyMembership(input);
       const { doc, warnings } = prepareInput(input);
       // PrettyAD can route across the target when the input pin faces away.

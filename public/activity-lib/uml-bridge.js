@@ -29,7 +29,7 @@
 
   const clone = o => JSON.parse(JSON.stringify(o));
   const isNum = v => typeof v === 'number' && Number.isFinite(v);
-  const UML_FIELDS = ['state', 'keyword', 'joinSpec', 'orientation', 'trigger', 'timeExpression', 'signalRef', 'payload', 'target', 'payloadPinIds', 'valuePinId'];
+  const UML_FIELDS = ['state', 'keyword', 'joinSpec', 'orientation', 'trigger', 'timeExpression', 'signalRef', 'payload', 'target', 'payloadPinIds', 'valuePinId', 'acceptEvent', 'handlerTrigger'];
 
   // ================================================================ sizes --
   /** PrettyAD node (centre coordinates) for a document node (top-left coordinates). */
@@ -48,7 +48,7 @@
   // Derive positions only on drawing copies. Keep explicit offsets and the stored pins intact.
   function drawingPins(n) {
     const pins = n.pins.map(cleanPin);
-    if (!['send', 'raise'].includes(n.type)) return pins;
+    if (!['send', 'raise', 'accept'].includes(n.type)) return pins;
     for (const side of ['left','right','top','bottom']) {
       const group = pins.filter(p => (p.side || (p.dir === 'in' ? 'left' : 'right')) === side);
       if (group.length < 2) continue;

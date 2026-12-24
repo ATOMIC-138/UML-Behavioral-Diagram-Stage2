@@ -5,10 +5,17 @@ const sample = require('../activity/actionSample.cjs');
 
 module.exports = async ({command,evaluate,attach,artifacts,tab,generate,selectNode,
   state,waitFor,exportData,setField,click,undo,redo,scope}) => {
-  assert.equal(await generate(sample.source,'smart',sample.context),null);
-  await waitFor('actions',async () => (await state()).projectionPath === 'data');
+  const session = {command,evaluate,attach,artifacts,tab,scope,state,waitFor,exportData,click};
   const field = key => scope + '#props [data-sem="'+key+'"]';
   const apply = () => click(scope+'[data-cmd="apply-action"]');
+  if (process.argv.includes('--accept-event')) {
+    const edited = await require('./activity-accept-event.cjs')({
+      ...session,generate,selectNode,field,apply,setField,undo,redo,
+    });
+    return verifyProject(session,edited);
+  }
+  assert.equal(await generate(sample.source,'smart',sample.context),null);
+  await waitFor('actions',async () => (await state()).projectionPath === 'data');
   const initial = await exportData('actions-initial');
   let current = initial;
   const node = (type,doc=current) => doc.nodes.find(n => n.type === type);
@@ -70,6 +77,10 @@ module.exports = async ({command,evaluate,attach,artifacts,tab,generate,selectNo
   assert.equal(raised.pins[1].type,'Timeout');
   assert.equal(raised.pins[1].role,'value');
   assert.equal(raised.pins[0].role,undefined);
+  await verifyProject(session,current);
+};
+
+async function verifyProject({command,evaluate,attach,artifacts,tab,scope,state,waitFor,exportData,click},current) {
   const old = new Set(readdirSync(artifacts));
   await evaluate(() => [...document.querySelectorAll('.app-header button')].find(b => b.textContent === 'Save Project').click());
   const file = await waitFor('save project',() => readdirSync(artifacts).find(f => f.endsWith('.json') && !old.has(f)));
@@ -107,4 +118,4 @@ module.exports = async ({command,evaluate,attach,artifacts,tab,generate,selectNo
     const {data} = await command('Page.captureScreenshot',{format:'png'});
     writeFileSync(join(artifacts,mode+'.png'),Buffer.from(data,'base64'));
   }
-};
+}

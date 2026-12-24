@@ -218,6 +218,10 @@
         };
       }
       if (pins.length) node.pins = pins.map((p) => ({ id: `${node.id}.${p.dir}.${p.name}`, ...p }));
+      if (kind === 'accept') {
+        if (forceKind === 'accept') node.handlerTrigger = true;
+        else node.acceptEvent = { eventRef: id, nodeId: node.id, interactionId: id };
+      }
       if (d.note) this.model.notes.push({ id: this.nextId('q'), text: String(d.note), attachTo: node.id });
       if (!this.byInteraction.has(id)) this.byInteraction.set(id, []);
       this.byInteraction.get(id).push(node.id);
