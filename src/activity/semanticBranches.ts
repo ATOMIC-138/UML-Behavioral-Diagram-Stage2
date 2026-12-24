@@ -1,4 +1,4 @@
-import { contextIdentity } from './semanticDocument';
+import { contextIdentity, isProbability } from './semanticDocument';
 import type { ActivityEditorInput, ActivityProjectionEngine, ActivityLayoutMode } from './semanticIntegration';
 
 interface BranchGroup {
@@ -37,7 +37,9 @@ export function branchGraph(input: ActivityEditorInput, groups: BranchGroup[]) {
   if (!supportsBranches({ ...input, branchGroups: groups })) throw Error('Unsupported branch structure.');
   const edges = input.edges.map(e => {
     if (typeof e.from !== 'string' || typeof e.to !== 'string' || e.sourcePin || e.targetPin) throw Error('Invalid control flow.');
-    return { id: e.id, from: e.from, to: e.to, guard: text(e.label), name: text(e.name), constraint: text(e.constraint) };
+    if (e.probability !== undefined && !isProbability(e.probability)) throw Error('Invalid branch probability.');
+    return { id: e.id, from: e.from, to: e.to, guard: text(e.label), name: text(e.name),
+      constraint: text(e.constraint), weight: text(e.weight), probability: e.probability };
   }).sort(byId);
   const nodes = input.nodes.map(n => {
     const kind = String(n.type);
@@ -69,7 +71,7 @@ export function branchGraph(input: ActivityEditorInput, groups: BranchGroup[]) {
 
 type Graph = ReturnType<typeof branchGraph>;
 
-// Only allow changes to text, or a permutation of existing targets within a decision.
+// Allow annotation edits or a permutation of existing targets within a decision.
 // Compare against a known graph so a saved file cannot invent a continuation.
 export function validateBranchChange(base: Graph, next: Graph) {
   const expected = structuredClone(base);
@@ -81,6 +83,8 @@ export function validateBranchChange(base: Graph, next: Graph) {
     if (!changed) throw Error('Missing control flow.');
     edge.name = changed.name;
     edge.constraint = changed.constraint;
+    edge.weight = changed.weight;
+    edge.probability = changed.probability;
     edge.guard = changed.guard;
     if (edge.from !== changed.from || edge.to === changed.to) continue;
     const group = expected.branches.find(g => g.head === edge.from && g.kind === 'alt');
@@ -121,7 +125,8 @@ export function freshBranches(projection: BranchProjection, layout: ActivityLayo
     const updated = group?.operands.some(o => o.entry === original.to)
       ? fields.find(item => item.from === original.from && item.to === original.to)!
       : fields.find(item => item.id === original.id)!;
-    Object.assign(e, { id: updated.id, name: updated.name, label: updated.guard, constraint: updated.constraint });
+    Object.assign(e, { id: updated.id, name: updated.name, label: updated.guard,
+      constraint: updated.constraint, weight: updated.weight, probability: updated.probability });
   }
   return input;
 }

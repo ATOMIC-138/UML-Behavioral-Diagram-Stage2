@@ -1,7 +1,7 @@
 // Uses a Chrome CDP pipe against the ordinary Vite app. No browser package required.
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
-const { mkdtempSync, readdirSync, readFileSync, writeFileSync } = require('node:fs');
+const { mkdtempSync, readdirSync, readFileSync, writeFileSync, statSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const artifacts = mkdtempSync(join(tmpdir(), 'ghip-activity-browser-'));
@@ -219,7 +219,14 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   assert.match(await generate('([expansion[parallel,"orders"]]: iWork . C)'), /expansion/);
   assert.deepEqual(await state(), duplicate);
   await click(scope + '#pa-dialog button[value=cancel]');
+  await selectNode(uses[1].id);
   await click(scope + '[data-action=add-note]');
+  await setField(prop('text'), 'Second occurrence');
+  assert.equal((await state()).semanticStatus, 'synced');
+  const annotated = await exportData('notes-attached');
+  assert.equal(annotated.activitySemantic.notes[0].attachTo, uses[1].id);
+  assert.equal(annotated.activitySemantic.notes[0].text, 'Second occurrence');
+  await click(scope + '[data-action=add-lane]');
   assert.equal((await state()).semanticStatus, 'stale');
   assert.equal((await state()).processId, duplicate.processId);
   await click(scope + '[data-action=structured-layout]');
@@ -234,7 +241,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   const reordered = { interactions: { iWork: { label: 'iWork', guard: 'pending' }, iStart: 'iStart' } };
   assert.equal(await generate(guardSource, 'smart', reordered), null);
   assert.deepEqual(await state(), syncedGuard);
-  await click(scope + '[data-action=add-note]');
+  await click(scope + '[data-action=add-lane]');
   const staleGuard = await state();
   assert.equal(staleGuard.semanticStatus, 'stale');
   assert.match(await generate(guardSource, 'smart', { interactions }), /unsynchronized edits/);
@@ -501,7 +508,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await redo();
   await waitFor('route redo after node movement', async () => await pathOf(route[0]) === movedPath);
   assert.deepEqual([(await state()).semanticStatus, (await state()).processId], ['synced', clean.processId]);
-  await click(scope + '[data-action=add-note]');
+  await click(scope + '[data-action=add-lane]');
   assert.equal((await state()).semanticStatus, 'stale');
   await click(scope + '[data-action=structured-layout]');
   assert.equal((await state()).semanticStatus, 'stale');
@@ -578,15 +585,17 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await link('mode-connect');
   await setField(prop('name'), 'handover');
   await setField(prop('constraint'), '{limit}');
+  await setField(prop('weight'), '3');
   await setField(prop('label'), '[ready]');
   const newControl = (await exportData('control')).edges.find(e => e.name === 'handover');
   assert.ok(newControl, await toastText());
+  assert.equal(newControl.weight, '3');
   await choose('to', next.nodes.find(n => n.kind === 'initial').id);
   assert.equal(await valueOf(prop('to')), created.id);
   await choose('to', next.nodes.find(n => n.kind === 'connector').id);
   await choose('from', created.id);
   const rewired = (await exportData('rewired')).edges.find(e => e.id === newControl.id);
-  for (const key of ['name', 'constraint', 'label', 'conditionId', 'kind']) assert.equal(rewired[key], newControl[key]);
+  for (const key of ['name', 'constraint', 'weight', 'label', 'conditionId', 'kind']) assert.equal(rewired[key], newControl[key]);
   assert.deepEqual([rewired.from, rewired.to], [created.id, next.nodes.find(n => n.kind === 'connector').id]);
   await tool('delete');
   await undo();
@@ -662,10 +671,190 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   assert.deepEqual((await exportData('fresh')).edges.map(e => e.id), linked.edges.map(e => e.id));
   console.log('PASS Phase 2B-2 toolbar, pins, reconnect, cascade, history and fresh generation');
 
-  const upload = await require('./activity-semantic-persistence.cjs')({
+  const { upload, newSession } = await require('./activity-semantic-persistence.cjs')({
     command, evaluate, attach, targetId, preview, artifacts, tab, tool, selectNode, selectEdge,
     state, waitFor, exportData, download, prop, setField, click, undo, redo, choose, scope, existing, created, interruptFile,
   });
+  await require('./activity-object-store.cjs')({ generate, state, selectNode, prop, setField, exportData,
+    download, undo, redo, tool, upload, waitFor, evaluate, toastText, scope, artifacts });
+  await tool('process-algebra');
+  await evaluate(() => {
+    const root = document.querySelector('.activity-workspace');
+    const s = root.querySelector('#pa-example');
+    s.value = 'parameters';
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+    root.querySelector('#pa-load').click();
+  });
+  await waitFor('parameter nodes', () => evaluate(() => !!document.querySelector('.activity-workspace .node-hit[data-id="source"]')));
+  const original = await exportData('parameters-before');
+  await selectNode('source');
+  await choose('parameterId', 'approved');
+  assert.deepEqual((await exportData('parameters-rejected')).activityData, original.activityData);
+  await selectNode('source');
+  await choose('parameterId', 'revision');
+  await setField(prop('parameterName'), 'Revised');
+  await selectNode('destination');
+  await setField(prop('parameterName'), 'Accepted');
+  const changed = await exportData('parameters-edited');
+  const params = changed.activityData.graph;
+  assert.equal(params.nodes.find(n => n.id === 'source').parameterId, 'revision');
+  assert.deepEqual(params.meta.activity.parameters.map(p => p.name), ['Draft', 'Revised', 'Accepted']);
+  assert.deepEqual(params.edges, original.activityData.graph.edges);
+  await undo();
+  assert.equal((await exportData('parameters-undo')).activityData.graph.meta.activity.parameters[2].name, 'Approved');
+  await redo();
+  const paramFile = join(artifacts, 'parameters-import.json');
+  writeFileSync(paramFile, JSON.stringify(await exportData('parameters-redo')));
+  await tool('random');
+  await upload(paramFile, scope + '#file-input');
+  await waitFor('reopen parameters', async () => (await state()).projectionPath === 'data');
+  const reopenProject = async path => {
+    const files = new Map(readdirSync(artifacts).map(f => [f, statSync(join(artifacts, f)).mtimeMs]));
+    await evaluate(() => [...document.querySelectorAll('.app-header button')].find(b => b.textContent === 'Save Project').click());
+    // A prior single-diagram export may finish updating its mtime after the click.
+    // Projects can retain a custom file name, so identify them by their contents.
+    const file = await waitFor('project download', () => readdirSync(artifacts).find(f => {
+      const path = join(artifacts, f);
+      if (!f.endsWith('.json') || files.get(f) === statSync(path).mtimeMs) return false;
+      try { return !!JSON.parse(readFileSync(path, 'utf8')).diagrams?.activity; }
+      catch { return false; }
+    }));
+    await newSession();
+    await upload(join(artifacts, file));
+    await waitFor('project reopen ' + path, async () => (await state()).projectionPath === path);
+  };
+  await reopenProject('data');
+  assert.deepEqual((await exportData('parameters-project')).activityData, changed.activityData);
+  for (const layout of ['smart', 'structured']) {
+    await evaluate(mode => { document.querySelector('#fresh-layout').value = mode; }, layout);
+    await tool('fresh-projection');
+    assert.ok((await toastText()).endsWith(' ' + layout));
+    assert.deepEqual((await exportData('parameters-' + layout)).activityData, changed.activityData);
+    const svg = readFileSync(await download('export-svg', '.svg', 'parameters-' + layout), 'utf8');
+    for (const label of ['act Review reports', 'Revised : Report', 'Accepted : Report']) assert.ok(svg.includes(label), label);
+  }
+  console.log('PASS 6.8 activity parameters', artifacts);
+  await upload(join(artifacts, 'notes-attached.json'), scope + '#file-input');
+  await waitFor('note import', async () => (await state()).semanticStatus === 'synced');
+  await tool('add-note');
+  await setField(prop('text'), 'Independent note');
+  await choose('attachTo', uses[0].id);
+  await undo();
+  const free = await exportData('notes-free');
+  assert.equal(free.activitySemantic.notes[1].attachTo, undefined);
+  await redo();
+  assert.equal((await exportData('notes-redo')).activitySemantic.notes[1].attachTo, uses[0].id);
+  await undo();
+  await reopenProject('semantic');
+  for (const layout of ['smart', 'structured']) {
+    await evaluate(mode => { document.querySelector('#fresh-layout').value = mode; }, layout);
+    await tool('fresh-projection');
+    assert.ok((await toastText()).endsWith(' ' + layout));
+    assert.deepEqual((await exportData('notes-' + layout)).activitySemantic.notes, free.activitySemantic.notes);
+    const svg = readFileSync(await download('export-svg', '.svg', 'notes-' + layout), 'utf8');
+    for (const label of ['Second occurrence', 'Independent note']) assert.ok(svg.includes(label), label);
+  }
+  console.log('PASS 6.14 attached and independent notes', artifacts);
+  const previousTargets = new Set((await command('Target.getTargets', {}, null)).targetInfos.map(t => t.targetId));
+  await evaluate(() => {
+    const inspector = document.querySelector('.process-inspector');
+    inspector.open = true;
+    const source = inspector.querySelector('textarea');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(source,
+      'System = (guard[i < 3], pre["i = 0"] post["i++"], name[Calculate]) . C');
+    source.dispatchEvent(new Event('input', { bubbles: true }));
+    [...inspector.querySelectorAll('button')].find(b => b.textContent === 'Generate preview').click();
+  });
+  const wrapperTab = await waitFor('wrapper preview tab', async () =>
+    (await command('Target.getTargets', {}, null)).targetInfos.find(t =>
+      !previousTargets.has(t.targetId) && t.url.includes('converted=')));
+  await attach(wrapperTab.targetId);
+  await waitFor('wrapper preview', async () => (await state())?.projectionPath === 'data');
+  const wrapper = await exportData('wrapper-before');
+  const owner = wrapper.nodes.find(n => n.label === 'Calculate').id;
+  const automatic = wrapper.activityData.graph.notes[0];
+  assert.equal(automatic.attachTo, owner);
+  assert.equal(automatic.text, 'pre: i = 0\npost: i++');
+  await selectNode(owner);
+  await tool('add-note');
+  await setField(prop('text'), 'Manual');
+  await tool('add-note');
+  await setField(prop('text'), 'Independent');
+  const mixed = await exportData('wrapper-edited');
+  assert.deepEqual(mixed.activityData.graph.notes, [automatic,
+    { id: mixed.notes[1].id, text: 'Manual', attachTo: owner },
+    { id: mixed.notes[2].id, text: 'Independent' }]);
+  await reopenProject('data');
+  for (const layout of ['smart', 'structured']) {
+    await evaluate(mode => { document.querySelector('#fresh-layout').value = mode; }, layout);
+    await tool('fresh-projection');
+    assert.ok((await toastText()).endsWith(' ' + layout));
+    const rebuilt = await exportData('wrapper-' + layout);
+    assert.deepEqual(rebuilt.activityData, mixed.activityData);
+    const [auto, manual] = rebuilt.notes;
+    assert.ok(manual.y >= auto.y + auto.height);
+    const svg = readFileSync(await download('export-svg', '.svg', 'wrapper-' + layout), 'utf8');
+    for (const label of ['pre: i = 0', 'post: i++', 'Manual', 'Independent']) assert.ok(svg.includes(label), label);
+  }
+  console.log('PASS 6.14 shared wrapper with attached and free user notes', artifacts);
+  assert.equal(await generate('iCollect . iDispatch . C', 'smart'), null);
+  const initialWeight = await exportData('weight-before');
+  const dispatch = initialWeight.nodes.find(n => n.interaction === 'iDispatch');
+  const flowId = initialWeight.edges.find(e => e.to === dispatch.id).id;
+  const weightedEdge = data => data.edges.find(e => e.id === flowId);
+  await selectEdge(flowId);
+  await setField(prop('label'), '[ready]');
+  await setField(prop('constraint'), '{limit}');
+  await setField(prop('weight'), '  batchSize + 1  ');
+  const weighted = await exportData('weight-edited');
+  assert.equal(weightedEdge(weighted).weight, 'batchSize + 1');
+  assert.equal(weightedEdge(weighted.activitySemantic.document).weight, 'batchSize + 1');
+  assert.ok(await evaluate(() => document.querySelector('.activity-workspace #canvas').textContent.includes('{weight = batchSize + 1}')));
+  await setField(prop('weight'), '');
+  assert.equal(weightedEdge(await exportData('weight-cleared')).weight, undefined);
+  await undo();
+  assert.equal(weightedEdge(await exportData('weight-undo')).weight, 'batchSize + 1');
+  await redo();
+  assert.equal(weightedEdge(await exportData('weight-redo')).weight, undefined);
+  await undo();
+  await reopenProject('semantic');
+  assert.equal(weightedEdge(await exportData('weight-project')).weight, 'batchSize + 1');
+  for (const layout of ['smart', 'structured']) {
+    await evaluate(mode => { document.querySelector('#fresh-layout').value = mode; }, layout);
+    await tool('fresh-projection');
+    assert.ok((await toastText()).endsWith(' ' + layout));
+    const rebuilt = await exportData('weight-' + layout);
+    for (const key of ['from','to','conditionId','label','constraint','weight'])
+      assert.equal(weightedEdge(rebuilt)[key], weightedEdge(weighted)[key]);
+    const svg = readFileSync(await download('export-svg', '.svg', 'weight-' + layout), 'utf8');
+    for (const label of ['[ready]', '{limit}', '{weight = batchSize + 1}']) assert.ok(svg.includes(label), label);
+  }
+  console.log('PASS 9.4 edge weight', artifacts);
+  await selectEdge(flowId);
+  await setField(prop('probability'), '0.625');
+  const outcome = await exportData('outcome-edited');
+  assert.equal(weightedEdge(outcome.activitySemantic.document).probability, 0.625);
+  await reopenProject('semantic');
+  for (const layout of ['smart', 'structured']) {
+    await evaluate(mode => { document.querySelector('#fresh-layout').value = mode; }, layout);
+    await tool('fresh-projection');
+    assert.ok((await toastText()).endsWith(' ' + layout));
+    const rebuilt = await exportData('outcome-' + layout);
+    assert.deepEqual(rebuilt.activitySemantic, outcome.activitySemantic);
+    assert.equal(weightedEdge(rebuilt).probability, 0.625);
+    const separate = await evaluate(() => {
+      const boxes = [...document.querySelectorAll('.activity-workspace #canvas [data-layer=labels] text')]
+        .filter(t => ['[ready]', '{limit}', '{weight = batchSize + 1}', '{probability = 0.625}'].includes(t.textContent))
+        .map(t => t.getBoundingClientRect());
+      return boxes.length === 4 && boxes.every((a, i) => boxes.slice(i + 1).every(b =>
+        a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top));
+    });
+    assert.ok(separate, 'probability, weight, guard and constraint have distinct positions in ' + layout);
+    const svg = readFileSync(await download('export-svg', '.svg', 'outcome-' + layout), 'utf8');
+    for (const text of ['[ready]', '{limit}', '{weight = batchSize + 1}', '{probability = 0.625}'])
+      assert.ok(svg.includes(text), text);
+  }
+  console.log('PASS 9.12 probability', artifacts);
   await evaluate(() => {
     const select = document.querySelector('.activity-workspace #sample-select');
     select.value = [...select.options].find(option => option.label === 'T8 Interruptible region').value;
@@ -728,7 +917,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
         assert.ok((await toastText()).endsWith(' ' + layout));
         assert.deepEqual((await exportData(key + '-rebuilt')).activityPartitions, data.activityPartitions);
       } else if (current.projectionPath === 'data') {
-        assert.ok(data.activityData.graph.nodes.some(n => n.type === 'centralBuffer'));
+        assert.ok(data.activityData.graph.nodes.some(n => ['object', 'dataStore', 'centralBuffer'].includes(n.type)));
         await evaluate(mode => { document.querySelector('#fresh-layout').value = mode; }, layout);
         await tool('fresh-projection');
         assert.ok((await toastText()).endsWith(' ' + layout));
@@ -736,7 +925,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
       } else assert.equal(data.activitySemantic, undefined);
       console.log('LAYOUT', key, current.projectionPath, sample.name);
     }
-    assert.deepEqual(routes, { semantic: 3, branches: 8, data: 1, partitions: 7, legacy: 11 });
+    assert.deepEqual(routes, { semantic: 3, branches: 8, data: 3, partitions: 7, legacy: 9 });
   }
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS 60 Chrome layouts with JSON and SVG downloads');

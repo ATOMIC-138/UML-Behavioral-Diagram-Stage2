@@ -18,7 +18,7 @@ export interface ActivityPadInput {
   regions?: { id: string; kind: 'interruptible'; members: string[] }[];
   edges: {
     id: string; kind: 'control' | 'object' | 'interrupt'; interruptRegionId?: string; source: string; target: string;
-    sourcePin?: string; targetPin?: string; guard?: string; flowStyle?: 'side';
+    sourcePin?: string; targetPin?: string; guard?: string; flowStyle?: 'side'; weight?: string; probability?: number;
   }[];
 }
 
@@ -59,6 +59,8 @@ export function projectActivitySemantics<Drawing extends BridgeOutput>(
       const { id, kind, source, target } = edge;
       const interruptRegionId = exits.get(id);
       const flow = { id, kind, source: source.nodeId, target: target.nodeId,
+        ...(edge.weight && { weight: edge.weight }),
+        ...(edge.probability !== undefined && { probability: edge.probability }),
         ...(edge.name && { label: edge.name }), ...(edge.constraint && { constraint: edge.constraint }) };
       return kind === 'object'
         ? { ...flow, sourcePin: source.pinId, targetPin: target.pinId, flowStyle: 'side' }

@@ -1,3 +1,24 @@
+// Local activity declaration with two inputs of the same type.
+export const parameterExample = {
+  name: 'Activity parameters',
+  pa: 'iReview . C',
+  context: {
+    interactions: { iReview: { label: 'Review', inputs: ['item : Report'], outputs: ['result : Report'] } },
+    options: { dataBindings: {
+      activity: { id: 'review', name: 'Review reports', parameters: [
+        { id: 'draft', name: 'Draft', direction: 'in', typeId: 'Report' },
+        { id: 'revision', name: 'Revision', direction: 'in', typeId: 'Report' },
+        { id: 'approved', name: 'Approved', direction: 'out', typeId: 'Report' },
+      ] },
+      nodes: [
+        { id: 'source', type: 'object', parameterId: 'draft' },
+        { id: 'destination', type: 'object', parameterId: 'approved' },
+      ],
+      edges: [{ id: 'read', from: 'source', to: 'iReview' }, { id: 'write', from: 'iReview', to: 'destination' }],
+    } },
+  },
+};
+
 // Shared expansion AST, native action pins and a local overlay for external collections.
 export const dataExample = {
   name: 'Data and expansion (local AD bindings)',

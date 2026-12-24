@@ -33,6 +33,9 @@ describe('C branch identities', () => {
     join.joinSpec = 'allReady';
     const [first,,last] = choices(doc);
     first.label = '[amended]';
+    first.weight = 'count + 1';
+    first.probability = 0.75;
+    last.probability = 0;
     [first.to, last.to] = [last.to, first.to];
     const changed = editBranches(projection, doc);
     const saved = save(doc, changed);
@@ -42,7 +45,10 @@ describe('C branch identities', () => {
       const fresh = model.prepare(freshActivity(restored, mode, uml)).doc;
       verifyActivityPreview(fresh, restored);
       expect(save(fresh, restored).activityBranches).toEqual(saved.activityBranches);
-      expect(fresh.edges.find(e => e.id === first.id)).toMatchObject({ to: first.to, label: '[amended]' });
+      expect(fresh.edges.find(e => e.id === first.id)).toMatchObject({ to: first.to, label: '[amended]', weight: first.weight });
+      expect(fresh.edges.find(e => e.id === last.id).weight).toBeUndefined();
+      expect(fresh.edges.find(e => e.id === first.id).probability).toBe(0.75);
+      expect(fresh.edges.find(e => e.id === last.id).probability).toBe(0);
       const svg = uml.exportSVG(model.toDrawing(fresh));
       for (const text of ['amended', 'allReady', 'input0', 'input1', '[else]']) expect(svg).toContain(text);
       const finals = fresh.nodes.filter(n => n.type.endsWith('Final'));

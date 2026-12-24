@@ -39,6 +39,7 @@ export interface ActivityEditorOptions {
     structuralParts: () => ReturnType<typeof import('./partitionExample').structuralParts> | null;
     renamePart: (id:string, from:string, name:string) => void;
     dataExample: typeof import('./dataExample').dataExample;
+    parameterExample: typeof import('./dataExample').parameterExample;
     editData: typeof import('./semanticData').editData;
     editBranches: typeof import('./semanticBranches').editBranches;
   };

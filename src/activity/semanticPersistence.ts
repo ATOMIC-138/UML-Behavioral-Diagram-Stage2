@@ -2,12 +2,33 @@ import { freshPartitions, type PartitionProjection } from './semanticPartitions'
 import { freshData, type DataProjection } from './semanticData';
 import { freshBranches, type BranchProjection } from './semanticBranches';
 import { readActivitySemantics, writeActivitySemantics } from './semanticDocument';
-import { contextIdentity, drawSemanticActivity, generateActivityProjection, verifyActivityPreview,
+import { applyHandlerAnnotations, contextIdentity, drawSemanticActivity, generateActivityProjection, verifyActivityPreview,
   type HandlerProjection, type ActivityEditorInput, type ActivityLayoutMode, type ActivityProjection, type ActivityProjectionEngine } from './semanticIntegration';
 
 type Semantic = Extract<ActivityProjection, { path: 'semantic' }>;
 type Fields = Record<string, unknown>;
 const record = (value: unknown): value is Fields => !!value && typeof value === 'object' && !Array.isArray(value);
+
+function readNotes(value: unknown, document: Semantic['document']) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw Error('Invalid Activity notes.');
+  const targets = new Set([...document.nodes, ...(document.interruptibleRegions ?? [])].map(n => n.id));
+  const ids = new Set([...targets, ...document.edges.map(e => e.id)]);
+  return value.map(note => {
+    if (!record(note) || typeof note.id !== 'string' || !note.id.trim() || ids.has(note.id) ||
+        typeof note.text !== 'string' || (note.attachTo !== undefined &&
+        (typeof note.attachTo !== 'string' || !targets.has(note.attachTo)))) {
+      throw Error('Invalid Activity note or attachment.');
+    }
+    ids.add(note.id);
+    return { id: note.id, text: note.text, ...(typeof note.attachTo === 'string' && { attachTo: note.attachTo }) };
+  });
+}
+
+function verifyNotes(input: ActivityEditorInput, projection: Semantic) {
+  if (contextIdentity(readNotes(input.notes, projection.document)) !== contextIdentity(projection.notes ?? []))
+    throw Error('Activity note text or attachment differs from the semantic snapshot.');
+}
 
 function checkBindings(projection: Semantic) {
   const { document, source, bindings } = projection;
@@ -59,10 +80,12 @@ export function saveActivity(snapshot: ActivityEditorInput, projection: Activity
   }
   if (projection?.path !== 'semantic') return snapshot;
   if (!projection.stale) verifyActivityPreview(snapshot, projection);
+  if (!projection.stale) verifyNotes(snapshot, projection);
   checkBindings(projection);
   const { source, bindings, structuralEdits, stale } = projection;
   return { ...snapshot, activitySemantic: {
     version: 1, document: JSON.parse(writeActivitySemantics(projection.document)),
+    ...(projection.notes?.length && { notes: structuredClone(projection.notes) }),
     source, bindings: structuredClone(bindings), structuralEdits: !!structuralEdits, stale: !!stale,
   } };
 }
@@ -73,7 +96,7 @@ export function readActivityPayload(data: unknown, source: unknown): Semantic {
       !record(source) || typeof data.source !== 'string' || !data.source.trim() ||
       source.processAlgebra !== data.source || !record(source.context) ||
       !Array.isArray(data.bindings) || typeof data.stale !== 'boolean' || typeof data.structuralEdits !== 'boolean' ||
-      Object.keys(data).some(key => !['version', 'document', 'source', 'bindings', 'stale', 'structuralEdits'].includes(key))) {
+      Object.keys(data).some(key => !['version', 'document', 'source', 'bindings', 'stale', 'structuralEdits', 'notes'].includes(key))) {
     throw Error('Invalid or unsupported Activity semantic snapshot version, source or fields.');
   }
   const projection: Semantic = {
@@ -81,6 +104,7 @@ export function readActivityPayload(data: unknown, source: unknown): Semantic {
     document: readActivitySemantics(JSON.stringify(data.document)), bindings: structuredClone(data.bindings),
     stale: data.stale, structuralEdits: data.structuralEdits,
   };
+  if (data.notes !== undefined) projection.notes = readNotes(data.notes, projection.document);
   checkBindings(projection);
   return projection;
 }
@@ -138,6 +162,7 @@ export function restoreActivity(snapshot: ActivityEditorInput, engine?: Activity
     const { projection } = generateActivityProjection({
       name: 'Handlers', source: origin.processAlgebra, context: origin.context,
     }, 'smart', engine);
+    if (projection.path === 'handlers') applyHandlerAnnotations(projection.graph.edges, snapshot.edges);
     if (projection.path !== 'handlers' || !Array.isArray(data.collapsed) ||
         contextIdentity(data.graph) !== contextIdentity(projection.graph)) {
       throw Error('Invalid handler bindings.');
@@ -154,8 +179,8 @@ export function restoreActivity(snapshot: ActivityEditorInput, engine?: Activity
   const projection = readActivityPayload(snapshot.activitySemantic, snapshot.meta?.source);
   if (!projection.stale) {
     // verifyActivityPreview checks each interruptible region and its exit against the semantic document.
-    if ((Array.isArray(snapshot.notes) && snapshot.notes.length) ||
-        (snapshot.regions !== undefined && !Array.isArray(snapshot.regions)) ||
+    verifyNotes(snapshot, projection);
+    if ((snapshot.regions !== undefined && !Array.isArray(snapshot.regions)) ||
         (Array.isArray(snapshot.lanes) && snapshot.lanes.some(lane => !lane.implicit))) {
       throw Error('Unsupported annotations, regions or partitions on a synchronized Activity.');
     }
@@ -174,11 +199,13 @@ export function freshActivity(projection: ActivityProjection | null, layout: Act
   }
   if (projection?.path === 'handlers') {
     const input = engine.fromProcessAlgebra(projection.source, JSON.parse(projection.contextKey), layout);
+    applyHandlerAnnotations(input.edges, projection.graph.edges);
     verifyActivityPreview(input, projection);
     return input;
   }
   if (projection?.path !== 'semantic' || projection.stale) throw Error('請先開啟已同步的語意活動圖。');
   const input = drawSemanticActivity(projection.document, projection.source, JSON.parse(projection.contextKey), layout, engine);
+  if (projection.notes) input.notes = readNotes(projection.notes, projection.document);
   verifyActivityPreview(input, projection);
   return input;
 }

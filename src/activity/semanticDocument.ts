@@ -40,7 +40,11 @@ export type ActivitySemanticNode =
 export type NodeEndpoint = { nodeId: string };
 export type PinEndpoint = NodeEndpoint & { pinId: string };
 
-export type ActivitySemanticEdge = { name?: string; constraint?: string } & (
+export function isProbability(value: unknown): value is number {
+  return typeof value === 'number' && value >= 0 && value <= 1;
+}
+
+export type ActivitySemanticEdge = { name?: string; constraint?: string; weight?: string; probability?: number } & (
   | { id: string; kind: 'control'; source: NodeEndpoint; target: NodeEndpoint; conditionId?: string }
   | { id: string; kind: 'object'; source: PinEndpoint; target: PinEndpoint });
 
@@ -298,7 +302,9 @@ export function validateActivitySemantics(
     check(isRecord(edge), 'INVALID_EDGE', path, 'Invalid Activity semantic edge.');
     claim(elementIds, edge.id, 'element', `${path}.id`, retiredElements);
     check(edge.kind === 'control' || edge.kind === 'object', 'INVALID_EDGE', `${path}.kind`, `Unsupported edge kind on "${edge.id}".`);
-    fields(edge, ['id', 'kind', 'source', 'target', 'conditionId', 'name', 'constraint'], path);
+    fields(edge, ['id', 'kind', 'source', 'target', 'conditionId', 'name', 'constraint', 'weight', 'probability'], path);
+    check(edge.probability === undefined || isProbability(edge.probability), 'INVALID_EDGE', path, 'Invalid edge probability.');
+    check(edge.weight === undefined || hasText(edge.weight), 'INVALID_EDGE', path, 'Invalid edge weight expression.');
     check((edge.name === undefined || hasText(edge.name)) && (edge.constraint === undefined || hasText(edge.constraint)),
       'INVALID_EDGE', path, 'Invalid edge name or constraint.');
     check(edge.kind === 'control'

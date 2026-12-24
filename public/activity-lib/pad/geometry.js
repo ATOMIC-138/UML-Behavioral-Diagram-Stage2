@@ -341,6 +341,13 @@
     for (const e of model.edges) {
       for (const p of e.points || []) add(p[0] - 1, p[1] - 1, p[0] + 1, p[1] + 1);
       const labels = [e.guard, e.constraint, e.label].filter(Boolean);
+      if ((e.weight || e.probability !== undefined) && e.points?.length >= 2 && AD.renderer) {
+        for (const label of AD.renderer.edgeLabels(e)) {
+          const width = textWidth(label.text, AD.STYLE.labelSize);
+          const left = label.x - (label.anchor === 'end' ? width : label.anchor === 'middle' ? width / 2 : 0);
+          add(left - 4, label.y - 12, left + width + 4, label.y + 12);
+        }
+      }
       if (labels.length && e.points && e.points.length) {
         const w = Math.max(...labels.map((s) => textWidth(s, AD.STYLE.labelSize))) + 12;
         const [x, y] = e.lightning || e.points[0];

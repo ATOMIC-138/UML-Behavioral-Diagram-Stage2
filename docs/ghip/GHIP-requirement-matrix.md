@@ -4,16 +4,18 @@
 
 | 整列狀態 | 筆數 |
 | --- | ---: |
-| VERIFIED | 23 |
+| VERIFIED | 28 |
 | IMPLEMENTED BUT UNVERIFIED | 0 |
-| PARTIAL | 32 |
-| MISSING | 13 |
+| PARTIAL | 29 |
+| MISSING | 11 |
 | BLOCKED | 0 |
 | 合計 | 68 |
 
 V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有實作但該面向尚無完整測試。P 表示 PARTIAL，僅有子集、一般符號或圖形相容路徑。M 表示 MISSING，缺所需的專用行為。B 代表 BLOCKED。整列依 Required result 判定。一般圖形替代不了專用語意，僅有替代文字或形狀時整列仍可為 MISSING。生成包括從模型投影，未代表所有 PA 語法都支援。儲存的 P 包括只有 layout JSON 能往返的項目。未將部分成功折算為完成率。
 
 ## 證據索引
+
+- O6 為[物件與資料存放區驗收](object-store-verification.md)。範例 L19、L20、L21 在 Smart 與 Structured 均使用 data 路徑，另以不含 Central Buffer 的圖驗證編輯及重建。
 
 - E6 為[情境 E 驗證報告](scenario-e-verification.md)、[分區測試](../../tests/activity/semanticPartitions.test.js)、[Chrome 操作](../../tests/browser/activity-scenario-e.cjs)及 src/activity/semanticPartitions.ts。7.6–7.13 的 V 限本專案已實測的 Required result，含 Station V2 結構庫及本機配置對照。外組 IUT、配置交換、任意混合圖仍待驗收。7.5 尚缺正式集合 ID、方向與 pin 對應及元素型別 ID。
 
@@ -71,17 +73,17 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | 6.1 | Input pins | Attach each input to its action and retain its identity when the name changes. | V | V | V | V | V | V | VERIFIED | B,P | S | 已驗證輸入 pin 改名及端點。批次改名視為替換。 | 補同名 pin 的 ID 選單。 |
 | 6.2 | Output pins | Connect each result to the designated outgoing flow. Keep unused outputs visible. | V | V | V | V | V | V | VERIFIED | B,P | S | 已驗證指定輸出及未使用輸出。 | 補大量輸出時的標籤碰撞測試。 |
 | 6.3 | Typed pins and labels | Preserve name, direction, type and side. Keep existing connections when editing a pin. | V | V | V | V | V | V | VERIFIED | B,P,G | S | 直接連線、型別、方向、side 與 ID 已測。 | 擴充多側 pin 的幾何測試。 |
-| 6.4 | Object node | Show a typed object separately from an action. Keep shared objects identifiable across flows. | V | V | V | P | V | V | PARTIAL | D6,L19,L20 | S,L | D 支援獨立物件及改接。L19、L20 沿用相容路徑。 | 補測共用一般物件 GUI。 |
-| 6.5 | Object state | Display [state] apart from the object name and type. Make all three fields editable. | V | V | V | P | V | V | PARTIAL | D6,L20 | S,L | D 的 Pending、Order、ready 分欄保存。 | 補測一般物件三欄逐項編輯。 |
+| 6.4 | Object node | Show a typed object separately from an action. Keep shared objects identifiable across flows. | V | V | V | V | V | V | VERIFIED | O6,L19,L20 | S,L | 具型別物件 n2 同時連接 e4、e3，編輯重建後 ID 與 Pin 不變。 | 補混合控制流案例。 |
+| 6.5 | Object state | Display [state] apart from the object name and type. Make all three fields editable. | V | V | V | V | V | V | VERIFIED | O6,L19,L20 | S,L | 逐欄編輯名稱、型別、狀態，兩種 SVG 均保留獨立狀態行。 | 外部型別相容性另驗。 |
 | 6.6 | Central Buffer Node | Reuse «centralBuffer». Two producers sharing one buffer must not generate two copies. | V | V | V | V | V | V | VERIFIED | D6,L21 | S,L | 兩個具名輸出 ID 共用 queue，Chrome 也另建 Buffer 並實接兩條流。 | 擴充更多來源的佈線測試。 |
-| 6.7 | Data Store Node | Preserve «datastore» and the identity of its attached flows. | V | V | V | P | V | V | PARTIAL | D6,L21 | S,L | store 與 archive 可獨立重建，尚未逐一驗證資料庫屬性編輯。 | 驗證資料庫節點改名及狀態。 |
-| 6.8 | Activity Parameter Node | Place the typed node on the activity boundary. Bind it to an input, output or other declared parameter. | M | M | M | M | M | M | MISSING | — | L | 無活動邊界參數節點。 | 定義邊界方向與 parameter ID。 |
+| 6.7 | Data Store Node | Preserve «datastore» and the identity of its attached flows. | V | V | V | V | V | V | VERIFIED | O6,D6,L21 | S,L | n4 改名、改型別及狀態後保留 «datastore»、e2、e1 及端點。 | 補混合區域案例。 |
+| 6.8 | Activity Parameter Node | Place the typed node on the activity boundary. Bind it to an input, output or other declared parameter. | P | P | V | V | V | V | PARTIAL | [本機驗收](parameters/README.md) | L | 本機宣告支援 ID 重綁、改名、JSON 與整份專案跨工作階段重開。 | 接正式跨組參數來源。 |
 | 6.9 | Control flow | Preserve direction, source and destination when rerouting. Keep control and data connections distinct. | V | V | V | V | V | V | VERIFIED | B,P,E | S | 已驗證控制流重接、方向與物件流分離。 | 延伸至區域端點。 |
 | 6.10 | Object flow | Use objectFlows or equivalent bindings. Preserve direct pin links and paths via object nodes independently of control flow. | V | V | V | V | V | V | VERIFIED | D6,B,P | S,L | 支援直接 pin、物件中繼與邊界 ID，改接與刪除不改控制流。 | 擴充其他 legacy 複合圖。 |
 | 6.11 | Edge guard | Bind conditions to the intended edge, including else. Keep the guard separate from the edge name. | V | V | V | V | V | V | VERIFIED | C6,B,P,C | S,L | 三路含 else 與名稱分開保存，拒絕重複 else。 | 補跨圖條件 ID 對照。 |
 | 6.12 | Edge name | Project ordinary named edges too. The native path already uses edge labels for exceptions. | V | V | V | V | V | V | VERIFIED | B,P | S | 普通命名邊可編輯並重建，未擴充 parser。 | 接入上游命名邊資料。 |
 | 6.13 | Edge constraint | Keep constraints separate from names and guards. Reuse existing loop-bound labels. | V | V | V | V | V | V | PARTIAL | D6,B,P,L5 | S,L | dispatch、[ready]、{batch} 分欄重建。loop bounds 未語意化。 | 加入 bounds 的型別與標籤。 |
-| 6.14 | Notes and comments | Keep the text and attachment. Shared conversion generates some wrapper notes. Preserve independent user notes too. | M | P | V | P | P | M | PARTIAL | B,L30 | L | 附註與附著可畫，新增註解使語意過期。 | 按 usage 或元素 ID 保存 attachment。 |
+| 6.14 | Notes and comments | Keep the text and attachment. Shared conversion generates some wrapper notes. Preserve independent user notes too. | V | V | V | V | V | V | VERIFIED | [註解驗收](notes/README.md),L30 | S,L | 共用轉換的 pre、post 與手動附著、獨立註解可一起重開專案及重建。 | 延伸至含區域或 pseudostate 的轉換。 |
 
 ## 7　Regions, partitions and SysML notation
 
@@ -119,7 +121,7 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | 9.1 | Structural feature actions | Represent read, write, add, remove and clear operations with the selected structural feature, object and value pins. | M | M | P | P | M | M | MISSING | — | L | 一般 action 無結構特徵操作欄位。 | 定義操作種類、feature、object 和 value。 |
 | 9.2 | Link actions | Retain create, destroy, read or clear link behavior, association and end bindings. | M | M | P | P | M | M | MISSING | — | L | 沒有 association end 綁定。 | 建立 link action 及兩端 ID。 |
 | 9.3 | Other specialized actions | Map the action kinds supplied by the library, including object creation or destruction, value and variable actions. Retain kind, target and typed pins. | M | P | P | P | P | M | PARTIAL | L23（部分動作） | L | 現有 action 種類未涵蓋物件、變數與值。 | 與 library 組列舉 kind 和 typed pin。 |
-| 9.4 | Edge weight | Store the weight expression and generate its annotation. A generic constraint field can supply the text placement. | M | M | P | P | M | M | MISSING | — | L | 一般限制文字無 weight 表達式。 | 加入 weight 欄位和獨立標註。 |
+| 9.4 | Edge weight | Store the weight expression and generate its annotation. A generic constraint field can supply the text placement. | V | V | V | V | V | V | VERIFIED | [權重驗收](edge-weight/README.md) | S,L | 控制流與物件流獨立保存 weight，產生標註並保留條件、限制與端點。 | 9.12 機率另設欄位。 |
 | 9.5 | Selection behavior | Bind the selection behavior to the correct object flow or node and display its reference. | M | M | M | M | M | M | MISSING | — | L | 無選擇行為 reference。 | 設定節點或物件流的選擇行為。 |
 | 9.6 | Transformation behavior | Preserve the transforming behavior and source and result types. Label the affected object flow. | M | M | M | M | M | M | MISSING | — | L | 無轉換與前後型別。 | 保存 transformation ID 和型別。 |
 | 9.7 | Decision input behavior | Keep the decision’s input computation separate from outgoing guards. Show it beside the decision. | M | M | M | M | M | M | MISSING | — | L | decision 計算與 guard 未區分。 | 定義 decision input behavior。 |

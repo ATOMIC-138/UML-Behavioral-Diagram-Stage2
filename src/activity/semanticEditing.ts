@@ -17,7 +17,8 @@ export type ActivityEdit =
   | { type: 'set-occurrence-label'; usageId: string; label?: string }
   | { type: 'delete-node'; nodeId: string }
   | { type: 'replace-pins'; nodeId: string; pins: ActivityPin[] }
-  | { type: 'edge-text'; edgeId: string; field: 'name' | 'constraint'; value: string }
+  | { type: 'edge-text'; edgeId: string; field: 'name' | 'constraint' | 'weight'; value: string }
+  | { type: 'edge-probability'; edgeId: string; value?: number }
   | { type: 'delete-occurrence'; usageId: string }
   | { type: 'create-condition'; condition: ActivityCondition }
   | { type: 'update-condition'; conditionId: string; expression: string }
@@ -182,6 +183,14 @@ export function applyActivityTransaction(
           if (edit.conditionId === undefined) delete updated.conditionId;
           else updated.conditionId = edit.conditionId;
           edges[index] = updated;
+          return;
+        }
+        case 'edge-probability': {
+          const index = position(edges, edit.edgeId, '$.edges');
+          const edge = { ...edges[index] };
+          if (edit.value === undefined) delete edge.probability;
+          else edge.probability = edit.value;
+          edges[index] = edge;
           return;
         }
         case 'edge-text': {
