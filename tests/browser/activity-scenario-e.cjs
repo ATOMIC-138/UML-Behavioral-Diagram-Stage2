@@ -65,6 +65,11 @@ module.exports = async function scenarioE({ command, artifacts, screenshot, tool
   const node = key => initial.nodes.find(n => n.interaction === key).id;
   const member = (data,key) => plan(data).members.find(m => m.nodeId === node(key));
   const finance = 'd1-p2';
+  assert.deepEqual(plan(initial).dimensions.map(d=>d.id),['d1','d2']);
+  assert.deepEqual(member(initial,'iCheck').explicit,['d1-p2','d2-p1']);
+  assert.equal(part(initial,finance).parent,'company');
+  const target=plan(initial).targets.find(t=>t.id===part(initial,finance).allocation);
+  assert.ok(target.ownerId && target.typeId);
   assert.equal(plan(initial).modelId,'project.structure');
   assert.equal(part(initial,finance).allocation,'R1');
   assert.deepEqual(member(initial,'iQuote').lanes,['d1-p1','d2-p1']);
@@ -88,10 +93,18 @@ module.exports = async function scenarioE({ command, artifacts, screenshot, tool
   assert.ok(member(unchanged,'iCheck').lanes.includes(finance));
   await selectNode(node('iQuote'));
   await choose('assign','d2','d2-p2');
+  const assigned=await exportData('e-assigned');
+  await undo();
+  assert.deepEqual(member(await exportData('e-undo-assignment'),'iQuote'),member(initial,'iQuote'));
+  await redo();
+  assert.deepEqual((await exportData('e-redo-assignment')).activityPartitions,assigned.activityPartitions);
   await lane(finance);
   await setField(prop('width'),'310');
   await press('.node-hit[data-id="'+node('iCheck')+'"]',12,5);
   const edited = await exportData('e-after');
+  assert.deepEqual(edited.activityPartitions,assigned.activityPartitions);
+  assert.deepEqual(member(edited,'iCheck').excluded,['d1-p1','d1-p3']);
+  assert.deepEqual(plan(edited).targets.find(t=>t.id==='R1'),{...target,name:'orderSensor'});
   assert.equal(edited.lanes[0].id,finance);
   assert.equal(edited.lanes[0].width,310);
   assert.equal(part(edited,finance).name,'Billing');
@@ -103,6 +116,8 @@ module.exports = async function scenarioE({ command, artifacts, screenshot, tool
     const copy = await exportData(name);
     assert.deepEqual(copy.activityPartitions,edited.activityPartitions);
     const markup = await svg(name);
+    assert.match(markup,/<g[^>]*data-partition="partition·d1-p2"[^>]*data-allocation="R1"/);
+    assert.equal((markup.match(/data-partition="partition·company"/g)||[]).length,1);
     for (const s of ['Company','Department','Location','Billing','«allocate»','orderSensor','Taipei','Kaohsiung'])
       assert.ok(markup.includes(s),s);
     assert.doesNotMatch(markup,/NaN|Infinity/);
@@ -116,6 +131,8 @@ module.exports = async function scenarioE({ command, artifacts, screenshot, tool
   await same('e-browser');
   const project = await saveProject('e-project');
   const library = JSON.parse(readFileSync(project,'utf8')).sharedLibraries.structure;
+  const renamed=library.features.find(f=>f.id==='R1');
+  assert.deepEqual([renamed.ownerId,renamed.typeId],[target.ownerId,target.typeId]);
   assert.equal(library.features.find(f => f.id === 'R1').name,'orderSensor');
   assert.equal(library.features.find(f => f.id === 'R2').name,'right');
   await command('Target.disposeBrowserContext',{browserContextId:session},null);

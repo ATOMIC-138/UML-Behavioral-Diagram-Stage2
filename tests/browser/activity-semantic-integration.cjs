@@ -182,7 +182,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await waitFor('Activity startup', async () => (await state())?.nodes.length > 0);
   await tab('Activity Diagram');
 
-  if (process.argv.includes('--data-demo') || process.argv.includes('--lanes') || process.argv.includes('--collections')) {
+  if (process.argv.includes('--data-demo') || process.argv.includes('--lanes') || process.argv.includes('--partition-demo') || process.argv.includes('--collections')) {
     const tool = name=>click(scope+'[data-action="'+name+'"]');
     const choose = (field,value)=>evaluate((selector,value)=>{
       const input=document.querySelector(selector);
