@@ -1,3 +1,4 @@
+import { bindLibrary } from './libraryBindings';
 import { sharedAction, actionValues } from './semanticActionParameters';
 import { flowProperties } from './semanticFlowRates';
 import { declaredBindings } from './activityDeclaration';
@@ -56,8 +57,8 @@ export function handlerGraph(input: ActivityEditorInput) {
   const pins = (value: unknown) => Array.isArray(value)
     ? value.map(({ id, role, dir, type, name, ...rest }) => ({ id, role, dir, type, name, ...flowProperties(rest) })) : [];
   return {
-    nodes: input.nodes.map(({ id, type, interaction, label, pins: ports }) =>
-      ({ id, type, interaction, label, pins: pins(ports) })),
+    nodes: input.nodes.map(({ id, type, interaction, label, libraryBinding, usageId, pins: ports }) =>
+      ({ id, type, interaction, label, libraryBinding, usageId, pins: pins(ports) })),
     regions: regions.map(({ id, kind, label, members, pins: ports }) =>
       ({ id, kind, label, members, pins: pins(ports) })),
     edges: input.edges.map(({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, weight, probability, interruptRegionId }) =>
@@ -104,7 +105,7 @@ function isRecord(value: unknown): value is RecordData {
 
 export { contextIdentity } from './semanticDocument';
 
-const checkFields = new Set(['definitions', 'sourceMap', 'inlineInteractions', 'structureLibrary']);
+const checkFields = new Set(['library', 'processId', 'definitions', 'sourceMap', 'inlineInteractions', 'structureLibrary']);
 const nativeFields = new Set(['interactions', 'objectFlows', 'notes', 'options']);
 const basicDefinitionFields = new Set(['label', 'kind', 'inputs', 'outputs', 'guard', 'from', 'to', 'sender', 'receiver',
   'arguments', 'returnValue', 'operation', 'signature', 'behavior', 'reference', 'expression']);
@@ -143,7 +144,7 @@ function inspectContext(value: unknown) {
     const unknown = Object.keys(context).find(key => !nativeFields.has(key) && !checkFields.has(key));
     if (unknown) activityError('UNSUPPORTED_CONTEXT', '$.context', `Activity generation cannot represent context field "${unknown}".`);
   }
-  let legacyReason: string | undefined;
+  let legacyReason = context.library === undefined ? undefined : 'Shared library';
   let directFlows: DirectPinFlow[] = [];
   for (const key of ['objectFlows', 'notes'] as const) {
     const data = context[key];
@@ -314,6 +315,7 @@ export function generateActivityProjection(
     const input = named && options.sharedNamedPreview
       ? options.sharedNamedPreview()
       : engine.fromProcessAlgebra(nativeSource, context, expansion ? 'smart' : layout);
+    bindLibrary(input, context, source);
     input.edges = input.edges.map(normalizeTransformationEdge);
     if (named && input.activityData && Array.isArray(input.notes) && input.notes.length) {
       const projection: DataProjection = previous?.path === 'data' && previous.source === source &&
@@ -373,7 +375,7 @@ export function generateActivityProjection(
       !input.nodes.some(n => ['decision','merge','join','fork'].includes(String(n.type))) &&
       !(Array.isArray(input.lanes) && input.lanes.some(lane => !lane.implicit));
     const processCall = input.nodes.some(n=>n.type==='call' && n.ref && checkOptions.definitions?.[n.ref]?.kind==='AD');
-    if (!named && (processCall || expansion || overlay || basicData || requiresData) &&
+    if (!named && (context.library || processCall || expansion || overlay || basicData || requiresData) &&
         (expansion || !(input.regions as unknown[])?.length) && input.edges.every(e => ['control', 'object'].includes(String(e.kind)))) {
       if (overlay) bindData(input, overlay);
       const projection: DataProjection = previous?.path === 'data' && previous.source === source &&

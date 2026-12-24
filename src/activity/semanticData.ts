@@ -38,7 +38,7 @@ export function dataGraph(input: ActivityEditorInput) {
   validateSelectionOwners(input);
   const nodes = input.nodes.map(n => fields<Node>({lane: 'main', ...n,
     decisionInputBehavior: readDecisionInputBehavior(n.type, n.decisionInputBehavior)},
-    'type invocation specialAction interaction usageId ref label lane pins boundary parameterId objectType state keyword joinSpec orientation continuation selectionBehavior decisionInputBehavior ' + actionKeys(n.type)));
+    'type libraryBinding invocation specialAction interaction usageId ref label lane pins boundary parameterId objectType state keyword joinSpec orientation continuation selectionBehavior decisionInputBehavior ' + actionKeys(n.type)));
   const activity = input.meta?.activity as Activity | undefined;
   const parameters = activity === undefined ? undefined : parameterIndex(activity);
   for (const n of input.nodes) {
@@ -262,10 +262,10 @@ export function bindData(input: ActivityEditorInput, overlay: unknown) {
   const interrupts=(overlay as {interruptBindings?:{regionId:string;exitEdgeId:string;triggerUsageId:string}[]}).interruptBindings;
   for (const binding of interrupts ?? []) {
     const exit=input.edges.find(e=>e.id===binding.exitEdgeId);
-    const trigger=input.nodes.find(n=>n.id===binding.triggerUsageId && n.interaction);
+    const trigger=input.nodes.find(n=>(n.usageId ?? n.id)===binding.triggerUsageId && n.interaction);
     check(exit?.kind==='control' && trigger,'Missing or duplicate interrupt exit');
-    trigger.usageId=trigger.id;
-    Object.assign(exit,{kind:'interrupt',interruptRegionId:binding.regionId,triggerUsageId:trigger.id});
+    trigger.usageId??=trigger.id;
+    Object.assign(exit,{kind:'interrupt',interruptRegionId:binding.regionId,triggerUsageId:trigger.usageId});
   }
   for (const edge of extra.edges) {
     const a = resolve(edge.from), b = resolve(edge.to);
