@@ -123,7 +123,9 @@ module.exports = async ({command,evaluate,attach,artifacts,tab,generate,selectNo
   await verifyProject(session,current);
 };
 
-async function verifyProject({command,evaluate,attach,artifacts,tab,scope,state,waitFor,exportData,click},current,prefix = 'actions') {
+async function verifyProject({command,evaluate,attach,artifacts,tab,scope,state,waitFor,exportData,click},current,prefix = 'actions',verifyDrawing) {
+  const key = ['activityData', 'activitySemantic', 'activityBranches'].find(field => current[field]);
+  const projectionPath = key.slice('activity'.length).toLowerCase();
   const downloads = () => readdirSync(artifacts).filter(file => file.endsWith('.project.json'));
   const modified = file => statSync(join(artifacts, file)).mtimeMs;
   const old = new Map(downloads().map(file => [file, modified(file)]));
@@ -140,7 +142,7 @@ async function verifyProject({command,evaluate,attach,artifacts,tab,scope,state,
   const {root} = await command('DOM.getDocument');
   const {nodeId} = await command('DOM.querySelector',{nodeId:root.nodeId,selector:'input[aria-label="Open File (Smart)"]'});
   await command('DOM.setFileInputFiles',{nodeId,files:[join(artifacts,file)]});
-  await waitFor('open project',async () => (await state()).projectionPath === 'data');
+  await waitFor('open project',async () => (await state()).projectionPath === projectionPath);
   for (const mode of ['reopen','smart','structured']) {
     if (mode !== 'reopen') {
       await evaluate(layout => {document.querySelector('#fresh-layout').value = layout;},mode);
@@ -148,7 +150,8 @@ async function verifyProject({command,evaluate,attach,artifacts,tab,scope,state,
       assert.ok((await evaluate(() => document.querySelector('#toast').textContent)).endsWith(' '+mode));
     }
     const actual = await exportData(prefix+'-'+mode);
-    assert.deepEqual(actual.activityData,current.activityData);
+    assert.deepEqual(actual[key],current[key]);
+    if (verifyDrawing) await verifyDrawing(actual);
     for (const n of actual.nodes) assert.ok(Number.isFinite(n.x) && Number.isFinite(n.y));
     const positions = await evaluate(() => Array.from(document.querySelectorAll(
       '.activity-workspace #canvas [data-layer=nodes] rect[data-pin]'), rect => {

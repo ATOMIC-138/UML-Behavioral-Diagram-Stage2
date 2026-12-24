@@ -1,6 +1,8 @@
 import { validateSelectionOwners } from './semanticSelection';
 import { structuredIndex } from './semanticStructured';
 import { validFlow } from './semanticFlowRates';
+import { normalizeTransformationEdge } from './semanticTransformation';
+import { readDecisionInputBehavior } from './semanticDecisionInput';
 import { actionKeys, isDataAction, validateAction } from './semanticActions';
 import {parameterIndex, type StoredActivity as Activity} from './activityDeclaration';
 import type { ProcessNode } from '../conversion/processLanguage';
@@ -31,8 +33,9 @@ function fields<T extends Row>(row: T, keys: string): T {
 
 export function dataGraph(input: ActivityEditorInput) {
   validateSelectionOwners(input);
-  const nodes = input.nodes.map(n => fields<Node>({lane: 'main', ...n},
-    'type interaction usageId ref label lane pins boundary parameterId objectType state keyword joinSpec orientation continuation selectionBehavior ' + actionKeys(n.type)));
+  const nodes = input.nodes.map(n => fields<Node>({lane: 'main', ...n,
+    decisionInputBehavior: readDecisionInputBehavior(n.type, n.decisionInputBehavior)},
+    'type interaction usageId ref label lane pins boundary parameterId objectType state keyword joinSpec orientation continuation selectionBehavior decisionInputBehavior ' + actionKeys(n.type)));
   const activity = input.meta?.activity as Activity | undefined;
   const parameters = activity === undefined ? undefined : parameterIndex(activity);
   for (const n of input.nodes) {
@@ -42,7 +45,8 @@ export function dataGraph(input: ActivityEditorInput) {
     check(e.weight === undefined || valid(e.weight), 'Invalid edge weight expression');
     check(e.probability === undefined || isProbability(e.probability), 'Invalid edge probability');
     check(validFlow(e) && (e.rateKind === undefined || e.kind === 'object'), 'Invalid object flow rate');
-    return fields<Row>({kind: 'control', ...e}, 'from to kind sourcePin targetPin label name constraint weight probability conditionId rateKind rate units selectionBehavior');
+    return fields<Row>({kind: 'control', ...normalizeTransformationEdge(e)},
+      'from to kind sourcePin targetPin label name constraint weight probability conditionId rateKind rate units selectionBehavior transformationBehavior');
   });
   const regions = ((input.regions ?? []) as Region[]).map(r => fields(r, r.kind === 'structured' ? 'kind label members pins' : 'kind label members mode'));
   const lanes = ((input.lanes ?? []) as Row[]).map((l, order) => ({...fields({...l, order}, 'implicit order'), name: l.name ?? ''}));

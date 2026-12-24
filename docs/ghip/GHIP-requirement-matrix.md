@@ -4,10 +4,10 @@
 
 | 整列狀態 | 筆數 |
 | --- | ---: |
-| VERIFIED | 48 |
+| VERIFIED | 50 |
 | IMPLEMENTED BUT UNVERIFIED | 0 |
 | PARTIAL | 16 |
-| MISSING | 4 |
+| MISSING | 2 |
 | BLOCKED | 0 |
 | 合計 | 68 |
 
@@ -16,6 +16,7 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 ## 證據索引
 
 - [整合驗收與 7.1 追加測試](final-integration.md)涵蓋 A、B、C 和 Julie 的成果。各分支交接文件保留當時的測試與限制。
+- [第二輪整合驗收](integration-round2.md)涵蓋 9.6、9.7 與既有連線屬性和活動參數的回歸測試。
 
 - A9 涵蓋 [11 項語意與持久化測試](../../tests/activity/structuralLinkActions.test.js)及 [Chrome 驗收](../../tests/browser/activity-structural-link-actions.cjs)。Chrome 透過 `node tests/browser/activity-semantic-integration.cjs --structural-link-actions` 驗證 GUI 建立與編輯、SVG 操作標籤、Undo／Redo、Save Project 重開、Smart／Structured Fresh Projection，以及既有物件流的 Pin ID。GUI 在本機圖或已同步的 Activity 資料圖中，以節點類型開啟操作設定。參照欄位接受本機特徵、關聯與關聯端識別值。
 - BC 為 [B+C 整合驗收與交接](bc-integration.md)。9.9 詳見[驗收](streaming-parameters/README.md)。7.5 的本機測試通過，跨組契約未驗，保留 PARTIAL。
@@ -127,8 +128,8 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | 9.3 | Other specialized actions | Map the action kinds supplied by the library, including object creation or destruction, value and variable actions. Retain kind, target and typed pins. | M | P | P | P | P | M | PARTIAL | L23（部分動作） | L | 現有 action 種類未涵蓋物件、變數與值。 | 與 library 組列舉 kind 和 typed pin。 |
 | 9.4 | Edge weight | Store the weight expression and generate its annotation. A generic constraint field can supply the text placement. | V | V | V | V | V | V | VERIFIED | [權重驗收](edge-weight/README.md) | S,L | 控制流與物件流獨立保存 weight，產生標註並保留條件、限制與端點。 | 已驗證同一條邊的權重、機率與速率。 |
 | 9.5 | Selection behavior | Bind the selection behavior to the correct object flow or node and display its reference. | V | V | V | V | V | V | VERIFIED | [驗收](selection-behavior.md) | L | 迴圈條件與界限可一併編輯。 | 見整合驗收。 |
-| 9.6 | Transformation behavior | Preserve the transforming behavior and source and result types. Label the affected object flow. | M | M | M | M | M | M | MISSING | — | L | 無轉換與前後型別。 | 保存 transformation ID 和型別。 |
-| 9.7 | Decision input behavior | Keep the decision’s input computation separate from outgoing guards. Show it beside the decision. | M | M | M | M | M | M | MISSING | — | L | decision 計算與 guard 未區分。 | 定義 decision input behavior。 |
+| 9.6 | Transformation behavior | Preserve the transforming behavior and source and result types. Label the affected object flow. | V | V | V | V | V | V | VERIFIED | [第二輪](integration-round2.md) | S,L | 保留轉換參照與型別，驗證與 Selection、Weight、Probability、Rate 和 Streaming 共存。 | — |
+| 9.7 | Decision input behavior | Keep the decision’s input computation separate from outgoing guards. Show it beside the decision. | V | V | V | V | V | V | VERIFIED | [第二輪](integration-round2.md) | S,L | 運算式或參照屬於 Decision 節點，Guard 由既有出邊管理。驗證平行成員重排後的重建。 | — |
 | 9.8 | Decision input flow | Identify the additional input edge and preserve its decision input role through reconnection. | M | M | M | M | M | M | MISSING | — | L | 缺專用輸入流角色。 | 重接時保留 decision input edge ID。 |
 | 9.9 | Streaming parameters and pins | Display and edit streaming on each applicable parameter or pin independently of direction. | V | V | V | V | V | V | VERIFIED | [驗收](streaming-parameters/README.md) | S,L | 活動邊界參數、Call 參數與 Pin 可分別編輯、顯示與重建。 | 跨組格式待確認。 |
 | 9.10 | Continuous rate | Preserve «continuous» and any rate or units on the specified model element. | V | V | V | V | V | V | VERIFIED | BC | S,L | Action、Call Pin 與物件流保留 continuous、值及單位。 | 新增邊界參數後另驗適用範圍。 |

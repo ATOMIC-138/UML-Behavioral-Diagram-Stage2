@@ -1,4 +1,5 @@
 import { flowProperties } from './semanticFlowRates';
+import type { TransformationBehavior } from './semanticTransformation';
 import {
   validateActivitySemantics, type ActivitySemanticDocument, type ActivitySemanticNode, type ActivityValidationOptions,
 } from './semanticDocument';
@@ -20,6 +21,7 @@ export interface ActivityPadInput {
   edges: {
     id: string; kind: 'control' | 'object' | 'interrupt'; interruptRegionId?: string; source: string; target: string;
     sourcePin?: string; targetPin?: string; guard?: string; flowStyle?: 'side'; weight?: string; probability?: number;
+    transformationBehavior?: TransformationBehavior;
   }[];
 }
 
@@ -65,7 +67,9 @@ export function projectActivitySemantics<Drawing extends BridgeOutput>(
         ...(edge.name && { label: edge.name }), ...(edge.constraint && { constraint: edge.constraint }) };
       return kind === 'object'
         ? { ...flow, ...flowProperties({ ...edge }),
-          ...(edge.selectionBehavior && {selectionBehavior:{...edge.selectionBehavior}}), sourcePin: source.pinId, targetPin: target.pinId, flowStyle: 'side' }
+          ...(edge.selectionBehavior && {selectionBehavior:{...edge.selectionBehavior}}),
+          ...(edge.transformationBehavior && { transformationBehavior: edge.transformationBehavior }),
+          sourcePin: source.pinId, targetPin: target.pinId, flowStyle: 'side' }
         : { ...flow, ...(interruptRegionId && { kind: 'interrupt' as const, interruptRegionId }),
           ...(edge.conditionId && { guard: `[${conditions.get(edge.conditionId)}]` }) };
     }),

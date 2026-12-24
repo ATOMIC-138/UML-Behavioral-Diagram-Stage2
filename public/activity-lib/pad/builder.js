@@ -122,7 +122,8 @@
 
     addEdge(source, target, props = {}) {
       const edge = { id: this.nextId('e'), kind: props.kind || 'control', source, target };
-      for (const key of ['guard', 'constraint', 'label', 'route', 'bypass', 'sourcePin', 'targetPin', 'flowStyle', 'rateKind', 'rate', 'units']) {
+      for (const key of ['guard', 'constraint', 'label', 'route', 'bypass', 'sourcePin', 'targetPin', 'flowStyle',
+        'rateKind', 'rate', 'units', 'transformationBehavior', 'transformation', 'selectionBehavior', 'weight', 'probability']) {
         if (props[key] != null && props[key] !== '') edge[key] = props[key];
       }
       this.model.edges.push(edge);
@@ -857,8 +858,13 @@
         const inPin = this.findPin(to, flow.toPin, 'in', what);
         if (flow.object == null) {
           this.addEdge(from.id, to.id, { kind: 'object', sourcePin: outPin.id, targetPin: inPin.id, flowStyle: 'side',
-            rateKind: flow.rateKind, rate: flow.rate, units: flow.units });
+            rateKind: flow.rateKind, rate: flow.rate, units: flow.units, transformationBehavior: flow.transformationBehavior,
+            transformation: flow.transformation,
+            selectionBehavior: flow.selectionBehavior, weight: flow.weight, probability: flow.probability });
           return;
+        }
+        if (flow.transformationBehavior !== undefined || flow.transformation !== undefined) {
+          fail(`${what} requires a transformation binding on a direct object flow or an individual edge`);
         }
         const spec = typeof flow.object === 'string' ? { label: flow.object } : flow.object;
         const kind = KIND_ALIASES[spec.kind] || spec.kind || 'object';

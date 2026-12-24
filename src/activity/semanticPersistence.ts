@@ -3,6 +3,7 @@ import { validateSelectionOwners } from './semanticSelection';
 import { freshPartitions, type PartitionProjection } from './semanticPartitions';
 import { freshData, type DataProjection } from './semanticData';
 import { freshBranches, type BranchProjection } from './semanticBranches';
+import { normalizeTransformationSnapshot } from './semanticTransformation';
 import { isProbability, readActivitySemantics, writeActivitySemantics } from './semanticDocument';
 import { applyHandlerAnnotations, contextIdentity, drawSemanticActivity, generateActivityProjection, verifyActivityPreview,
   type HandlerProjection, type ActivityEditorInput, type ActivityLayoutMode, type ActivityProjection, type ActivityProjectionEngine } from './semanticIntegration';
@@ -113,6 +114,7 @@ export function readActivityPayload(data: unknown, source: unknown): Semantic {
 }
 
 export function restoreActivity(snapshot: ActivityEditorInput, engine?: ActivityProjectionEngine): Semantic | HandlerProjection | BranchProjection | DataProjection | PartitionProjection | null {
+  snapshot = normalizeTransformationSnapshot(snapshot);
   if (Array.isArray(snapshot.nodes) && Array.isArray(snapshot.edges)) validateSelectionOwners(snapshot);
   if (Array.isArray(snapshot.nodes)) for (const node of snapshot.nodes) {
     if (Array.isArray(node?.pins) && node.pins.some(pin => !record(pin) || !validFlow(pin))) {

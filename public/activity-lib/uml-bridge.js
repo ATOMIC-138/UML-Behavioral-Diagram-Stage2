@@ -29,7 +29,7 @@
 
   const clone = o => JSON.parse(JSON.stringify(o));
   const isNum = v => typeof v === 'number' && Number.isFinite(v);
-  const UML_FIELDS = ['state', 'keyword', 'joinSpec', 'orientation', 'trigger', 'timeExpression', 'signalRef', 'payload', 'target', 'payloadPinIds', 'valuePinId', 'acceptEvent', 'handlerTrigger', 'structuralFeature', 'linkAction', 'selectionBehavior'];
+  const UML_FIELDS = ['state', 'keyword', 'joinSpec', 'orientation', 'trigger', 'timeExpression', 'signalRef', 'payload', 'target', 'payloadPinIds', 'valuePinId', 'acceptEvent', 'handlerTrigger', 'structuralFeature', 'linkAction', 'selectionBehavior', 'decisionInputBehavior'];
 
   // ================================================================ sizes --
   /** PrettyAD node (centre coordinates) for a document node (top-left coordinates). */
@@ -296,6 +296,7 @@
       if (e.label) pe.guard = e.label;
       if (e.constraint) pe.constraint = e.constraint;
       if (e.kind === 'object' && e.selectionBehavior) pe.selectionBehavior = { ...e.selectionBehavior };
+      if (e.kind === 'object' && e.transformationBehavior) pe.transformationBehavior = { ...e.transformationBehavior };
       if (e.kind === 'object' && e.rateKind) {
         for (const key of ['rateKind', 'rate', 'units']) if (e[key] !== undefined) pe[key] = e[key];
       }
@@ -470,6 +471,8 @@
       if (e.guard) o.label = e.guard;
       if (e.constraint) o.constraint = e.constraint;
       if (e.kind === 'object' && e.selectionBehavior) o.selectionBehavior = { ...e.selectionBehavior };
+      if (e.transformationBehavior !== undefined) o.transformationBehavior = e.transformationBehavior;
+      if (e.transformation !== undefined) o.transformation = e.transformation;
       if (e.kind === 'object' && e.rateKind) {
         for (const key of ['rateKind', 'rate', 'units']) if (e[key] !== undefined) o[key] = e[key];
       }
@@ -510,7 +513,7 @@
    * layout: 'structured' keeps PrettyAD's structured layout, 'smart' leaves
    * the coordinates out so the editor's smart initial placement runs.
    */
-  function fromProcessAlgebra(source, context, layout, members) {
+  function fromProcessAlgebra(source, context, layout, members, decisionInputs) {
     let ast;
     try { ast = AD.parseProcessAlgebra(source, context); }
     catch (error) {
@@ -536,6 +539,13 @@
         operand.members = operand.members.map(resolve);
         operand.exits = operand.exits.map(resolve);
         if (operand.entry) operand.entry = resolve(operand.entry);
+      }
+    }
+    if (decisionInputs?.size) {
+      for (const node of sem.nodes) {
+        if (node.kind === 'decision' && decisionInputs.has(node.id)) {
+          node.decisionInputBehavior = decisionInputs.get(node.id);
+        }
       }
     }
     if (sem.partitions.length && !sem.regions.length && !sem.hasLoop && (!sem.axes || sem.axes.length <= 2) && AD.importPartitions) {

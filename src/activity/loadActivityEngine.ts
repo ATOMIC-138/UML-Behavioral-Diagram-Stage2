@@ -44,6 +44,7 @@ export interface ActivityEditorOptions {
     parameterExample: typeof import('./dataExample').parameterExample;
     editData: typeof import('./semanticData').editData;
     startLocalData: typeof import('./semanticData').startLocalData;
+    normalizeTransformationSnapshot: typeof import('./semanticTransformation').normalizeTransformationSnapshot;
     editBranches: typeof import('./semanticBranches').editBranches;
   };
 }

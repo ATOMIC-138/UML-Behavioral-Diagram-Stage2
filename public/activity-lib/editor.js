@@ -723,6 +723,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     }
   }
 
+  function editLocalData(update) {
+    const doc = structuredClone(state.doc);
+    update(doc);
+    const projection = opts.semantic.startLocalData(doc);
+    doc.meta.source = { processAlgebra: '', context: {} };
+    doc.meta.dataLayout = 'smart';
+    commit(snapshot(), { doc, projection });
+  }
+
   function addNodeAt(p) {
     const lane = M.laneAtX(state.doc, p.x);
     if (!lane) return;
@@ -1234,6 +1243,16 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     else delete element[field];
   }
 
+  function transformationFields(edge) {
+    const binding = edge.transformationBehavior;
+    const field = (key, label) => `<div class="row"><label>${label}</label><input type="text" aria-label="${label}"
+      data-transformation="${key}" value="${esc(binding?.[key])}"></div>`;
+    return `<fieldset><legend>Transformation Behavior</legend>${field('reference', 'Behavior Reference')}
+      ${field('sourceType', 'Source Type')}${field('resultType', 'Result Type')}
+      <div class="btn-row"><button data-cmd="apply-transformation">套用</button>
+      <button data-cmd="clear-transformation" ${binding ? '' : 'disabled'}>移除</button></div></fieldset>`;
+  }
+
   function pinFields(node, semantic) {
     const pins = node.pins || [];
     const bulk = `<div class="row"><label>Pins</label><textarea data-field="pins" rows="${Math.max(2, pins.length + 1)}" placeholder="in order : Order&#10;out receipt : Receipt @right">${esc(pins.map(pinLine).join('\n'))}</textarea></div>`;
@@ -1504,6 +1523,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>狀態</label><input type="text" data-field="state" value="${esc(n.state || '')}" placeholder="例如 paid"></div>` : ''}
         ${n.type === 'join' ? `<div class="row"><label>joinSpec</label><input type="text" data-field="joinSpec" value="${esc(n.joinSpec || '')}" placeholder="例如 ready"></div>` : ''}
         ${n.type === 'join' ? combinedControl(doc, n) : ''}
+        ${n.type === 'decision' && (dataMode() || state.projection?.path === 'branches' || (!state.projection && !doc.meta.source))
+          ? `<div class="row"><label for="decision-input-behavior">Decision Input Behavior</label>
+            <input id="decision-input-behavior" type="text" data-field="decisionInputBehavior" value="${esc(n.decisionInputBehavior)}"></div>` : ''}
         ${isBar ? `<div class="row"><label>方向</label><select data-field="orientation">${opt('', '水平', n.orientation || '')}${opt('vertical', '垂直', n.orientation || '')}</select></div>` : ''}
         ${actionLike && !isObj ? `<div class="row"><label>關鍵字</label><input type="text" data-field="keyword" value="${esc(n.keyword || '')}" placeholder="例如 «iterative»"></div>` : ''}
         ${opts.semantic?.actions?.fields(n, esc, opt) || ''}
@@ -1556,6 +1578,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>Guard</label><input type="text" data-field="label" value="${esc(e.label || '')}" placeholder="例如 [approved]"></div>
         ${semanticProperty(s, 'label') ? `<p class="muted small" data-shared-guard ${hasSharedGuard(e) ? '' : 'hidden'}>此欄只修改這條控制流。其他連線會保留原本的共用條件。</p>` : ''}
         ${e.kind === 'object' ? rateFields(e) : ''}
+        ${e.kind === 'object' && (synced() || dataMode() || (!state.projection && !doc.meta.source) ||
+          ((!state.projection || state.projection.path === 'legacy') && e.transformationBehavior)) ? transformationFields(e) : ''}
         <div class="row"><label>限制</label><input type="text" data-field="constraint" value="${esc(e.constraint || '')}" placeholder="例如 {min = 1, max = 3}"></div>
         <div class="row"><label>權重</label><input type="text" data-field="weight" value="${esc(e.weight || '')}" placeholder="例如 3 或 batchSize + 1"></div>
         <div class="row"><label>機率</label><input type="text" inputmode="decimal" data-field="probability" value="${esc(e.probability ?? '')}" placeholder="0 到 1，例如 0.75"></div>
@@ -1840,7 +1864,16 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (s.kind === 'node') {
         const n = M.nodeById(doc, s.id);
         const specialPins = hasBoundPins(n.type);
-        if (dataMode() && n.parameterId && ['parameterId', 'parameterName', 'parameterType', 'parameterDirection', 'parameterStreaming'].includes(f)) {
+        if (f === 'decisionInputBehavior' && n.type === 'decision') {
+          const behavior = val.trim();
+          if (behavior && !state.projection && !doc.meta.source) {
+            editLocalData(draft => { M.nodeById(draft, n.id).decisionInputBehavior = behavior; });
+            renderProps();
+            return;
+          }
+          if (behavior) n.decisionInputBehavior = behavior;
+          else delete n.decisionInputBehavior;
+        } else if (dataMode() && n.parameterId && ['parameterId', 'parameterName', 'parameterType', 'parameterDirection', 'parameterStreaming'].includes(f)) {
           const p = doc.meta.activity.parameters.find(p => p.id === (f === 'parameterId' ? val : n.parameterId));
           if (!p) throw Error('Unknown activity parameter');
           if (f === 'parameterName') p.name = val.trim();
@@ -1892,6 +1925,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           else { delete n[f]; M.updateNode(doc, s.id, { type: n.type }); }
         } else {
           if (f === 'type' && val !== n.type && opts.semantic?.actions) {
+            if (n.decisionInputBehavior) throw Error('請先清除此決策的 Decision Input Behavior。');
             const keys = opts.semantic.actions.actionKeys(n.type);
             if (keys) for (const key of keys.split(' ')) delete n[key];
           }
@@ -1899,6 +1933,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         }
       } else if (s.kind === 'edge') {
         const ed = doc.edges.find(x => x.id === s.id);
+        if (f === 'kind' && ed.transformationBehavior && val !== 'object') {
+          throw Error('請先移除此物件流的 Transformation Behavior。');
+        }
         if (dataMode() && ['from', 'to'].includes(f)) {
           dataEndpoint(doc, ed, f, val);
           M.resetEdge(doc, ed);
@@ -1943,6 +1980,26 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       } catch (error) { toast(error.message,5000); }
       return;
     }
+    if (s?.kind === 'edge' && ['apply-transformation', 'clear-transformation'].includes(cmd)) {
+      try {
+        const binding = cmd === 'clear-transformation' ? undefined : Object.fromEntries(
+          Array.from(propsBox.querySelectorAll('[data-transformation]'), input => [input.dataset.transformation, input.value.trim()]));
+        if (binding && Object.values(binding).some(value => !value)) throw Error('請輸入轉換參照、來源型別和結果型別。');
+        const update = doc => {
+          const edge = doc.edges.find(item => item.id === s.id);
+          if (edge?.kind !== 'object') throw Error('Expected object flow');
+          if (binding) edge.transformationBehavior = binding;
+          else delete edge.transformationBehavior;
+          return [{ type: 'object-transformation', edgeId: edge.id, binding }];
+        };
+        if (synced()) structural(update);
+        else if (dataMode()) mutate(() => update(state.doc));
+        else if (!state.projection && !state.doc.meta.source) editLocalData(update);
+        else if (!state.projection || state.projection.path === 'legacy') mutate(() => update(state.doc));
+        renderProps();
+      } catch (err) { toast(err.message, 5000); }
+      return;
+    }
     if (cmd === 'apply-action' && s?.kind === 'node') {
       try {
         const node = M.nodeById(state.doc, s.id);
@@ -1951,12 +2008,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           Array.from(propsBox.querySelectorAll('[data-sem="payloadPin"]:checked'), p => p.value));
         if (isDataAction(node.type)) changes.type = node.type;
         if (isDataAction(node.type) && !state.projection && !state.doc.meta.source) {
-          const doc = structuredClone(state.doc);
-          M.updateNodeOnly(doc, s.id, changes);
-          const projection = opts.semantic.startLocalData(doc);
-          doc.meta.source = { processAlgebra: '', context: {} };
-          doc.meta.dataLayout = 'smart';
-          commit(snapshot(), { doc, projection });
+          editLocalData(doc => M.updateNodeOnly(doc, s.id, changes));
         } else {
           mutate(() => M.updateNodeOnly(state.doc, s.id, changes));
         }
@@ -2183,6 +2235,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   function prepareSaved(data, strict, preview) {
+    data = opts.semantic?.normalizeTransformationSnapshot?.(data) ?? data;
     const projection = preview ?? opts.semantic?.restore?.(data, UML);
     if (preview) opts.semantic.verifyPreview(data, preview);
     const result = prepareInput(data, strict);

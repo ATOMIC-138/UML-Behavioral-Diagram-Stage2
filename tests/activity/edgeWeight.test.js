@@ -63,9 +63,11 @@ it.each(['smart', 'structured'])('preserves integrated parameter flow annotation
   const { doc } = model.prepare(input);
   const owner = doc.nodes.find(n => n.parameterId);
   const edge = doc.edges.find(e => e.kind === 'object' && e.from === owner.id);
+  doc.meta.activity.parameters.find(parameter => parameter.id === owner.parameterId).streaming = true;
   const annotations = {
     rateKind: 'continuous', rate: '5', units: 'Hz', weight: 'batchSize', probability: 0,
     selectionBehavior: { id: 'priority', reference: 'First eligible report' },
+    transformationBehavior: { reference: 'prepareReport', sourceType: 'Draft', resultType: 'Report' },
   };
   Object.assign(edge, annotations);
   const edited = editData(projection, doc);
@@ -76,7 +78,9 @@ it.each(['smart', 'structured'])('preserves integrated parameter flow annotation
     ...annotations, from: owner.id, to: edge.to, targetPin: edge.targetPin,
   });
   expect(rebuilt.nodes.find(n => n.id === owner.id).parameterId).toBe(owner.parameterId);
+  expect(rebuilt.meta.activity.parameters.find(parameter => parameter.id === owner.parameterId).streaming).toBe(true);
   expect(editData(restored, rebuilt).graph).toEqual(edited.graph);
   const svg = uml.exportSVG(model.toDrawing(rebuilt));
-  for (const label of ['Hz', '{weight = batchSize}', '{probability = 0}']) expect(svg).toContain(label);
+  for (const label of ['Hz', '{weight = batchSize}', '{probability = 0}', '{stream}',
+    '«transformation» prepareReport (Draft → Report)']) expect(svg).toContain(label);
 });

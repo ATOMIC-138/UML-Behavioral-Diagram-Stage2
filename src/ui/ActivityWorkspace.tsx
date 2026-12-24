@@ -7,6 +7,7 @@ import { partitionExample, objectExample, structuralParts } from '../activity/pa
 import { editPartitions, changePartition } from '../activity/semanticPartitions';
 import { dataExample, parameterExample } from '../activity/dataExample';
 import { selectionBehavior } from '../activity/semanticSelection';
+import { normalizeTransformationSnapshot } from '../activity/semanticTransformation';
 import { actions } from '../activity/semanticActions';
 import { editData, startLocalData } from '../activity/semanticData';
 import { editBranches } from '../activity/semanticBranches';
@@ -73,7 +74,8 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
                 if (!store || feature?.kind !== 'part' || feature.name !== from) throw Error('結構目標已變更，請先同步');
                 store.update(lib => editFeature(lib,{type:'update',id,patch:{name}}));
               },
-              dataExample, parameterExample, selectionBehavior, actions, editData, startLocalData, editBranches, editProperty: editActivityProperty, save: saveActivity, restore: restoreActivity, fresh: freshActivity,
+              dataExample, parameterExample, selectionBehavior, actions, editData, startLocalData, normalizeTransformationSnapshot,
+              editBranches, editProperty: editActivityProperty, save: saveActivity, restore: restoreActivity, fresh: freshActivity,
             },
           });
           instanceRef.current = instance;

@@ -2,6 +2,7 @@ import { validateLoop } from './semanticLoop';
 import { validateCombined } from './semanticCombined';
 import { exchangeMembers, parallelChanges, remapMembers } from './semanticParallel';
 import { contextIdentity, isProbability } from './semanticDocument';
+import { readDecisionInputBehavior } from './semanticDecisionInput';
 import type { ActivityEditorInput, ActivityProjectionEngine, ActivityLayoutMode } from './semanticIntegration';
 
 interface BranchGroup {
@@ -61,6 +62,7 @@ export function branchGraph(input: ActivityEditorInput, groups: BranchGroup[]) {
     if (n.combinedForkId !== undefined && (typeof n.combinedForkId !== 'string' || !n.combinedForkId))
       throw Error('Invalid combined fork ID.');
     return { id: n.id, kind, ...(n.combinedForkId && { combinedForkId: n.combinedForkId }), label: n.label, interaction: n.interaction, joinSpec: text(n.joinSpec),
+      decisionInputBehavior: readDecisionInputBehavior(kind, n.decisionInputBehavior),
       incoming: kind === 'join' ? edges.filter(e => e.to === n.id).map(e => e.id) : undefined };
   }).sort(byId);
   validateCombined(nodes, edges);
@@ -98,12 +100,13 @@ export function validateBranchChange(base: Graph, next: Graph) {
   const changes = parallelChanges(base, next);
   const expected = remapMembers(base, changes);
   for (const node of expected.nodes) {
+    const edited = next.nodes.find(n => n.id === node.id);
     if (node.kind === 'join') {
-      const edited = next.nodes.find(n => n.id === node.id);
       node.joinSpec = edited?.joinSpec;
       if (edited?.combinedForkId !== undefined) node.combinedForkId = edited.combinedForkId;
       else delete node.combinedForkId;
     }
+    if (node.kind === 'decision') node.decisionInputBehavior = readDecisionInputBehavior(node.kind, edited?.decisionInputBehavior);
   }
   for (const edge of expected.edges) {
     const changed = next.edges.find(e => e.id === edge.id);
@@ -161,14 +164,19 @@ export function editBranches(projection: BranchProjection, drawing: ActivityEdit
 }
 
 export function freshBranches(projection: BranchProjection, layout: ActivityLayoutMode, engine: ActivityProjectionEngine) {
+  const computations = new Map<string, string>();
+  for (const node of projection.graph.nodes) {
+    const behavior = readDecisionInputBehavior(node.kind, node.decisionInputBehavior);
+    if (behavior !== undefined) computations.set(node.id, behavior);
+  }
   const context = JSON.parse(projection.contextKey);
-  let input = engine.fromProcessAlgebra(projection.source, context, layout);
+  let input = engine.fromProcessAlgebra(projection.source, context, layout, undefined, computations);
   if (projection.strictSequences !== undefined &&
     contextIdentity(projection.strictSequences) !== contextIdentity(input.strictSequences))
     throw Error('Invalid strict sequence source binding.');
   const base = branchGraph(input, input.branchGroups as BranchGroup[]);
   const changes = validateBranchChange(base, projection.graph);
-  if (changes.size) input = engine.fromProcessAlgebra(projection.source, context, layout, changes);
+  if (changes.size) input = engine.fromProcessAlgebra(projection.source, context, layout, changes, computations);
   for (const n of input.nodes) {
     if (n.type === 'join') {
       const join = projection.graph.nodes.find(node => node.id === n.id);
