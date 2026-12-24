@@ -37,6 +37,7 @@ module.exports = async function persistence({
   const focused = {command,artifacts,screenshot,tool,evaluate,scope,click,state,waitFor,exportData,selectNode,
     selectEdge,prop,setField,choose,download,svg,undo,redo,newSession,upload,tab,generate};
   if (process.argv.includes('--collections')) return require('./activity-collections.cjs')(focused);
+  if (process.argv.includes('--data-demo')) return require('./activity-scenario-d.cjs')(focused);
   const current = await exportData('before-2c');
   const edge = current.edges.find(e => e.kind === 'control' && e.to === existing.id);
   await selectEdge(edge.id);

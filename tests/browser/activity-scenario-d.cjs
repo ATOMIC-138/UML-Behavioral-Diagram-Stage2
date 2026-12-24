@@ -35,6 +35,12 @@ module.exports = async function scenarioD({ command, artifacts, screenshot, tool
   await undo();
   await selectEdge(desk.id);
   await setField(prop('constraint'), '{batch}');
+  await choose('rateKind','discrete');
+  await setField(prop('rate'),'12');
+  await setField(prop('units'),'Hz');
+  const flow = (await exportData('d-rate')).activityData.graph.edges.find(e=>e.id===desk.id);
+  assert.deepEqual(flow,{...initial.activityData.graph.edges.find(e=>e.id===desk.id),
+    constraint:'{batch}',rateKind:'discrete',rate:'12',units:'Hz'});
   await choose('to', initial.nodes.find(n => n.interaction === 'iWork').id);
   assert.equal((await exportData('d-invalid')).edges.find(e => e.id === desk.id).to, 'queue');
   await choose('to', 'store');
@@ -60,13 +66,18 @@ module.exports = async function scenarioD({ command, artifacts, screenshot, tool
   assert.notEqual(edited.nodes.find(n => n.interaction === 'iWork').x, initial.nodes.find(n => n.interaction === 'iWork').x);
   const expected = structuredClone(initial.activityData);
   expected.graph.nodes.find(n => n.id === desk.from).pins[0].name = 'renamed';
-  expected.graph.edges.find(e => e.id === desk.id).constraint = '{batch}';
+  Object.assign(expected.graph.edges.find(e => e.id === desk.id),
+    {constraint:'{batch}',rateKind:'discrete',rate:'12',units:'Hz'});
   expected.graph.regions[0].mode = 'stream';
   assert.deepEqual(edited.activityData, expected);
   const same = async name => {
     const data = await exportData(name);
     assert.deepEqual(data.activityData, expected);
     assert.equal(data.nodes.filter(n => n.type === 'centralBuffer').length, 1);
+    assert.equal(data.activityData.graph.nodes.filter(n=>n.type==='centralBuffer').length,1);
+    assert.deepEqual(data.nodes.filter(n=>n.id===desk.from).flatMap(n=>n.pins.map(p=>p.id)),[desk.sourcePin]);
+    assert.deepEqual(data.edges.filter(e=>e.to==='queue').map(e=>[e.id,e.kind,e.from,e.sourcePin]),
+      incoming.map(e=>[e.id,e.kind,e.from,e.sourcePin]));
     assert.ok(data.edges.every(e => e.sourcePort && e.targetPort));
     assert.equal(new Set(data.edges.filter(e => e.to === 'queue').map(e => e.targetPort.ratio)).size, 2);
     const attached = await evaluate(() => {
@@ -79,7 +90,7 @@ module.exports = async function scenarioD({ command, artifacts, screenshot, tool
     assert.ok(attached);
     const markup = await svg(name);
     assert.equal((markup.match(/data-kind="expansionNode"/g) || []).length, 2);
-    for (const text of ['renamed','{batch}','«stream»','orders','Receipt','centralBuffer']) assert.ok(markup.includes(text), text);
+    for (const text of ['renamed','{batch}','«discrete» 12 Hz','«stream»','orders','Receipt','centralBuffer']) assert.ok(markup.includes(text), text);
     assert.doesNotMatch(markup, /NaN|Infinity/);
     await screenshot(name);
   };

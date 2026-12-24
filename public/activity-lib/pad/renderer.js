@@ -93,7 +93,7 @@
       }
       out.push(vertical
         ? { x: x + 8, y: y + (e.label ? 17 : 0), text: label, anchor: 'start', rate: true }
-        : { x, y: y - (e.label || e.guard ? 26 : 10), text: label, anchor: 'middle', rate: true });
+        : { x, y: y - (e.label || e.guard || Math.abs(y-p0[1]) < 1 ? 28 : 10), text: label, anchor: 'middle', rate: true });
     }
     if (e.label) {
       if (e.lightning) {
