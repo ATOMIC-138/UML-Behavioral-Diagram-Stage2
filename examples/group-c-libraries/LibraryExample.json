@@ -1,0 +1,32 @@
+{
+  "format": "uml-sysml-libraries",
+  "version": 1,
+  "libraryId": "StationLab",
+  "processes": [
+    {"id":"P1","name":"Main","expression":"ref Acquire","references":[{"id":"PR1","token":"Acquire","start":4,"end":11,"targetProcessId":"P2"}]},
+    {"id":"P2","name":"Acquire","expression":"i1 >> i2 >> i1","references":[]}
+  ],
+  "interactions": [{"id":"I1","name":"Read sensor","operationRefId":"OP1","operation":"read","signature":"Sensor.read(channel)"}],
+  "conditions": [
+    {"id":"C1","name":"Enabled","triggers":[],"guard":"enabled","propertyId":"enabled"},
+    {"id":"C2","name":"Retry allowed","triggers":[],"guard":"retryAllowed"}
+  ],
+  "structure": [
+    {"id":"B1","name":"Station","kind":"block","recordFamily":"definitions"},
+    {"id":"B2","name":"Sensor","kind":"block","recordFamily":"definitions"},
+    {"id":"BOOL","name":"Boolean","kind":"primitiveType","recordFamily":"definitions"},
+    {"id":"left","name":"left","ownerId":"B1","typeId":"B2","kind":"part","recordFamily":"features"},
+    {"id":"right","name":"right","ownerId":"B1","typeId":"B2","kind":"part","recordFamily":"features"},
+    {"id":"OP1","name":"read","ownerId":"B2","kind":"operation","recordFamily":"features"},
+    {"id":"enabled","name":"enabled","ownerId":"B1","typeId":"BOOL","kind":"value","recordFamily":"features"}
+  ],
+  "usages": [
+    {"id":"U1","name":"i1","interactionId":"I1","conditionId":"C1","wrapper":null,"sites":[
+      {"id":"S1","processId":"P2","token":"i1","start":0,"end":2,"ordinal":0,"bindings":{"roleId":"left"}},
+      {"id":"S3","processId":"P2","token":"i1","start":12,"end":14,"ordinal":1,"bindings":{"roleId":"left"}}
+    ]},
+    {"id":"U2","name":"i2","interactionId":"I1","conditionId":"C2","wrapper":{"pre":"logRetry()"},"sites":[
+      {"id":"S2","processId":"P2","token":"i2","start":6,"end":8,"ordinal":0,"bindings":{"roleId":"right"}}
+    ]}
+  ]
+}
