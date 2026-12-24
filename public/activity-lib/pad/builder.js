@@ -35,10 +35,10 @@
   'use strict';
   const AD = (root.PrettyAD = root.PrettyAD || {});
 
-  const ACTION_KINDS = ['action', 'call', 'accept', 'acceptTime', 'send', 'raise'];
+  const ACTION_KINDS = ['action', 'call', 'accept', 'acceptTime', 'send', 'raise', 'structuralFeature', 'linkAction'];
   const OBJECT_KINDS = ['object', 'centralBuffer', 'dataStore'];
   const CONTROL_KINDS = ['initial', 'activityFinal', 'flowFinal', 'connector', 'decision', 'merge', 'fork', 'join'];
-  const DEFINABLE_KINDS = ['action', 'call', 'accept', 'acceptTime', 'send', 'object', 'centralBuffer', 'dataStore'];
+  const DEFINABLE_KINDS = [...ACTION_KINDS.filter(kind => kind !== 'raise'), ...OBJECT_KINDS];
   const KIND_ALIASES = {
     buffer: 'centralBuffer', centralbuffer: 'centralBuffer', datastore: 'dataStore', timeEvent: 'acceptTime',
     time: 'acceptTime', signal: 'send', sendSignal: 'send', acceptEvent: 'accept', event: 'accept', callBehavior: 'call'
@@ -84,6 +84,12 @@
       return pin;
     }
     return fail(`${owner}: each pin must be a string like "order : Order" or {"name": "order", "type": "Order"}`);
+  }
+
+  function actionPin(node, name, dir) {
+    const pins = (node.pins || []).filter(pin => pin.name === name && pin.dir === dir);
+    if (pins.length !== 1) fail(`Interaction ${node.interaction}: select one ${dir} pin named "${name}"`);
+    return pins[0].id;
   }
 
   const stripBrackets = (g) => String(g).trim().replace(/^\[(.*)\]$/s, '$1').trim();
@@ -222,6 +228,26 @@
         };
       }
       if (pins.length) node.pins = pins.map((p) => ({ id: `${node.id}.${p.dir}.${p.name}`, ...p }));
+      if (kind === 'structuralFeature') {
+        const { operation, featureRef, objectPin, valuePin } = d.structuralFeature || {};
+        node.structuralFeature = { operation, featureRef, objectPinId: actionPin(node, objectPin, 'in') };
+        if (operation !== 'clear' || valuePin !== undefined) {
+          node.structuralFeature.valuePinId = actionPin(node, valuePin, operation === 'read' ? 'out' : 'in');
+        }
+      }
+      if (kind === 'linkAction') {
+        const { operation, associationRef, ends, resultEndRef, objectPin } = d.linkAction || {};
+        node.linkAction = { operation, associationRef };
+        if (resultEndRef !== undefined) node.linkAction.resultEndRef = resultEndRef;
+        if (objectPin !== undefined) node.linkAction.objectPinId = actionPin(node, objectPin, 'in');
+        if (ends !== undefined) {
+          if (!Array.isArray(ends) || !ends.every(end => end && typeof end === 'object')) {
+            fail(`Interaction ${id}: link ends must be a list of bindings`);
+          }
+          node.linkAction.ends = ends.map(end => ({ endRef: end.endRef,
+            pinId: actionPin(node, end.pin, operation === 'read' && end.endRef === resultEndRef ? 'out' : 'in') }));
+        }
+      }
       if (kind === 'accept') {
         if (forceKind === 'accept') node.handlerTrigger = true;
         else node.acceptEvent = { eventRef: id, nodeId: node.id, interactionId: id };

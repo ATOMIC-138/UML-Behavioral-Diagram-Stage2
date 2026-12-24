@@ -1,4 +1,15 @@
 type Pin = {id:string; dir:string; name?:string; type?:string; role?:string};
+const structuralOperations = ['read', 'write', 'add', 'remove', 'clear'] as const;
+type StructuralOperation = typeof structuralOperations[number];
+type StructuralFeature = { operation: StructuralOperation; featureRef: string; objectPinId: string; valuePinId?: string };
+const linkOperations = ['create', 'destroy', 'read', 'clear'] as const;
+type LinkAction = {
+  operation: typeof linkOperations[number];
+  associationRef: string;
+  ends?: { endRef: string; pinId: string }[];
+  resultEndRef?: string;
+  objectPinId?: string;
+};
 type Action = {
   id?:string; interaction?:string; handlerTrigger?:boolean;
   acceptEvent?:{eventRef:string; nodeId:string; interactionId?:string; resultPinId?:string};
@@ -6,18 +17,66 @@ type Action = {
   trigger?:string; timeExpression?:string;
   signalRef?:string; payload?:string; target?:string; payloadPinIds?:string[];
   exception?:string; valuePinId?:string;
+  structuralFeature?: StructuralFeature;
+  linkAction?: LinkAction;
 };
+
+export const isDataAction = (type: unknown): type is 'structuralFeature' | 'linkAction' =>
+  type === 'structuralFeature' || type === 'linkAction';
 
 export function actionKeys(type:unknown) {
   if (type === 'accept') return 'acceptEvent handlerTrigger';
   if (type === 'acceptTime') return 'trigger timeExpression';
   if (type === 'send') return 'signalRef payload target payloadPinIds';
   if (type === 'raise') return 'exception valuePinId';
+  if (isDataAction(type)) return type;
   return '';
 }
 const inputs = (n:Action) => (n.pins ?? []).filter(p => p.dir === 'in' && p.role !== 'exception');
+const isReference = (value: unknown): value is string => typeof value === 'string' && !!value.trim();
+const valueDirection = (operation: StructuralOperation) => operation === 'read' ? 'out' : 'in';
+
+function requirePin(n: Action, id: unknown, dir: 'in' | 'out', role: string) {
+  if (!isReference(id) || !n.pins?.some(pin => pin.id === id && pin.dir === dir && pin.role !== 'exception')) {
+    throw Error(`Choose an ${dir === 'in' ? 'input' : 'output'} pin for ${role}.`);
+  }
+}
 
 export function validateAction(n:Action) {
+  if (n.type === 'structuralFeature' && n.structuralFeature !== undefined) {
+    const binding = n.structuralFeature;
+    if (!binding || !structuralOperations.includes(binding.operation) || !isReference(binding.featureRef)) {
+      throw Error('Choose a structural feature operation and enter a feature reference.');
+    }
+    requirePin(n, binding.objectPinId, 'in', 'the object');
+    if (binding.operation === 'clear') {
+      if (binding.valuePinId !== undefined) throw Error('Clear uses only an object pin.');
+    } else {
+      requirePin(n, binding.valuePinId, valueDirection(binding.operation), 'the value');
+      if (binding.valuePinId === binding.objectPinId) throw Error('Choose different object and value pins.');
+    }
+  }
+  if (n.type === 'linkAction' && n.linkAction !== undefined) {
+    const binding = n.linkAction;
+    if (!binding || !linkOperations.includes(binding.operation) || !isReference(binding.associationRef)) {
+      throw Error('Choose a link operation and enter an association reference.');
+    }
+    const { operation, ends, resultEndRef, objectPinId } = binding;
+    if (operation === 'clear') {
+      requirePin(n, objectPinId, 'in', 'the object');
+      if (ends !== undefined || resultEndRef !== undefined) throw Error('Clear association uses only an object pin.');
+    } else {
+      if (objectPinId !== undefined || !Array.isArray(ends) || ends.length !== 2 ||
+          !ends.every(end => end && isReference(end.endRef)) || ends[0].endRef.trim() === ends[1].endRef.trim()) {
+        throw Error('Enter two distinct association end references.');
+      }
+      if (operation === 'read' ? !ends.some(end => end.endRef === resultEndRef) : resultEndRef !== undefined) {
+        throw Error('Read link requires one result end.');
+      }
+      for (const end of ends) requirePin(n, end.pinId, end.endRef === resultEndRef ? 'out' : 'in', end.endRef);
+      if (ends[0].pinId === ends[1].pinId) throw Error('Choose a different pin for each association end.');
+    }
+  }
   if (n.type === 'accept' && n.acceptEvent !== undefined) {
     const binding = n.acceptEvent;
     if (n.handlerTrigger || !binding || !n.id || binding.nodeId !== n.id ||
@@ -77,6 +136,23 @@ function patch(n:Action, value:(field:string)=>string, selected:string[]) {
       return copy;
     });
     changes = {exception, valuePinId, pins, label:'raise ' + exception};
+  } else if (n.type === 'structuralFeature') {
+    const operation = value('structuralOperation') as StructuralOperation;
+    changes = {structuralFeature: {
+      operation, featureRef: value('featureRef').trim(), objectPinId: value('objectPinId'),
+      ...(operation === 'clear' ? {} : {valuePinId: value('structuralValuePinId')}),
+    }};
+  } else if (n.type === 'linkAction') {
+    const operation = value('linkOperation') as LinkAction['operation'];
+    const associationRef = value('associationRef').trim();
+    if (operation === 'clear') {
+      changes = {linkAction: { operation, associationRef, objectPinId: value('linkObjectPinId') }};
+    } else {
+      const ends = ['first', 'second'].map(end => ({ endRef: value(end + 'EndRef').trim(), pinId: value(end + 'EndPinId') }));
+      const resultEnd = value('linkResultEnd');
+      changes = {linkAction: { operation, associationRef, ends, ...(operation === 'read' && resultEnd
+        ? {resultEndRef: ends[resultEnd === 'first' ? 0 : 1].endRef} : {}) }};
+    }
   } else throw Error('Unsupported action');
   validateAction({...n,...changes});
   return changes;
@@ -86,6 +162,12 @@ function fields(n:Action, esc:(s?:string)=>string, opt:(v:string,t:string,cur?:s
   const row = (label:string, html:string) => `<div class="row"><label>${label}</label>${html}</div>`;
   const text = (key:string,label:string,v?:string) => row(label,`<input aria-label="${label}" data-sem="${key}" value="${esc(v)}">`);
   const pins = inputs(n);
+  const select = (key: string, label: string, options: string) =>
+    row(label, `<select aria-label="${label}" data-sem="${key}">${options}</select>`);
+  const pinOptions = (choices: Pin[], current = '') => opt('', '選擇 Pin', current) + choices.map(p =>
+    opt(p.id, `${p.dir === 'in' ? 'Input' : 'Output'} · ${p.name || p.id}`, current)).join('');
+  const forOperations = (operations: readonly string[], current: string, html: string) =>
+    `<div data-action-operations="${operations.join(' ')}" ${operations.includes(current) ? '' : 'hidden'}>${html}</div>`;
   let html = '';
   if (n.type === 'accept') {
     if (n.handlerTrigger) return '<p>Handler trigger · 請從程序代數編輯處理範圍與事件。</p>';
@@ -110,8 +192,35 @@ function fields(n:Action, esc:(s?:string)=>string, opt:(v:string,t:string,cur?:s
     html = text('exception','Exception Type',n.exception)
       + row('Value Pin',`<select data-sem="valuePinId">${pins.map(p => opt(p.id,(p.name ?? '')+' ('+p.id+')',bound)).join('')}</select>`);
     if (!pins.length) return '<p>Add an input pin in Pins to bind the exception value.</p>';
+  } else if (n.type === 'structuralFeature') {
+    const binding = n.structuralFeature;
+    const operation = binding?.operation ?? 'read';
+    html = select('structuralOperation', 'Structural Feature Operation', structuralOperations.map(op =>
+      opt(op, op, operation)).join(''))
+      + text('featureRef', 'Structural Feature Reference', binding?.featureRef)
+      + select('objectPinId', 'Object Pin', pinOptions(pins, binding?.objectPinId))
+      + forOperations(['read', 'write', 'add', 'remove'], operation, select('structuralValuePinId', 'Value / Result Pin', pinOptions(
+        (n.pins ?? []).filter(p => p.role !== 'exception'), binding?.valuePinId))
+        + '<p class="muted small">Read 使用輸出 Pin。Write、Add 和 Remove 使用另一個輸入 Pin。</p>');
+  } else if (n.type === 'linkAction') {
+    const binding = n.linkAction;
+    const operation = binding?.operation ?? 'create';
+    const resultEnd = !binding?.resultEndRef ? '' : binding.resultEndRef === binding.ends?.[0].endRef ? 'first' : 'second';
+    const endFields = (key: 'first' | 'second', label: string, index: number) => {
+      const end = binding?.ends?.[index];
+      return text(key + 'EndRef', label + ' Reference', end?.endRef) + select(key + 'EndPinId', label + ' Pin',
+        pinOptions((n.pins ?? []).filter(p => p.role !== 'exception'), end?.pinId));
+    };
+    html = select('linkOperation', 'Link Operation', linkOperations.map(op => opt(op, op, operation)).join(''))
+      + text('associationRef', 'Association Reference', binding?.associationRef)
+      + forOperations(['create', 'destroy', 'read'], operation,
+        endFields('first', 'First End', 0) + endFields('second', 'Second End', 1))
+      + forOperations(['read'], operation, select('linkResultEnd', 'Result End',
+        opt('', '選擇連結端', resultEnd) + opt('first', 'First End', resultEnd) + opt('second', 'Second End', resultEnd))
+        + '<p class="muted small">Result End 使用輸出 Pin，另一端使用輸入 Pin。</p>')
+      + forOperations(['clear'], operation, select('linkObjectPinId', 'Object Pin', pinOptions(pins, binding?.objectPinId)));
   } else return '';
   return html + '<button data-cmd="apply-action">套用 Action</button>';
 }
 
-export const actions = {fields, patch, validateAction, actionKeys};
+export const actions = {fields, patch, validateAction, actionKeys, isDataAction};

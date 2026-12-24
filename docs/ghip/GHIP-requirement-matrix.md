@@ -4,10 +4,10 @@
 
 | 整列狀態 | 筆數 |
 | --- | ---: |
-| VERIFIED | 29 |
+| VERIFIED | 31 |
 | IMPLEMENTED BUT UNVERIFIED | 0 |
 | PARTIAL | 29 |
-| MISSING | 10 |
+| MISSING | 8 |
 | BLOCKED | 0 |
 | 合計 | 68 |
 
@@ -15,6 +15,7 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 
 ## 證據索引
 
+- A9 涵蓋 [11 項語意與持久化測試](../../tests/activity/structuralLinkActions.test.js)及 [Chrome 驗收](../../tests/browser/activity-structural-link-actions.cjs)。Chrome 透過 `node tests/browser/activity-semantic-integration.cjs --structural-link-actions` 驗證 GUI 建立與編輯、SVG 操作標籤、Undo／Redo、Save Project 重開、Smart／Structured Fresh Projection，以及既有物件流的 Pin ID。GUI 在本機圖或已同步的 Activity 資料圖中，以節點類型開啟操作設定。參照欄位接受本機特徵、關聯與關聯端識別值。
 - BC 為 [B+C 整合驗收與交接](bc-integration.md)。7.5、9.9 的本機測試通過，跨組契約未驗，保留 PARTIAL。
 - E6 為[情境 E 驗證報告](scenario-e-verification.md)、[分區測試](../../tests/activity/semanticPartitions.test.js)、[Chrome 操作](../../tests/browser/activity-scenario-e.cjs)及 src/activity/semanticPartitions.ts。7.6–7.13 的 V 限本專案已實測的 Required result，含 Station V2 結構庫及本機配置對照。外組 IUT、配置交換、任意混合圖仍待驗收。7.5 的最新綁定範圍見 BC。
 
@@ -117,8 +118,8 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 
 | ID | 原功能名 | Required result | 語意 | 生成 | 繪製 | GUI | 儲存 | Fresh | 整列 | 測試 | 來源 | 限制與範圍 | 下一步 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 9.1 | Structural feature actions | Represent read, write, add, remove and clear operations with the selected structural feature, object and value pins. | M | M | P | P | M | M | MISSING | — | L | 一般 action 無結構特徵操作欄位。 | 定義操作種類、feature、object 和 value。 |
-| 9.2 | Link actions | Retain create, destroy, read or clear link behavior, association and end bindings. | M | M | P | P | M | M | MISSING | — | L | 沒有 association end 綁定。 | 建立 link action 及兩端 ID。 |
+| 9.1 | Structural feature actions | Represent read, write, add, remove and clear operations with the selected structural feature, object and value pins. | V | V | V | V | V | V | VERIFIED | A9 | S、L | 保留結構特徵參照與 Pin ID。Read 綁定輸出 Pin，Write／Add／Remove 綁定值輸入 Pin，Clear 綁定物件輸入 Pin。 | — |
+| 9.2 | Link actions | Retain create, destroy, read or clear link behavior, association and end bindings. | V | V | V | V | V | V | VERIFIED | A9 | S、L | 適用雙端關聯。Create／Destroy 綁定兩個輸入端，Read 綁定一個輸入端與一個結果端，Clear 綁定關聯與物件輸入 Pin。 | — |
 | 9.3 | Other specialized actions | Map the action kinds supplied by the library, including object creation or destruction, value and variable actions. Retain kind, target and typed pins. | M | P | P | P | P | M | PARTIAL | L23（部分動作） | L | 現有 action 種類未涵蓋物件、變數與值。 | 與 library 組列舉 kind 和 typed pin。 |
 | 9.4 | Edge weight | Store the weight expression and generate its annotation. A generic constraint field can supply the text placement. | M | M | P | P | M | M | MISSING | — | L | 一般限制文字無 weight 表達式。 | 加入 weight 欄位和獨立標註。 |
 | 9.5 | Selection behavior | Bind the selection behavior to the correct object flow or node and display its reference. | M | M | M | M | M | M | MISSING | — | L | 無選擇行為 reference。 | 設定節點或物件流的選擇行為。 |

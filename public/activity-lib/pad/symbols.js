@@ -172,6 +172,26 @@
     draw: (n) => roundRect(n, STYLE.actionRadius) + textBlock(n.x, n.y, n.lines, keywordsOf(n, []))
   });
 
+  function operationSymbol(details) {
+    const keywords = (n, name) => keywordsOf(n, [`«${name}»`]);
+    return {
+      shape: 'roundrect',
+      measure: (n) => {
+        const [name, reference] = details(n);
+        return labelBox(96, 40, 28, 20, keywords(n, name))({
+          ...n, label: [n.label, reference].filter(Boolean).join('\n'),
+        });
+      },
+      draw: (n) => roundRect(n, STYLE.actionRadius) + textBlock(n.x, n.y, n.lines, keywords(n, details(n)[0])),
+    };
+  }
+
+  register('structuralFeature', operationSymbol(n => n.structuralFeature
+    ? [n.structuralFeature.operation + 'StructuralFeature', n.structuralFeature.featureRef] : ['structuralFeature']));
+  register('linkAction', operationSymbol(n => n.linkAction
+    ? [n.linkAction.operation === 'clear' ? 'clearAssociation' : n.linkAction.operation + 'Link', n.linkAction.associationRef]
+    : ['linkAction']));
+
   register('call', {
     shape: 'roundrect',
     measure: (n) => { const m = labelBox(110, 44, 46, 24)(n); return m; },
