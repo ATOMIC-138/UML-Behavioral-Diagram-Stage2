@@ -111,6 +111,7 @@ export function readDefinition(id: string, raw: unknown): InteractionDefinition 
   const type = str(raw.type);
   const sort = type ? MESSAGE_SORT_ALIASES[type] : undefined;
   if (sort) def.sd = { messageSort: sort };
+  if (type === 'signal') def.sd = { messageSort: 'asynchronous', asyncKind: 'signal' };
   const ad: AdInteractionPart = {};
   if (type && !sort) ad.type = type; // an AD object type, or a P01-style node kind
   for (const key of AD_KEYS) if (str(raw[key])) ad[key] = raw[key] as string;
@@ -131,10 +132,11 @@ export function readDefinition(id: string, raw: unknown): InteractionDefinition 
   def.signalRefId = str(raw.signalRefId);
   def.receiverTypeId = str(raw.receiverTypeId);
   def.receiverRoleId = str(raw.receiverRoleId);
-  def.arguments = strList(raw.arguments);
+  def.arguments = strList(type === 'signal' ? raw.payload ?? raw.arguments : raw.arguments);
   def.returnValue = str(raw.returnValue);
   def.behavior = behaviorPart({ specification: str(raw.behavior), reference: str(raw.reference), expression: str(raw.expression) });
   const extra = Object.fromEntries(Object.entries(raw).filter(([k]) => !KNOWN_KEYS.has(k)));
+  if (type === 'signal') delete extra.payload;
   if (Object.keys(extra).length) def.extra = extra;
   return compactDefinition(withParsedSignature(def));
 }
@@ -172,6 +174,11 @@ export function writeDefinition(def: InteractionDefinition, target: DefinitionDi
   if (def.behavior?.reference !== undefined) out.reference = def.behavior.reference;
   if (def.behavior?.expression !== undefined) out.expression = def.behavior.expression;
   Object.assign(out, def.extra);
+  if (target === 'sd' && def.sd?.messageSort === 'asynchronous' && def.sd.asyncKind === 'signal') {
+    out.type = 'signal';
+    delete out.arguments;
+    if (def.arguments) out.payload = [...def.arguments];
+  }
   // AD short form: a definition that is only a name.
   if (target === 'ad' && Object.keys(out).length === 1 && typeof out.label === 'string') return out.label;
   return out;

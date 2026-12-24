@@ -5,9 +5,10 @@
 import { parseSignature } from '../shared/interaction/signature';
 import type { DiagramKind, InteractionDefinition, MessageSort } from '../shared/interaction/types';
 
-export const MESSAGE_SORT_OPTIONS: Array<{ value: MessageSort; label: string }> = [
+export const MESSAGE_SORT_OPTIONS: Array<{ value: MessageSort | 'signal'; label: string }> = [
   { value: 'synchronous', label: 'Synchronous call' },
-  { value: 'asynchronous', label: 'Asynchronous call / signal' },
+  { value: 'asynchronous', label: 'Asynchronous call' },
+  { value: 'signal', label: 'Asynchronous signal' },
   { value: 'reply', label: 'Reply' },
   { value: 'self', label: 'Self message' },
   { value: 'create', label: 'Create' },
@@ -38,7 +39,7 @@ export interface Draft {
   triggers: string;
   smdName: string;
   transitionKind: string;
-  messageSort: MessageSort;
+  messageSort: MessageSort | 'signal';
   adType: string;
   adState: string;
   adKeyword: string;
@@ -79,7 +80,7 @@ export function draftFromDefinition(def: InteractionDefinition): Draft {
     triggers: (def.smd?.triggers ?? []).join(', '),
     smdName: def.smd?.smdName ?? '',
     transitionKind,
-    messageSort: def.sd?.messageSort ?? 'synchronous',
+    messageSort: def.sd?.asyncKind === 'signal' ? 'signal' : def.sd?.messageSort ?? 'synchronous',
     adType: def.ad?.type ?? '',
     adState: def.ad?.state ?? '',
     adKeyword: def.ad?.keyword ?? '',
@@ -88,7 +89,8 @@ export function draftFromDefinition(def: InteractionDefinition): Draft {
 
 /** The definition a draft describes, keeping everything of `base` the form does not show. */
 export function definitionFromDraft(base: InteractionDefinition, d: Draft, diagram: DiagramKind): InteractionDefinition {
-  const sort = d.messageSort;
+  const signal = d.messageSort === 'signal';
+  const sort = d.messageSort === 'signal' ? 'asynchronous' : d.messageSort;
   const caller = diagram === 'sd' && sort === 'found' ? null : opt(d.caller);
   const callee = diagram === 'sd' && sort === 'lost' ? null : diagram === 'sd' && sort === 'self' ? caller : opt(d.callee);
   const attributes = { ...((base.extra?.attributes as Record<string, unknown> | undefined) ?? {}) };
@@ -107,8 +109,8 @@ export function definitionFromDraft(base: InteractionDefinition, d: Draft, diagr
     callee: callee === undefined && base.callee === null && diagram !== 'sd' ? null : callee,
     signature: opt(d.signature),
     operation: opt(d.operation),
-    operationRefId: opt(d.operationRefId),
-    signalRefId: opt(d.signalRefId),
+    operationRefId: diagram === 'sd' && signal ? undefined : opt(d.operationRefId),
+    signalRefId: diagram === 'sd' && !signal && sort === 'asynchronous' ? undefined : opt(d.signalRefId),
     receiverTypeId: opt(d.receiverTypeId),
     receiverRoleId: opt(d.receiverRoleId),
     arguments: args.length ? args : undefined,
@@ -118,7 +120,7 @@ export function definitionFromDraft(base: InteractionDefinition, d: Draft, diagr
     post: opt(d.post),
     behavior: { reference: opt(d.reference), expression: opt(d.expression), specification: opt(d.specification) },
     smd: { ...base.smd, triggers: triggers.length ? triggers : undefined, smdName: opt(d.smdName) },
-    sd: diagram === 'sd' || base.sd ? { ...base.sd, messageSort: diagram === 'sd' ? sort : base.sd?.messageSort } : undefined,
+    sd: diagram === 'sd' || base.sd ? { ...base.sd, asyncKind: diagram === 'sd' ? signal ? 'signal' : undefined : base.sd?.asyncKind, messageSort: diagram === 'sd' ? sort : base.sd?.messageSort } : undefined,
     ad: { ...base.ad, type: opt(d.adType), state: opt(d.adState), keyword: opt(d.adKeyword) },
     extra: Object.keys(extra).length ? extra : undefined,
   };

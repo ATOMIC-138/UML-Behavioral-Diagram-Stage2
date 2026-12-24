@@ -1,3 +1,5 @@
+import { editableOperandGuards, readLoopBounds, normalizeLoopBounds, referenceParticipants } from "../shared/fragmentProperties.js";
+
 /**
  * Floating HTML context menu (right-click) and interactive modals for:
  *  - `ignore` / `consider` interaction-list editing
@@ -10,6 +12,7 @@
 const MESSAGE_TYPE_OPTIONS = [
   { value: "synchronous", label: "Synchronous call (solid + filled arrow)" },
   { value: "asynchronous", label: "Asynchronous call (solid + open arrow)" },
+  { value: "signal", label: "Asynchronous signal (solid + open arrow)" },
   { value: "reply", label: "Reply message (dashed + open arrow)" },
   { value: "self", label: "Self message (loop on same lifeline)" },
   { value: "create", label: "Creation message (dashed -> lifeline header)" },
@@ -66,6 +69,7 @@ export function createContextMenu(containerEl, { onSelectType }) {
       { type: "break", label: "Draw break fragment" },
       { type: "critical", label: "Draw critical fragment" },
     ],
+    [{ type: "coregion", label: "Add coregion" }],
     [{ type: "ref", label: "Draw ref (Interaction Use)" }],
   ];
 
@@ -437,7 +441,7 @@ export function createElementModal(containerEl) {
     }
   }
 
-  function openMessageDialog({ message = null, lifelines = [], onSave, onDelete }) {
+  function openMessageDialog({ messages = [], message = null, lifelines = [], onSave, onDelete }) {
     const isEdit = Boolean(message);
     const llOptions = lifelines.map((l) => ({
       value: l.id,
@@ -448,6 +452,7 @@ export function createElementModal(containerEl) {
       message?.receiver || (lifelines[1]?.id ?? lifelines[0]?.id ?? "");
 
     let typeSelect;
+    let identity, values, call, returned, bindings;
     let senderSelect;
     let receiverSelect;
     let labelInput;
@@ -461,7 +466,7 @@ export function createElementModal(containerEl) {
         if (onDelete && message) onDelete(message.id);
       },
       buildFields(container) {
-        typeSelect = makeSelect(MESSAGE_TYPE_OPTIONS, message?.type || "synchronous");
+        typeSelect = makeSelect(MESSAGE_TYPE_OPTIONS, message?.asyncKind === "signal" ? "signal" : message?.type || "synchronous");
         senderSelect = makeSelect(llOptions, defaultSender);
         receiverSelect = makeSelect(llOptions, defaultReceiver);
         labelInput = makeInput(
@@ -470,11 +475,24 @@ export function createElementModal(containerEl) {
         );
         guardInput = makeInput(message?.guard || "", "Optional guard, e.g. valid");
 
+        identity = makeInput(message?.signalRefId ?? message?.operationRefId ?? "", "Declaration ID");
+        values = makeInput((message?.payload ?? message?.arguments ?? []).join(", "), "Comma-separated");
+        call = makeSelect([{value:"", label:"Unbound"}, ...messages.filter(m =>
+          ["self","synchronous","asynchronous"].includes(m.type) && m.asyncKind !== "signal"
+        ).map(m => ({value:m.id, label:m.id + " · " + m.interaction}))],
+          message?.replyToUsageId ? messages.find(m => m.usageId === message.replyToUsageId)?.id : "");
+        returned = makeInput((message?.returnedValues ?? []).join(", "), "Comma-separated");
+        bindings = makeInput((message?.resultBindings ?? []).join(", "), "Comma-separated");
+        const replyFields = [makeField("Reply to call",call),makeField("Returned values",returned),makeField("Result bindings",bindings)];
+        const declaration = makeField("Operation / signal ID", identity);
+        const data = makeField("Arguments / payload", values);
         const senderField = makeField("Sender lifeline", senderSelect);
         const receiverField = makeField("Receiver lifeline", receiverSelect);
 
         const syncVisibility = () => {
           const t = typeSelect.value;
+          for (const field of replyFields) field.hidden = t !== "reply";
+          declaration.hidden = data.hidden = !["signal", "asynchronous"].includes(t);
           senderField.hidden = t === "found";
           receiverField.hidden = t === "lost" || t === "self";
         };
@@ -483,7 +501,7 @@ export function createElementModal(containerEl) {
 
         container.append(
           makeField("UML message type", typeSelect),
-          senderField,
+          declaration, data, ...replyFields, senderField,
           receiverField,
           makeField("Label / interaction", labelInput),
           makeField("Guard condition (optional)", guardInput)
@@ -507,7 +525,17 @@ export function createElementModal(containerEl) {
         const label = labelInput.value.trim();
         const guard = guardInput.value.trim();
         onSave({
-          type,
+          ...(type === "reply" ? {
+            replyToMessageId: call.value,
+            returnedValues: returned.value.split(",").map(v => v.trim()).filter(Boolean),
+            resultBindings: bindings.value.split(",").map(v => v.trim()).filter(Boolean),
+          } : {}),
+          type: type === "signal" ? "asynchronous" : type,
+          ...(["signal","asynchronous"].includes(type) ? {
+            asyncKind: type === "signal" ? "signal" : "call",
+            [type === "signal" ? "signalRefId" : "operationRefId"]: identity.value.trim(),
+            [type === "signal" ? "payload" : "arguments"]: values.value.split(",").map(v => v.trim()).filter(Boolean),
+          } : {}),
           sender,
           receiver,
           interaction: message?.interaction || label || "msg",
@@ -523,6 +551,7 @@ export function createElementModal(containerEl) {
     let idInput;
     let labelInput;
     let roleSelect;
+    const binding = {};
 
     openForm({
       title: isEdit ? `Edit Lifeline (${lifeline.id})` : "Add UML Lifeline",
@@ -542,6 +571,13 @@ export function createElementModal(containerEl) {
           makeField("Display label", labelInput),
           makeField("UML participant role", roleSelect)
         );
+        for (const [key, title] of Object.entries({
+          instanceId: "Instance ID", instanceName: "Instance name",
+          typeId: "Type ID", typeName: "Type name",
+        })) {
+          binding[key] = makeInput(lifeline?.[key] ?? "", "Optional object binding");
+          container.append(makeField(title, binding[key]));
+        }
         return isEdit ? labelInput : idInput;
       },
       onSubmit() {
@@ -549,6 +585,7 @@ export function createElementModal(containerEl) {
           id: idInput.value.trim(),
           label: labelInput.value.trim(),
           role: roleSelect.value,
+          ...Object.fromEntries(Object.entries(binding).map(([k, field]) => [k, field.value.trim()])),
         });
       },
     });
@@ -557,11 +594,10 @@ export function createElementModal(containerEl) {
   function openFragmentDialog({ fragment, onSave, onDelete }) {
     let opSelect;
     let labelInput;
-    let guardsInput;
-
-    const existingGuards = Array.isArray(fragment.operands) && fragment.operands.length > 0
-      ? fragment.operands.map((o) => o.guard || "").join(" | ")
-      : fragment.guard || "";
+    let guardInputs = [];
+    let minInput;
+    let maxInput;
+    const existingGuards = editableOperandGuards(fragment);
 
     openForm({
       title: `Edit Fragment (${fragment.id})`,
@@ -573,51 +609,66 @@ export function createElementModal(containerEl) {
       buildFields(container) {
         opSelect = makeSelect(FRAGMENT_OPERATOR_OPTIONS, fragment.type || "opt");
         labelInput = makeInput(fragment.label || "", "Optional custom tab label, e.g. loop(1, 3)");
-        guardsInput = makeInput(
-          existingGuards,
-          "Separate operands with | (e.g. ok | not ok)"
-        );
+        guardInputs = existingGuards.map(g => makeInput(g, "Optional guard"));
+        const bounds = readLoopBounds(fragment);
+        minInput = makeInput(bounds.min ?? "", "Omitted");
+        maxInput = makeInput(bounds.max ?? "", "Omitted or *");
+        const minField = makeField("Loop minimum", minInput);
+        const maxField = makeField("Loop maximum", maxInput);
+        const toggleLoop = () => {
+          minField.hidden = maxField.hidden = opSelect.value !== "loop";
+        };
+        opSelect.addEventListener("change", toggleLoop);
+        toggleLoop();
 
         container.append(
           makeField("UML operator", opSelect),
           makeField("Operator tab label (optional)", labelInput),
-          makeField("Operand guard(s) (use | for multiple operands)", guardsInput)
+          ...guardInputs.map((input, i) => makeField(
+            fragment.operands?.length ? `Operand ${i + 1} guard (optional)` : "Fragment guard (optional)", input)),
+          minField,
+          maxField
         );
         return labelInput;
       },
       onSubmit() {
-        const rawGuards = guardsInput.value;
-        const parts = rawGuards.includes("|")
-          ? rawGuards.split("|").map((s) => s.trim())
-          : rawGuards.trim()
-            ? [rawGuards.trim()]
-            : [];
-        const operands =
-          parts.length > 1
-            ? parts.map((g, i) => ({
-                ...(fragment.operands?.[i]?.messageIds
-                  ? { messageIds: fragment.operands[i].messageIds }
-                  : {}),
-                guard: g,
-              }))
-            : parts.length === 1
-              ? [{ ...(fragment.operands?.[0]?.messageIds ? { messageIds: fragment.operands[0].messageIds } : {}), guard: parts[0] }]
-              : fragment.operands?.length === 1
-                ? [{ ...(fragment.operands[0].messageIds ? { messageIds: fragment.operands[0].messageIds } : {}), guard: "" }]
-                : [];
-
         onSave({
           type: opSelect.value,
           label: labelInput.value.trim(),
-          guard: parts.length === 1 ? parts[0] : "",
-          operands,
+          operandGuards: guardInputs.map(input => input.value),
+          ...(opSelect.value === "loop"
+            ? { loopBounds: normalizeLoopBounds(minInput.value, maxInput.value) } : {}),
         });
       },
     });
   }
 
-  function openReferenceDialog({ reference, onSave, onDelete }) {
+  function openReferenceDialog({ reference, definitions = {}, lifelines = [], onSave, onDelete }) {
     let labelInput;
+    let targetSelect;
+    let mappingInputs = [];
+    let bindingPanel;
+    const initialTarget = reference.targetDiagramId || "";
+    const options = [{ value: "", label: "Unlinked reference" },
+      ...Object.entries(definitions).filter(([id, def]) => def?.diagramId === id)
+        .map(([id, def]) => ({ value: id, label: `${def.title || id} (${id})` }))];
+    if (initialTarget && !options.some(option => option.value === initialTarget)) {
+      options.push({ value: initialTarget, label: `Unavailable definition (${initialTarget})` });
+    }
+    function refreshBindings() {
+      bindingPanel.replaceChildren();
+      const target = targetSelect.value;
+      const definition = Object.hasOwn(definitions, target) ? definitions[target] : null;
+      mappingInputs = referenceParticipants(definition).map(child => {
+        const parentOptions = [{ value: "", label: "Not bound" }, ...lifelines.map(line => ({
+          value: line.id, label: line.label || line.id,
+        }))];
+        const value = target === initialTarget ? reference.participantBindings?.[child.id] || "" : "";
+        const select = makeSelect(parentOptions, value);
+        bindingPanel.append(makeField(`Bind ${child.label} (${child.id})`, select));
+        return { id: child.id, select };
+      });
+    }
     openForm({
       title: `Edit Interaction Reference (${reference.id})`,
       submitLabel: "Update Ref",
@@ -627,13 +678,26 @@ export function createElementModal(containerEl) {
       },
       buildFields(container) {
         labelInput = makeInput(reference.label || "", "e.g. SessionStart");
-        container.append(makeField("Referenced interaction name", labelInput));
+        targetSelect = makeSelect(options, initialTarget);
+        bindingPanel = document.createElement("div");
+        targetSelect.addEventListener("change", refreshBindings);
+        refreshBindings();
+        container.append(makeField("Reference display name", labelInput),
+          makeField("Target interaction definition", targetSelect), bindingPanel);
         return labelInput;
       },
       onSubmit() {
         const lbl = labelInput.value.trim();
         if (!lbl) throw new Error("Reference name cannot be empty.");
-        onSave({ label: lbl });
+        const target = targetSelect.value;
+        const patch = { label: lbl };
+        if (target !== initialTarget) patch.targetDiagramId = target || null;
+        if (target && Object.hasOwn(definitions, target)) {
+          patch.participantBindings = Object.fromEntries(mappingInputs
+            .filter(({ select }) => select.value)
+            .map(({ id, select }) => [id, select.value]));
+        }
+        onSave(patch);
       },
     });
   }
@@ -670,6 +734,36 @@ export function createElementModal(containerEl) {
   document.addEventListener("keydown", onKeyDown);
 
   return {
+    openCoregion(model, region, save) {
+      const line = makeSelect(model.lifelines.map(l => ({value:l.id,label:l.label || l.id})),region?.lifelineId);
+      const list = document.createElement("div");
+      let choices;
+      function refresh() {
+        choices = [];
+        list.replaceChildren();
+        for (const message of model.messages) {
+          for (const [endpoint,end] of [["sender","send"],["receiver","receive"]]) {
+            if (message[endpoint] !== line.value) continue;
+            const box = document.createElement("input");
+            box.type = "checkbox";
+            box.checked = !!region?.events.some(e => e.usageId === message.usageId && e.end === end);
+            choices.push({messageId:message.id,end,box});
+            list.append(makeField(message.id + " " + end + " " + message.interaction,box));
+          }
+        }
+      }
+      line.onchange = refresh;
+      openForm({
+        title:"Coregion · unordered occurrences", showDelete:!!region,
+        buildFields(container) {
+          container.append(makeField("Lifeline",line),list);
+          refresh();
+          return line;
+        },
+        onSubmit:() => save(line.value,choices.filter(c => c.box.checked).map(({messageId,end}) => ({messageId,end}))),
+        onDelete:() => save(line.value,null),
+      });
+    },
     openMessageDialog,
     openLifelineDialog,
     openFragmentDialog,

@@ -1,3 +1,5 @@
+import { regions, setRegion } from "../shared/coregion.js";
+import { availableInteractionIds } from "../shared/fragmentProperties.js";
 import { rootPath, framePath } from "./hierarchyState.js";
 import { validateSequenceEdit } from '../../shared/hierarchy/adapters/sequence/rules.ts';
 import { indexSequenceHierarchy, sequenceFragmentId, sequenceReferenceId } from '../../shared/hierarchy/adapters/sequence/model.ts';
@@ -111,6 +113,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
 
   const contextMenu = createContextMenu(containerEl, {
     onSelectType(type) {
+      if (type === "coregion") return editRegion();
       startDrawMode(type);
     },
   });
@@ -189,11 +192,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function getAvailableInteractions() {
-    const set = new Set();
-    for (const msg of state.messages) {
-      if (msg.interaction) set.add(msg.interaction);
-    }
-    return [...set];
+    return availableInteractionIds(state);
   }
 
   function openFragmentEditor(fragmentId) {
@@ -227,6 +226,12 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     }
   }
 
+  function editRegion(region) {
+    if (navigationOnly()) return;
+    elementModal.openCoregion(state, region, (line, events) =>
+      commitFromDialog(setRegion(state,region?.id,line,events)));
+  }
+
   function openAddLifeline() {
     if (navigationOnly()) return;
     cancelDrawMode();
@@ -258,6 +263,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     if (navigationOnly()) return;
     cancelDrawMode();
     elementModal.openMessageDialog({
+      messages: state.messages,
       message: null,
       lifelines: state.lifelines,
       onSave(spec) {
@@ -271,7 +277,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     if (navigationOnly()) return;
     const msg = state.messages.find((m) => m.id === messageId);
     if (!msg) return;
-    if (editMessage) {
+    if (editMessage && msg.type !== "reply") {
       // The dialog edits the model it was opened on: if another model was loaded meanwhile, do nothing.
       const opened = state;
       editMessage({
@@ -287,6 +293,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       return;
     }
     elementModal.openMessageDialog({
+      messages: state.messages,
       message: msg,
       lifelines: state.lifelines,
       onSave(patch) {
@@ -304,6 +311,8 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     if (!ref) return;
     elementModal.openReferenceDialog({
       reference: ref,
+      definitions: state.interactionDefinitions || {},
+      lifelines: state.lifelines,
       onSave(patch) {
         commitFromDialog(updateReference(state, ref.id, patch));
       },
@@ -470,6 +479,13 @@ export function mountEditor(containerEl, initialModel, options = {}) {
           };
         });
       }
+    }
+
+    for (const path of regions(state).length ? svg.querySelectorAll("[data-coregion]") : []) {
+      const region = regions(state).find(r => r.id === path.getAttribute("data-coregion"));
+      if (!region) continue;
+      path.addEventListener("mousedown", e => e.stopPropagation());
+      path.addEventListener("click", e => { e.stopPropagation(); editRegion(region); });
     }
 
     // 4. Wire Message interactions (vertical drag + double-click to edit UML type/label/guard)

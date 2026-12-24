@@ -1,0 +1,16 @@
+{
+  "diagramId": "afo-loop-and-guards",
+  "algebra": "(loop(5)[retry]: ((i1 . C) alt (i2 . C)))",
+  "model": {
+    "title": "AFO loop bounds and guards",
+    "participants": [
+      {"id": "client", "label": "Client", "role": "actor"},
+      {"id": "server", "label": "Server", "role": "control"}
+    ],
+    "interactions": {
+      "i1": {"type": "sync", "from": "client", "to": "server", "label": "request()", "guard": "ready"},
+      "i2": {"type": "reply", "from": "server", "to": "client", "label": "reply()", "guard": "complete"},
+      "unused": {"type": "sync", "from": "client", "to": "server", "label": "unused()"}
+    }
+  }
+}

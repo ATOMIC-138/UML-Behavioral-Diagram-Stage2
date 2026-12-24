@@ -14,6 +14,10 @@ export interface SequenceExtensionRecord {
 type SequenceMeta = ProcessAlgebraMeta & { afo?: { version: 1; revision?: string; records: SequenceExtensionRecord[] } };
 
 export interface SequenceLifeline {
+  instanceId?: string;
+  instanceName?: string;
+  typeId?: string;
+  typeName?: string;
   id: string;
   label?: string;
   role?: string;
@@ -21,6 +25,17 @@ export interface SequenceLifeline {
 }
 
 export interface SequenceMessage {
+  siteId?: string;
+  usageId?: string;
+  replyToUsageId?: string;
+  returnedValues?: string[];
+  resultBindings?: string[];
+  asyncKind?: 'call' | 'signal';
+  signalRefId?: string;
+  operationRefId?: string;
+  payload?: string[];
+  arguments?: string[];
+
   id: string;
   interaction: string;
   label?: string;
@@ -31,10 +46,17 @@ export interface SequenceMessage {
   y: number;
 }
 
+export interface SequenceOperandMember {
+  kind: 'message' | 'fragment' | 'ref';
+  id: string;
+}
+
 export interface SequenceFragmentOperand {
   id?: string;
   guard?: string;
   messageIds?: string[];
+  /** Ordered direct contents; messageIds remains the recursive compatibility projection. */
+  members?: SequenceOperandMember[];
   dividerY?: number;
 }
 
@@ -48,6 +70,8 @@ export interface SequenceFragment {
   label?: string;
   guard?: string;
   headerNote?: string;
+  /** Omitted bounds are distinct from explicit zero and unlimited maximum (*). */
+  loopBounds?: { min?: string; max?: string };
   x: number;
   y: number;
   width: number;

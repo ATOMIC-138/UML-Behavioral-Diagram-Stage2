@@ -1,3 +1,8 @@
+import { orderedBands } from "../features/sequencing/orderedBands.js";
+import { usageFields } from "../shared/usage.js";
+import { asyncMessage } from "../shared/asyncMessage.js";
+import { objectType } from "../shared/objectType.js";
+import { loopBoundsLabel } from "../shared/fragmentProperties.js";
 import { centerDistance } from "../../shared/layout/core.js";
 import { indexSequenceFragments, sequenceFragmentId } from '../../shared/hierarchy/adapters/sequence/model.ts';
 import {
@@ -32,6 +37,7 @@ function normalizeLifelines(rawLifelines = []) {
       : {
           id: entry.id,
           ...(entry.label !== undefined ? { label: entry.label } : {}),
+          ...objectType(entry),
           ...(entry.role !== undefined ? { role: entry.role } : {}),
           ...(entry.headerWidth !== undefined ? { headerWidth: entry.headerWidth } : {}),
         }
@@ -305,6 +311,8 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
       curY += before.length * referenceRowHeight;
     }
     const positioned = {
+      ...asyncMessage(msg),
+      ...usageFields(msg),
       id: msg.id,
       interaction: msg.interaction,
       sender: msg.sender ?? "",
@@ -369,6 +377,8 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
     };
   });
 
+  const contents = new Map((rawDiagram.meta?.afo?.records ?? [])
+    .filter(r => r.kind === "operand").map(r => [r.id, r.contents]));
   const fragments = rawFragments.map((frag, idx) => {
     const box = boxByFragIndex[idx];
     const width = box.right - box.left;
@@ -378,6 +388,9 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
           ...(op.id !== undefined ? { id: op.id } : {}),
           ...(op.guard !== undefined ? { guard: op.guard } : {}),
           ...(Array.isArray(op.messageIds) ? { messageIds: [...op.messageIds] } : {}),
+          ...(contents.get(op.id)?.every(c => ["message", "ref", "frame"].includes(c.kind))
+            ? { members: contents.get(op.id).map(({ kind, id }) => ({ kind: kind === "frame" ? "fragment" : kind, id })) }
+            : Array.isArray(op.members) ? { members: op.members.map(member => ({ ...member })) } : {}),
           ...(Number.isFinite(op.dividerY) ? { dividerY: op.dividerY } : {}),
         }))
       : undefined;
@@ -402,7 +415,9 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
         : {}),
       ...(frag.label !== undefined ? { label: frag.label } : {}),
       ...(frag.guard !== undefined ? { guard: frag.guard } : {}),
-      ...(frag.headerNote !== undefined ? { headerNote: frag.headerNote } : {}),
+      ...(frag.loopBounds !== undefined
+        ? { loopBounds: { ...frag.loopBounds }, ...(loopBoundsLabel(frag.loopBounds) ? { headerNote: loopBoundsLabel(frag.loopBounds) } : {}) }
+        : frag.headerNote !== undefined ? { headerNote: frag.headerNote } : {}),
       ...(operands ? { operands } : {}),
       ...(dividers ? { dividers } : {}),
     };
@@ -524,6 +539,10 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
     };
   });
 
+  const contentBottom = orderedBands(fragments, references, messages,
+    Math.max(config.startY, headerBottom + 18), config.messageSpacing,
+    msg => estimateMessageTopExtra(msg, xByLifelineId));
+
   // 7. Optional explicit Activations & Notes
   const activations = Array.isArray(rawDiagram?.activations)
     ? rawDiagram.activations.map((a, idx) => ({
@@ -556,7 +575,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
             ? n.y
             : afterMsg
               ? afterMsg.y + 18
-              : lastMsgY + 34 + idx * 60,
+              : (contentBottom ?? lastMsgY) + 34 + idx * 60,
           width: Number.isFinite(n.width) ? n.width : 170,
           height: Number.isFinite(n.height) ? n.height : 52,
           ...(n.targetLifeline ? { targetLifeline: n.targetLifeline } : {}),

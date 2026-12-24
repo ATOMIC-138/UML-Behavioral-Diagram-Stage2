@@ -1,7 +1,12 @@
+import { regions, covered } from "../shared/coregion.js";
+import { editReply, syncUsages } from "../shared/usage.js";
+import { asyncMessage } from "../shared/asyncMessage.js";
+import { objectType, objectFields, syncParticipant } from "../shared/objectType.js";
 import { sequenceSnapshot, sequenceFragmentId, sequenceReferenceId } from '../../shared/hierarchy/adapters/sequence/model.ts';
 import { mutations } from '../../shared/hierarchy/core/mutations.ts';
 import { encloseChildren, hasFragmentTopGuard } from "../layout/nesting.js";
 import { extractFragmentLifelines } from "../layout/cost.js";
+import { applyOperandGuards, loopBoundsLabel, normalizeLoopBounds, referenceParticipants } from "../shared/fragmentProperties.js";
 import { shareSequenceMessageEdit } from "../../shared/interaction/diagrams";
 
 /**
@@ -418,7 +423,25 @@ export function updateFragment(model, fragmentId, patch = {}) {
   if (!frag) return next;
 
   if (patch.type && VALID_COMBINED_OPERATORS.has(patch.type)) {
+    if (frag.type === "loop" && patch.type !== "loop") {
+      delete frag.loopBounds;
+      delete frag.headerNote;
+    }
     frag.type = patch.type;
+  }
+  if (frag.type === "loop" && patch.loopBounds !== undefined) {
+    frag.loopBounds = normalizeLoopBounds(patch.loopBounds.min, patch.loopBounds.max);
+    const note = loopBoundsLabel(frag.loopBounds);
+    if (note) frag.headerNote = note;
+    else delete frag.headerNote;
+  }
+  if (patch.operandGuards !== undefined) {
+    applyOperandGuards(frag, patch.operandGuards);
+    for (const op of frag.operands ?? []) {
+      const record = next.meta?.afo?.records.find(r =>
+        r.kind === "operand" && r.frameId === fragmentId && r.id === op.id);
+      if (record) record.guard = op.guard;
+    }
   }
   if (patch.label !== undefined) {
     const trimmed = String(patch.label).trim();
@@ -452,7 +475,7 @@ export function updateFragment(model, fragmentId, patch = {}) {
 /**
  * Adds a new lifeline to the right of existing lifelines.
  */
-export function addLifeline(model, { id, label, role = "participant" }) {
+export function addLifeline(model, { id, label, role = "participant", ...binding }) {
   const next = cloneModel(model);
   const existingIds = new Set(next.lifelines.map((l) => l.id));
   let finalId = (id && String(id).trim()) || "";
@@ -472,6 +495,8 @@ export function addLifeline(model, { id, label, role = "participant" }) {
     ...(label && String(label).trim() ? { label: String(label).trim() } : {}),
     ...(role && role !== "participant" ? { role } : {}),
   };
+  Object.assign(lifeline, objectType(binding, next.meta?.context?.structure));
+  syncParticipant(next, lifeline);
   next.lifelines.push(lifeline);
   next.lifelines.sort((a, b) => a.x - b.x);
   return { model: next, lifeline };
@@ -494,6 +519,10 @@ export function updateLifeline(model, lifelineId, patch = {}) {
     if (patch.role && patch.role !== "participant") ll.role = patch.role;
     else delete ll.role;
   }
+  const binding = objectType({ ...ll, ...patch }, next.meta?.context?.structure);
+  for (const key of objectFields) delete ll[key];
+  Object.assign(ll, binding);
+  syncParticipant(next, ll);
   return next;
 }
 
@@ -503,17 +532,25 @@ export function updateLifeline(model, lifelineId, patch = {}) {
 export function deleteLifeline(model, lifelineId) {
   const next = cloneModel(model);
   next.lifelines = next.lifelines.filter((l) => l.id !== lifelineId);
+  const context = next.meta?.context;
+  if (Array.isArray(context?.participants)) context.participants = context.participants.filter(p => p.id !== lifelineId);
+  if (regions(next).some(r => r.lifelineId === lifelineId)) throw new Error("Remove the coregion first.");
   const removedMsgIds = new Set();
   next.messages = next.messages.filter((m) => {
     const keep = m.sender !== lifelineId && m.receiver !== lifelineId;
     if (!keep) removedMsgIds.add(m.id);
     return keep;
   });
+  for (const r of regions(next)) covered(next,r);
+  if (context?.messageUsages) syncUsages(next);
   for (const frag of next.fragments) {
     if (Array.isArray(frag.messageIds)) {
       frag.messageIds = frag.messageIds.filter((id) => !removedMsgIds.has(id));
     }
-    for (const op of frag.operands || []) if (Array.isArray(op.messageIds)) op.messageIds = op.messageIds.filter(id => !removedMsgIds.has(id));
+    for (const op of frag.operands || []) {
+      if (Array.isArray(op.messageIds)) op.messageIds = op.messageIds.filter(id => !removedMsgIds.has(id));
+      if (Array.isArray(op.members)) op.members = op.members.filter(member => member.kind !== "message" || !removedMsgIds.has(member.id));
+    }
     if (Array.isArray(frag.lifelineIds)) {
       frag.lifelineIds = frag.lifelineIds.filter((id) => id !== lifelineId);
     }
@@ -533,7 +570,7 @@ export function deleteLifeline(model, lifelineId) {
  */
 export function addMessage(
   model,
-  { id, interaction, label, sender = "", receiver = "", type = "synchronous", guard, y }
+  { id, interaction, label, sender = "", receiver = "", type = "synchronous", guard, y, ...properties }
 ) {
   const next = cloneModel(model);
   const existingIds = new Set(next.messages.map((m) => m.id));
@@ -552,6 +589,7 @@ export function addMessage(
     `m${next.messages.length + 1}`;
 
   const message = {
+    ...asyncMessage(properties),
     id: msgId,
     interaction: finalInteraction,
     sender: type === "found" ? "" : sender,
@@ -563,6 +601,8 @@ export function addMessage(
   };
 
   next.messages.push(message);
+  editReply(next, message, properties);
+  if (next.meta?.context?.messageUsages) syncUsages(next);
   return { model: next, message };
 }
 
@@ -594,6 +634,9 @@ export function updateMessage(model, messageId, patch = {}) {
   if (msg.type === "lost") msg.receiver = "";
   if (msg.type === "self" && msg.sender) msg.receiver = msg.sender;
 
+  for (const r of regions(next)) covered(next,r);
+  editReply(next, msg, patch);
+  if (next.meta?.context?.messageUsages) syncUsages(next);
   // Messages of the same interaction share the edited fields (Task 4, src/shared/interaction).
   return shareSequenceMessageEdit(model, next, messageId);
 }
@@ -604,11 +647,16 @@ export function updateMessage(model, messageId, patch = {}) {
 export function deleteMessage(model, messageId) {
   const next = cloneModel(model);
   next.messages = next.messages.filter((m) => m.id !== messageId);
+  for (const r of regions(next)) covered(next,r);
+  if (next.meta?.context?.messageUsages || next.messages.some(m => m.replyToUsageId)) syncUsages(next);
   for (const frag of next.fragments) {
     if (Array.isArray(frag.messageIds)) {
       frag.messageIds = frag.messageIds.filter((id) => id !== messageId);
     }
-    for (const op of frag.operands || []) if (Array.isArray(op.messageIds)) op.messageIds = op.messageIds.filter(id => id !== messageId);
+    for (const op of frag.operands || []) {
+      if (Array.isArray(op.messageIds)) op.messageIds = op.messageIds.filter(id => id !== messageId);
+      if (Array.isArray(op.members)) op.members = op.members.filter(member => member.kind !== "message" || member.id !== messageId);
+    }
   }
   if (Array.isArray(next.activations)) {
     next.activations = next.activations.filter(
@@ -675,6 +723,33 @@ export function updateReference(model, refId, patch = {}) {
   if (patch.label !== undefined && String(patch.label).trim()) {
     ref.label = String(patch.label).trim();
   }
+  const hasTargetPatch = Object.hasOwn(patch, "targetDiagramId");
+  const hasBindingPatch = Object.hasOwn(patch, "participantBindings");
+  if (hasTargetPatch) {
+    const id = patch.targetDiagramId;
+    if (id == null || id === "") {
+      delete ref.targetDiagramId;
+      delete ref.participantBindings;
+    } else {
+      const definitions = next.interactionDefinitions || {};
+      if (id !== ref.targetDiagramId && (!Object.hasOwn(definitions, id) || definitions[id]?.diagramId !== id)) {
+        throw new Error("Select an existing interaction definition.");
+      }
+      if (id !== ref.targetDiagramId) delete ref.participantBindings;
+      ref.targetDiagramId = id;
+    }
+  }
+  if (hasBindingPatch && ref.targetDiagramId) {
+    const definition = ref.targetDiagramId === next.diagramId ? next : next.interactionDefinitions?.[ref.targetDiagramId];
+    if (!definition) throw new Error("Cannot edit bindings for an unavailable definition.");
+    const children = new Set(referenceParticipants(definition).map(line => line.id));
+    const parents = new Set(next.lifelines.map(line => line.id));
+    const mapping = Object.entries(patch.participantBindings || {});
+    if (mapping.some(([child, parent]) => !children.has(child) || !parents.has(parent))) {
+      throw new Error("Reference bindings must map known child participants to known parent lifelines.");
+    }
+    ref.participantBindings = Object.fromEntries(mapping);
+  }
   return next;
 }
 
@@ -682,6 +757,11 @@ export function deleteReference(model, refId) {
   const next = cloneModel(model);
   if (!Array.isArray(next.references)) return next;
   next.references = next.references.filter((r) => r.id !== refId);
+  for (const fragment of next.fragments) {
+    for (const operand of fragment.operands || []) {
+      if (Array.isArray(operand.members)) operand.members = operand.members.filter(member => member.kind !== "ref" || member.id !== refId);
+    }
+  }
   return next;
 }
 

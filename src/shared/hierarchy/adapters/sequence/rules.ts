@@ -26,6 +26,7 @@ export function validateSequenceDocument(doc: Readonly<SequenceLayoutModel>): Re
   if (lines.size !== doc.lifelines.length || lines.has('')) return fail('INVALID_LIFELINE', 'Lifeline IDs must be unique and nonempty.');
   const positions = new Map(doc.messages.map((m,i) => [m.id,i]));
   const fragmentsById = new Map(doc.fragments.map(f => [f.id,f]));
+  const refsById = new Map((doc.references ?? []).map(ref => [ref.id, ref]));
   const validOperandParent = (parent: string | null | undefined, index: unknown) => index === undefined ||
     (typeof parent === 'string' && typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < (fragmentsById.get(parent)?.operands?.length ?? 0));
   for (const msg of doc.messages) {
@@ -44,7 +45,8 @@ export function validateSequenceDocument(doc: Readonly<SequenceLayoutModel>): Re
     if (operands.length === 1 && multi.has(frag.type)) return fail('INVALID_OPERAND', 'This operator needs multiple operands or a legacy unspecified list.', ids);
     const seen = new Set<string>();
     const scope = new Set(frag.messageIds ?? []);
-    for (const operand of operands) {
+    const seenMembers = new Set<string>();
+    for (const [operandIndex, operand] of operands.entries()) {
       let last = -1;
       if (operand.guard !== undefined && typeof operand.guard !== 'string') return fail('INVALID_GUARD', 'Operand guard must be text.', ids);
       for (const msg of operand.messageIds ?? []) {
@@ -52,6 +54,34 @@ export function validateSequenceDocument(doc: Readonly<SequenceLayoutModel>): Re
         if (pos === undefined || seen.has(msg) || (scope.size && !scope.has(msg))) return fail('INVALID_OPERAND', 'Invalid or repeated operand occurrence.', [...ids, sequenceMessageId(msg)]);
         if (pos <= last) return fail('MESSAGE_ORDER', 'Operand membership must preserve occurrence order.', ids);
         seen.add(msg); last = pos;
+      }
+      // AFO's ordered direct membership is optional for legacy files. When
+      // present it must not contradict the compatibility membership or parent.
+      if (operand.members !== undefined) {
+        if (!Array.isArray(operand.members)) return fail('INVALID_OPERAND', 'Ordered members must be an array.', ids);
+        const recursiveMessages: string[] = [];
+        for (const member of operand.members) {
+          if (!member || typeof member.id !== 'string' || !['message', 'fragment', 'ref'].includes(member.kind))
+            return fail('INVALID_OPERAND', 'Invalid ordered operand member.', ids);
+          const key = `${member.kind}:${member.id}`;
+          if (seenMembers.has(key)) return fail('INVALID_OPERAND', 'Ordered operand member is repeated.', ids);
+          seenMembers.add(key);
+          if (member.kind === 'message') {
+            if (!positions.has(member.id)) return fail('INVALID_OPERAND', 'Ordered message member is unavailable.', ids);
+            recursiveMessages.push(member.id);
+          } else if (member.kind === 'fragment') {
+            const child = fragmentsById.get(member.id);
+            if (!child || (Object.hasOwn(child,'parentId') ? child.parentId : child.parentFragmentId) !== frag.id ||
+              child.parentOperandIndex !== operandIndex) return fail('INVALID_OPERAND', 'Ordered fragment member has the wrong parent operand.', ids);
+            recursiveMessages.push(...(child.messageIds ?? []));
+          } else {
+            const ref = refsById.get(member.id);
+            if (!ref || ref.parentFragmentId !== frag.id || ref.parentOperandIndex !== operandIndex)
+              return fail('INVALID_OPERAND', 'Ordered reference member has the wrong parent operand.', ids);
+          }
+        }
+        if (operand.messageIds !== undefined && JSON.stringify(recursiveMessages) !== JSON.stringify(operand.messageIds))
+          return fail('INVALID_OPERAND', 'Ordered members contradict recursive message membership.', ids);
       }
     }
   }

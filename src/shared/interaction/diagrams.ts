@@ -47,6 +47,12 @@ const changedIds = (before: InteractionLibrary, after: InteractionLibrary) =>
 // =============================================================================================
 
 export interface SequenceMessageLike {
+  asyncKind?: 'call' | 'signal';
+  signalRefId?: string;
+  operationRefId?: string;
+  payload?: string[];
+  arguments?: string[];
+
   id: string;
   interaction?: string;
   label?: string;
@@ -115,7 +121,14 @@ export function shareSequenceMessageEdit<M extends SequenceModelLike>(before: M,
 export function applySequenceDefinition<M extends SequenceModelLike>(model: M, definition: InteractionDefinition): M {
   const library = sequenceLibrary(model);
   const shared = applyDefinition(sequenceMessageAdapter, model.messages, library, definition);
-  const messages = applyUpdates(sequenceMessageAdapter, model.messages, shared.updates);
+  const messages = applyUpdates(sequenceMessageAdapter, model.messages, shared.updates).map(m => {
+    if (m.interaction !== definition.id || (!m.asyncKind && m.type !== 'asynchronous')) return m;
+    const {asyncKind, operationRefId, signalRefId, payload, arguments: args, ...rest} = m;
+    if (m.type !== 'asynchronous') return rest;
+    return definition.sd?.asyncKind === 'signal'
+      ? {...rest, asyncKind: 'signal' as const, signalRefId: definition.signalRefId, payload: definition.arguments}
+      : {...rest, asyncKind: 'call' as const, operationRefId: definition.operationRefId, arguments: definition.arguments};
+  });
   return withSequenceLibrary({ ...model, messages } as M, library, shared.library);
 }
 
@@ -132,7 +145,10 @@ export function saveSequenceMessageDefinition<M extends SequenceModelLike>(model
 export function sequenceMessageDefinition(model: Pick<SequenceModelLike, 'meta'>, message: SequenceMessageLike): InteractionDefinition {
   const id = sequenceMessageAdapter.idOf(message) ?? message.id;
   const own = sequenceMessageAdapter.read(message);
-  return mergeFields(sequenceLibrary(model)[id] ?? { id }, own, sequenceMessageAdapter.fields);
+  const def = mergeFields(sequenceLibrary(model)[id] ?? { id }, own, sequenceMessageAdapter.fields);
+  if (message.asyncKind === 'signal') return {...def, sd: {...def.sd, asyncKind: 'signal'}, signalRefId: message.signalRefId ?? def.signalRefId, arguments: message.payload ?? def.arguments};
+  if (message.asyncKind === 'call') return {...def, operationRefId: message.operationRefId ?? def.operationRefId, arguments: message.arguments ?? def.arguments};
+  return def;
 }
 
 // =============================================================================================

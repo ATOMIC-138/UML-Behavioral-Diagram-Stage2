@@ -300,10 +300,17 @@ export function InteractionEditor(props: InteractionEditorProps) {
         </div>
       </Field>
       <div className="ie-grid3">
-        <Field label="Operation">
+        {diagram === 'sd' && (sort === 'signal' || sort === 'asynchronous') && (
+          <Field label={sort === 'signal' ? 'Signal ID' : 'Operation ID'}>
+            {sort === 'signal'
+              ? <input value={draft.signalRefId} onChange={e => set('signalRefId', e.target.value)} />
+              : <input value={draft.operationRefId} onChange={e => set('operationRefId', e.target.value)} />}
+          </Field>
+        )}
+        <Field label={sort === 'signal' ? 'Signal' : 'Operation'}>
           <input value={draft.operation} onChange={(e) => set('operation', e.target.value)} />
         </Field>
-        <Field label="Arguments, comma-separated（參數，逗號分隔）">
+        <Field label={sort === 'signal' ? 'Payload, comma-separated' : 'Arguments, comma-separated'}>
           <input value={draft.args} onChange={(e) => set('args', e.target.value)} />
         </Field>
         <Field label="Return value">
@@ -375,7 +382,7 @@ export function InteractionEditor(props: InteractionEditorProps) {
     own = (
       <>
         <Field label="UML Message Sort（訊息種類）">
-          <select value={sort} onChange={(e) => set('messageSort', e.target.value as MessageSort)}>
+          <select value={sort} onChange={(e) => set('messageSort', e.target.value as MessageSort | 'signal')}>
             {MESSAGE_SORT_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}

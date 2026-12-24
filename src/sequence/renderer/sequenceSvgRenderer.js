@@ -1,3 +1,4 @@
+import { drawRegions } from "../shared/coregion.js";
 /**
  * Single unified UML 2.5.1 rendering pipeline for LayoutModel.
  *
@@ -514,6 +515,7 @@ export function renderSequenceModel(svg, model, options = {}) {
     const group = drawMessage(msgLayer, {
       id: msg.id,
       type: effectiveType,
+      underlyingType: msg.type,
       fromX,
       toX,
       y: msg.y,
@@ -542,6 +544,7 @@ export function renderSequenceModel(svg, model, options = {}) {
     if (!view.transform) elements.notes.set(note.id, group);
   }
   svg.appendChild(noteLayer);
+  drawRegions(model, svg, doc, createSvgElement, id => presentation(hierarchy.messageChain(id)), interactive);
   renderFeatures(model, { svg, doc, elements, interactive, hierarchy, presentation, createSvgElement });
 
   return elements;
