@@ -1178,7 +1178,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         }
       }
       const pins = new Map((node.pins || []).map(pin => [pin.id, pin]));
-      for (const input of $$('#props input[data-pin-id]')) {
+      for (const input of $$('#props input[data-pin-id][data-field^=pin-]')) {
         const pin = pins.get(input.dataset.pinId);
         input.value = (input.dataset.field === 'pin-name' ? pin.name : pin.type) ?? '';
       }
@@ -1188,14 +1188,38 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     return !!edge.conditionId && state.doc.edges.some(other => other.id !== edge.id && other.conditionId === edge.conditionId);
   }
 
+  function rateFields(element, pin = false) {
+    const attr = pin ? 'data-pin-id="' + esc(element.id) + '"' : '';
+    const input = (key, label) => '<div class="row"><label>' + label +
+      '</label><input type="text" data-field="' + key + '" ' + attr + ' value="' + esc(element[key]) + '"></div>';
+    return '<div class="row"><label>Rate</label><select data-field="rateKind" ' + attr + '>' +
+      '<option value="">Unspecified</option>' +
+      ['continuous', 'discrete'].map(k => '<option value="' + k + '"' + (element.rateKind === k ? ' selected' : '') +
+        '>«' + k + '»</option>').join('') + '</select></div>' +
+      (element.rateKind ? input('rate', 'Value') + input('units', 'Units') : '');
+  }
+
+  function changeRate(element, field, value) {
+    if (field === 'rateKind' && !value) {
+      delete element.rateKind;
+      delete element.rate;
+      delete element.units;
+    } else if (value) element[field] = value;
+    else delete element[field];
+  }
+
   function pinFields(node, semantic) {
     const pins = node.pins || [];
     const bulk = `<div class="row"><label>Pins</label><textarea data-field="pins" rows="${Math.max(2, pins.length + 1)}" placeholder="in order : Order&#10;out receipt : Receipt @right">${esc(pins.map(pinLine).join('\n'))}</textarea></div>`;
-    if (!semantic || !pins.length) return bulk;
+    if (!pins.length) return bulk;
+    const properties = pin => `<div class="row"><label>Streaming</label><select data-field="pin-streaming" data-pin-id="${esc(pin.id)}" aria-label="Streaming ${esc(pin.name)}">
+      <option value="false">Off</option><option value="true" ${pin.streaming ? 'selected' : ''}>On</option></select></div>` + rateFields(pin, true);
+    if (state.projection?.path === 'handlers') return bulk;
+    if (!semantic) return bulk + pins.map(pin => esc(pin.name) + properties(pin)).join('');
     return pins.map(pin => {
       const direction = pin.dir === 'out' ? 'Output' : 'Input';
       return `<div class="row"><label>${direction} pin 名稱</label><input type="text" aria-label="${direction} pin 名稱" data-field="pin-name" data-pin-id="${esc(pin.id)}" value="${esc(pin.name)}"></div>
-        <div class="row"><label>${direction} pin 型別</label><input type="text" aria-label="${direction} pin 型別" data-field="pin-type" data-pin-id="${esc(pin.id)}" value="${esc(pin.type)}"></div>`;
+        <div class="row"><label>${direction} pin 型別</label><input type="text" aria-label="${direction} pin 型別" data-field="pin-type" data-pin-id="${esc(pin.id)}" value="${esc(pin.type)}"></div>${properties(pin)}`;
     }).join('') + `<details><summary>編輯 pin 結構（改名請用上方欄位）</summary>${bulk}</details>`;
   }
   const pinLine = p => `${p.dir === 'out' ? 'out' : 'in'} ${p.name || ''}${p.type ? ' : ' + p.type : ''}${p.side ? ' @' + p.side : ''}${p.role === 'exception' ? ' !exception' : ''}`.replace(/\s+/g, ' ').trim();
@@ -1219,7 +1243,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (m[4]) pin.side = m[4].toLowerCase();
       if (m[5]) pin.role = 'exception';
       const prev = (old || []).find(p => p.dir === pin.dir && (p.name || '') === pin.name && !pins.some(q => q.id === p.id));
-      if (prev) { pin.id = prev.id; if (prev.offset != null) pin.offset = prev.offset; if (!pin.role && prev.role) pin.role = prev.role; }
+      if (prev) {
+        const { name, dir, type, ...attributes } = prev;
+        pins.push({ ...attributes, ...pin });
+        continue;
+      }
+
       pins.push(pin);
     }
     if (semantic && !unique(pins)) throw new Error('同方向的 pin 需要不同名稱。');
@@ -1377,6 +1406,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>類型</label><select data-field="kind">${EDGE_KIND_NAMES.map(([v, t]) => opt(v, t, e.kind || 'control')).join('')}</select></div>
         <div class="row"><label>Guard</label><input type="text" data-field="label" value="${esc(e.label || '')}" placeholder="例如 [approved]"></div>
         ${semanticProperty(s, 'label') ? `<p class="muted small" data-shared-guard ${hasSharedGuard(e) ? '' : 'hidden'}>此欄只修改這條控制流。其他連線會保留原本的共用條件。</p>` : ''}
+        ${e.kind === 'object' ? rateFields(e) : ''}
         <div class="row"><label>限制</label><input type="text" data-field="constraint" value="${esc(e.constraint || '')}" placeholder="例如 {min = 1, max = 3}"></div>
         <div class="row"><label>名稱</label><input type="text" data-field="name" value="${esc(e.name || '')}" placeholder="例外型別 / 中斷名稱"></div>
         ${synced() && e.kind === 'control' ? '' : pinSel(a, 'sourcePin', 'out') + pinSel(b, 'targetPin', 'in')}
@@ -1519,6 +1549,42 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           return [{ type: 'reconnect-edge', edgeId: s.id, ...endpoints(edge) }];
         });
         renderProps();
+        return;
+      }
+      const rateField = ['rateKind', 'rate', 'units'].includes(f);
+      if (s.kind === 'edge' && rateField) {
+        const update = draft => {
+          const edge = draft.edges.find(item => item.id === s.id);
+          if (edge.kind !== 'object') throw Error('Expected object flow');
+          changeRate(edge, f, val);
+          const properties = {};
+          for (const key of ['rateKind', 'rate', 'units']) {
+            if (edge[key] !== undefined) properties[key] = edge[key];
+          }
+          return [{ type: 'object-rate', edgeId: edge.id, properties }];
+        };
+        if (synced()) structural(update);
+        else { update(doc); commit(before); }
+        renderProps();
+        return;
+      }
+      if (s.kind === 'node' && (f === 'pin-streaming' || rateField)) {
+        const pins = structuredClone(M.nodeById(doc, s.id).pins);
+        const pin = pins.find(p => p.id === e.target.dataset.pinId);
+        if (rateField) changeRate(pin, f, val);
+        else pin.streaming = val === 'true';
+        if (synced()) {
+          structural(draft => {
+            M.setPins(draft, s.id, pins);
+            return [{ type: 'replace-pins', nodeId: s.id,
+              pins: pins.map(({ dir, ...p }) => ({ ...p, direction: dir })) }];
+          });
+          renderProps();
+        } else {
+          M.setPins(doc, s.id, pins);
+          commit(before);
+          renderProps();
+        }
         return;
       }
       const edit = semanticProperty(s, f, val, e.target.dataset.pinId);

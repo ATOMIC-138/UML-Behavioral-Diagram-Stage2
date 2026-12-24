@@ -1,3 +1,4 @@
+import { flowProperties } from './semanticFlowRates';
 import { freshPartitions, verifyPartitions, type PartitionProjection } from './semanticPartitions';
 import { expandBody, bindData, dataGraph, freshData, type DataProjection } from './semanticData';
 import { branchGraph, supportsBranches, freshBranches, type BranchProjection } from './semanticBranches';
@@ -43,7 +44,7 @@ export function handlerGraph(input: ActivityEditorInput) {
   if (Array.isArray(input.notes) && input.notes.length) throw Error('Handler views do not support notes.');
   if (!Array.isArray(regions)) throw Error('Missing handler regions.');
   const pins = (value: unknown) => Array.isArray(value)
-    ? value.map(({ id, role, dir, type, name }) => ({ id, role, dir, type, name })) : [];
+    ? value.map(({ id, role, dir, type, name, ...rest }) => ({ id, role, dir, type, name, ...flowProperties(rest) })) : [];
   return {
     nodes: input.nodes.map(({ id, type, interaction, label, pins: ports }) =>
       ({ id, type, interaction, label, pins: pins(ports) })),
@@ -95,7 +96,7 @@ const checkFields = new Set(['definitions', 'sourceMap', 'inlineInteractions', '
 const nativeFields = new Set(['interactions', 'objectFlows', 'notes', 'options']);
 const basicDefinitionFields = new Set(['label', 'kind', 'inputs', 'outputs', 'guard', 'from', 'to', 'sender', 'receiver']);
 const nativeDefinitionFields = new Set([...basicDefinitionFields, 'lane', 'note', 'state', 'type', 'keyword']);
-const directFlowFields = new Set(['from', 'to', 'fromPin', 'toPin', 'object']);
+const directFlowFields = new Set(['from', 'to', 'fromPin', 'toPin', 'object', 'rateKind', 'rate', 'units']);
 
 interface DirectPinFlow {
   from: string;
@@ -180,10 +181,10 @@ function directFlowEdits(document: ActivitySemanticDocument, flows: DirectPinFlo
       `Interaction "${interaction}" needs one ${direction} pin named "${name}" (found ${pins.length}).`);
     return { nodeId: node.id, pinId: pins[0].id };
   }
-  return flows.map(({ from, to, fromPin, toPin }, index) => {
+  return flows.map(({ from, to, fromPin, toPin, ...props }, index) => {
     const path = `$.context.objectFlows[${index}]`;
     return { type: 'create-edge', edge: {
-      id: crypto.randomUUID(), kind: 'object',
+      id: crypto.randomUUID(), kind: 'object', ...flowProperties(props),
       source: endpoint(from, fromPin, 'out', `${path}.fromPin`),
       target: endpoint(to, toPin, 'in', `${path}.toPin`),
     } };
@@ -200,13 +201,13 @@ function readContextPins(entries: RecordData, engine: ActivityProjectionEngine) 
     for (const [direction, specs] of [['in', pins?.inputs], ['out', pins?.outputs]] as const) {
       const names = new Set<string>();
       for (const spec of specs ?? []) {
-        if (isRecord(spec) && Object.keys(spec).some(key => key !== 'name' && key !== 'type')) {
+        if (isRecord(spec) && Object.keys(spec).some(key => !['name', 'type', 'streaming', 'rateKind', 'rate', 'units'].includes(key))) {
           activityError('UNSUPPORTED_CONTEXT', '$.context.interactions', `Interaction "${id}" has unsupported pin fields.`);
         }
         const { name, type } = engine.PrettyAD.parseInteractionPin(spec, direction, `Interaction ${id}`);
         if (names.has(name)) activityError('UNRESOLVED_IDENTITY', '$.context.interactions', `Interaction "${id}" repeats ${direction} pin "${name}".`);
         names.add(name);
-        declared.push({ name, type, direction });
+        declared.push({ name, type, direction, ...(isRecord(spec) && flowProperties(spec)) });
       }
     }
     if (declared.length) result.set(id, declared);
@@ -474,6 +475,7 @@ export function verifyActivityPreview(input: ActivityEditorInput, projection: Ac
         return !isRecord(drawn) || drawn.id !== pin.id || drawn.dir !== pin.direction ||
           (pin.side !== undefined && drawn.side !== pin.side) || (pin.role !== undefined && drawn.role !== pin.role) ||
           (pin.offset !== undefined && drawn.offset !== pin.offset) ||
+          JSON.stringify(flowProperties(drawn)) !== JSON.stringify(flowProperties({ ...pin })) ||
           drawn.name !== pin.name || drawn.type !== (pin.type || undefined);
       });
     }) ||
@@ -485,7 +487,8 @@ export function verifyActivityPreview(input: ActivityEditorInput, projection: Ac
         drawing.interruptRegionId !== interruptRegionId) return true;
       if ((edge.name !== undefined && drawing.name !== edge.name) ||
         (edge.constraint !== undefined && drawing.constraint !== edge.constraint)) return true;
-      if (edge.kind === 'object') return drawing.sourcePin !== edge.source.pinId || drawing.targetPin !== edge.target.pinId;
+      if (edge.kind === 'object') return JSON.stringify(flowProperties(drawing)) !== JSON.stringify(flowProperties({ ...edge })) ||
+        drawing.sourcePin !== edge.source.pinId || drawing.targetPin !== edge.target.pinId;
       const label = edge.conditionId ? `[${conditions.get(edge.conditionId)}]` : undefined;
       return drawing.conditionId !== edge.conditionId || drawing.label !== label;
     })) {

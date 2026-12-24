@@ -1,3 +1,4 @@
+import { flowProperties, type RateProperties } from './semanticFlowRates';
 import {
   ACTIVITY_SEMANTIC_FORMAT, ActivitySemanticError, validateActivitySemantics,
   type ActivityInterruptBinding, type ActivityInterruptibleRegion, type ActivityCondition, type ActivityInteractionDefinition, type ActivityPin, type ActivityProcessReference,
@@ -17,6 +18,7 @@ export type ActivityEdit =
   | { type: 'set-occurrence-label'; usageId: string; label?: string }
   | { type: 'delete-node'; nodeId: string }
   | { type: 'replace-pins'; nodeId: string; pins: ActivityPin[] }
+  | { type: 'object-rate'; edgeId: string; properties: RateProperties }
   | { type: 'edge-text'; edgeId: string; field: 'name' | 'constraint'; value: string }
   | { type: 'delete-occurrence'; usageId: string }
   | { type: 'create-condition'; condition: ActivityCondition }
@@ -182,6 +184,14 @@ export function applyActivityTransaction(
           if (edit.conditionId === undefined) delete updated.conditionId;
           else updated.conditionId = edit.conditionId;
           edges[index] = updated;
+          return;
+        }
+        case 'object-rate': {
+          const index = position(edges, edit.edgeId, '$.edges');
+          const edge = edges[index];
+          if (edge.kind !== 'object') throw Error('Expected object flow');
+          const { rateKind, rate, units, ...rest } = edge;
+          edges[index] = { ...rest, ...flowProperties({ ...edit.properties }) };
           return;
         }
         case 'edge-text': {

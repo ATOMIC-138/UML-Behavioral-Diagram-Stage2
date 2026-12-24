@@ -77,7 +77,11 @@
       return { name, type: type || undefined, dir };
     }
     if (spec && typeof spec === 'object' && typeof spec.name === 'string' && spec.name.trim()) {
-      return { name: spec.name.trim(), type: spec.type || undefined, dir };
+      const pin = { name: spec.name.trim(), type: spec.type || undefined, dir };
+      for (const key of ['streaming', 'rateKind', 'rate', 'units']) {
+        if (spec[key] !== undefined) pin[key] = spec[key];
+      }
+      return pin;
     }
     return fail(`${owner}: each pin must be a string like "order : Order" or {"name": "order", "type": "Order"}`);
   }
@@ -112,7 +116,7 @@
 
     addEdge(source, target, props = {}) {
       const edge = { id: this.nextId('e'), kind: props.kind || 'control', source, target };
-      for (const key of ['guard', 'constraint', 'label', 'route', 'bypass', 'sourcePin', 'targetPin', 'flowStyle']) {
+      for (const key of ['guard', 'constraint', 'label', 'route', 'bypass', 'sourcePin', 'targetPin', 'flowStyle', 'rateKind', 'rate', 'units']) {
         if (props[key] != null && props[key] !== '') edge[key] = props[key];
       }
       this.model.edges.push(edge);
@@ -793,7 +797,8 @@
         const outPin = this.findPin(from, flow.fromPin, 'out', what);
         const inPin = this.findPin(to, flow.toPin, 'in', what);
         if (flow.object == null) {
-          this.addEdge(from.id, to.id, { kind: 'object', sourcePin: outPin.id, targetPin: inPin.id, flowStyle: 'side' });
+          this.addEdge(from.id, to.id, { kind: 'object', sourcePin: outPin.id, targetPin: inPin.id, flowStyle: 'side',
+            rateKind: flow.rateKind, rate: flow.rate, units: flow.units });
           return;
         }
         const spec = typeof flow.object === 'string' ? { label: flow.object } : flow.object;

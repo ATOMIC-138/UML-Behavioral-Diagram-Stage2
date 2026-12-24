@@ -1,3 +1,4 @@
+import { validFlow } from './semanticFlowRates';
 import { freshPartitions, type PartitionProjection } from './semanticPartitions';
 import { freshData, type DataProjection } from './semanticData';
 import { freshBranches, type BranchProjection } from './semanticBranches';
@@ -86,6 +87,16 @@ export function readActivityPayload(data: unknown, source: unknown): Semantic {
 }
 
 export function restoreActivity(snapshot: ActivityEditorInput, engine?: ActivityProjectionEngine): Semantic | HandlerProjection | BranchProjection | DataProjection | PartitionProjection | null {
+  if (Array.isArray(snapshot.nodes)) for (const node of snapshot.nodes) {
+    if (Array.isArray(node?.pins) && node.pins.some(pin => !record(pin) || !validFlow(pin))) {
+      throw Error('Invalid pin properties');
+    }
+  }
+  if (Array.isArray(snapshot.edges)) for (const edge of snapshot.edges) {
+    if (edge && (!validFlow(edge) || (edge.rateKind !== undefined && edge.kind !== 'object'))) {
+      throw Error('Invalid flow rate');
+    }
+  }
   if (Object.hasOwn(snapshot,'activityPartitions')) {
     const data = snapshot.activityPartitions, source = snapshot.meta?.source;
     if (snapshot.format !== 'activity-diagram-layout' || snapshot.version !== 2 ||
