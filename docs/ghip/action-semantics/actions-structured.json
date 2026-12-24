@@ -1,0 +1,445 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "dataLayout": "structured",
+    "source": {
+      "processAlgebra": "iWork . iWait . iSend . raise[\"Failure\"]",
+      "context": {
+        "interactions": {
+          "iSend": {
+            "inputs": [
+              "order : Order",
+              "address : Email"
+            ],
+            "kind": "send",
+            "label": "Notify",
+            "outputs": [
+              "receipt : Receipt"
+            ]
+          },
+          "iWait": {
+            "kind": "acceptTime",
+            "label": "after 1 h"
+          },
+          "iWork": {
+            "label": "Prepare"
+          }
+        },
+        "options": {
+          "dataBindings": {
+            "edges": [
+              {
+                "from": "order",
+                "id": "supply",
+                "targetPin": "n3.in.order",
+                "to": "iSend"
+              }
+            ],
+            "nodes": [
+              {
+                "id": "order",
+                "label": "Order",
+                "type": "object"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "layoutState": "structured",
+    "name": "actions-smart",
+    "sourceStale": true,
+    "savedAt": "2026-12-24T06:47:28.710Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "implicit": true,
+      "order": 0,
+      "name": "",
+      "width": 557,
+      "x": 0,
+      "height": 514
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "interaction": "iWork",
+      "label": "Prepare",
+      "lane": "main",
+      "width": 96,
+      "height": 40,
+      "x": 297.0855,
+      "y": 142
+    },
+    {
+      "id": "n2",
+      "type": "acceptTime",
+      "interaction": "iWait",
+      "label": "at 2027-01-01T12:00:00Z",
+      "lane": "main",
+      "trigger": "absolute",
+      "timeExpression": "2027-01-01T12:00:00Z",
+      "width": 18,
+      "height": 26,
+      "x": 274.3835,
+      "y": 234
+    },
+    {
+      "id": "n3",
+      "type": "send",
+      "interaction": "iSend",
+      "label": "Notify",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n3.in.order",
+          "name": "renamed",
+          "dir": "in",
+          "type": "Order"
+        },
+        {
+          "id": "n3.in.address",
+          "name": "address",
+          "dir": "in",
+          "type": "Email"
+        },
+        {
+          "id": "n3.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt"
+        }
+      ],
+      "signalRef": "Confirmed",
+      "payload": "order.id",
+      "target": "Customer",
+      "payloadPinIds": [
+        "n3.in.order"
+      ],
+      "width": 110,
+      "height": 40,
+      "x": 290.696,
+      "y": 322
+    },
+    {
+      "id": "n4",
+      "type": "raise",
+      "label": "raise Timeout",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n4.in.exception",
+          "name": "exception",
+          "dir": "in",
+          "type": "Failure"
+        },
+        {
+          "id": "n4.in.backup",
+          "name": "backup",
+          "dir": "in",
+          "type": "Timeout",
+          "role": "value"
+        }
+      ],
+      "exception": "Timeout",
+      "valuePinId": "n4.in.backup",
+      "width": 107,
+      "height": 40,
+      "x": 344.52049999999997,
+      "y": 434
+    },
+    {
+      "id": "n5",
+      "type": "initial",
+      "lane": "main",
+      "label": "",
+      "width": 18,
+      "height": 18,
+      "x": 267.0855,
+      "y": 63
+    },
+    {
+      "id": "order",
+      "type": "object",
+      "label": "Order",
+      "lane": "main",
+      "width": 90,
+      "height": 36,
+      "x": 333.0855,
+      "y": 54
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n3",
+      "to": "n4",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 345.696,
+          "y": 398
+        },
+        {
+          "x": 398.02049999999997,
+          "y": 398
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n2",
+      "to": "n3",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 283.0855,
+          "y": 291
+        },
+        {
+          "x": 345.696,
+          "y": 291
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e3",
+      "from": "n1",
+      "to": "n2",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 345.0855,
+          "y": 196
+        },
+        {
+          "x": 283.0855,
+          "y": 196
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e4",
+      "from": "n5",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 276.0855,
+          "y": 128
+        },
+        {
+          "x": 345.0855,
+          "y": 128
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "supply",
+      "from": "order",
+      "to": "n3",
+      "kind": "object",
+      "targetPin": "n3.in.order",
+      "waypoints": [
+        {
+          "x": 378.0855,
+          "y": 128
+        },
+        {
+          "x": 260.3835,
+          "y": 128
+        },
+        {
+          "x": 260.3835,
+          "y": 330
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.2,
+        "out": 10,
+        "pin": "n3.in.order"
+      }
+    }
+  ],
+  "regions": [],
+  "notes": [],
+  "activityData": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "interaction": "iWork",
+          "label": "Prepare",
+          "lane": "main"
+        },
+        {
+          "id": "n2",
+          "type": "acceptTime",
+          "interaction": "iWait",
+          "label": "at 2027-01-01T12:00:00Z",
+          "lane": "main",
+          "trigger": "absolute",
+          "timeExpression": "2027-01-01T12:00:00Z"
+        },
+        {
+          "id": "n3",
+          "type": "send",
+          "interaction": "iSend",
+          "label": "Notify",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n3.in.order",
+              "name": "renamed",
+              "dir": "in",
+              "type": "Order"
+            },
+            {
+              "id": "n3.in.address",
+              "name": "address",
+              "dir": "in",
+              "type": "Email"
+            },
+            {
+              "id": "n3.out.receipt",
+              "name": "receipt",
+              "dir": "out",
+              "type": "Receipt"
+            }
+          ],
+          "signalRef": "Confirmed",
+          "payload": "order.id",
+          "target": "Customer",
+          "payloadPinIds": [
+            "n3.in.order"
+          ]
+        },
+        {
+          "id": "n4",
+          "type": "raise",
+          "label": "raise Timeout",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n4.in.exception",
+              "name": "exception",
+              "dir": "in",
+              "type": "Failure"
+            },
+            {
+              "id": "n4.in.backup",
+              "name": "backup",
+              "dir": "in",
+              "type": "Timeout",
+              "role": "value"
+            }
+          ],
+          "exception": "Timeout",
+          "valuePinId": "n4.in.backup"
+        },
+        {
+          "id": "n5",
+          "type": "initial",
+          "lane": "main"
+        },
+        {
+          "id": "order",
+          "type": "object",
+          "label": "Order",
+          "lane": "main"
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n3",
+          "to": "n4",
+          "kind": "control"
+        },
+        {
+          "id": "e2",
+          "from": "n2",
+          "to": "n3",
+          "kind": "control"
+        },
+        {
+          "id": "e3",
+          "from": "n1",
+          "to": "n2",
+          "kind": "control"
+        },
+        {
+          "id": "e4",
+          "from": "n5",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "supply",
+          "from": "order",
+          "to": "n3",
+          "kind": "object",
+          "targetPin": "n3.in.order"
+        }
+      ],
+      "regions": [],
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": ""
+        }
+      ],
+      "notes": []
+    }
+  }
+}

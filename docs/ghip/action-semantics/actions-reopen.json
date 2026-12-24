@@ -1,0 +1,450 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "dataLayout": "smart",
+    "source": {
+      "processAlgebra": "iWork . iWait . iSend . raise[\"Failure\"]",
+      "context": {
+        "interactions": {
+          "iSend": {
+            "inputs": [
+              "order : Order",
+              "address : Email"
+            ],
+            "kind": "send",
+            "label": "Notify",
+            "outputs": [
+              "receipt : Receipt"
+            ]
+          },
+          "iWait": {
+            "kind": "acceptTime",
+            "label": "after 1 h"
+          },
+          "iWork": {
+            "label": "Prepare"
+          }
+        },
+        "options": {
+          "dataBindings": {
+            "edges": [
+              {
+                "from": "order",
+                "id": "supply",
+                "targetPin": "n3.in.order",
+                "to": "iSend"
+              }
+            ],
+            "nodes": [
+              {
+                "id": "order",
+                "label": "Order",
+                "type": "object"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "lastAutoLayout": {
+      "algorithm": "swimlane-sugiyama",
+      "layers": 5,
+      "reversedEdges": 0,
+      "dummyNodes": 0,
+      "laneOrderInput": [
+        "main"
+      ],
+      "laneOrder": [
+        "main"
+      ],
+      "laneSearch": "keep",
+      "candidatesEvaluated": 1,
+      "layeredCrossings": 0,
+      "laneSpan": 0,
+      "timeMs": 0.7
+    },
+    "layoutState": "modified",
+    "autoMetrics": {
+      "nodes": 6,
+      "edges": 5,
+      "lanes": 1,
+      "crossings": 1,
+      "edgeNodeIntersections": 0,
+      "nodeOverlaps": 0,
+      "nodesOutsideLane": 0,
+      "totalEdgeLength": 519,
+      "bends": 5,
+      "upwardEdges": 0,
+      "laneSpan": 0,
+      "area": 92640
+    },
+    "processAlgebraSynchronized": true,
+    "sourceStale": true,
+    "savedAt": "2026-12-24T06:47:27.758Z",
+    "name": "raise-redo"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "implicit": true,
+      "order": 0,
+      "name": "",
+      "x": 0,
+      "width": 400,
+      "height": 484
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "interaction": "iWork",
+      "label": "Prepare",
+      "lane": "main",
+      "x": 60.5,
+      "y": 124,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "n2",
+      "type": "acceptTime",
+      "interaction": "iWait",
+      "label": "at 2027-01-01T12:00:00Z",
+      "lane": "main",
+      "x": 99.5,
+      "y": 217,
+      "width": 18,
+      "height": 26,
+      "trigger": "absolute",
+      "timeExpression": "2027-01-01T12:00:00Z"
+    },
+    {
+      "id": "n3",
+      "type": "send",
+      "interaction": "iSend",
+      "label": "Notify",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n3.in.order",
+          "name": "renamed",
+          "dir": "in",
+          "type": "Order"
+        },
+        {
+          "id": "n3.in.address",
+          "name": "address",
+          "dir": "in",
+          "type": "Email"
+        },
+        {
+          "id": "n3.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt"
+        }
+      ],
+      "x": 127,
+      "y": 306,
+      "width": 110,
+      "height": 40,
+      "signalRef": "Confirmed",
+      "payload": "order.id",
+      "target": "Customer",
+      "payloadPinIds": [
+        "n3.in.order"
+      ]
+    },
+    {
+      "id": "n4",
+      "type": "raise",
+      "label": "raise Timeout",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n4.in.exception",
+          "name": "exception",
+          "dir": "in",
+          "type": "Failure"
+        },
+        {
+          "id": "n4.in.backup",
+          "name": "backup",
+          "dir": "in",
+          "type": "Timeout",
+          "role": "value"
+        }
+      ],
+      "exception": "Timeout",
+      "valuePinId": "n4.in.backup",
+      "x": 128.5,
+      "y": 404,
+      "width": 107,
+      "height": 40
+    },
+    {
+      "id": "n5",
+      "type": "initial",
+      "lane": "main",
+      "label": "",
+      "x": 99.5,
+      "y": 58,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "order",
+      "type": "object",
+      "label": "Order",
+      "lane": "main",
+      "x": 210.5,
+      "y": 212,
+      "width": 90,
+      "height": 36
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n3",
+      "to": "n4",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n2",
+      "to": "n3",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 108.5,
+          "y": 277
+        },
+        {
+          "x": 173,
+          "y": 277
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.4181818181818182
+      }
+    },
+    {
+      "id": "e3",
+      "from": "n1",
+      "to": "n2",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e4",
+      "from": "n5",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "supply",
+      "from": "order",
+      "to": "n3",
+      "kind": "object",
+      "targetPin": "n3.in.order",
+      "waypoints": [
+        {
+          "x": 255.5,
+          "y": 292
+        },
+        {
+          "x": 103,
+          "y": 292
+        },
+        {
+          "x": 103,
+          "y": 314
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.2,
+        "out": 10,
+        "pin": "n3.in.order"
+      }
+    }
+  ],
+  "regions": [],
+  "notes": [],
+  "activityData": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "interaction": "iWork",
+          "label": "Prepare",
+          "lane": "main"
+        },
+        {
+          "id": "n2",
+          "type": "acceptTime",
+          "interaction": "iWait",
+          "label": "at 2027-01-01T12:00:00Z",
+          "lane": "main",
+          "trigger": "absolute",
+          "timeExpression": "2027-01-01T12:00:00Z"
+        },
+        {
+          "id": "n3",
+          "type": "send",
+          "interaction": "iSend",
+          "label": "Notify",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n3.in.order",
+              "name": "renamed",
+              "dir": "in",
+              "type": "Order"
+            },
+            {
+              "id": "n3.in.address",
+              "name": "address",
+              "dir": "in",
+              "type": "Email"
+            },
+            {
+              "id": "n3.out.receipt",
+              "name": "receipt",
+              "dir": "out",
+              "type": "Receipt"
+            }
+          ],
+          "signalRef": "Confirmed",
+          "payload": "order.id",
+          "target": "Customer",
+          "payloadPinIds": [
+            "n3.in.order"
+          ]
+        },
+        {
+          "id": "n4",
+          "type": "raise",
+          "label": "raise Timeout",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n4.in.exception",
+              "name": "exception",
+              "dir": "in",
+              "type": "Failure"
+            },
+            {
+              "id": "n4.in.backup",
+              "name": "backup",
+              "dir": "in",
+              "type": "Timeout",
+              "role": "value"
+            }
+          ],
+          "exception": "Timeout",
+          "valuePinId": "n4.in.backup"
+        },
+        {
+          "id": "n5",
+          "type": "initial",
+          "lane": "main"
+        },
+        {
+          "id": "order",
+          "type": "object",
+          "label": "Order",
+          "lane": "main"
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n3",
+          "to": "n4",
+          "kind": "control"
+        },
+        {
+          "id": "e2",
+          "from": "n2",
+          "to": "n3",
+          "kind": "control"
+        },
+        {
+          "id": "e3",
+          "from": "n1",
+          "to": "n2",
+          "kind": "control"
+        },
+        {
+          "id": "e4",
+          "from": "n5",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "supply",
+          "from": "order",
+          "to": "n3",
+          "kind": "object",
+          "targetPin": "n3.in.order"
+        }
+      ],
+      "regions": [],
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": ""
+        }
+      ],
+      "notes": []
+    }
+  }
+}
