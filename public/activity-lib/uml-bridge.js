@@ -314,6 +314,11 @@
       if (e.constraint) pe.constraint = e.constraint;
       if (e.kind === 'object' && e.selectionBehavior) pe.selectionBehavior = { ...e.selectionBehavior };
       if (e.kind === 'object' && e.transformationBehavior) pe.transformationBehavior = { ...e.transformationBehavior };
+      if (e.loopBounds) {
+        pe.loopBounds = { ...e.loopBounds };
+        const bounds = AD.loopBoundLabel(e.loopBounds);
+        if (bounds && bounds !== e.constraint) pe.constraint = [bounds, e.constraint].filter(Boolean).join(' ');
+      }
       if (e.kind === 'object' && e.rateKind) {
         for (const key of ['rateKind', 'rate', 'units']) if (e[key] !== undefined) pe[key] = e[key];
       }
@@ -490,6 +495,7 @@
       if (e.kind === 'object' && e.selectionBehavior) o.selectionBehavior = { ...e.selectionBehavior };
       if (e.transformationBehavior !== undefined) o.transformationBehavior = e.transformationBehavior;
       if (e.transformation !== undefined) o.transformation = e.transformation;
+      if (e.loopBounds !== undefined) o.loopBounds = clone(e.loopBounds);
       if (e.kind === 'object' && e.rateKind) {
         for (const key of ['rateKind', 'rate', 'units']) if (e[key] !== undefined) o[key] = e[key];
       }

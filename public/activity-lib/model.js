@@ -129,6 +129,8 @@
     const endpoint = id => nodeIds.has(id) || regionIds.has(id);
 
     const edges = [];
+    // Recover only source-confirmed legacy loop labels, never arbitrary constraints.
+    let legacyLoops;
     const edgeIds = new Set();
     edgesIn.forEach((e, i) => {
       const o = Object.assign({}, e);
@@ -158,6 +160,28 @@
       // (Group I&P files) or "ControlFlow" are accepted on import.
       const kind = edgeKind(o.kind) || edgeKind(o.flowType) || edgeKind(o.edgeType) || edgeKind(o.type) || 'control';
       o.kind = kind;
+      if (kind === 'control' && o.loopBounds === undefined && src.meta?.source?.processAlgebra &&
+          /^\{(?:min = \d+, )?max = \d+\}$/.test(o.constraint)) {
+        if (!legacyLoops) {
+          const { processAlgebra, context } = src.meta.source;
+          try {
+            legacyLoops = UML.fromProcessAlgebra(processAlgebra, context, 'smart').edges.filter(edge => edge.loopBounds);
+          } catch { legacyLoops = []; } // Older source dialects may no longer parse.
+        }
+        const match = legacyLoops.find(edge => edge.id === o.id && edge.from === o.from &&
+          edge.to === o.to && edge.constraint === o.constraint);
+        if (match) {
+          o.loopBounds = match.loopBounds;
+          delete o.constraint;
+        }
+      }
+      if (o.loopBounds !== undefined) {
+        if (kind !== 'control') throw Error('Loop bounds require a control flow');
+        const label = UML.PrettyAD.loopBoundLabel(o.loopBounds);
+        // The PA builder also supplies a display label. Keep only user constraints here.
+        // Older loop editors also read the generated label in constraint.
+        o.loopBounds = { ...o.loopBounds };
+      }
       delete o.type; delete o.flowType; delete o.edgeType;
       const wps = pick(o, ['waypoints', 'points', 'bendpoints']);
       delete o.points; delete o.bendpoints;

@@ -9,7 +9,7 @@ export function validateLoop(head:string, tail:string | undefined, arms:Arm[], e
       !arms[0].exitIds.length || arms[0].exitIds.some(id=>!edges.some(e=>e.id === id && e.to === tail)) ||
       exit.guard !== '[else]' || !test.guard || !/^\[.+\]$/.test(test.guard) || !test.guard.slice(1,-1).trim())
     throw Error('Invalid loop test, exit or back edge.');
-  if (test.constraint === undefined) return;
+  if (!test.constraint || !/^\{(?:min|max)\s*=/.test(test.constraint)) return;
   const match = /^\{(?:min\s*=\s*(\d+),\s*)?max\s*=\s*(\d+)\}$/.exec(test.constraint);
   if (!match || !Number.isSafeInteger(Number(match[2])) || Number(match[1] ?? 0) > Number(match[2]))
     throw Error('Invalid loop bounds.');

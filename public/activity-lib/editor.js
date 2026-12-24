@@ -1620,6 +1620,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>X / Y</label><div class="pair"><input type="number" data-field="x" value="${r1(n.x)}"><input type="number" data-field="y" value="${r1(n.y)}"></div></div>
         <div class="row"><label>寬 / 高</label><div class="pair"><input type="number" data-field="width" min="4" value="${r1(n.width)}"><input type="number" data-field="height" min="4" value="${r1(n.height)}"></div></div>
         <div class="muted small">進入 ${ins} 條、離開 ${outs} 條連線</div>
+        ${occurrence?.local?.arguments || occurrence?.local?.returnValue ? `<div data-action-values>
+          <div>Arguments（參數） ${esc(occurrence.local.arguments?.join(', ') ?? '—')}</div>
+          <div>Return value（回傳值） ${esc(occurrence.local.returnValue ?? '—')}</div>
+        </div>` : ''}
         ${actionLike && typeof opts.editInteraction === 'function' ? `<div class="btn-row"><button data-cmd="edit-interaction">${occurrence ? 'Edit Interaction（編輯共用定義）…' : 'Edit Interaction（編輯互動）…'}</button></div>` : ''}
         <div class="btn-row"><button data-cmd="connect-from">從此節點連線</button><button data-cmd="autosize">自動大小</button><button data-cmd="add-note">附加註解</button></div>
         ${dataMode() && n.type === 'action' && !regionOf ? '<button data-cmd="new-expansion">建立 Expansion Region</button>' : ''}
@@ -1659,12 +1663,17 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>${targetGroup?.kind === 'fork' ? 'Fork 目標（交換）' : '終點'}</label>${endpointField('to')}</div>
         <div class="row"><label>類型</label><select data-field="kind">${EDGE_KIND_NAMES.map(([v, t]) => opt(v, t, e.kind || 'control')).join('')}</select></div>
         ${loop ? '<div class="row"><label>迴圈條件與界限</label><input data-field="loopSpec" value="' +
-          esc([e.label,e.constraint].filter(Boolean).join(' ')) + '" placeholder="[retry] {min = 1, max = 3}"></div>' : ''}
+          esc([e.label,e.loopBounds ? UML.PrettyAD.loopBoundLabel(e.loopBounds) : e.constraint].filter(Boolean).join(' ')) + '" placeholder="[retry] {min = 1, max = 3}"></div>' : ''}
         <div class="row"><label>Guard</label><input type="text" data-field="label" value="${esc(e.label || '')}" placeholder="例如 [approved]"></div>
         ${semanticProperty(s, 'label') ? `<p class="muted small" data-shared-guard ${hasSharedGuard(e) ? '' : 'hidden'}>此欄只修改這條控制流。其他連線會保留原本的共用條件。</p>` : ''}
         ${e.kind === 'object' ? rateFields(e) : ''}
         ${e.kind === 'object' && (synced() || dataMode() || (!state.projection && !doc.meta.source) ||
           ((!state.projection || state.projection.path === 'legacy') && e.transformationBehavior)) ? transformationFields(e) : ''}
+        ${e.loopBounds ? `<fieldset><legend>Loop bounds</legend>
+          <label class="row">Min<input type="text" inputmode="numeric" data-bound="min" value="${esc(e.loopBounds.min ?? '')}"></label>
+          <label class="row">Max<input type="text" inputmode="numeric" data-bound="max" value="${esc(e.loopBounds.max ?? '')}"></label>
+          <button data-cmd="apply-bounds">Apply bounds</button>
+          <button data-cmd="clear-bounds">Clear bounds</button></fieldset>` : ''}
         <div class="row"><label>限制</label><input type="text" data-field="constraint" value="${esc(e.constraint || '')}" placeholder="例如 {min = 1, max = 3}"></div>
         <div class="row"><label>權重</label><input type="text" data-field="weight" value="${esc(e.weight || '')}" placeholder="例如 3 或 batchSize + 1"></div>
         <div class="row"><label>機率</label><input type="text" inputmode="decimal" data-field="probability" value="${esc(e.probability ?? '')}" placeholder="0 到 1，例如 0.75"></div>
@@ -1861,7 +1870,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         const draft = structuredClone(doc);
         const test = draft.edges.find(edge => edge.id === s.id);
         test.label = spec[1];
-        if (spec[2]) test.constraint = spec[2]; else delete test.constraint;
+        const match = /^\{(?:min\s*=\s*(\d+),\s*)?max\s*=\s*(\d+)\}$/.exec(spec[2] || '');
+        if (spec[2] && !match) { renderProps(); return toast('Invalid loop bounds'); }
+        const bounds = match ? { ...(match[1] && { min:Number(match[1]) }), max:Number(match[2]) } : {};
+        try { UML.PrettyAD.loopBoundLabel(bounds); } catch (error) { renderProps(); return toast(error.message); }
+        if (!test.constraint || test.constraint === UML.PrettyAD.loopBoundLabel(test.loopBounds || {})) test.constraint = spec[2];
+        test.loopBounds = bounds;
         commit(snapshot(), { doc: draft });
         renderProps();
         return;
@@ -2031,6 +2045,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           dataEndpoint(doc, ed, f, val);
           M.resetEdge(doc, ed);
         } else if (val) ed[f] = val; else delete ed[f];
+        if (f === 'kind' && val !== 'control') delete ed.loopBounds;
         if (f === 'sourcePin' || f === 'targetPin') M.resetEdge(doc, ed);
       } else if (s.kind === 'lane') {
         if (f === 'name') M.laneById(doc, s.id).name = val || '(unnamed)';
@@ -2092,6 +2107,28 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         else if (dataMode()) mutate(() => update(state.doc));
         else if (!state.projection && !state.doc.meta.source) editLocalData(update);
         else if (!state.projection || state.projection.path === 'legacy') mutate(() => update(state.doc));
+        renderProps();
+      } catch (err) { toast(err.message, 5000); }
+      return;
+    }
+    if ((cmd === 'apply-bounds' || cmd === 'clear-bounds') && s?.kind === 'edge') {
+      const edge = state.doc.edges.find(item => item.id === s.id);
+      if (!edge?.loopBounds) return;
+      const bounds = {};
+      try {
+        if (cmd === 'apply-bounds') {
+          for (const field of propsBox.querySelectorAll('[data-bound]')) {
+            const value = field.value.trim();
+            if (!value) continue;
+            if (!/^\d+$/.test(value)) throw Error('Invalid loop bounds');
+            bounds[field.dataset.bound] = Number(value);
+          }
+        }
+        UML.PrettyAD.loopBoundLabel(bounds);
+        mutate(() => {
+          if (edge.constraint === UML.PrettyAD.loopBoundLabel(edge.loopBounds)) delete edge.constraint;
+          edge.loopBounds = bounds;
+        });
         renderProps();
       } catch (err) { toast(err.message, 5000); }
       return;
@@ -2187,8 +2224,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           commit: draft => { commit(snapshot(), { doc: draft }); renderProps(); },
           isCurrent: () => state.doc === doc && state.projection === projection && state.revision === openingRevision && !destroyed,
           ...(node?.kind === 'action' && {
-            semanticDefinitions: projection.document.interactions,
-            renameShared: value => commitSemanticProperty({ type: 'shared-name', nodeId: s.id, value }),
+            semanticDocument: projection.document,
+            saveAction: value => {
+              commitSemanticProperty({ type: 'action-input', nodeId: s.id, value });
+              renderProps();
+            },
           }),
         });
         break;
@@ -2522,6 +2562,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   function freshProjection() {
     if (HU.active()) return toast('請先完成子活動編輯。');
+    // Legacy loops have no semantic document. Rebuild placement from PA, keeping edited edges.
+    if ((!state.projection || state.projection.path === 'legacy') &&
+        state.doc.meta.source?.processAlgebra && state.doc.edges.some(edge => edge.loopBounds)) {
+      return runStructuredLayout($('#fresh-layout').value);
+    }
     if (!['handlers', 'branches', 'data', 'partitions'].includes(state.projection?.path) && !synced()) return toast('此圖缺少同步語意，請使用一般排版。', 5000);
     try {
       const layout = $('#fresh-layout').value;
@@ -2554,7 +2599,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     } catch (error) { toast('重新投影失敗：' + error.message, 5000); }
   }
 
-  function runStructuredLayout() {
+  function runStructuredLayout(loopLayout) {
     const src = state.doc.meta.source;
     if (!src || !src.processAlgebra) return;
     if (partitionMode()) return applyPartition(state.projection,'structured');
@@ -2568,12 +2613,16 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const input = dataMode() || state.projection?.path === 'branches'
         ? opts.semantic.fresh(state.projection, 'structured', UML)
         : projection ? opts.semantic.draw(projection.document, src.processAlgebra, src.context, 'structured', UML)
-        : UML.fromProcessAlgebra(src.processAlgebra, src.context, 'structured');
+        : UML.fromProcessAlgebra(src.processAlgebra, src.context, loopLayout || 'structured');
       fresh = M.prepare(input).doc;
     } catch (err) { toast('結構化排版失敗：' + err.message, 5000); return; }
     const doc = state.doc;
     const ids = list => list.map(o => o.id).sort().join('\u0001');
     const same = ids(doc.nodes) === ids(fresh.nodes) && ids(doc.edges) === ids(fresh.edges) && ids(doc.lanes) === ids(fresh.lanes);
+    if (loopLayout && (!same || doc.edges.some(edge => !fresh.edges.some(f =>
+        f.id === edge.id && f.from === edge.from && f.to === edge.to && f.kind === edge.kind)))) {
+      return toast('Loop structure changed. Use Smart Layout.', 5000);
+    }
     if (!same && !confirm('圖的結構已和原本的程序代數不同（新增或刪除過節點、連線或泳道）。結構化排版會依程序代數重建整張圖，之後加入的元素會消失（可用「復原」還原）。確定？')) return;
     mutate(() => {
       if (same) {
@@ -2588,10 +2637,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         fresh.meta = Object.assign({}, doc.meta, { source: src });
         state.doc = fresh;
       }
-      state.doc.meta.layoutState = 'structured';
+      state.doc.meta.layoutState = loopLayout === 'smart' ? 'auto' : 'structured';
       delete state.doc.meta.autoMetrics;
     }, { keepState: true });
     validateSelection(); renderProps(); fit();
+    if (loopLayout) return toast('Loop layout · ' + loopLayout);
     toast('已套用結構化排版（PrettyAD）');
   }
 

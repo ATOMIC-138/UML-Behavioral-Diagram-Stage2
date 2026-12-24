@@ -1,3 +1,4 @@
+import { actionInput, actionValues, sharedAction, type ActionInput } from './semanticActionParameters';
 import { ActivitySemanticError, type ActivitySemanticDocument } from './semanticDocument';
 import { applyActivityTransaction, type ActivityEdit } from './semanticEditing';
 import { verifyActivityPreview, type ActivityEditorInput, type ActivityProjection, type ActivityProjectionEngine } from './semanticIntegration';
@@ -7,6 +8,7 @@ export type ActivityPropertyEdit =
   | { type: 'structure'; commands: ActivityEdit[]; candidate: ActivityEditorInput }
   | { type: 'call-label'; nodeId: string; value: string }
   | { type: 'occurrence-label'; nodeId: string; value?: string }
+  | { type: 'action-input'; nodeId: string; value: ActionInput }
   | { type: 'shared-name'; nodeId: string; value: string }
   | { type: 'guard'; edgeId: string; value: string }
   | { type: 'pin-name' | 'pin-type'; nodeId: string; pinId: string; value: string };
@@ -60,6 +62,21 @@ function propertyCommands(document: ActivitySemanticDocument, edit: ActivityProp
   }
 
   const node = document.nodes.find(item => item.id === edit.nodeId);
+  if (edit.type === 'action-input') {
+    const current = actionInput(document, edit.nodeId);
+    const definition = sharedAction(edit.value);
+    const values = actionValues(edit.value);
+    const commands: ActivityEdit[] = [];
+    if (JSON.stringify([definition, values]) !== JSON.stringify([sharedAction(current.definition), actionValues(current)])) {
+      commands.push({ type: 'set-action-input', usageId: current.occurrence.usageId, definition, values });
+    }
+    if (current.edgeId) {
+      commands.push(...propertyCommands(document, { type: 'guard', edgeId: current.edgeId, value: edit.value.guard ?? '' }));
+    } else if (edit.value.guard) {
+      throw new ActivitySemanticError('INVALID_CONDITION_REFERENCE', '$.edges', 'Edit the guard on the individual control flow.');
+    }
+    return commands;
+  }
   if (edit.type === 'call-label') {
     if (node?.kind !== 'call') throw new ActivitySemanticError('INVALID_PROCESS_REFERENCE', '$.nodes', 'Invalid call.');
     return node.processReference.label === edit.value ? [] : [{
@@ -116,14 +133,17 @@ export function editActivityProperty(
     return { doc, projection: next };
   }
   const candidate = structuredClone(drawing);
-  if (edit.type === 'guard') {
-    const edge = candidate.edges.find(item => item.id === edit.edgeId)!;
+  const guardId = edit.type === 'guard' ? edit.edgeId :
+    edit.type === 'action-input' ? actionInput(updated.document, edit.nodeId).edgeId : undefined;
+  if (guardId) {
+    const edge = candidate.edges.find(item => item.id === guardId)!;
     const guard = projected.edges.find(item => item.id === edge.id)!;
     for (const key of ['conditionId', 'label'] as const) {
       if (guard[key] !== undefined) edge[key] = guard[key] as string;
       else delete edge[key];
     }
-  } else {
+  }
+  if (edit.type !== 'guard') {
     const byId = new Map(projected.nodes.map(node => [node.id, node]));
     for (const node of candidate.nodes) {
       const props: Partial<EditorNode> = {};

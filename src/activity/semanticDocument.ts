@@ -1,11 +1,12 @@
 import { validateSelectionBehavior, type SelectionBehavior } from './semanticSelection';
+import type { ActionValues } from './semanticActionParameters';
 import { validFlow, type FlowProperties, type RateProperties } from './semanticFlowRates';
 import { validTransformation, type TransformationBehavior } from './semanticTransformation';
 import type { InteractionDefinition } from '../shared/interaction/types';
 
 export const ACTIVITY_SEMANTIC_FORMAT = 'ghip-activity-semantic';
 
-export type ActivityInteractionDefinition = Pick<InteractionDefinition, 'id' | 'name'>;
+export type ActivityInteractionDefinition = Pick<InteractionDefinition, 'id' | 'name' | 'operation' | 'signature' | 'behavior'>;
 
 export interface ActivityPin extends FlowProperties {
   id: string;
@@ -20,7 +21,7 @@ export interface ActivityPin extends FlowProperties {
 export interface ActivityOccurrence {
   usageId: string;
   interactionId: string;
-  local?: { label?: string };
+  local?: ActionValues & { label?: string };
 }
 
 export interface ActivityProcessReference {
@@ -235,7 +236,15 @@ export function validateActivitySemantics(
     const path = `$.interactions[${index}]`;
     check(isRecord(interaction) && (interaction.name === undefined || typeof interaction.name === 'string'),
       'INVALID_INTERACTION', path, 'Invalid interaction definition.');
-    fields(interaction, ['id', 'name'], path);
+    fields(interaction, ['id', 'name', 'operation', 'signature', 'behavior'], path);
+    check([interaction.operation, interaction.signature].every(v => v === undefined || hasText(v)),
+      'INVALID_INTERACTION', path, 'Invalid operation or signature.');
+    if (interaction.behavior !== undefined) {
+      const behavior = interaction.behavior;
+      check(isRecord(behavior) && Object.keys(behavior).length > 0 && Object.values(behavior).every(hasText),
+        'INVALID_INTERACTION', path, 'Invalid behavior information.');
+      fields(behavior, ['reference', 'expression', 'specification'], path + '.behavior');
+    }
     claim(interactionIds, interaction.id, 'interaction', `${path}.id`);
   }
   const conditionIds = new Set<string>();
@@ -270,7 +279,12 @@ export function validateActivitySemantics(
         check(usage.local === undefined || (isRecord(usage.local) &&
           (usage.local.label === undefined || typeof usage.local.label === 'string')),
         'INVALID_USAGE', `${path}.occurrence.local`, 'Invalid usage-local properties.');
-        if (usage.local) fields(usage.local, ['label'], `${path}.occurrence.local`);
+        if (usage.local) {
+          fields(usage.local, ['label', 'arguments', 'returnValue'], path + '.occurrence.local');
+          const { arguments: args, returnValue } = usage.local;
+          check((args === undefined || (Array.isArray(args) && args.every(hasText))) &&
+            (returnValue === undefined || hasText(returnValue)), 'INVALID_USAGE', path, 'Invalid action arguments or result.');
+        }
         break;
       }
       case 'call': {

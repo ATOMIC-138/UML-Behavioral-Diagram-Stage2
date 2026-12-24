@@ -1,3 +1,4 @@
+import { sharedAction, actionValues } from './semanticActionParameters';
 import { flowProperties } from './semanticFlowRates';
 import { declaredBindings } from './activityDeclaration';
 import { normalizeTransformationEdge, readTransformation } from './semanticTransformation';
@@ -104,7 +105,8 @@ export { contextIdentity } from './semanticDocument';
 
 const checkFields = new Set(['definitions', 'sourceMap', 'inlineInteractions', 'structureLibrary']);
 const nativeFields = new Set(['interactions', 'objectFlows', 'notes', 'options']);
-const basicDefinitionFields = new Set(['label', 'kind', 'inputs', 'outputs', 'guard', 'from', 'to', 'sender', 'receiver']);
+const basicDefinitionFields = new Set(['label', 'kind', 'inputs', 'outputs', 'guard', 'from', 'to', 'sender', 'receiver',
+  'arguments', 'returnValue', 'operation', 'signature', 'behavior', 'reference', 'expression']);
 const nativeDefinitionFields = new Set([...basicDefinitionFields, 'lane', 'note', 'state', 'type', 'keyword', 'structuralFeature', 'linkAction']);
 const directFlowFields = new Set(['from', 'to', 'fromPin', 'toPin', 'object', 'rateKind', 'rate', 'units',
   'transformationBehavior', 'transformation', 'selectionBehavior', 'weight', 'probability']);
@@ -177,6 +179,10 @@ function inspectContext(value: unknown) {
       if (!basicDefinitionFields.has(key) || key === 'kind' && value !== 'action') legacyReason ??= `Interaction "${id}" uses ${key}.`;
       if ((key === 'inputs' || key === 'outputs') && !Array.isArray(value)) {
         activityError('INVALID_PIN', `${path}.${key}`, `Interaction "${id}" ${key} must be a list.`);
+      }
+      if (key === 'arguments' && (!Array.isArray(value) || !value.every(v => typeof v === 'string' && v.trim())) ||
+          ['returnValue', 'operation', 'signature', 'behavior', 'reference', 'expression'].includes(key) && typeof value !== 'string') {
+        activityError('INVALID_INTERACTION', path, 'Invalid action parameter or behavior.');
       }
       if (key === 'guard' && typeof value !== 'string') {
         activityError('INVALID_CONDITION', `${path}.guard`, `Interaction "${id}" guard must be text.`);
@@ -399,7 +405,7 @@ export function generateActivityProjection(
       const raw = Object.hasOwn(entries, id) ? entries[id] : undefined;
       const def = readDefinition(id, raw);
       // Preserve the Native label convention, including an explicitly blank label.
-      return { id: def.id, name: isRecord(raw) && raw.label != null ? String(raw.label) : def.name };
+      return { ...sharedAction(def), name: isRecord(raw) && raw.label != null ? String(raw.label) : def.name };
     });
   const importOptions = { interactions, provisionalUsages: bindings };
   let document = reuse
@@ -414,6 +420,11 @@ export function generateActivityProjection(
       const id = node.occurrence.interactionId;
       const raw = Object.hasOwn(entries, id) ? entries[id] : undefined;
       const definition = readDefinition(id, raw);
+      const values = actionValues(definition);
+      if (Object.keys(values).length) {
+        edits.push({ type: 'set-action-input', usageId: node.occurrence.usageId,
+          definition: document.interactions.find(item => item.id === id)!, values });
+      }
       if (definition.guard) {
         const edgeId = incomingByNode.get(node.id);
         if (!edgeId) activityError('INVALID_CONDITION_REFERENCE', '$.edges', `Interaction "${id}" has no entry edge for its guard.`);

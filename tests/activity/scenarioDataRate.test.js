@@ -37,10 +37,13 @@ it.each(['smart','structured'])('combines selection, transformation and weight o
   const queue=doc.nodes.find(n=>n.id==='queue');
   queue.selectionBehavior={id:'queue-rule',reference:'Oldest'};
   const edge=doc.edges.find(e=>e.id==='deskFlow');
-  Object.assign(edge,{weight:'batchSize',rateKind:'discrete',rate:'12',units:'Hz',constraint:'{batch}',
+  Object.assign(edge,{name:'delivery',label:'[ready]',weight:'batchSize',rateKind:'discrete',rate:'12',units:'Hz',constraint:'{batch}',
     selectionBehavior:{id:'desk-rule',reference:'Priority < 3'},
     transformationBehavior:{reference:'normalize',sourceType:'Order',resultType:'Order'}});
-  const next=editData(projection,doc);
+  const prior=editData(projection,doc);
+  edge.constraint='{verified}';
+  const next=editData(prior,doc);
+  expect(next.graph.edges).toEqual(prior.graph.edges.map(e=>e.id===edge.id?{...e,constraint:edge.constraint}:e));
   const persisted=restoreActivity(JSON.parse(JSON.stringify(saveActivity(model.serialize(doc),next))),uml);
   const fresh=model.prepare(freshActivity(persisted,layout,uml)).doc;
   verifyActivityPreview(fresh,next);

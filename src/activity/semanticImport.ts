@@ -66,9 +66,10 @@ export function materializeActivitySemantics(
   }
 
   const interactions = new Map<string, ActivityInteractionDefinition>();
-  for (const { id, name } of options.interactions ?? []) {
+  for (const def of options.interactions ?? []) {
+    const { id } = def;
     if (interactions.has(id)) throw new ActivitySemanticError('DUPLICATE_ID', '$.interactions', `Duplicate interaction ID "${id}".`);
-    interactions.set(id, { id, name });
+    interactions.set(id, structuredClone(def));
   }
   const bindings = new Map<number, ProvisionalActivityUsage>();
   for (const [index, binding] of (options.provisionalUsages ?? []).entries()) {
@@ -118,7 +119,7 @@ export function materializeActivitySemantics(
           `Duplicate usage ID "${settings.usageId}".`);
         const occurrence = {
           usageId: settings.usageId, interactionId: definition.id,
-          ...(binding?.local && { local: { ...binding.local } }),
+          ...(binding?.local && { local: structuredClone(binding.local) }),
         };
         plannedNodes.set(key, {
           id: binding?.nodeId ?? crypto.randomUUID(), kind: 'action', occurrence,

@@ -45,7 +45,7 @@ export function branchGraph(input: ActivityEditorInput, groups: BranchGroup[]) {
     if (typeof e.from !== 'string' || typeof e.to !== 'string' || e.sourcePin || e.targetPin) throw Error('Invalid control flow.');
     if (e.probability !== undefined && !isProbability(e.probability)) throw Error('Invalid branch probability.');
     return { id: e.id, from: e.from, to: e.to, guard: text(e.label), name: text(e.name),
-      constraint: text(e.constraint), weight: text(e.weight), probability: e.probability };
+      ...(e.loopBounds !== undefined && {loopBounds: structuredClone(e.loopBounds)}), constraint: text(e.constraint), weight: text(e.weight), probability: e.probability };
   }).sort(byId);
   // Inner C / © exits are consumed by the enclosing sequence. Only the
   // outermost open exit may be represented by a shared connector.
@@ -113,6 +113,10 @@ export function validateBranchChange(base: Graph, next: Graph) {
     if (!changed) throw Error('Missing control flow.');
     edge.name = changed.name;
     edge.constraint = changed.constraint;
+    if (changed.loopBounds !== undefined) {
+      if (!base.branches.some(g=>g.kind==='loop' && g.operands[0].entryEdgeId===edge.id)) throw Error('Unexpected bounds');
+      edge.loopBounds = changed.loopBounds;
+    }
     edge.weight = changed.weight;
     edge.probability = changed.probability;
     edge.guard = changed.guard;
@@ -195,6 +199,7 @@ export function freshBranches(projection: BranchProjection, layout: ActivityLayo
     const updated = fields.find(item => item.id === id)!;
     if (updated.weight !== undefined) e.weight = updated.weight;
     if (updated.probability !== undefined) e.probability = updated.probability;
+    if (updated.loopBounds !== undefined) e.loopBounds = structuredClone(updated.loopBounds);
     Object.assign(e, { id: updated.id, name: updated.name, label: updated.guard, constraint: updated.constraint });
   }
   return input;

@@ -80,7 +80,7 @@
     }
     if (e.constraint) {
       if (horizontal) out.push({ x: p0[0] + (Math.sign(p1[0] - p0[0]) || 1) * 6, y: p0[1] + 12, text: e.constraint, anchor: p1[0] >= p0[0] ? 'start' : 'end' });
-      else out.push({ x: p0[0] + 7, y: p0[1] + (Math.sign(p1[1] - p0[1]) || 1) * (e.guard ? 28 : 13), text: e.constraint, anchor: 'start' });
+      else out.push({ x: p0[0] + 7, y: p0[1] + (Math.sign(p1[1] - p0[1]) || 1) * (e.guard ? (e.loopBounds ? 33 : 28) : 13), text: e.constraint, anchor: 'start' });
     }
     if (e.kind === 'object' && e.rateKind) {
       const label = AD.symbols.rateLabel(e);
@@ -112,7 +112,22 @@
           const len = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
           if (len > best) { best = len; at = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2]; vert = Math.abs(pts[i][0] - pts[i + 1][0]) < 0.5; }
         }
-        out.push(vert ? { x: at[0] + 7, y: at[1], text: e.label, anchor: 'start' } : { x: at[0], y: at[1] - 10, text: e.label, anchor: 'middle' });
+        const name = vert ? { x: at[0] + 7, y: at[1], text: e.label, anchor: 'start' }
+          : { x: at[0], y: at[1] - 10, text: e.label, anchor: 'middle' };
+        if (e.constraint && e.loopBounds) {
+          // Keep the name clear of the guard and bounds on short loop entries.
+          const width = textWidth(e.label, STYLE.labelSize);
+          const left = name.x - (vert ? 0 : width / 2);
+          for (const other of out) {
+            const w = textWidth(other.text, STYLE.labelSize);
+            const x = other.x - (other.anchor === 'end' ? w : 0);
+            if (Math.abs(name.y - other.y) >= 16 || left + width + 4 < x || x + w + 4 < left) continue;
+            if (vert) { name.x = at[0] - 7; name.anchor = 'end'; }
+            else name.y = Math.min(...out.map(item => item.y)) - 17;
+            break;
+          }
+        }
+        out.push(name);
       }
     }
     if (selection) {

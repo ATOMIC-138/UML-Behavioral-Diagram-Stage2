@@ -1,4 +1,5 @@
 import type { SelectionBehavior } from './semanticSelection';
+import { updateLocal, type ActionValues } from './semanticActionParameters';
 import { flowProperties, type RateProperties } from './semanticFlowRates';
 import type { TransformationBehavior } from './semanticTransformation';
 import {
@@ -15,6 +16,7 @@ export type ActivityEdit =
   | { type: 'bind-interrupt'; binding: ActivityInterruptBinding }
   | { type: 'rebind-interrupt'; bindingId: string; exitEdgeId: string; triggerUsageId?: string }
   | { type: 'create-interaction'; interaction: ActivityInteractionDefinition }
+  | { type: 'set-action-input'; usageId: string; definition: ActivityInteractionDefinition; values: ActionValues }
   | { type: 'rename-interaction'; interactionId: string; name: string }
   | { type: 'create-node'; node: ActivitySemanticNode }
   | { type: 'set-occurrence-label'; usageId: string; label?: string }
@@ -141,6 +143,16 @@ export function applyActivityTransaction(
           reserve(edit.interaction.id, interactionIds, '$.interactions');
           interactions.push({ ...edit.interaction });
           return;
+        case 'set-action-input': {
+          const { index, node } = occurrence(edit.usageId);
+          const { interactionId } = node.occurrence;
+          if (edit.definition.id !== interactionId) throw new ActivitySemanticError('UNKNOWN_INTERACTION', '$.interactions', 'Interaction ID mismatch.');
+          interactions[position(interactions, interactionId, '$.interactions')] = structuredClone(edit.definition);
+          const values = structuredClone(edit.values);
+          nodes[index] = { ...node, occurrence: updateLocal(node.occurrence,
+            { arguments: values.arguments, returnValue: values.returnValue }) };
+          return;
+        }
         case 'rename-interaction': {
           const index = position(interactions, edit.interactionId, '$.interactions');
           interactions[index] = { ...interactions[index], name: edit.name };
@@ -152,9 +164,7 @@ export function applyActivityTransaction(
           return;
         case 'set-occurrence-label': {
           const { index, node } = occurrence(edit.usageId);
-          const updated = { ...node.occurrence };
-          if (edit.label === undefined) delete updated.local;
-          else updated.local = { label: edit.label };
+          const updated = updateLocal(node.occurrence, { label: edit.label });
           nodes[index] = { ...node, occurrence: updated };
           return;
         }
