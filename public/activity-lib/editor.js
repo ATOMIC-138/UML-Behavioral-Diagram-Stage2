@@ -804,7 +804,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
   function focusField(name) {
     setTimeout(() => {
-      if (destroyed) return;
+      // A user may have focused an Inspector field since the double-click.
+      if (destroyed || propsBox.contains(document.activeElement)) return;
       const f = $(`#props [data-field="${name}"]`);
       if (f) { f.focus(); if (f.select) f.select(); }
     }, 30);
@@ -1476,6 +1477,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="btn-row"><button data-cmd="apply-handlers">套用處理器設定</button></div>` + h;
     }
     if (partitionMode() && s && ['lane','node'].includes(s.kind)) h += partitionInspector(s);
+    if (s && !HU.active() && (!state.projection || synced() || dataMode() || partitionMode() || state.projection.path === 'legacy')) {
+      h += opts.semantic?.selectionBehavior?.fields(doc,s,esc) || '';
+    }
     box.innerHTML = h;
     if (partitionMode() && s?.kind === 'lane' && state.projection.graph.plan.parts.some(p => p.id === s.id && p.objectId)) {
       box.querySelector('[data-field=name]').disabled = true;
@@ -1559,6 +1563,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       }
     }
     try {
+      if ((f === 'type' && s.kind === 'node' && !OBJECT_KINDS.includes(val) && M.nodeById(doc,s.id)?.selectionBehavior) ||
+          (f === 'kind' && s.kind === 'edge' && val !== 'object' && doc.edges.find(edge => edge.id === s.id)?.selectionBehavior))
+        throw Error('請先解除 Selection Behavior 綁定。');
       if (synced() && s.kind === 'edge' && ['from', 'to', 'sourcePin', 'targetPin', 'name', 'constraint'].includes(f)) {
         structural(draft => {
           const edge = draft.edges.find(item => item.id === s.id);
@@ -1690,6 +1697,19 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   propsBox.addEventListener('click', e => {
     const cmd = e.target.dataset && e.target.dataset.cmd;
     const s = state.sel;
+    if (s && (cmd === 'bind-selection' || cmd === 'clear-selection')) {
+      const read = key => propsBox.querySelector('[data-selection="' + key + '"]').value;
+      const target = read('owner');
+      const binding = cmd === 'bind-selection'
+        ? {id:read('id').trim() || crypto.randomUUID(), reference:read('reference').trim()} : undefined;
+      const update = draft => opts.semantic.selectionBehavior.update(draft,s,target,binding);
+      try {
+        if (synced()) structural(update);
+        else mutate(() => update(state.doc));
+        renderProps();
+      } catch (error) { toast(error.message,5000); }
+      return;
+    }
     if (cmd === 'apply-action' && s?.kind === 'node') {
       try {
         const node = M.nodeById(state.doc, s.id);

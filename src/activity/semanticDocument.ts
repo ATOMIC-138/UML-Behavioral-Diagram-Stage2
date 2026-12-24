@@ -1,3 +1,4 @@
+import { validateSelectionBehavior, type SelectionBehavior } from './semanticSelection';
 import { validFlow, type FlowProperties, type RateProperties } from './semanticFlowRates';
 import type { InteractionDefinition } from '../shared/interaction/types';
 
@@ -43,7 +44,7 @@ export type PinEndpoint = NodeEndpoint & { pinId: string };
 
 export type ActivitySemanticEdge = { name?: string; constraint?: string } & (
   | { id: string; kind: 'control'; source: NodeEndpoint; target: NodeEndpoint; conditionId?: string }
-  | ({ id: string; kind: 'object'; source: PinEndpoint; target: PinEndpoint } & RateProperties));
+  | ({ id: string; kind: 'object'; source: PinEndpoint; target: PinEndpoint; selectionBehavior?: SelectionBehavior } & RateProperties));
 
 /** AD-local snapshot of an expression. The condition ID is independent of its text. */
 export interface ActivityCondition {
@@ -300,7 +301,8 @@ export function validateActivitySemantics(
     claim(elementIds, edge.id, 'element', `${path}.id`, retiredElements);
     check(edge.kind === 'control' || edge.kind === 'object', 'INVALID_EDGE', `${path}.kind`, `Unsupported edge kind on "${edge.id}".`);
     fields(edge, ['id', 'kind', 'source', 'target', 'conditionId', 'name', 'constraint',
-      ...(edge.kind === 'object' ? ['rateKind', 'rate', 'units'] : [])], path);
+      ...(edge.kind === 'object' ? ['rateKind', 'rate', 'units', 'selectionBehavior'] : [])], path);
+    if (edge.kind === 'object') validateSelectionBehavior(edge.selectionBehavior,true);
     check(validFlow(edge), 'INVALID_EDGE', path, 'Invalid flow rate.');
     check((edge.name === undefined || hasText(edge.name)) && (edge.constraint === undefined || hasText(edge.constraint)),
       'INVALID_EDGE', path, 'Invalid edge name or constraint.');

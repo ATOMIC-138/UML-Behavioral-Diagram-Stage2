@@ -123,6 +123,8 @@ module.exports = async ({command,evaluate,attach,artifacts,tab,generate,selectNo
   await verifyProject(session,current);
 };
 
+module.exports.verifyProject = verifyProject;
+
 async function verifyProject({command,evaluate,attach,artifacts,tab,scope,state,waitFor,exportData,click},current) {
   const old = new Set(readdirSync(artifacts));
   await evaluate(() => [...document.querySelectorAll('.app-header button')].find(b => b.textContent === 'Save Project').click());

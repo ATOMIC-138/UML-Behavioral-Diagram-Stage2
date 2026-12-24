@@ -487,7 +487,8 @@ export function verifyActivityPreview(input: ActivityEditorInput, projection: Ac
         drawing.interruptRegionId !== interruptRegionId) return true;
       if ((edge.name !== undefined && drawing.name !== edge.name) ||
         (edge.constraint !== undefined && drawing.constraint !== edge.constraint)) return true;
-      if (edge.kind === 'object') return JSON.stringify(flowProperties(drawing)) !== JSON.stringify(flowProperties({ ...edge })) ||
+      if (edge.kind === 'object') return contextIdentity(drawing.selectionBehavior ?? null) !== contextIdentity(edge.selectionBehavior ?? null) ||
+        JSON.stringify(flowProperties(drawing)) !== JSON.stringify(flowProperties({ ...edge })) ||
         drawing.sourcePin !== edge.source.pinId || drawing.targetPin !== edge.target.pinId;
       const label = edge.conditionId ? `[${conditions.get(edge.conditionId)}]` : undefined;
       return drawing.conditionId !== edge.conditionId || drawing.label !== label;

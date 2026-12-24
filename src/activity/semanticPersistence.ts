@@ -1,4 +1,5 @@
 import { validFlow } from './semanticFlowRates';
+import { validateSelectionOwners } from './semanticSelection';
 import { freshPartitions, type PartitionProjection } from './semanticPartitions';
 import { freshData, type DataProjection } from './semanticData';
 import { freshBranches, type BranchProjection } from './semanticBranches';
@@ -87,6 +88,7 @@ export function readActivityPayload(data: unknown, source: unknown): Semantic {
 }
 
 export function restoreActivity(snapshot: ActivityEditorInput, engine?: ActivityProjectionEngine): Semantic | HandlerProjection | BranchProjection | DataProjection | PartitionProjection | null {
+  if (Array.isArray(snapshot.nodes) && Array.isArray(snapshot.edges)) validateSelectionOwners(snapshot);
   if (Array.isArray(snapshot.nodes)) for (const node of snapshot.nodes) {
     if (Array.isArray(node?.pins) && node.pins.some(pin => !record(pin) || !validFlow(pin))) {
       throw Error('Invalid pin properties');

@@ -1,3 +1,4 @@
+import type { SelectionBehavior } from './semanticSelection';
 import { flowProperties, type RateProperties } from './semanticFlowRates';
 import {
   ACTIVITY_SEMANTIC_FORMAT, ActivitySemanticError, validateActivitySemantics,
@@ -18,6 +19,7 @@ export type ActivityEdit =
   | { type: 'set-occurrence-label'; usageId: string; label?: string }
   | { type: 'delete-node'; nodeId: string }
   | { type: 'replace-pins'; nodeId: string; pins: ActivityPin[] }
+  | { type: 'object-selection'; edgeId:string; binding?:SelectionBehavior }
   | { type: 'object-rate'; edgeId: string; properties: RateProperties }
   | { type: 'edge-text'; edgeId: string; field: 'name' | 'constraint'; value: string }
   | { type: 'delete-occurrence'; usageId: string }
@@ -184,6 +186,16 @@ export function applyActivityTransaction(
           if (edit.conditionId === undefined) delete updated.conditionId;
           else updated.conditionId = edit.conditionId;
           edges[index] = updated;
+          return;
+        }
+        case 'object-selection': {
+          const index = position(edges, edit.edgeId, '$.edges');
+          const edge = edges[index];
+          if (edge.kind !== 'object') throw Error('Expected object flow');
+          const next = {...edge};
+          if (edit.binding) next.selectionBehavior = {...edit.binding};
+          else delete next.selectionBehavior;
+          edges[index] = next;
           return;
         }
         case 'object-rate': {

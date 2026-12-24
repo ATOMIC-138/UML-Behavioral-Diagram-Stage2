@@ -1,0 +1,138 @@
+{
+  "direct-before": [],
+  "direct-edited": [
+    {
+      "ownerId": "3489b5e6-996f-4b45-a043-861bc47f4509",
+      "ownerKind": "flow",
+      "selectionBehavior": {
+        "id": "2d3950cb-5b21-4f87-824a-9c519ef86a2c",
+        "reference": "FIFO"
+      }
+    }
+  ],
+  "direct-undo": [],
+  "direct-smart": [
+    {
+      "ownerId": "3489b5e6-996f-4b45-a043-861bc47f4509",
+      "ownerKind": "flow",
+      "selectionBehavior": {
+        "id": "2d3950cb-5b21-4f87-824a-9c519ef86a2c",
+        "reference": "FIFO"
+      }
+    }
+  ],
+  "direct-structured": [
+    {
+      "ownerId": "3489b5e6-996f-4b45-a043-861bc47f4509",
+      "ownerKind": "flow",
+      "selectionBehavior": {
+        "id": "2d3950cb-5b21-4f87-824a-9c519ef86a2c",
+        "reference": "FIFO"
+      }
+    }
+  ],
+  "selection-initial": [],
+  "selection-node": [
+    {
+      "ownerId": "order",
+      "ownerKind": "object",
+      "selectionBehavior": {
+        "id": "c293e78e-a515-4082-966c-ef3af7ae17cc",
+        "reference": "Priority < 3"
+      }
+    }
+  ],
+  "selection-moved": [
+    {
+      "ownerId": "supply",
+      "ownerKind": "flow",
+      "selectionBehavior": {
+        "id": "c293e78e-a515-4082-966c-ef3af7ae17cc",
+        "reference": "Priority < 3"
+      }
+    }
+  ],
+  "move-undo": [
+    {
+      "ownerId": "order",
+      "ownerKind": "object",
+      "selectionBehavior": {
+        "id": "c293e78e-a515-4082-966c-ef3af7ae17cc",
+        "reference": "Priority < 3"
+      }
+    }
+  ],
+  "selection-cleared": [],
+  "selection-final": [
+    {
+      "ownerId": "order",
+      "ownerKind": "object",
+      "selectionBehavior": {
+        "id": "local-order-selector",
+        "reference": "Newest"
+      }
+    },
+    {
+      "ownerId": "supply",
+      "ownerKind": "flow",
+      "selectionBehavior": {
+        "id": "c293e78e-a515-4082-966c-ef3af7ae17cc",
+        "reference": "Priority < 3"
+      }
+    }
+  ],
+  "actions-reopen": [
+    {
+      "ownerId": "order",
+      "ownerKind": "object",
+      "selectionBehavior": {
+        "id": "local-order-selector",
+        "reference": "Newest"
+      }
+    },
+    {
+      "ownerId": "supply",
+      "ownerKind": "flow",
+      "selectionBehavior": {
+        "id": "c293e78e-a515-4082-966c-ef3af7ae17cc",
+        "reference": "Priority < 3"
+      }
+    }
+  ],
+  "actions-smart": [
+    {
+      "ownerId": "order",
+      "ownerKind": "object",
+      "selectionBehavior": {
+        "id": "local-order-selector",
+        "reference": "Newest"
+      }
+    },
+    {
+      "ownerId": "supply",
+      "ownerKind": "flow",
+      "selectionBehavior": {
+        "id": "c293e78e-a515-4082-966c-ef3af7ae17cc",
+        "reference": "Priority < 3"
+      }
+    }
+  ],
+  "actions-structured": [
+    {
+      "ownerId": "order",
+      "ownerKind": "object",
+      "selectionBehavior": {
+        "id": "local-order-selector",
+        "reference": "Newest"
+      }
+    },
+    {
+      "ownerId": "supply",
+      "ownerKind": "flow",
+      "selectionBehavior": {
+        "id": "c293e78e-a515-4082-966c-ef3af7ae17cc",
+        "reference": "Priority < 3"
+      }
+    }
+  ]
+}
