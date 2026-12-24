@@ -1,0 +1,2834 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "dataLayout": "structured",
+    "source": {
+      "processAlgebra": "iCall . iOp . iCall . iCall . iOp . iCall . iCall . iOp . iCall . iCall . iOp . iCall . iCall . iOp . iCall . iCall . iOp . iCall . iCall . iOp . iCall . iCall . iOp . iCall . iCall . iOp . iCall . iCall . iOp . iCall . C",
+      "context": {
+        "interactions": {
+          "iCall": {
+            "arguments": [
+              "order"
+            ],
+            "kind": "call",
+            "outputs": [
+              "box : Box"
+            ],
+            "reference": "Pack",
+            "returnValue": "box"
+          },
+          "iOp": {
+            "arguments": [
+              "box"
+            ],
+            "inputs": [
+              "box : Box"
+            ],
+            "kind": "operationCall",
+            "operation": "send",
+            "operationRefId": "op4",
+            "outputs": [
+              "receipt : Receipt"
+            ],
+            "receiverRoleId": "desk",
+            "returnValue": "receipt",
+            "signature": "send(Box)"
+          }
+        }
+      }
+    },
+    "layoutState": "structured",
+    "processAlgebraSynchronized": true,
+    "savedAt": "2026-12-24T14:18:53.196Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "implicit": true,
+      "order": 0,
+      "name": "",
+      "width": 539,
+      "x": 0,
+      "height": 3028
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n1.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 119
+    },
+    {
+      "id": "n2",
+      "type": "action",
+      "invocation": {
+        "kind": "operation",
+        "operation": "send",
+        "signature": "send(Box)",
+        "operationRefId": "op4",
+        "receiverRoleId": "desk",
+        "arguments": [
+          "box"
+        ],
+        "returnValue": "receipt"
+      },
+      "interaction": "iOp",
+      "label": "iOp",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n2.in.box",
+          "name": "box",
+          "dir": "in",
+          "type": "Box",
+          "side": "left",
+          "offset": 0
+        },
+        {
+          "id": "n2.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 159,
+      "height": 50,
+      "x": 224.35900000000004,
+      "y": 215
+    },
+    {
+      "id": "n3",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n3.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 307
+    },
+    {
+      "id": "n4",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n4.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 403
+    },
+    {
+      "id": "n5",
+      "type": "action",
+      "invocation": {
+        "kind": "operation",
+        "operation": "send",
+        "signature": "send(Box)",
+        "operationRefId": "op4",
+        "receiverRoleId": "desk",
+        "arguments": [
+          "box"
+        ],
+        "returnValue": "receipt"
+      },
+      "interaction": "iOp",
+      "label": "iOp",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n5.in.box",
+          "name": "box",
+          "dir": "in",
+          "type": "Box",
+          "side": "left",
+          "offset": 0
+        },
+        {
+          "id": "n5.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 159,
+      "height": 50,
+      "x": 224.35900000000004,
+      "y": 499
+    },
+    {
+      "id": "n6",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n6.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 591
+    },
+    {
+      "id": "n7",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n7.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 687
+    },
+    {
+      "id": "n8",
+      "type": "action",
+      "invocation": {
+        "kind": "operation",
+        "operation": "send",
+        "signature": "send(Box)",
+        "operationRefId": "op4",
+        "receiverRoleId": "desk",
+        "arguments": [
+          "box"
+        ],
+        "returnValue": "receipt"
+      },
+      "interaction": "iOp",
+      "label": "iOp",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n8.in.box",
+          "name": "box",
+          "dir": "in",
+          "type": "Box",
+          "side": "left",
+          "offset": 0
+        },
+        {
+          "id": "n8.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 159,
+      "height": 50,
+      "x": 224.35900000000004,
+      "y": 783
+    },
+    {
+      "id": "n9",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n9.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 875
+    },
+    {
+      "id": "n10",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n10.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 971
+    },
+    {
+      "id": "n11",
+      "type": "action",
+      "invocation": {
+        "kind": "operation",
+        "operation": "send",
+        "signature": "send(Box)",
+        "operationRefId": "op4",
+        "receiverRoleId": "desk",
+        "arguments": [
+          "box"
+        ],
+        "returnValue": "receipt"
+      },
+      "interaction": "iOp",
+      "label": "iOp",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n11.in.box",
+          "name": "box",
+          "dir": "in",
+          "type": "Box",
+          "side": "left",
+          "offset": 0
+        },
+        {
+          "id": "n11.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 159,
+      "height": 50,
+      "x": 224.35900000000004,
+      "y": 1067
+    },
+    {
+      "id": "n12",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n12.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 1159
+    },
+    {
+      "id": "n13",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n13.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 1255
+    },
+    {
+      "id": "n14",
+      "type": "action",
+      "invocation": {
+        "kind": "operation",
+        "operation": "send",
+        "signature": "send(Box)",
+        "operationRefId": "op4",
+        "receiverRoleId": "desk",
+        "arguments": [
+          "box"
+        ],
+        "returnValue": "receipt"
+      },
+      "interaction": "iOp",
+      "label": "iOp",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n14.in.box",
+          "name": "box",
+          "dir": "in",
+          "type": "Box",
+          "side": "left",
+          "offset": 0
+        },
+        {
+          "id": "n14.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 159,
+      "height": 50,
+      "x": 224.35900000000004,
+      "y": 1351
+    },
+    {
+      "id": "n15",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n15.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 1443
+    },
+    {
+      "id": "n16",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n16.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 1539
+    },
+    {
+      "id": "n17",
+      "type": "action",
+      "invocation": {
+        "kind": "operation",
+        "operation": "send",
+        "signature": "send(Box)",
+        "operationRefId": "op4",
+        "receiverRoleId": "desk",
+        "arguments": [
+          "box"
+        ],
+        "returnValue": "receipt"
+      },
+      "interaction": "iOp",
+      "label": "iOp",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n17.in.box",
+          "name": "box",
+          "dir": "in",
+          "type": "Box",
+          "side": "left",
+          "offset": 0
+        },
+        {
+          "id": "n17.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 159,
+      "height": 50,
+      "x": 224.35900000000004,
+      "y": 1635
+    },
+    {
+      "id": "n18",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n18.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 1727
+    },
+    {
+      "id": "n19",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n19.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 1823
+    },
+    {
+      "id": "n20",
+      "type": "action",
+      "invocation": {
+        "kind": "operation",
+        "operation": "send",
+        "signature": "send(Box)",
+        "operationRefId": "op4",
+        "receiverRoleId": "desk",
+        "arguments": [
+          "box"
+        ],
+        "returnValue": "receipt"
+      },
+      "interaction": "iOp",
+      "label": "iOp",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n20.in.box",
+          "name": "box",
+          "dir": "in",
+          "type": "Box",
+          "side": "left",
+          "offset": 0
+        },
+        {
+          "id": "n20.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 159,
+      "height": 50,
+      "x": 224.35900000000004,
+      "y": 1919
+    },
+    {
+      "id": "n21",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n21.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 2011
+    },
+    {
+      "id": "n22",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n22.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 2107
+    },
+    {
+      "id": "n23",
+      "type": "action",
+      "invocation": {
+        "kind": "operation",
+        "operation": "send",
+        "signature": "send(Box)",
+        "operationRefId": "op4",
+        "receiverRoleId": "desk",
+        "arguments": [
+          "box"
+        ],
+        "returnValue": "receipt"
+      },
+      "interaction": "iOp",
+      "label": "iOp",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n23.in.box",
+          "name": "box",
+          "dir": "in",
+          "type": "Box",
+          "side": "left",
+          "offset": 0
+        },
+        {
+          "id": "n23.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 159,
+      "height": 50,
+      "x": 224.35900000000004,
+      "y": 2203
+    },
+    {
+      "id": "n24",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n24.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 2295
+    },
+    {
+      "id": "n25",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n25.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 2391
+    },
+    {
+      "id": "n26",
+      "type": "action",
+      "invocation": {
+        "kind": "operation",
+        "operation": "send",
+        "signature": "send(Box)",
+        "operationRefId": "op4",
+        "receiverRoleId": "desk",
+        "arguments": [
+          "box"
+        ],
+        "returnValue": "receipt"
+      },
+      "interaction": "iOp",
+      "label": "iOp",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n26.in.box",
+          "name": "box",
+          "dir": "in",
+          "type": "Box",
+          "side": "left",
+          "offset": 0
+        },
+        {
+          "id": "n26.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 159,
+      "height": 50,
+      "x": 224.35900000000004,
+      "y": 2487
+    },
+    {
+      "id": "n27",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n27.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 2579
+    },
+    {
+      "id": "n28",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n28.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 2675
+    },
+    {
+      "id": "n29",
+      "type": "action",
+      "invocation": {
+        "kind": "operation",
+        "operation": "send",
+        "signature": "send(Box)",
+        "operationRefId": "op4",
+        "receiverRoleId": "desk",
+        "arguments": [
+          "box"
+        ],
+        "returnValue": "receipt"
+      },
+      "interaction": "iOp",
+      "label": "iOp",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n29.in.box",
+          "name": "box",
+          "dir": "in",
+          "type": "Box",
+          "side": "left",
+          "offset": 0
+        },
+        {
+          "id": "n29.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 159,
+      "height": 50,
+      "x": 224.35900000000004,
+      "y": 2771
+    },
+    {
+      "id": "n30",
+      "type": "call",
+      "invocation": {
+        "kind": "behavior",
+        "reference": "Pack",
+        "arguments": [
+          "order"
+        ],
+        "returnValue": "box"
+      },
+      "interaction": "iCall",
+      "label": "iCall",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n30.out.box",
+          "name": "box",
+          "dir": "out",
+          "type": "Box",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 146,
+      "height": 54,
+      "x": 216.7375,
+      "y": 2863
+    },
+    {
+      "id": "n31",
+      "type": "initial",
+      "lane": "main",
+      "label": "",
+      "width": 18,
+      "height": 18,
+      "x": 311.66700000000003,
+      "y": 54
+    },
+    {
+      "id": "n32",
+      "type": "connector",
+      "label": "C",
+      "lane": "main",
+      "continuation": true,
+      "width": 24,
+      "height": 24,
+      "x": 308.66700000000003,
+      "y": 2964
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n29",
+      "to": "n30",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 303.85900000000004,
+          "y": 2835
+        },
+        {
+          "x": 289.7375,
+          "y": 2835
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n28",
+      "to": "n29",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 289.7375,
+          "y": 2743
+        },
+        {
+          "x": 303.85900000000004,
+          "y": 2743
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e3",
+      "from": "n27",
+      "to": "n28",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e4",
+      "from": "n26",
+      "to": "n27",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 303.85900000000004,
+          "y": 2551
+        },
+        {
+          "x": 289.7375,
+          "y": 2551
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e5",
+      "from": "n25",
+      "to": "n26",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 289.7375,
+          "y": 2459
+        },
+        {
+          "x": 303.85900000000004,
+          "y": 2459
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e6",
+      "from": "n24",
+      "to": "n25",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e7",
+      "from": "n23",
+      "to": "n24",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 303.85900000000004,
+          "y": 2267
+        },
+        {
+          "x": 289.7375,
+          "y": 2267
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e8",
+      "from": "n22",
+      "to": "n23",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 289.7375,
+          "y": 2175
+        },
+        {
+          "x": 303.85900000000004,
+          "y": 2175
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e9",
+      "from": "n21",
+      "to": "n22",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e10",
+      "from": "n20",
+      "to": "n21",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 303.85900000000004,
+          "y": 1983
+        },
+        {
+          "x": 289.7375,
+          "y": 1983
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e11",
+      "from": "n19",
+      "to": "n20",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 289.7375,
+          "y": 1891
+        },
+        {
+          "x": 303.85900000000004,
+          "y": 1891
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e12",
+      "from": "n18",
+      "to": "n19",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e13",
+      "from": "n17",
+      "to": "n18",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 303.85900000000004,
+          "y": 1699
+        },
+        {
+          "x": 289.7375,
+          "y": 1699
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e14",
+      "from": "n16",
+      "to": "n17",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 289.7375,
+          "y": 1607
+        },
+        {
+          "x": 303.85900000000004,
+          "y": 1607
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e15",
+      "from": "n15",
+      "to": "n16",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e16",
+      "from": "n14",
+      "to": "n15",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 303.85900000000004,
+          "y": 1415
+        },
+        {
+          "x": 289.7375,
+          "y": 1415
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e17",
+      "from": "n13",
+      "to": "n14",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 289.7375,
+          "y": 1323
+        },
+        {
+          "x": 303.85900000000004,
+          "y": 1323
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e18",
+      "from": "n12",
+      "to": "n13",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e19",
+      "from": "n11",
+      "to": "n12",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 303.85900000000004,
+          "y": 1131
+        },
+        {
+          "x": 289.7375,
+          "y": 1131
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e20",
+      "from": "n10",
+      "to": "n11",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 289.7375,
+          "y": 1039
+        },
+        {
+          "x": 303.85900000000004,
+          "y": 1039
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e21",
+      "from": "n9",
+      "to": "n10",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e22",
+      "from": "n8",
+      "to": "n9",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 303.85900000000004,
+          "y": 847
+        },
+        {
+          "x": 289.7375,
+          "y": 847
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e23",
+      "from": "n7",
+      "to": "n8",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 289.7375,
+          "y": 755
+        },
+        {
+          "x": 303.85900000000004,
+          "y": 755
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e24",
+      "from": "n6",
+      "to": "n7",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e25",
+      "from": "n5",
+      "to": "n6",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 303.85900000000004,
+          "y": 563
+        },
+        {
+          "x": 289.7375,
+          "y": 563
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e26",
+      "from": "n4",
+      "to": "n5",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 289.7375,
+          "y": 471
+        },
+        {
+          "x": 303.85900000000004,
+          "y": 471
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e27",
+      "from": "n3",
+      "to": "n4",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e28",
+      "from": "n2",
+      "to": "n3",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 303.85900000000004,
+          "y": 279
+        },
+        {
+          "x": 289.7375,
+          "y": 279
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e29",
+      "from": "n1",
+      "to": "n2",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 289.7375,
+          "y": 187
+        },
+        {
+          "x": 303.85900000000004,
+          "y": 187
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e30",
+      "from": "n31",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 320.66700000000003,
+          "y": 86
+        },
+        {
+          "x": 289.7375,
+          "y": 86
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e31",
+      "from": "n30",
+      "to": "n32",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 289.7375,
+          "y": 2931
+        },
+        {
+          "x": 320.66700000000003,
+          "y": 2931
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [],
+  "notes": [],
+  "activityData": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n1.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n2",
+          "type": "action",
+          "invocation": {
+            "kind": "operation",
+            "operation": "send",
+            "signature": "send(Box)",
+            "operationRefId": "op4",
+            "receiverRoleId": "desk",
+            "arguments": [
+              "box"
+            ],
+            "returnValue": "receipt"
+          },
+          "interaction": "iOp",
+          "label": "iOp",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n2.in.box",
+              "name": "box",
+              "dir": "in",
+              "type": "Box",
+              "side": "left",
+              "offset": 0
+            },
+            {
+              "id": "n2.out.receipt",
+              "name": "receipt",
+              "dir": "out",
+              "type": "Receipt",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n3",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n3.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n4",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n4.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n5",
+          "type": "action",
+          "invocation": {
+            "kind": "operation",
+            "operation": "send",
+            "signature": "send(Box)",
+            "operationRefId": "op4",
+            "receiverRoleId": "desk",
+            "arguments": [
+              "box"
+            ],
+            "returnValue": "receipt"
+          },
+          "interaction": "iOp",
+          "label": "iOp",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n5.in.box",
+              "name": "box",
+              "dir": "in",
+              "type": "Box",
+              "side": "left",
+              "offset": 0
+            },
+            {
+              "id": "n5.out.receipt",
+              "name": "receipt",
+              "dir": "out",
+              "type": "Receipt",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n6",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n6.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n7",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n7.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n8",
+          "type": "action",
+          "invocation": {
+            "kind": "operation",
+            "operation": "send",
+            "signature": "send(Box)",
+            "operationRefId": "op4",
+            "receiverRoleId": "desk",
+            "arguments": [
+              "box"
+            ],
+            "returnValue": "receipt"
+          },
+          "interaction": "iOp",
+          "label": "iOp",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n8.in.box",
+              "name": "box",
+              "dir": "in",
+              "type": "Box",
+              "side": "left",
+              "offset": 0
+            },
+            {
+              "id": "n8.out.receipt",
+              "name": "receipt",
+              "dir": "out",
+              "type": "Receipt",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n9",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n9.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n10",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n10.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n11",
+          "type": "action",
+          "invocation": {
+            "kind": "operation",
+            "operation": "send",
+            "signature": "send(Box)",
+            "operationRefId": "op4",
+            "receiverRoleId": "desk",
+            "arguments": [
+              "box"
+            ],
+            "returnValue": "receipt"
+          },
+          "interaction": "iOp",
+          "label": "iOp",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n11.in.box",
+              "name": "box",
+              "dir": "in",
+              "type": "Box",
+              "side": "left",
+              "offset": 0
+            },
+            {
+              "id": "n11.out.receipt",
+              "name": "receipt",
+              "dir": "out",
+              "type": "Receipt",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n12",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n12.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n13",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n13.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n14",
+          "type": "action",
+          "invocation": {
+            "kind": "operation",
+            "operation": "send",
+            "signature": "send(Box)",
+            "operationRefId": "op4",
+            "receiverRoleId": "desk",
+            "arguments": [
+              "box"
+            ],
+            "returnValue": "receipt"
+          },
+          "interaction": "iOp",
+          "label": "iOp",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n14.in.box",
+              "name": "box",
+              "dir": "in",
+              "type": "Box",
+              "side": "left",
+              "offset": 0
+            },
+            {
+              "id": "n14.out.receipt",
+              "name": "receipt",
+              "dir": "out",
+              "type": "Receipt",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n15",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n15.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n16",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n16.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n17",
+          "type": "action",
+          "invocation": {
+            "kind": "operation",
+            "operation": "send",
+            "signature": "send(Box)",
+            "operationRefId": "op4",
+            "receiverRoleId": "desk",
+            "arguments": [
+              "box"
+            ],
+            "returnValue": "receipt"
+          },
+          "interaction": "iOp",
+          "label": "iOp",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n17.in.box",
+              "name": "box",
+              "dir": "in",
+              "type": "Box",
+              "side": "left",
+              "offset": 0
+            },
+            {
+              "id": "n17.out.receipt",
+              "name": "receipt",
+              "dir": "out",
+              "type": "Receipt",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n18",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n18.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n19",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n19.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n20",
+          "type": "action",
+          "invocation": {
+            "kind": "operation",
+            "operation": "send",
+            "signature": "send(Box)",
+            "operationRefId": "op4",
+            "receiverRoleId": "desk",
+            "arguments": [
+              "box"
+            ],
+            "returnValue": "receipt"
+          },
+          "interaction": "iOp",
+          "label": "iOp",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n20.in.box",
+              "name": "box",
+              "dir": "in",
+              "type": "Box",
+              "side": "left",
+              "offset": 0
+            },
+            {
+              "id": "n20.out.receipt",
+              "name": "receipt",
+              "dir": "out",
+              "type": "Receipt",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n21",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n21.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n22",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n22.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n23",
+          "type": "action",
+          "invocation": {
+            "kind": "operation",
+            "operation": "send",
+            "signature": "send(Box)",
+            "operationRefId": "op4",
+            "receiverRoleId": "desk",
+            "arguments": [
+              "box"
+            ],
+            "returnValue": "receipt"
+          },
+          "interaction": "iOp",
+          "label": "iOp",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n23.in.box",
+              "name": "box",
+              "dir": "in",
+              "type": "Box",
+              "side": "left",
+              "offset": 0
+            },
+            {
+              "id": "n23.out.receipt",
+              "name": "receipt",
+              "dir": "out",
+              "type": "Receipt",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n24",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n24.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n25",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n25.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n26",
+          "type": "action",
+          "invocation": {
+            "kind": "operation",
+            "operation": "send",
+            "signature": "send(Box)",
+            "operationRefId": "op4",
+            "receiverRoleId": "desk",
+            "arguments": [
+              "box"
+            ],
+            "returnValue": "receipt"
+          },
+          "interaction": "iOp",
+          "label": "iOp",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n26.in.box",
+              "name": "box",
+              "dir": "in",
+              "type": "Box",
+              "side": "left",
+              "offset": 0
+            },
+            {
+              "id": "n26.out.receipt",
+              "name": "receipt",
+              "dir": "out",
+              "type": "Receipt",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n27",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n27.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n28",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n28.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n29",
+          "type": "action",
+          "invocation": {
+            "kind": "operation",
+            "operation": "send",
+            "signature": "send(Box)",
+            "operationRefId": "op4",
+            "receiverRoleId": "desk",
+            "arguments": [
+              "box"
+            ],
+            "returnValue": "receipt"
+          },
+          "interaction": "iOp",
+          "label": "iOp",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n29.in.box",
+              "name": "box",
+              "dir": "in",
+              "type": "Box",
+              "side": "left",
+              "offset": 0
+            },
+            {
+              "id": "n29.out.receipt",
+              "name": "receipt",
+              "dir": "out",
+              "type": "Receipt",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n30",
+          "type": "call",
+          "invocation": {
+            "kind": "behavior",
+            "reference": "Pack",
+            "arguments": [
+              "order"
+            ],
+            "returnValue": "box"
+          },
+          "interaction": "iCall",
+          "label": "iCall",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n30.out.box",
+              "name": "box",
+              "dir": "out",
+              "type": "Box",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n31",
+          "type": "initial",
+          "lane": "main"
+        },
+        {
+          "id": "n32",
+          "type": "connector",
+          "label": "C",
+          "lane": "main",
+          "continuation": true
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n29",
+          "to": "n30",
+          "kind": "control"
+        },
+        {
+          "id": "e2",
+          "from": "n28",
+          "to": "n29",
+          "kind": "control"
+        },
+        {
+          "id": "e3",
+          "from": "n27",
+          "to": "n28",
+          "kind": "control"
+        },
+        {
+          "id": "e4",
+          "from": "n26",
+          "to": "n27",
+          "kind": "control"
+        },
+        {
+          "id": "e5",
+          "from": "n25",
+          "to": "n26",
+          "kind": "control"
+        },
+        {
+          "id": "e6",
+          "from": "n24",
+          "to": "n25",
+          "kind": "control"
+        },
+        {
+          "id": "e7",
+          "from": "n23",
+          "to": "n24",
+          "kind": "control"
+        },
+        {
+          "id": "e8",
+          "from": "n22",
+          "to": "n23",
+          "kind": "control"
+        },
+        {
+          "id": "e9",
+          "from": "n21",
+          "to": "n22",
+          "kind": "control"
+        },
+        {
+          "id": "e10",
+          "from": "n20",
+          "to": "n21",
+          "kind": "control"
+        },
+        {
+          "id": "e11",
+          "from": "n19",
+          "to": "n20",
+          "kind": "control"
+        },
+        {
+          "id": "e12",
+          "from": "n18",
+          "to": "n19",
+          "kind": "control"
+        },
+        {
+          "id": "e13",
+          "from": "n17",
+          "to": "n18",
+          "kind": "control"
+        },
+        {
+          "id": "e14",
+          "from": "n16",
+          "to": "n17",
+          "kind": "control"
+        },
+        {
+          "id": "e15",
+          "from": "n15",
+          "to": "n16",
+          "kind": "control"
+        },
+        {
+          "id": "e16",
+          "from": "n14",
+          "to": "n15",
+          "kind": "control"
+        },
+        {
+          "id": "e17",
+          "from": "n13",
+          "to": "n14",
+          "kind": "control"
+        },
+        {
+          "id": "e18",
+          "from": "n12",
+          "to": "n13",
+          "kind": "control"
+        },
+        {
+          "id": "e19",
+          "from": "n11",
+          "to": "n12",
+          "kind": "control"
+        },
+        {
+          "id": "e20",
+          "from": "n10",
+          "to": "n11",
+          "kind": "control"
+        },
+        {
+          "id": "e21",
+          "from": "n9",
+          "to": "n10",
+          "kind": "control"
+        },
+        {
+          "id": "e22",
+          "from": "n8",
+          "to": "n9",
+          "kind": "control"
+        },
+        {
+          "id": "e23",
+          "from": "n7",
+          "to": "n8",
+          "kind": "control"
+        },
+        {
+          "id": "e24",
+          "from": "n6",
+          "to": "n7",
+          "kind": "control"
+        },
+        {
+          "id": "e25",
+          "from": "n5",
+          "to": "n6",
+          "kind": "control"
+        },
+        {
+          "id": "e26",
+          "from": "n4",
+          "to": "n5",
+          "kind": "control"
+        },
+        {
+          "id": "e27",
+          "from": "n3",
+          "to": "n4",
+          "kind": "control"
+        },
+        {
+          "id": "e28",
+          "from": "n2",
+          "to": "n3",
+          "kind": "control"
+        },
+        {
+          "id": "e29",
+          "from": "n1",
+          "to": "n2",
+          "kind": "control"
+        },
+        {
+          "id": "e30",
+          "from": "n31",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "e31",
+          "from": "n30",
+          "to": "n32",
+          "kind": "control"
+        }
+      ],
+      "regions": [],
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": ""
+        }
+      ],
+      "notes": []
+    }
+  }
+}

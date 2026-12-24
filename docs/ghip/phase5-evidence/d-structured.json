@@ -1,0 +1,649 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "dataLayout": "structured",
+    "source": {
+      "processAlgebra": "([expansion[parallel,\"orders\"]]: iWork . C)",
+      "context": {
+        "interactions": {
+          "iWork": {
+            "inputs": [
+              "item : Order"
+            ],
+            "label": "Process Order",
+            "outputs": [
+              "result : Receipt"
+            ]
+          }
+        },
+        "options": {
+          "dataBindings": {
+            "edges": [
+              {
+                "from": "web",
+                "id": "webFlow",
+                "to": "queue"
+              },
+              {
+                "from": "desk",
+                "id": "deskFlow",
+                "to": "queue"
+              },
+              {
+                "from": "queue",
+                "id": "collect",
+                "to": "items"
+              },
+              {
+                "from": "results",
+                "id": "archive",
+                "to": "store"
+              }
+            ],
+            "nodes": [
+              {
+                "id": "queue",
+                "label": "Pending",
+                "objectType": "Order",
+                "state": "ready",
+                "type": "centralBuffer"
+              },
+              {
+                "id": "web",
+                "label": "Web order",
+                "pins": [
+                  {
+                    "dir": "out",
+                    "id": "webOrder",
+                    "name": "web",
+                    "side": "right",
+                    "type": "Order"
+                  }
+                ],
+                "type": "action"
+              },
+              {
+                "id": "desk",
+                "label": "Desk order",
+                "pins": [
+                  {
+                    "dir": "out",
+                    "id": "deskOrder",
+                    "name": "desk",
+                    "side": "left",
+                    "type": "Order"
+                  }
+                ],
+                "type": "action"
+              },
+              {
+                "id": "store",
+                "label": "Archive",
+                "objectType": "Receipt",
+                "type": "dataStore"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "layoutState": "structured",
+    "name": "d-smart",
+    "sourceStale": true,
+    "savedAt": "2026-12-24T14:19:35.815Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "implicit": true,
+      "order": 0,
+      "name": "",
+      "width": 731,
+      "x": 0,
+      "height": 618
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "interaction": "iWork",
+      "label": "Process Order",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n1.in.item",
+          "name": "item",
+          "dir": "in",
+          "type": "Order",
+          "side": "top"
+        },
+        {
+          "id": "n1.out.result",
+          "name": "result",
+          "dir": "out",
+          "type": "Receipt",
+          "side": "bottom"
+        }
+      ],
+      "width": 112,
+      "height": 40,
+      "x": 362.74024999999995,
+      "y": 350
+    },
+    {
+      "id": "n2",
+      "type": "initial",
+      "lane": "main",
+      "label": "",
+      "width": 18,
+      "height": 18,
+      "x": 190.4197499999999,
+      "y": 312
+    },
+    {
+      "id": "n3",
+      "type": "connector",
+      "label": "C",
+      "lane": "main",
+      "continuation": true,
+      "width": 24,
+      "height": 24,
+      "x": 190.4197499999999,
+      "y": 416
+    },
+    {
+      "id": "items",
+      "type": "object",
+      "lane": "main",
+      "boundary": {
+        "regionId": "batch",
+        "dir": "in",
+        "collection": "orders",
+        "elementType": "Order"
+      },
+      "label": "",
+      "width": 56,
+      "height": 14,
+      "x": 406.4197499999999,
+      "y": 275
+    },
+    {
+      "id": "results",
+      "type": "object",
+      "lane": "main",
+      "boundary": {
+        "regionId": "batch",
+        "dir": "out",
+        "collection": "results",
+        "elementType": "Receipt"
+      },
+      "label": "",
+      "width": 56,
+      "height": 14,
+      "x": 406.4197499999999,
+      "y": 451
+    },
+    {
+      "id": "queue",
+      "type": "centralBuffer",
+      "label": "Pending",
+      "lane": "main",
+      "objectType": "Order",
+      "state": "ready",
+      "width": 118,
+      "height": 64,
+      "x": 373.08,
+      "y": 146
+    },
+    {
+      "id": "web",
+      "type": "action",
+      "label": "Web order",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "webOrder",
+          "dir": "out",
+          "name": "web",
+          "type": "Order",
+          "side": "right"
+        }
+      ],
+      "width": 96,
+      "height": 40,
+      "x": 260,
+      "y": 54
+    },
+    {
+      "id": "desk",
+      "type": "action",
+      "label": "Desk order",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "deskOrder",
+          "dir": "out",
+          "name": "renamed",
+          "type": "Order",
+          "side": "left"
+        }
+      ],
+      "width": 96,
+      "height": 40,
+      "x": 574.16,
+      "y": 54
+    },
+    {
+      "id": "store",
+      "type": "dataStore",
+      "label": "Archive",
+      "lane": "main",
+      "objectType": "Receipt",
+      "width": 125,
+      "height": 48,
+      "x": 369.58,
+      "y": 530
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n2",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 199.4197499999999,
+          "y": 362
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.3
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n1",
+      "to": "n3",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 202.4197499999999,
+          "y": 378
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "left",
+        "ratio": 0.7
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "consume",
+      "from": "items",
+      "to": "n1",
+      "kind": "object",
+      "targetPin": "n1.in.item",
+      "waypoints": [
+        {
+          "x": 434.4197499999999,
+          "y": 326
+        },
+        {
+          "x": 418.74024999999995,
+          "y": 326
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n1.in.item"
+      }
+    },
+    {
+      "id": "produce",
+      "from": "n1",
+      "to": "results",
+      "kind": "object",
+      "sourcePin": "n1.out.result",
+      "waypoints": [
+        {
+          "x": 418.74024999999995,
+          "y": 414
+        },
+        {
+          "x": 434.4197499999999,
+          "y": 414
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n1.out.result"
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "webFlow",
+      "from": "web",
+      "to": "queue",
+      "kind": "object",
+      "sourcePin": "webOrder",
+      "waypoints": [
+        {
+          "x": 412.4133333333333,
+          "y": 74
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "webOrder"
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.3333333333333333
+      }
+    },
+    {
+      "id": "deskFlow",
+      "from": "desk",
+      "to": "queue",
+      "kind": "object",
+      "sourcePin": "deskOrder",
+      "constraint": "{batch}",
+      "rateKind": "discrete",
+      "rate": "12",
+      "units": "Hz",
+      "waypoints": [
+        {
+          "x": 451.74666666666667,
+          "y": 74
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "left",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "deskOrder"
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.6666666666666666
+      }
+    },
+    {
+      "id": "collect",
+      "from": "queue",
+      "to": "items",
+      "kind": "object",
+      "waypoints": [
+        {
+          "x": 432.08,
+          "y": 261
+        },
+        {
+          "x": 434.4197499999999,
+          "y": 261
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "archive",
+      "from": "results",
+      "to": "store",
+      "kind": "object",
+      "waypoints": [
+        {
+          "x": 434.4197499999999,
+          "y": 497.5
+        },
+        {
+          "x": 432.08,
+          "y": 497.5
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [
+    {
+      "id": "batch",
+      "kind": "expansion",
+      "members": [
+        "n1"
+      ],
+      "mode": "stream"
+    }
+  ],
+  "notes": [],
+  "activityData": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "interaction": "iWork",
+          "label": "Process Order",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n1.in.item",
+              "name": "item",
+              "dir": "in",
+              "type": "Order",
+              "side": "top"
+            },
+            {
+              "id": "n1.out.result",
+              "name": "result",
+              "dir": "out",
+              "type": "Receipt",
+              "side": "bottom"
+            }
+          ]
+        },
+        {
+          "id": "n2",
+          "type": "initial",
+          "lane": "main"
+        },
+        {
+          "id": "n3",
+          "type": "connector",
+          "label": "C",
+          "lane": "main",
+          "continuation": true
+        },
+        {
+          "id": "items",
+          "type": "object",
+          "lane": "main",
+          "boundary": {
+            "regionId": "batch",
+            "dir": "in",
+            "collection": "orders",
+            "elementType": "Order"
+          }
+        },
+        {
+          "id": "results",
+          "type": "object",
+          "lane": "main",
+          "boundary": {
+            "regionId": "batch",
+            "dir": "out",
+            "collection": "results",
+            "elementType": "Receipt"
+          }
+        },
+        {
+          "id": "queue",
+          "type": "centralBuffer",
+          "label": "Pending",
+          "lane": "main",
+          "objectType": "Order",
+          "state": "ready"
+        },
+        {
+          "id": "web",
+          "type": "action",
+          "label": "Web order",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "webOrder",
+              "dir": "out",
+              "name": "web",
+              "type": "Order",
+              "side": "right"
+            }
+          ]
+        },
+        {
+          "id": "desk",
+          "type": "action",
+          "label": "Desk order",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "deskOrder",
+              "dir": "out",
+              "name": "renamed",
+              "type": "Order",
+              "side": "left"
+            }
+          ]
+        },
+        {
+          "id": "store",
+          "type": "dataStore",
+          "label": "Archive",
+          "lane": "main",
+          "objectType": "Receipt"
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n2",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "e2",
+          "from": "n1",
+          "to": "n3",
+          "kind": "control"
+        },
+        {
+          "id": "consume",
+          "from": "items",
+          "to": "n1",
+          "kind": "object",
+          "targetPin": "n1.in.item"
+        },
+        {
+          "id": "produce",
+          "from": "n1",
+          "to": "results",
+          "kind": "object",
+          "sourcePin": "n1.out.result"
+        },
+        {
+          "id": "webFlow",
+          "from": "web",
+          "to": "queue",
+          "kind": "object",
+          "sourcePin": "webOrder"
+        },
+        {
+          "id": "deskFlow",
+          "from": "desk",
+          "to": "queue",
+          "kind": "object",
+          "sourcePin": "deskOrder",
+          "constraint": "{batch}",
+          "rateKind": "discrete",
+          "rate": "12",
+          "units": "Hz"
+        },
+        {
+          "id": "collect",
+          "from": "queue",
+          "to": "items",
+          "kind": "object"
+        },
+        {
+          "id": "archive",
+          "from": "results",
+          "to": "store",
+          "kind": "object"
+        }
+      ],
+      "regions": [
+        {
+          "id": "batch",
+          "kind": "expansion",
+          "members": [
+            "n1"
+          ],
+          "mode": "stream"
+        }
+      ],
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": ""
+        }
+      ],
+      "notes": []
+    }
+  }
+}

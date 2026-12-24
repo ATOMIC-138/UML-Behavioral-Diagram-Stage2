@@ -1,0 +1,273 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "dataLayout": "smart",
+    "source": {
+      "processAlgebra": "iCreate . iCreate . C",
+      "context": {
+        "interactions": {
+          "iCreate": {
+            "kind": "createObject",
+            "outputs": [
+              "order : Order"
+            ],
+            "target": "ClassA"
+          }
+        }
+      }
+    },
+    "lastAutoLayout": {
+      "algorithm": "swimlane-sugiyama",
+      "layers": 4,
+      "reversedEdges": 0,
+      "dummyNodes": 0,
+      "laneOrderInput": [
+        "main"
+      ],
+      "laneOrder": [
+        "main"
+      ],
+      "laneSearch": "keep",
+      "candidatesEvaluated": 1,
+      "layeredCrossings": 0,
+      "laneSpan": 0,
+      "timeMs": 0.4
+    },
+    "layoutState": "auto",
+    "name": "special-edited",
+    "sourceStale": true,
+    "savedAt": "2026-12-24T14:13:13.157Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "implicit": true,
+      "order": 0,
+      "name": "",
+      "x": 0,
+      "width": 400,
+      "height": 384
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "specialAction": {
+        "kind": "createObject",
+        "libraryId": "iCreate",
+        "usageId": "n1",
+        "target": "ClassA",
+        "pinId": "n1.out.order"
+      },
+      "interaction": "iCreate",
+      "label": "iCreate",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n1.out.order",
+          "name": "order",
+          "dir": "out",
+          "type": "Order"
+        }
+      ],
+      "x": 105,
+      "y": 124,
+      "width": 141,
+      "height": 50
+    },
+    {
+      "id": "n2",
+      "type": "action",
+      "specialAction": {
+        "kind": "createObject",
+        "libraryId": "iCreate",
+        "usageId": "n2",
+        "target": "ClassB",
+        "pinId": "n2.out.order"
+      },
+      "interaction": "iCreate",
+      "label": "iCreate",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n2.out.order",
+          "name": "order",
+          "dir": "out",
+          "type": "Order"
+        }
+      ],
+      "x": 105,
+      "y": 222,
+      "width": 141,
+      "height": 50
+    },
+    {
+      "id": "n3",
+      "type": "initial",
+      "lane": "main",
+      "label": "",
+      "x": 166.5,
+      "y": 58,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "n4",
+      "type": "connector",
+      "label": "C",
+      "lane": "main",
+      "continuation": true,
+      "x": 163.5,
+      "y": 320,
+      "width": 24,
+      "height": 24
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n1",
+      "to": "n2",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n3",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e3",
+      "from": "n2",
+      "to": "n4",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [],
+  "notes": [],
+  "activityData": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "specialAction": {
+            "kind": "createObject",
+            "libraryId": "iCreate",
+            "usageId": "n1",
+            "target": "ClassA",
+            "pinId": "n1.out.order"
+          },
+          "interaction": "iCreate",
+          "label": "iCreate",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n1.out.order",
+              "name": "order",
+              "dir": "out",
+              "type": "Order"
+            }
+          ]
+        },
+        {
+          "id": "n2",
+          "type": "action",
+          "specialAction": {
+            "kind": "createObject",
+            "libraryId": "iCreate",
+            "usageId": "n2",
+            "target": "ClassB",
+            "pinId": "n2.out.order"
+          },
+          "interaction": "iCreate",
+          "label": "iCreate",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n2.out.order",
+              "name": "order",
+              "dir": "out",
+              "type": "Order"
+            }
+          ]
+        },
+        {
+          "id": "n3",
+          "type": "initial",
+          "lane": "main"
+        },
+        {
+          "id": "n4",
+          "type": "connector",
+          "label": "C",
+          "lane": "main",
+          "continuation": true
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n1",
+          "to": "n2",
+          "kind": "control"
+        },
+        {
+          "id": "e2",
+          "from": "n3",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "e3",
+          "from": "n2",
+          "to": "n4",
+          "kind": "control"
+        }
+      ],
+      "regions": [],
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": ""
+        }
+      ],
+      "notes": []
+    }
+  }
+}
