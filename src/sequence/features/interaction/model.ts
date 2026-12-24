@@ -14,7 +14,7 @@ export interface FormalParameter {
 
 type Definition = { name: string; parameters: FormalParameter[] };
 type Diagram = SequenceLayoutModel | SequenceRawDiagram;
-type Message = { id: string; interaction?: string; label?: string; guard?: string; sender?: string; receiver?: string; type?: string };
+type Message = { id: string; interaction?: string; label?: string; guard?: string; sender?: string; receiver?: string; type?: string; asyncKind?: "call" | "signal"; operationRefId?: string; signalRefId?: string; arguments?: string[]; payload?: string[] };
 export type MessageOverrides = {
   label?: string | null;
   guard?: string | null;
@@ -22,6 +22,9 @@ export type MessageOverrides = {
   receiver?: string;
   type?: string;
   arguments?: string[];
+  asyncKind?: "call" | "signal";
+  operationRefId?: string | null;
+  signalRefId?: string | null;
   returnValue?: string | null;
 };
 
@@ -97,6 +100,24 @@ export function applyMessageOverrides(message: Message, overrides: MessageOverri
   for (const key of ['sender', 'receiver', 'type'] as const) {
     if (overrides[key] !== undefined) message[key] = overrides[key];
   }
+  if (message.type === 'asynchronous' && (overrides.asyncKind || message.asyncKind)) {
+    message.asyncKind = overrides.asyncKind ?? message.asyncKind;
+    if (message.asyncKind === 'signal') {
+      if (overrides.signalRefId !== undefined) message.signalRefId = overrides.signalRefId ?? undefined;
+      if (overrides.arguments !== undefined) message.payload = structuredClone(overrides.arguments);
+      delete message.operationRefId;
+      delete message.arguments;
+    } else {
+      if (overrides.operationRefId !== undefined) message.operationRefId = overrides.operationRefId ?? undefined;
+      if (overrides.arguments !== undefined) message.arguments = structuredClone(overrides.arguments);
+      delete message.signalRefId;
+      delete message.payload;
+    }
+  } else if (overrides.type !== undefined && message.type !== 'asynchronous') {
+    delete message.asyncKind;
+    delete message.signalRefId;
+    delete message.payload;
+  }
   if (message.type === 'found') message.sender = '';
   if (message.type === 'lost') message.receiver = '';
   if (message.type === 'self') message.receiver = message.sender;
@@ -160,7 +181,10 @@ export function projectInteractionDiagram(raw: SequenceRawDiagram): SequenceRawD
   const draft = structuredClone(raw);
   draft.fragments ??= [];
   if (!installed) projectDefinition(draft);
-  return project(draft, {});
+  const projected = project(draft, {});
+  // Legacy Pretty input with no semantic extensions should retain its original shape.
+  if (!raw.meta?.afo && projected.meta?.afo?.records.length === 0) delete projected.meta.afo;
+  return projected;
 }
 
 function useOverrides(model: Diagram) {
@@ -178,7 +202,7 @@ export function callBindings(model: Diagram, message: Message) {
   const entry = interactionEntry(model, message.interaction ?? '');
   const overrides = messageOverrides(model, message.id);
   return {
-    arguments: overrides.arguments ?? (Array.isArray(entry.arguments) ? entry.arguments as string[] : undefined),
+    arguments: overrides.arguments ?? (message.asyncKind === "signal" ? message.payload : message.arguments) ?? (Array.isArray(entry.arguments) ? entry.arguments as string[] : undefined),
     returnValue: overrides.returnValue === null ? undefined : overrides.returnValue ?? text(entry.returnValue),
   };
 }

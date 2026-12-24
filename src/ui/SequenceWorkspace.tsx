@@ -3,7 +3,12 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { makeWindowSpec, resolveWindowModel, restoreViewGeometry } from '../sequence/editor/windowView.js';
 import { makeViewFile, makeViewUrl, newViewToken, readViewFile } from '../sequence/editor/portableView.js';
 import { readProcessAlgebra } from '../conversion/source';
+import { installGroupO, hasGroupO } from '../sequence/features/groupO.js';
+import { attachAnnotations, openAnnotation } from '../sequence/features/annotations/editor.js';
+import { regenerate } from '../sequence/features/annotations/model.js';
 import { mountEditor } from '../sequence/editor/svgEditor.js';
+import { mountTimingPanel } from '../sequence/features/timing/panel.js';
+import { attachOrdering } from '../sequence/features/ordering/controls.js';
 import { computeInitialLayout } from '../sequence/layout/layoutEngine.js';
 import { InteractionFrameEditor } from '../sequence/features/interaction/InteractionFrameEditor';
 import { installGroupF } from '../sequence/features/groupF.js';
@@ -42,6 +47,8 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
   function SequenceWorkspace({ isActive = true }, ref) {
     const [documentVersion, setDocumentVersion] = useState(0);
     const executionToolbar = useRef<HTMLDivElement>(null);
+    const timingHost = useRef<HTMLDivElement>(null);
+    const timingRefresh = useRef<(() => void) | null>(null);
     const canvasHostRef = useRef<HTMLDivElement>(null);
     const editorRef = useRef<SequenceEditorHandle | null>(null);
     const currentRawRef = useRef<SequenceRawDiagram | null>(null);
@@ -170,10 +177,18 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
 
     useEffect(() => {
       const release = installGroupF();
+      const uninstall = installGroupO();
       openPresetByIndex(0);
+      const host = canvasHostRef.current;
+      const editor = editorRef.current;
+      const detachOrdering = host && editor && attachOrdering(host, editor);
+      const detachAnnotations = host && editor && attachAnnotations(host, editor);
       return () => {
+        detachAnnotations?.();
+        detachOrdering?.();
         editorRef.current?.destroy();
         editorRef.current = null;
+        uninstall();
         release();
       };
     }, [openPresetByIndex]);
@@ -192,6 +207,21 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
         setFrameEditorOpen(false);
       }
     }, [isActive]);
+
+    useEffect(() => {
+      const host = canvasHostRef.current;
+      const editor = editorRef.current;
+      if (!host || !editor || !timingHost.current || modelSummary?.navigationContext) return;
+      const panel = mountTimingPanel(timingHost.current, host, editor);
+      timingRefresh.current = panel.refresh;
+      return () => {
+        timingRefresh.current = null;
+        panel();
+      };
+    }, [openPresetByIndex, documentVersion, modelSummary?.navigationContext, isActive]);
+
+    useEffect(() => { timingRefresh.current?.(); }, [modelSummary]);
+
 
     useImperativeHandle(
       ref,
@@ -273,7 +303,16 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     const handleResetLayout = () => {
       if (!editorRef.current) return;
       const current = editorRef.current.getModel();
-      if (!current.navigationContext && (hasInteractionDefinitionData(current) || current.meta?.afo)) {
+      if (!current.navigationContext && (hasGroupO(current) || hasGroupO(openedModelRef.current ?? {}))) {
+        try {
+          const fresh = { ...computeInitialLayout(regenerate(current)), navigation: structuredClone(current.navigation), showFrame: current.showFrame };
+          ensureEditor(fresh);
+          setIsDirty(true);
+          setStatus({ text: `已從目前模型重新排版「${fresh.diagramId}」`, isError: false });
+        } catch (error) { setStatus({text:String(error), isError:true}); }
+        return;
+      }
+      if (!current.navigationContext && (hasInteractionDefinitionData(current) || current.meta?.afo || current.meta?.context?.coregions || current.meta?.context?.messageUsages)) {
         try {
           const fresh = regenerateInteractionLayout(current);
           ensureEditor(fresh);
@@ -396,6 +435,9 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
             <button type="button" disabled={Boolean(modelSummary?.navigationContext)} onClick={() => editorRef.current?.startDrawMode('ref')}>
               + Ref
             </button>
+            <button type="button" disabled={Boolean(modelSummary?.navigationContext)} onClick={() => openAnnotation(editorRef.current)}>
+              + Annotation
+            </button>
           </div>
 
           <div className="toolbar-group">
@@ -424,6 +466,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
               <h2>Execution</h2>
               <div ref={executionToolbar} style={{ overflowWrap: 'anywhere' }} />
             </section>
+            <div className="panel-card sequence-timing" hidden={Boolean(modelSummary?.navigationContext)} ref={timingHost} />
             {modelSummary?.navigationContext && <section className="panel-card">
               <h2>Interaction context</h2>
               <label><input type="checkbox" checked={modelSummary.navigation?.externalContext !== false}

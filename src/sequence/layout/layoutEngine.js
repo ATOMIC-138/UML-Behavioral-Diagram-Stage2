@@ -97,10 +97,17 @@ function buildFragmentContainmentTree(rawFragments) {
  * @param {object} [userConfig]
  * @returns {object} LayoutModel
  */
+import { arrange } from "../features/annotations/layout.js";
+import { validateAnnotations } from "../features/annotations/model.js";
 import { validate } from "../contracts/foundation.js";
 
 export function computeInitialLayout(rawDiagram, userConfig = {}) {
-  validateExecutions(validate(rawDiagram));
+  const model = computeBaseLayout(rawDiagram, userConfig);
+  return arrange(model, rawDiagram.notes);
+}
+
+function computeBaseLayout(rawDiagram, userConfig) {
+  validateExecutions(validateAnnotations(validate(rawDiagram)));
   const config = {
     ...DEFAULT_LAYOUT_CONFIG,
     ...userConfig,

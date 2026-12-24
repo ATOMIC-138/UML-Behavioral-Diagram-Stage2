@@ -53,6 +53,16 @@ export function saveMessageUse(model: SequenceLayoutModel, messageId: string, de
   if (JSON.stringify(previous.arguments ?? []) !== JSON.stringify(definition.arguments ?? [])) {
     overrides.arguments = definition.arguments ?? [];
   }
+  if (edited.type === 'asynchronous') {
+    overrides.asyncKind = definition.sd?.asyncKind === 'signal' ? 'signal' : 'call';
+    if (overrides.asyncKind === 'signal') overrides.signalRefId = definition.signalRefId ?? null;
+    else overrides.operationRefId = definition.operationRefId ?? null;
+    overrides.arguments = definition.arguments ?? [];
+  } else if (message.type === 'asynchronous') {
+    delete overrides.asyncKind;
+    delete overrides.signalRefId;
+    delete overrides.operationRefId;
+  }
   if (previous.returnValue !== definition.returnValue) overrides.returnValue = definition.returnValue ?? null;
   if (Object.keys(overrides).length) setMessageOverrides(next, messageId, overrides);
   return next;
@@ -65,7 +75,7 @@ export function regenerateInteractionLayout(model: SequenceLayoutModel): Sequenc
     title: model.title,
     meta: model.meta,
     interactionDefinitions: model.interactionDefinitions,
-    lifelines: model.lifelines.map(({ id, label, role }) => ({ id, label, role })),
+    lifelines: model.lifelines.map(({ x: _x, ...lifeline }) => lifeline),
     messages: model.messages.map(({ y: _y, ...message }) => message),
     fragments: model.fragments.map(({ dividers: _dividers, operands, ...fragment }) => ({
       ...fragment,

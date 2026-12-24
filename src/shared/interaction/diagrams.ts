@@ -172,7 +172,7 @@ export function sequenceMessageDefinition(model: Pick<SequenceModelLike, 'meta'>
   const own = sequenceMessageAdapter.read(message);
   const def = mergeFields(sequenceLibrary(model)[id] ?? { id }, own, sequenceMessageAdapter.fields);
   if (message.asyncKind === 'signal') return {...def, sd: {...def.sd, asyncKind: 'signal'}, signalRefId: message.signalRefId ?? def.signalRefId, arguments: message.payload ?? def.arguments};
-  if (message.asyncKind === 'call') return {...def, operationRefId: message.operationRefId ?? def.operationRefId, arguments: message.arguments ?? def.arguments};
+  if (message.asyncKind === 'call') return {...def, sd: {...def.sd, asyncKind: undefined}, operationRefId: message.operationRefId ?? def.operationRefId, arguments: message.arguments ?? def.arguments};
   return def;
 }
 

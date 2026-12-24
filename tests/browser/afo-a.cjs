@@ -46,7 +46,9 @@ async function verify(page) {
     await root.locator(".uml-message .dsd-message-label").nth(i).dblclick();
     const dialog = page.getByRole("dialog",{name:/Edit Interaction/});
     assert.equal(await dialog.getByLabel(/UML Message Sort/).inputValue(),sort);
-    await dialog.locator(".ie-common summary").click();
+    // The integrated F1 editor exposes actuals directly in use scope.
+    const common = dialog.locator(".ie-common summary");
+    if (await common.count()) await common.click();
     await dialog.getByLabel(i ? /Payload, comma/ : /Arguments, comma/).fill(i ? "newData":"newArg");
     await dialog.getByRole("button",{name:/Save interaction/}).click();
   }

@@ -60,6 +60,7 @@ import { boundaryDistance, translateByPointer, viewportTransform, zoomAt } from 
  * @param {(request: object) => void} [options.editMessage] - when given, editing a message opens the
  *   host's shared interaction editor (Task 4) instead of the built-in message dialog.
  */
+import { validateAnnotations } from "../features/annotations/model.js";
 import { edit, newId, validate } from "../contracts/foundation.js";
 
 export function mountEditor(containerEl, initialModel, options = {}) {
@@ -143,7 +144,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function updateState(nextState, emit = true) {
-    try { validateExecutions(validate(nextState)); }
+    try { validateExecutions(validateAnnotations(validate(nextState))); }
     catch (error) { report(error.message); return false; }
     const isBehaviorChange = emit && ["behavior", "mixed"].includes(
       classifyEdit(state, nextState, sequenceBehavior, sequenceLayout),
