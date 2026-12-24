@@ -365,7 +365,8 @@
         }
         case 'raise': {
           const node = this.addNode('raise', `raise ${ast.name}`, { exception: ast.name }, scope);
-          node.pins = [{ id: `${node.id}.in.exception`, name: 'exception', type: ast.name, dir: 'in', role: 'value' }];
+          node.valuePinId = node.id + '.in.exception';
+          node.pins = [{ id: node.valuePinId, name: 'exception', type: ast.name, dir: 'in', role: 'value' }];
           const f = this.single(node);
           f.exits = [];
           return f;
