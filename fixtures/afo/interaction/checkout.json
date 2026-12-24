@@ -1,0 +1,21 @@
+{
+  "diagramId": "f1-checkout",
+  "algebra": "(((i1 . C) alt [approved, manualReview] (i1 . C)) alt (i2 . C))",
+  "model": {
+    "title": "Checkout",
+    "parameters": [
+      {"id": "order", "name": "order", "direction": "in", "type": "Order"},
+      {"id": "total", "name": "total", "direction": "inout", "type": "Money"},
+      {"id": "result", "name": "result", "direction": "return", "type": "Receipt"}
+    ],
+    "participants": [{"id": "a", "label": "Buyer"}, {"id": "b", "label": "Ledger"}, {"id": "c", "label": "Backup"}],
+    "interactions": {
+      "i1": {
+        "from": "a", "to": "b", "type": "sync", "label": "Charge", "guard": "accountActive",
+        "signature": "Ledger.capture(amount: Money): Receipt", "operation": "capture", "operationRefId": "Ledger.capture",
+        "arguments": ["total(order)"], "returnValue": "receipt"
+      },
+      "i2": {"from": "b", "to": "a", "type": "reply", "label": "Decline"}
+    }
+  }
+}

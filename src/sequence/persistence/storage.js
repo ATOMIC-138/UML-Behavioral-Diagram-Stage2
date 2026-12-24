@@ -1,4 +1,5 @@
 import { prettyToRaw } from "../pretty/adapter.js";
+import { hasInteractionDefinitionData, projectInteractionDiagram } from "../features/interaction/model";
 import { validate } from "../contracts/foundation.js";
 
 /**
@@ -201,7 +202,8 @@ export function parseImportedJson(jsonText, computeFn) {
   }
 
   if (isRawDiagram(parsed)) {
-    return { model: computeFn(parsed), source: "imported-raw" };
+    const raw = hasInteractionDefinitionData(parsed) ? projectInteractionDiagram(parsed) : parsed;
+    return { model: computeFn(raw), source: "imported-raw" };
   }
 
   throw new Error("Imported JSON does not match LayoutModel or RawDiagram schema.");

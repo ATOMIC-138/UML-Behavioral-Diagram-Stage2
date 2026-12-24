@@ -1,7 +1,9 @@
+import { projectInteractionDiagram } from "../features/interaction/model";
 import { parse } from "./parser.js";
 
 const types = new Map(Object.entries({
   sync: "synchronous", async: "asynchronous", signal: "asynchronous",
+  synchronous: "synchronous", asynchronous: "asynchronous", self: "self", destroy: "destroy",
   reply: "reply", create: "create", delete: "destroy", found: "found", lost: "lost",
 }));
 
@@ -34,7 +36,7 @@ export function prettyToRaw({ diagramId, algebra, model }) {
     }
     if (node.kind === "message") {
       const m = model.interactions?.[node.id];
-      if (!m || !types.has(m.type) || typeof m.label !== "string" ||
+      if (!m || !types.has(m.type) || (m.label !== undefined && typeof m.label !== "string") ||
           (m.type === "found" ? m.from != null : !participants.has(m.from)) ||
           (m.type === "lost" ? m.to != null : !participants.has(m.to))) {
         throw new Error("Invalid interaction or endpoint: " + node.id);
@@ -77,9 +79,10 @@ export function prettyToRaw({ diagramId, algebra, model }) {
     return { lifeline: a.participant, startMessageId: messages[a.start-1].id,
       endMessageId: messages[a.end-1].id, level: a.depth ?? 0 };
   });
-  return { diagramId: diagramId || model.title || "pretty-diagram", title: model.title,
-    meta: { source: algebra, context: { participants: model.participants, interactions: model.interactions, references: model.references } },
+  return projectInteractionDiagram({ diagramId: diagramId || model.title || "pretty-diagram", title: model.title,
+    meta: { source: algebra, context: { participants: model.participants, interactions: model.interactions,
+      references: model.references, title: model.title, parameters: model.parameters } },
     ...(model.interactionDefinitions ? { interactionDefinitions: model.interactionDefinitions } : {}),
     lifelines, messages, fragments, references, activations,
-    notes: [...(model.notes ?? []), ...(model.constraints ?? []).map(c => ({...c, text: "{" + c.text + "}"}))] };
+    notes: [...(model.notes ?? []), ...(model.constraints ?? []).map(c => ({...c, text: "{" + c.text + "}"}))] });
 }

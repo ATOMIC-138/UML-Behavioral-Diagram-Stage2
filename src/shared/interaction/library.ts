@@ -12,7 +12,7 @@ const isRecord = (v: unknown): v is Raw => !!v && typeof v === 'object' && !Arra
 /** Keys of an AD context that are not interaction definitions (PrettyAD `normalizeContext`). */
 const AD_RESERVED = new Set(['interactions', 'objectFlows', 'notes', 'options']);
 /** Keys of an SD pretty context that are not interaction definitions. */
-const SD_RESERVED = new Set(['participants', 'references', 'title', 'lifelines']);
+const SD_RESERVED = new Set(['participants', 'references', 'title', 'lifelines', 'parameters']);
 
 /** Whether a top-level context key is a setting (participants, options, notes…) rather than a definition. */
 export function isReservedContextKey(key: string): boolean {
@@ -29,9 +29,7 @@ export function readInteractionLibrary(context: unknown): InteractionLibrary {
   const source = isRecord(context.interactions)
     ? context.interactions
     : Object.fromEntries(Object.entries(context).filter(([k]) => !isReservedContextKey(k)));
-  const library: InteractionLibrary = {};
-  for (const [id, raw] of Object.entries(source)) library[id] = readDefinition(id, raw);
-  return library;
+  return Object.fromEntries(Object.entries(source).map(([id, raw]) => [id, readDefinition(id, raw)]));
 }
 
 /** Writes a library as `context.interactions` for the SD or the AD editor. */

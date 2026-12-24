@@ -5,6 +5,9 @@ import { makeViewFile, makeViewUrl, newViewToken, readViewFile } from '../sequen
 import { readProcessAlgebra } from '../conversion/source';
 import { mountEditor } from '../sequence/editor/svgEditor.js';
 import { computeInitialLayout } from '../sequence/layout/layoutEngine.js';
+import { InteractionFrameEditor } from '../sequence/features/interaction/InteractionFrameEditor';
+import { regenerateInteractionLayout } from '../sequence/features/interaction/editing';
+import { hasInteractionDefinitionData, setInteractionDefinition } from '../sequence/features/interaction/model';
 import {
   deleteSavedLayout,
   isValidLayoutModel,
@@ -47,11 +50,13 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     const [zoomPercent, setZoomPercent] = useState(100);
     const [isDirty, setIsDirty] = useState(false);
     const [status, setStatus] = useState({ text: '載入循序圖範例中…', isError: false });
+    const [frameEditorOpen, setFrameEditorOpen] = useState(false);
     const [savedModalOpen, setSavedModalOpen] = useState(false);
     const [savedIds, setSavedIds] = useState<string[]>([]);
     const interactions = useSequenceInteractionEditor(isActive);
 
     const ensureEditor = useCallback((model: SequenceLayoutModel) => {
+      setFrameEditorOpen(false);
       if (editorRef.current) {
         interactions.close();
         editorRef.current.setModel(model);
@@ -76,6 +81,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
             } catch (error) { setStatus({text: String(error), isError: true}); }
           },
           editMessage: interactions.editMessage,
+          onEditInteraction: () => setFrameEditorOpen(true),
           onScaleChange(nextScale) {
             setZoomPercent(Math.round(nextScale * 100));
           },
@@ -165,7 +171,12 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
       };
     }, [openPresetByIndex]);
 
-    useEffect(() => { if (!isActive) editorRef.current?.deactivate(); }, [isActive]);
+    useEffect(() => {
+      if (!isActive) {
+        editorRef.current?.deactivate();
+        setFrameEditorOpen(false);
+      }
+    }, [isActive]);
 
     useImperativeHandle(
       ref,
@@ -246,7 +257,17 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
 
     const handleResetLayout = () => {
       if (!editorRef.current) return;
-      if (currentRawRef.current) {
+      const current = editorRef.current.getModel();
+      if (!current.navigationContext && hasInteractionDefinitionData(current)) {
+        try {
+          const fresh = regenerateInteractionLayout(current);
+          ensureEditor(fresh);
+          setIsDirty(true);
+          setStatus({ text: `已從目前的互動模型重新排版「${fresh.diagramId}」`, isError: false });
+        } catch (error) {
+          setStatus({ text: String(error), isError: true });
+        }
+      } else if (currentRawRef.current) {
         deleteSavedLayout(currentRawRef.current.diagramId);
         const fresh = computeInitialLayout(currentRawRef.current);
         editorRef.current.setModel(fresh);
@@ -346,6 +367,8 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           </div>
 
           <div className="toolbar-group">
+            <button type="button" disabled={!modelSummary || Boolean(modelSummary.navigationContext)}
+              onClick={() => setFrameEditorOpen(true)}>Edit SD Frame</button>
             <button type="button" disabled={Boolean(modelSummary?.navigationContext)} onClick={() => editorRef.current?.openAddLifeline()}>
               + Lifeline
             </button>
@@ -511,6 +534,12 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           </div>
         )}
         {interactions.dialog}
+        {frameEditorOpen && modelSummary && <InteractionFrameEditor model={modelSummary}
+          onClose={() => setFrameEditorOpen(false)}
+          onSave={(name, parameters) => editorRef.current?.editFeature?.(draft => {
+            setInteractionDefinition(draft, name, parameters);
+          }) ?? false}
+        />}
       </div>
     );
   },

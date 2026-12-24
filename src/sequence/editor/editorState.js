@@ -1,3 +1,5 @@
+import { newId } from "../contracts/foundation.js";
+import { applyMessageOverrides, messageOverrides, removeMessageProperties } from "../features/interaction/model";
 import { sequenceSnapshot, sequenceFragmentId, sequenceReferenceId } from '../../shared/hierarchy/adapters/sequence/model.ts';
 import { mutations } from '../../shared/hierarchy/core/mutations.ts';
 import { encloseChildren, hasFragmentTopGuard } from "../layout/nesting.js";
@@ -525,6 +527,7 @@ export function deleteLifeline(model, lifelineId) {
   if (Array.isArray(next.activations)) {
     next.activations = next.activations.filter((a) => a.lifeline !== lifelineId && !removedMsgIds.has(a.startMessageId) && !removedMsgIds.has(a.endMessageId));
   }
+  removeMessageProperties(next, removedMsgIds);
   return next;
 }
 
@@ -536,13 +539,7 @@ export function addMessage(
   { id, interaction, label, sender = "", receiver = "", type = "synchronous", guard, y }
 ) {
   const next = cloneModel(model);
-  const existingIds = new Set(next.messages.map((m) => m.id));
-  let msgId = (id && String(id).trim()) || "";
-  if (!msgId) {
-    let idx = next.messages.length + 1;
-    while (existingIds.has(`occ${idx}`)) idx += 1;
-    msgId = `occ${idx}`;
-  }
+  const msgId = (id && String(id).trim()) || newId("message");
 
   const maxY = next.messages.length > 0 ? Math.max(...next.messages.map((m) => m.y)) : 80;
   const finalY = Number.isFinite(y) ? clamp(Math.round(y), MIN_MESSAGE_Y) : maxY + 56;
@@ -595,7 +592,9 @@ export function updateMessage(model, messageId, patch = {}) {
   if (msg.type === "self" && msg.sender) msg.receiver = msg.sender;
 
   // Messages of the same interaction share the edited fields (Task 4, src/shared/interaction).
-  return shareSequenceMessageEdit(model, next, messageId);
+  const shared = shareSequenceMessageEdit(model, next, messageId);
+  for (const message of shared.messages) applyMessageOverrides(message, messageOverrides(shared, message.id));
+  return shared;
 }
 
 /**
@@ -615,6 +614,7 @@ export function deleteMessage(model, messageId) {
       (a) => a.startMessageId !== messageId && a.endMessageId !== messageId
     );
   }
+  removeMessageProperties(next, new Set([messageId]));
   return next;
 }
 

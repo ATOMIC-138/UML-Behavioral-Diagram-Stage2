@@ -365,3 +365,19 @@
 .dsd-hierarchy-diagnostic { position: absolute; top: 8px; left: 8px; z-index: 5; max-width: 80%; padding: 6px 10px; background: #fff4e5; color: #7a3010; border: 1px solid #d99a5b; border-radius: 4px; }
 .dsd-hierarchy-diagnostic[hidden] { display: none; }
 [data-hierarchy-selected="true"] { stroke: #2563eb !important; stroke-width: 2.5 !important; }
+
+.dsd-interaction-frame-dialog {
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  color: #0f172a;
+  font: 13px system-ui, sans-serif;
+}
+
+.dsd-interaction-frame-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.dsd-interaction-frame-dialog form {
+  overflow: hidden;
+}
