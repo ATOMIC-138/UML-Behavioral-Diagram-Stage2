@@ -111,6 +111,8 @@ export function checkLibraryGraph(input: ActivityEditorInput, context: Context) 
     const port = node.boundary as Context | undefined;
     if (port?.elementTypeId !== undefined && !lib.structure.some(t=>t.id===port.elementTypeId &&
         t.recordFamily==='definitions')) throw Error('Invalid expansion element type');
+    if (port?.elementTypeId && !lib.structure.some(t=>t.id===port.elementTypeId &&
+        (t.name===port.elementType || t.id===port.elementType))) throw Error('Invalid collection element type mismatch');
     if (port?.collectionId !== undefined) {
       const feature = lib.structure.find(t=>t.id===port.collectionId);
       if (!feature || feature.recordFamily!=='features' || !feature.typeId || feature.typeId!==port.elementTypeId)
@@ -126,6 +128,12 @@ export function checkLibraryGraph(input: ActivityEditorInput, context: Context) 
         !lib.interactions.some(i=>i.id===usage.interactionId) || binding.siteId!==node.usageId ||
         !(usage.sites as RecordData[]).some(s=>s.id===node.usageId)) throw Error('Invalid occurrence');
     const a = node.invocation as Context | undefined;
+    const special=node.specialAction as Context|undefined;
+    if (special) {
+      const target=lib.structure.find(t=>t.id===special.target);
+      if (!target || (['createObject','destroyObject'].includes(String(special.kind)) &&
+          target.recordFamily!=='definitions')) throw Error('Invalid specialized action target');
+    }
     if (a?.kind==='operation' && a.receiverRoleId && !lib.structure.some(role=>
         role.id===a.receiverRoleId && role.typeId===a.receiverTypeId)) throw Error('Invalid receiver role');
     if (a?.kind==='operation' && !lib.structure.some(o=>o.kind==='operation' &&

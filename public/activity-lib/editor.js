@@ -1412,6 +1412,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     };
   }
 
+  function libraryChoices(group,field,value,filter=()=>true) {
+    const lib=JSON.parse(state.projection?.contextKey || '{}').library;
+    if (!lib) return '';
+    return '<select '+field+'>'+opt('','—',value)+lib[group].filter(filter).map(row=>
+      opt(row.id,(row.name || '')+' · '+row.id,value)).join('')+'</select>';
+  }
   function callFields(n) {
     if (!dataMode()) return n.ref ? '<p>Process · '+esc(n.ref)+'</p>' : '';
     if (n.ref) {
@@ -1425,7 +1431,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const a = n.invocation;
     if (!a) return '';
     const keys = a.kind==='operation' ? ['operation','signature','operationRefId','receiverRoleId','receiverTypeId'] : ['reference'];
-    return '<fieldset><legend>'+esc(a.kind)+'</legend>'+[...keys,'arguments','returnValue'].map(k=>
+    const pins=(dir,attr,current)=>'<select '+attr+'>'+opt('','—',current)+(n.pins||[])
+      .filter(p=>p.dir===dir && p.type).map(p=>opt(p.id,p.name+' · '+p.type,current)).join('')+'</select>';
+    const mapping=(a.arguments||[]).map((arg,i)=>'<label>'+esc(arg)+pins('in','data-argument-pin',a.argumentPins?.[i])+'</label>').join('')+
+      (a.returnValue?'<label>Result '+pins('out','data-result-pin',a.resultPin)+'</label>':'');
+    const operation=a.kind==='operation' ? libraryChoices('structure','data-field="operationChoice"',a.operationRefId,t=>t.kind==='operation') : '';
+    return '<fieldset><legend>'+esc(a.kind)+'</legend>'+operation+(mapping?mapping+'<button data-cmd="map-values">套用 Pin 綁定</button>':'')+[...keys,'arguments','returnValue'].map(k=>
       '<label>'+k+'<input data-field="invoke-'+k+'" value="'+esc(k==='arguments'?JSON.stringify(a.arguments||[]):a[k]||'')+'"></label>'
     ).join('')+'</fieldset>';
   }
@@ -1490,6 +1501,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       '<button data-cmd="clause-up">上移</button><button data-cmd="clause-down">下移</button>'+
       '<button data-cmd="clause-remove">移除</button>'+roles+
       '<label>條件<input data-condition value="'+esc(c.condition)+'"></label>'+
+      libraryChoices('conditions','data-clause-condition',c.conditionId)+
       '<label>Decider<select data-decider>'+options(c.decider)+'</select></label>'+results+
       '<label>前置子句 ID（逗號分隔）<input data-predecessors value="'+esc(c.predecessors?.join(', '))+'"></label></fieldset>';
   }
@@ -1509,6 +1521,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     for (const field of row.querySelectorAll('[data-role-id]')) if (field.value) c[field.value].push(field.dataset.roleId);
     for (const field of row.querySelectorAll('[data-result-id]'))
       c.bindings.push({result:field.dataset.resultId,bodyOutput:field.value});
+    const conditionId=row.querySelector('[data-clause-condition]')?.value;
+    if(conditionId) c.conditionId=conditionId;
     const prior = row.querySelector('[data-predecessors]').value.trim();
     if (prior) c.predecessors = prior.split(',').map(id=>id.trim());
     return c;
@@ -1627,6 +1641,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       else if (n.boundary) h = `<h2>${n.boundary.dir === 'in' ? 'Input' : 'Output'} Expansion Node</h2>
         <div class="row"><label>集合</label><input data-field="collection" value="${esc(n.boundary.collection)}"></div>
         <div class="row"><label>元素型別</label><input data-field="elementType" value="${esc(n.boundary.elementType)}"></div>
+        ${libraryChoices("structure",'data-field="collectionChoice"',n.boundary.collectionId,t=>t.recordFamily==="features" && t.typeId)}
         <label>Collection ID<input data-field="collectionId" value="${esc(n.boundary.collectionId || '')}"></label>
         <label>Element Type ID<input data-field="elementTypeId" value="${esc(n.boundary.elementTypeId || '')}"></label>
         <label>方向<select data-field="boundaryDir" ${doc.edges.some(e=>e.from===n.id || e.to===n.id)?'disabled':''}>
@@ -1774,14 +1789,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         const target = esc(shapeName(doc, edge.to));
         if (kind === 'accept' || kind === 'interrupt') return '<label>' +
           (kind === 'accept' ? '普通接收 ' : '中斷事件 ') + esc(event) + ' → ' + target +
-          '<input data-event-edge="' + esc(edge.id) + '" value="' + esc(event) + '"></label>';
+          (libraryChoices('interactions','data-event-edge="'+esc(edge.id)+'"',event) ||
+          '<input data-event-edge="' + esc(edge.id) + '" value="' + esc(event) + '">')+'</label>';
         if (!['region', 'catch'].includes(kind)) return '';
         const title = kind === 'region' ? '區域條件 ID' : '例外型別';
         const siblings=doc.edges.filter(e=>e.handler?.kind==='catch' && e.from===edge.from);
         const picker=kind==='catch' && siblings.length>1 ? '<label>Handler<select data-catch="'+esc(edge.id)+'">'+
           siblings.map(e=>opt(e.to,shapeName(doc,e.to)+' · '+e.targetPin,edge.to)).join('')+'</select></label>' : '';
         return picker+`<label>${title} · ${esc(edge.from)} → ${target}
-          <input type="text" data-handler-id="${esc(edge.id)}" value="${esc(conditionId ?? edge.name)}"></label>`;
+          ${libraryChoices(kind==="region"?"conditions":"structure",'data-handler-id="'+esc(edge.id)+'"',conditionId ?? edge.name,t=>kind==="region" || t.recordFamily==="definitions") || `<input type="text" data-handler-id="${esc(edge.id)}" value="${esc(conditionId ?? edge.name)}">`}</label>`;
       }).join('');
       h = `<h2>巢狀區域與處理器</h2><div class="btn-row">${controls}</div>${fields}
         <div class="btn-row"><button data-cmd="apply-handlers">套用處理器設定</button></div>` + h;
@@ -2024,8 +2040,16 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           const scope=ctx.library?.processes.find(p=>p.id===ctx.processId)?.scope ?? '';
           const target=ctx.library?.processes.find(p=>p.name===val && (p.scope ?? '')===scope);
           M.updateNodeOnly(doc,n.id,{ref:val,label:val,...(target ? {targetProcessId:target.id} : {})});
+        } else if (dataMode() && f==='operationChoice' && val) {
+          const op=JSON.parse(state.projection.contextKey).library.structure.find(o=>o.id===val);
+          const a={...n.invocation,operationRefId:op.id,operation:op.name,receiverTypeId:op.ownerId};
+          if (a.receiverTypeId!==n.invocation.receiverTypeId) delete a.receiverRoleId;
+          if (val!==n.invocation.operationRefId) delete a.signature;
+          M.updateNodeOnly(doc,n.id,{invocation:a,label:n.label});
         } else if (dataMode() && f.startsWith('invoke-') && n.invocation) {
           const a = {...n.invocation}, key=f.slice(7);
+          if (key==='arguments') delete a.argumentPins;
+          if (key==='returnValue' && !val.trim()) delete a.resultPin;
           if (!val.trim()) delete a[key];
           else a[key] = key==='arguments' ? JSON.parse(val) : val.trim();
           M.updateNodeOnly(doc,n.id,{invocation:a,label:n.label});
@@ -2063,6 +2087,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           if (specialPins) opts.semantic.actions.validateAction({ ...n, pins });
           M.setPins(doc, n.id, pins);
         } else if (n.boundary && f==='boundaryDir') n.boundary.dir = val;
+        else if(n.boundary && f==='collectionChoice' && val) {
+          const rows=JSON.parse(state.projection.contextKey).library.structure;
+          const feature=rows.find(t=>t.id===val);
+          const type=rows.find(t=>t.id===feature.typeId);
+          Object.assign(n.boundary,{collectionId:val,elementTypeId:type.id,elementType:type.name||type.id});
+        }
         else if (n.boundary && ['collectionId','elementTypeId'].includes(f)) {
           if (val.trim()) n.boundary[f]=val.trim(); else delete n.boundary[f];
         }
@@ -2325,6 +2355,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         const q = mutate(() => M.addNote(doc, { text: '註解', attachTo: s.id }));
         select('note', q.id); render(); focusField('text');
         break;
+      }
+      case 'map-values': {
+        const n=M.nodeById(doc,s.id);
+        const a={...n.invocation};
+        const args=Array.from(propsBox.querySelectorAll('[data-argument-pin]'),field=>field.value);
+        const result=propsBox.querySelector('[data-result-pin]')?.value;
+        if (args.some(Boolean)) a.argumentPins=args; else delete a.argumentPins;
+        if (result) a.resultPin=result; else delete a.resultPin;
+        return mutate(()=>M.updateNodeOnly(doc,n.id,{invocation:a,label:n.label}));
       }
       case 'open-process': {
         const ref = M.nodeById(doc,s.id)?.ref;

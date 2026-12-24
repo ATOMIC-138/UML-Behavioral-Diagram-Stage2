@@ -58,3 +58,30 @@ it('keeps separate reference identities for two calls',()=>{
   expect(calls.map(n=>n.targetProcessId)).toEqual(['P2','P2']);
   expect(new Set(calls.map(n=>n.referenceId)).size).toBe(2);
 });
+
+import { dataGraph } from '../../src/activity/semanticData';
+function mapped(){
+  const p=structuredClone(require('./phase3Cases.cjs').calls);
+  const {input}=generateActivityProjection(p,'smart',uml);
+  const n=input.nodes.find(n=>n.invocation?.kind==='operation');
+  n.invocation.argumentPins=[n.pins.find(p=>p.dir==='in').id];
+  n.invocation.resultPin=n.pins.find(p=>p.dir==='out').id;
+  return {input,n};
+}
+it('retains value-to-pin bindings after display rename',()=>{
+  const {input,n}=mapped();
+  n.pins[0].name='renamed';
+  expect(dataGraph(input).nodes.find(x=>x.id===n.id).invocation).toEqual(n.invocation);
+});
+it.each(['input','output','removed'])('rejects invalid %s bindings',kind=>{
+  const {input,n}=mapped();
+  if(kind==='input') n.invocation.argumentPins=[n.invocation.resultPin];
+  if(kind==='output') n.invocation.resultPin=n.invocation.argumentPins[0];
+  if(kind==='removed') n.pins=[];
+  expect(()=>dataGraph(input)).toThrow(/typed/);
+});
+it('rejects a missing specialized target in a synthetic interaction',()=>{
+  const lib=structuredClone(station);
+  lib.interactions=[{id:'I1',receiverTypeId:'OP1',ad:{kind:'createObject',outputs:['sensor : Sensor']}}];
+  expect(()=>generate(lib,'P2')).toThrow(/specialized/);
+});

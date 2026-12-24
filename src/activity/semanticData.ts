@@ -87,6 +87,17 @@ export function dataGraph(input: ActivityEditorInput) {
     validateSpecial(n);
     if (n.invocation !== undefined) {
       const a=n.invocation as Record<string,unknown>;
+      // Optional AD-local pin IDs keep value bindings stable through label edits.
+      if (a?.argumentPins!==undefined) {
+        check(Array.isArray(a.argumentPins) && Array.isArray(a.arguments) &&
+          a.argumentPins.length===a.arguments.length &&
+          new Set(a.argumentPins).size===a.argumentPins.length &&
+          a.argumentPins.every(id=>n.pins?.some(p=>p.id===id && p.dir==='in' && valid(p.type))),
+          'Each argument requires a distinct typed input pin');
+      }
+      if (a?.resultPin!==undefined) check(valid(a.returnValue) &&
+        n.pins?.some(p=>p.id===a.resultPin && p.dir==='out' && valid(p.type)),
+        'Result requires a typed output pin');
       check(a && valid(n.interaction) && (a.kind==='operation'
         ? n.type==='action' && valid(a.operation) && (a.operationRefId===undefined || valid(a.operationRefId)) &&
           (a.signature===undefined || valid(a.signature)) && !a.reference
