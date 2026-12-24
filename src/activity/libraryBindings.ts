@@ -81,7 +81,22 @@ export function libraryContext(context: Context): Context {
 export function checkLibraryGraph(input: ActivityEditorInput, context: Context) {
   if (context.library === undefined) return;
   const lib = readLibrary(context.library);
+  for (const region of (input.regions ?? []) as Context[]) {
+    const conditional = region.conditional as {clauses:Context[]} | undefined;
+    for (const clause of conditional?.clauses ?? []) {
+      if (clause.conditionId !== undefined && !lib.conditions.some(c=>c.id===clause.conditionId))
+        throw Error('Invalid clause condition');
+    }
+  }
   for (const node of input.nodes) {
+    const port = node.boundary as Context | undefined;
+    if (port?.elementTypeId !== undefined && !lib.structure.some(t=>t.id===port.elementTypeId &&
+        t.recordFamily==='definitions')) throw Error('Invalid expansion element type');
+    if (port?.collectionId !== undefined) {
+      const feature = lib.structure.find(t=>t.id===port.collectionId);
+      if (!feature || feature.recordFamily!=='features' || !feature.typeId || feature.typeId!==port.elementTypeId)
+        throw Error('Invalid typed collection feature');
+    }
     if (node.targetProcessId && !lib.processes.some(p=>p.id===node.targetProcessId && p.name===node.ref))
       throw Error('Invalid process target');
     const binding = node.libraryBinding as Context | undefined;

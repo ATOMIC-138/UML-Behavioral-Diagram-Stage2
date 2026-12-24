@@ -73,3 +73,31 @@ it('rejects missing operations',()=>{
   lib.interactions[0].operationRefId='B2';
   expect(()=>processGraph(lib)).toThrow(/operation/);
 });
+
+it('checks condition IDs independently of clause text and result rebinding',()=>{
+  const {source,context}=structuredClone(require('./conditionalSample.cjs'));
+  const clauses=context.options.dataBindings.structured[0].conditional.clauses;
+  clauses[0].conditionId='C1';
+  clauses[1].conditionId='C2';
+  clauses[1].bindings[0].result='fee';
+  clauses[1].bindings[1].result='price';
+  expect(round(source,example,context).regions.find(r=>r.conditional).conditional.clauses).toEqual(clauses);
+  clauses[0].conditionId='absent';
+  expect(()=>round(source,example,context)).toThrow(/condition/);
+});
+it('checks feature and element references for multiple boundary collections',()=>{
+  const {source,context}=structuredClone(require('./expansionCollections.cjs'));
+  const library=structuredClone(example);
+  const refs=context.options.dataBindings.collectionRefs={};
+  for(const [key,name] of [['items','Order'],['taxes','Tax'],['invoices','Invoice']]){
+    const id='type-'+key;
+    library.structure.push({id,name,recordFamily:'definitions',kind:'block'},
+      {id:key,name:'batch',recordFamily:'features',kind:'value',typeId:id});
+    refs[key]={collectionId:key,elementTypeId:id};
+  }
+  expect(round(source,library,context).nodes.filter(n=>n.boundary?.collectionId)).toHaveLength(3);
+  refs.items.elementTypeId='B2';
+  expect(()=>round(source,library,context)).toThrow(/collection/);
+  refs.items.collectionId='missing';
+  expect(()=>round(source,library,context)).toThrow(/collection/);
+});
