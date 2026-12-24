@@ -734,6 +734,44 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
     for (const label of ['act Review reports', 'Revised : Report', 'Accepted : Report']) assert.ok(svg.includes(label), label);
   }
   console.log('PASS 6.8 activity parameters', artifacts);
+  // Add a declaration and boundary node atomically, then edit the declaration.
+  await selectNode('source');
+  await evaluate(() => { document.querySelector('[data-new-param="name"]').closest('details').open = true; });
+  await setField(scope+'[data-new-param="name"]','Audit');
+  await setField(scope+'[data-new-param="typeId"]','Text');
+  await click(scope+'[data-cmd="add-parameter"]');
+  const addedParameter = await exportData('declared-added');
+  const audit = addedParameter.nodes.find(n => n.parameterId && n.label === 'Audit');
+  assert.ok(audit && audit.parameterId && audit.parameterId !== audit.id);
+  assert.equal(addedParameter.meta.activity.version,1);
+  await undo();
+  assert.deepEqual((await exportData('declared-undo')).activityData,changed.activityData);
+  await redo();
+  assert.deepEqual((await exportData('declared-redo')).activityData,addedParameter.activityData);
+  await selectNode(audit.id);
+  await setField(prop('parameterType'),'AuditTrail');
+  await choose('parameterDirection','return');
+  const finalParams = await exportData('declared-final');
+  const param = finalParams.meta.activity.parameters.find(p => p.id === audit.parameterId);
+  assert.deepEqual(param,{id:audit.parameterId,name:'Audit',typeId:'AuditTrail',direction:'return'});
+  await undo();
+  assert.equal((await exportData('direction-undo')).meta.activity.parameters.at(-1).direction,'in');
+  await redo();
+  await reopenProject('data');
+  for (const layout of ['smart','structured']) {
+    await evaluate(mode => {document.querySelector('#fresh-layout').value = mode;},layout);
+    await tool('fresh-projection');
+    assert.ok((await toastText()).endsWith(' '+layout));
+    const rebuilt = await exportData('declared-'+layout);
+    assert.deepEqual(rebuilt.activityData,finalParams.activityData);
+    const port = id => rebuilt.nodes.find(n => n.id === id);
+    const center = n => n.x+n.width/2;
+    assert.ok(Math.abs(center(port(audit.id))-center(port('destination'))) < 0.01);
+    assert.equal(port(audit.id).parameterId,audit.parameterId);
+    const markup = readFileSync(await download('export-svg','.svg','declared-'+layout),'utf8');
+    assert.ok(markup.includes('Audit : AuditTrail'));
+  }
+  console.log('PASS 6.8 versioned declaration creation, direction, type and isolated reopen');
   await upload(join(artifacts, 'notes-attached.json'), scope + '#file-input');
   await waitFor('note import', async () => (await state()).semanticStatus === 'synced');
   await tool('add-note');
@@ -834,6 +872,10 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await setField(prop('probability'), '0.625');
   const outcome = await exportData('outcome-edited');
   assert.equal(weightedEdge(outcome.activitySemantic.document).probability, 0.625);
+  await undo();
+  assert.equal(weightedEdge(await exportData('outcome-undo')).probability,undefined);
+  await redo();
+  assert.deepEqual((await exportData('outcome-redo')).activitySemantic,outcome.activitySemantic);
   await reopenProject('semantic');
   for (const layout of ['smart', 'structured']) {
     await evaluate(mode => { document.querySelector('#fresh-layout').value = mode; }, layout);

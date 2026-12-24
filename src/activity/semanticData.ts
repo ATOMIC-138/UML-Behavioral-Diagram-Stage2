@@ -1,10 +1,9 @@
+import {parameterIndex, type StoredActivity as Activity} from './activityDeclaration';
 import type { ProcessNode } from '../conversion/processLanguage';
 import { contextIdentity, isProbability } from './semanticDocument';
 import type { ActivityEditorInput, ActivityLayoutMode } from './semanticIntegration';
 
 type Row = Record<string, unknown> & {id: string};
-interface Parameter { id: string; name: string; direction: 'in' | 'out' | 'inout' | 'return'; typeId: string }
-interface Activity { id: string; name: string; parameters: Parameter[] }
 type Region = Row & {members: string[]};
 type Pin = Row & {dir: 'in' | 'out'};
 type Node = Row & {pins?: Pin[], boundary?: {regionId: string; dir: 'in' | 'out'; collection: string; elementType: string}};
@@ -30,14 +29,9 @@ export function dataGraph(input: ActivityEditorInput) {
   const nodes = input.nodes.map(n => fields<Node>({lane: 'main', ...n},
     'type interaction usageId ref label lane pins boundary parameterId objectType state keyword joinSpec orientation continuation'));
   const activity = input.meta?.activity as Activity | undefined;
-  const parameters = new Map<string, Parameter>();
-  if (activity !== undefined) {
-    check(valid(activity?.id) && valid(activity.name) && Array.isArray(activity.parameters), 'Invalid activity declaration');
-    for (const p of activity.parameters) {
-      check(valid(p?.id) && valid(p.name) && valid(p.typeId) && !parameters.has(p.id) &&
-        ['in','out','inout','return'].includes(p.direction), 'Invalid or duplicate activity parameter');
-      parameters.set(p.id, p);
-    }
+  const parameters = activity === undefined ? undefined : parameterIndex(activity);
+  for (const n of input.nodes) {
+    if (n.parameterId !== undefined) check(valid(n.parameterId), 'Invalid activity parameter ID');
   }
   const edges = input.edges.map(e => {
     check(e.weight === undefined || valid(e.weight), 'Invalid edge weight expression');
@@ -62,7 +56,7 @@ export function dataGraph(input: ActivityEditorInput) {
   for (const n of nodes) {
     check(valid(n.type), 'Missing node type');
     if (n.parameterId != null) {
-      const p = parameters.get(String(n.parameterId));
+      const p = parameters?.get(String(n.parameterId));
       check(p && p.id === n.parameterId && n.type === 'object' && !n.boundary &&
         n.label === p.name && n.objectType === p.typeId, 'Invalid activity parameter binding');
     }
@@ -98,7 +92,7 @@ export function dataGraph(input: ActivityEditorInput) {
     }
     const endpoint = (n: Node, peer: Node, pin: unknown, dir: string) => {
       if (n.parameterId) {
-        const p = parameters.get(String(n.parameterId))!;
+        const p = parameters!.get(String(n.parameterId))!;
         check(p.direction === 'inout' || (p.direction === 'in') === (dir === 'out'),
           '活動輸入須流向內部，輸出須由內部流入。');
         const otherPin = peer.pins?.find(x => x.id === (dir === 'out' ? e.targetPin : e.sourcePin));
@@ -162,10 +156,11 @@ export function bindData(input: ActivityEditorInput, overlay: unknown) {
     return matches[0] as Node;
   };
   input.nodes.push(...structuredClone(extra.nodes));
-  if (extra.activity) {
+  if (extra.activity !== undefined) {
+    const parameters = parameterIndex(extra.activity);
     input.meta = { ...input.meta, activity: structuredClone(extra.activity) };
     for (const node of input.nodes) if (node.parameterId != null) {
-      const parameter = extra.activity.parameters.find(p => p.id === node.parameterId);
+      const parameter = parameters.get(String(node.parameterId));
       check(parameter, 'Unknown activity parameter');
       Object.assign(node, { label: parameter.name, objectType: parameter.typeId });
     }

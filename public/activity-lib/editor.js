@@ -1326,6 +1326,30 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     };
   }
 
+  function parameterDirections(current) {
+    return ['in','out','inout','return'].map(dir => opt(dir, dir, current)).join('');
+  }
+
+  function parameterCreator() {
+    return `<details><summary>新增活動參數節點</summary>
+      <div class="row"><label>名稱</label><input data-new-param="name"></div>
+      <div class="row"><label>型別 ID</label><input data-new-param="typeId"></div>
+      <div class="row"><label>方向</label><select data-new-param="direction">${parameterDirections('in')}</select></div>
+      <button data-cmd="add-parameter">新增宣告並綁定</button></details>`;
+  }
+
+  function addParameter() {
+    const read = key => propsBox.querySelector('[data-new-param="' + key + '"]').value.trim();
+    const p = { id: crypto.randomUUID(), name: read('name'), typeId: read('typeId'), direction: read('direction') };
+    if (!p.name || !p.typeId) return toast('請填寫參數名稱與型別 ID。');
+    const draft = structuredClone(state.doc);
+    draft.meta.activity ??= { version: 1, id: crypto.randomUUID(), name: state.name || 'Activity', parameters: [] };
+    draft.meta.activity.parameters.push(p);
+    const node = M.addNode(draft, { type:'object', parameterId:p.id, label:p.name, objectType:p.typeId,
+      x:0, y:0, lane:draft.lanes[0].id });
+    if (commit(snapshot(), {doc:draft}) !== false) { select('node',node.id); fit(); }
+  }
+
   function renderProps() {
     fieldBefore = null;
     const box = $('#props');
@@ -1345,7 +1369,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (dataMode() && n.parameterId) h = `<h2>Activity Parameter Node</h2>
         <div class="row"><label>參數</label><select data-field="parameterId">${doc.meta.activity.parameters.map(p =>
           opt(p.id, p.name + ' · ' + p.direction + ' · ' + p.typeId + ' (' + p.id + ')', n.parameterId)).join('')}</select></div>
-        <div class="row"><label>宣告名稱</label><input data-field="parameterName" value="${esc(n.label)}"></div>`;
+        <div class="row"><label>宣告名稱</label><input data-field="parameterName" value="${esc(n.label)}"></div>
+        <div class="row"><label>型別 ID</label><input data-field="parameterType" value="${esc(n.objectType)}"></div>
+        <div class="row"><label>方向</label><select data-field="parameterDirection">${parameterDirections(doc.meta.activity.parameters.find(p => p.id === n.parameterId).direction)}</select></div>
+        <p class="muted small">Parameter ID · ${esc(n.parameterId)}</p>`;
       else if (n.boundary) h = `<h2>Expansion Node · ${esc(n.boundary.dir)}</h2>
         <div class="row"><label>集合</label><input data-field="collection" value="${esc(n.boundary.collection)}"></div>
         <div class="row"><label>元素型別</label><input data-field="elementType" value="${esc(n.boundary.elementType)}"></div>
@@ -1451,6 +1478,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="btn-row"><button data-cmd="apply-handlers">套用處理器設定</button></div>` + h;
     }
     if (partitionMode() && s && ['lane','node'].includes(s.kind)) h += partitionInspector(s);
+    if (dataMode() && !HU.active() && (!s || (s.kind === 'node' && M.nodeById(doc,s.id)?.parameterId)))
+      h += parameterCreator();
     box.innerHTML = h;
     if (partitionMode() && s?.kind === 'lane' && state.projection.graph.plan.parts.some(p => p.id === s.id && p.objectId)) {
       box.querySelector('[data-field=name]').disabled = true;
@@ -1576,9 +1605,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       }
       if (s.kind === 'node') {
         const n = M.nodeById(doc, s.id);
-        if (dataMode() && n.parameterId && ['parameterId', 'parameterName'].includes(f)) {
+        if (dataMode() && n.parameterId && ['parameterId', 'parameterName', 'parameterType', 'parameterDirection'].includes(f)) {
           const p = doc.meta.activity.parameters.find(p => p.id === (f === 'parameterId' ? val : n.parameterId));
+          if (!p) throw Error('Unknown activity parameter');
           if (f === 'parameterName') p.name = val.trim();
+          if (f === 'parameterDirection') p.direction = val;
+          if (f === 'parameterType') p.typeId = val.trim();
           for (const node of doc.nodes) if (node === n || node.parameterId === p.id)
             M.updateNodeOnly(doc, node.id, { parameterId: p.id, label: p.name, objectType: p.typeId });
         } else if (dataMode() && OBJECT_KINDS.includes(n.type) && ['label', 'objectType', 'state'].includes(f)) {
@@ -1640,12 +1672,13 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     commit(before);
     fieldBefore = snapshot();
     if (dataMode() && f.startsWith('pin-')) refreshSemanticFields();
-    if (f === 'parameterId' || f === 'parameterName') renderProps();
+    if (f.startsWith('parameter')) renderProps();
     if (['type', 'lane', 'region', 'pins', 'kind', 'orientation', 'from', 'to'].includes(f)) renderProps();
   });
   propsBox.addEventListener('click', e => {
     const cmd = e.target.dataset && e.target.dataset.cmd;
     const s = state.sel;
+    if (cmd === 'add-parameter' && dataMode() && !HU.active()) return addParameter();
     if (state.projection?.path === 'handlers' && !HU.active()) {
       if (cmd === 'toggle-scope') {
         const id = e.target.dataset.regionId;
@@ -2065,7 +2098,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         h += `<option value="${i}">${esc(ex.name)}</option>`;
       });
       sel.innerHTML = h + '</optgroup><option value="nested">B · 巢狀區域與例外處理</option><option value="branches">C · 分支與匯合</option><option value="data">D · 資料與擴展（本機 AD 綁定）</option><option value="partitions">E · 多維分區與配置</option><option value="objects">E · 結構物件泳道</option>';
-      sel.add(new Option('6.8 · 活動參數節點（本機宣告）', 'parameters'));
+      sel.add(new Option('6.8 · 活動參數節點（宣告 v1）', 'parameters'));
     }
     if (index != null) { sel.value = String(index); fillPA(UML.examples()[index]); }
     else if (!$('#pa-source').value) { sel.value = '0'; fillPA(UML.examples()[0]); }

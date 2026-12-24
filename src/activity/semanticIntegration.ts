@@ -1,3 +1,4 @@
+import { declaredBindings } from './activityDeclaration';
 import { freshPartitions, verifyPartitions, type PartitionProjection } from './semanticPartitions';
 import { expandBody, bindData, dataGraph, freshData, type DataProjection } from './semanticData';
 import { branchGraph, supportsBranches, freshBranches, type BranchProjection } from './semanticBranches';
@@ -142,6 +143,9 @@ function inspectContext(value: unknown) {
   const opts = context.options;
   if (isRecord(opts) && opts.partitionBindings && Object.keys(opts).length === 1) {
     legacyReason = 'Activity partition bindings';
+  } else if (isRecord(opts) && Object.hasOwn(opts,'activityDeclaration') &&
+      Object.keys(opts).every(k => k === 'activityDeclaration' || k === 'dataBindings')) {
+    legacyReason = 'Declared Activity parameters';
   } else if (isRecord(opts) && opts.dataBindings && Object.keys(opts).length === 1) {
     legacyReason = 'Local Activity data bindings';
   } else if (isRecord(opts) && isRecord(opts.regionConditions) && Object.keys(opts.regionConditions).length &&
@@ -314,7 +318,9 @@ export function generateActivityProjection(
         {path:'partitions',source,contextKey,graph:input.partitionSeed as PartitionProjection['graph']};
       return {input:freshPartitions(projection,layout),projection};
     }
-    const overlay = isRecord(context.options) && context.options.dataBindings;
+    const dataOptions = isRecord(context.options) ? context.options : {};
+    const overlay = Object.hasOwn(dataOptions,'activityDeclaration')
+      ? declaredBindings(dataOptions.activityDeclaration, dataOptions.dataBindings) : dataOptions.dataBindings;
     if (expansion) {
       const ref = body?.kind === 'ref' && body.reference?.text;
       if (ref) {

@@ -1,7 +1,7 @@
 import { freshPartitions, type PartitionProjection } from './semanticPartitions';
 import { freshData, type DataProjection } from './semanticData';
 import { freshBranches, type BranchProjection } from './semanticBranches';
-import { readActivitySemantics, writeActivitySemantics } from './semanticDocument';
+import { isProbability, readActivitySemantics, writeActivitySemantics } from './semanticDocument';
 import { applyHandlerAnnotations, contextIdentity, drawSemanticActivity, generateActivityProjection, verifyActivityPreview,
   type HandlerProjection, type ActivityEditorInput, type ActivityLayoutMode, type ActivityProjection, type ActivityProjectionEngine } from './semanticIntegration';
 
@@ -110,6 +110,9 @@ export function readActivityPayload(data: unknown, source: unknown): Semantic {
 }
 
 export function restoreActivity(snapshot: ActivityEditorInput, engine?: ActivityProjectionEngine): Semantic | HandlerProjection | BranchProjection | DataProjection | PartitionProjection | null {
+  // Check layout-only imports too, before choosing a projection or returning legacy data.
+  if (Array.isArray(snapshot.edges) && snapshot.edges.some(e =>
+    e?.probability !== undefined && !isProbability(e.probability))) throw Error('Invalid edge probability.');
   if (Object.hasOwn(snapshot,'activityPartitions')) {
     const data = snapshot.activityPartitions, source = snapshot.meta?.source;
     if (snapshot.format !== 'activity-diagram-layout' || snapshot.version !== 2 ||
