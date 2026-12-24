@@ -1,6 +1,6 @@
 # GHIP 資料與分區整合候選
 
-**READY WITH LIMITATIONS**。工作樹 C:\Users\ichit\Desktop\GHIP-Expansion，origin https://github.com/zty0508/UML-Behavioral-Diagram-Stage2.git。依序在同一隔離工作樹切換五個累積分支，每次從已發布、乾淨的里程碑前進。未合併至 main 或 ghip/complete-activity-diagram，未編輯共享矩陣。候選繼承第二輪的矩陣原檔。另見 [68 列稽核](GHIP-progress-audit.md)。
+**READY WITH LIMITATIONS**。工作樹 ~/Desktop/GHIP-Expansion，origin https://github.com/zty0508/UML-Behavioral-Diagram-Stage2.git。依序在同一隔離工作樹切換五個累積分支，每次從已發布、乾淨的里程碑前進。未合併至 main 或 ghip/complete-activity-diagram，未編輯共享矩陣。候選繼承第二輪的矩陣原檔。另見 [68 列稽核](GHIP-progress-audit.md)。
 
 ## 相依與合併
 

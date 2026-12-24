@@ -1,6 +1,6 @@
 # 5.10 Explicit fork 驗收與交接
 
-工作樹 `C:\Users\ichit\Desktop\GHIP-Explicit-Fork`。分支 `ghip/explicit-fork-targets`，基準 `origin/ghip/complete-activity-diagram` 的 `7b93cb1cb0518582600f1b4ebe40487259651543`。未提交、未推送。接手先看 `git status -sb -uall` 和 `git diff`，另讀新增測試。
+工作樹 `~/Desktop/GHIP-Explicit-Fork`。分支 `ghip/explicit-fork-targets`，基準 `origin/ghip/complete-activity-diagram` 的 `7b93cb1cb0518582600f1b4ebe40487259651543`。未提交、未推送。接手先看 `git status -sb -uall` 和 `git diff`，另讀新增測試。
 
 **獨立分支 VERIFIED，未整合。** 矩陣要求支援顯式分支目標並保留 fork 與完整 par 的差異。現有分支投影已區分兩者。這次補上指定目標的 GUI 編輯、語意驗證及重建。
 

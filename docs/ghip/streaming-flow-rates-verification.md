@@ -1,6 +1,6 @@
 # GHIP 活動圖串流與速率驗收
 
-倉庫 [zty0508/UML-Behavioral-Diagram-Stage2](https://github.com/zty0508/UML-Behavioral-Diagram-Stage2.git)。工作樹 C:\Users\ichit\Desktop\GHIP-Streaming-Rates，分支 `ghip/streaming-and-flow-rates`。基準為 origin/ghip/complete-activity-diagram 的 `7b93cb1cb0518582600f1b4ebe40487259651543`。已確認 Scenario A–E 的分支均為祖先，包含 E 合併 dc5a978。檢查時 Julie 的遠端分支也在這個基準，無法看到她尚未發布的修改。已依使用者確認局部整合物件流速率。未變更 6.14、9.4、9.12、6.8 或共享矩陣、交接文件。基準沒有 remaining-work-plan.md。
+倉庫 [zty0508/UML-Behavioral-Diagram-Stage2](https://github.com/zty0508/UML-Behavioral-Diagram-Stage2.git)。工作樹 ~/Desktop/GHIP-Streaming-Rates，分支 `ghip/streaming-and-flow-rates`。基準為 origin/ghip/complete-activity-diagram 的 `7b93cb1cb0518582600f1b4ebe40487259651543`。已確認 Scenario A–E 的分支均為祖先，包含 E 合併 dc5a978。檢查時 Julie 的遠端分支也在這個基準，無法看到她尚未發布的修改。已依使用者確認局部整合物件流速率。未變更 6.14、9.4、9.12、6.8 或共享矩陣、交接文件。基準沒有 remaining-work-plan.md。
 
 ## 建議矩陣
 

@@ -1,6 +1,6 @@
 # 5.9 Parallel Branches 驗收與交接
 
-- 倉庫 [zty0508/UML-Behavioral-Diagram-Stage2](https://github.com/zty0508/UML-Behavioral-Diagram-Stage2.git)，工作樹 `C:\Users\ichit\Desktop\GHIP-Parallel-Branches`，分支 `ghip/parallel-branches`。本輪 5.9 未暫存、未提交、未推送。
+- 倉庫 [zty0508/UML-Behavioral-Diagram-Stage2](https://github.com/zty0508/UML-Behavioral-Diagram-Stage2.git)，工作樹 `~/Desktop/GHIP-Parallel-Branches`，分支 `ghip/parallel-branches`。本輪 5.9 未暫存、未提交、未推送。
 - 基準為已推送的 5.10 `469ba80c086c64845f7b4122217b03bc2d41bde8`。開工時整合分支為 `521d5f3`，包含 C 的動作編輯。本分支沒有合入該項變更。未找到 remaining-work-plan.md。接手先看 `git status -sb -uall`、`git diff` 及下列新增檔。
 - 老師 TaskActivityDiagram--GHIP.docx 與矩陣 5.9 的 Required result 相同。
 

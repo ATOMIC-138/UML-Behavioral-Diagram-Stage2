@@ -377,3 +377,13 @@ button.ibd-danger {
 }
 .ibd-shared .ibd-notice { margin: 4px 12px; color: #1f4f82; }
 .ibd-shared .ibd-notice-error { color: #b42318; }
+
+/* ---- IBD notation completed for the final task ---- */
+.ibd-assembly-gap { stroke: #f8fafc; stroke-width: 4; }
+.ibd-actor { fill: none; }
+.ibd-resize { fill: #2563eb; cursor: nwse-resize; }
+.ibd-canvas.mode-select :is(.ibd-connector-label, .ibd-connector-property, .ibd-note) { cursor: move; }
+.ibd-connector-label .ibd-label { pointer-events: auto; }
+.ibd-inspector textarea { width: 100%; min-height: 3.2rem; font: inherit; }
+.ibd-legacy { padding: 0.5rem; border: 1px solid #fdba74; border-radius: 6px; background: #fff7ed; }
+.ibd-inspector select { max-width: 100%; }

@@ -10,7 +10,7 @@ GUI 從流程輸入生成，透過 public/activity-lib/editor.js 的 Decision �
 
 ## 分支與分工
 
-`ghip/decision-retargeting`，工作樹 `C:\Users\ichit\Desktop\GHIP-Decision-Retargeting`。基於已推送的 3e114bc，保留 5.9、5.10、5.13 的圖形與交易檢查。共享 a18eff7 已整合 B 的 7.5、9.9–11 與 C 的動作，但尚無上述三項控制流程修改。兩項新需求共用空分支出口，故一併驗收，未暫存、提交或推送。
+`ghip/decision-retargeting`，工作樹 `~/Desktop/GHIP-Decision-Retargeting`。基於已推送的 3e114bc，保留 5.9、5.10、5.13 的圖形與交易檢查。共享 a18eff7 已整合 B 的 7.5、9.9–11 與 C 的動作，但尚無上述三項控制流程修改。兩項新需求共用空分支出口，故一併驗收，未暫存、提交或推送。
 
 5.8 在共享矩陣已 VERIFIED。Scenario C 顯示只有繼續的兩路進入 Merge，局部終止不參與，Join 另有獨立輸入。5.1 留給 C 評估，5.6 等待 seq 依賴契約。Julie 的 a71a156 與本分支在 semanticBranches.ts 的欄位擷取和重建有重疊，整合應保留她的輸入驗證並重測帶 Weight、Probability 的改接。另核對 editor.js 的 Inspector 與 C 的 9.5。未在合併版本驗收。
 

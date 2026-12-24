@@ -1,6 +1,6 @@
 # 7.5 Expansion Nodes 驗收與交接
 
-分支 `ghip/expansion-node-integration`，整合基準 `7b93cb1cb0518582600f1b4ebe40487259651543`。工作樹 `C:\Users\ichit\Desktop\GHIP-Expansion-Nodes`。未提交、未推送。接手先看 `git status -sb -uall` 與 `git diff`，新增檔案另讀。
+分支 `ghip/expansion-node-integration`，整合基準 `7b93cb1cb0518582600f1b4ebe40487259651543`。工作樹 `~/Desktop/GHIP-Expansion-Nodes`。未提交、未推送。接手先看 `git status -sb -uall` 與 `git diff`，新增檔案另讀。
 
 **PARTIAL**。既有 Scenario D 以四格節點跨越 Expansion Region 上、下邊界，保存方向、區域、集合名稱及元素型別。本輪在節點 Inspector 增加區內元素及區外集合的端點選擇，可建立缺少的綁定或逐條改接。選項依區域與方向篩選，以節點和 pin ID 區分同名端點。改接保留流 ID 與限制，只重算改動流的路徑。方向和所屬區域唯讀。
 

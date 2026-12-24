@@ -35,6 +35,8 @@ try {
   const withoutTimestamp = (project) => {
     const snapshot = structuredClone(project);
     delete snapshot.diagrams.activity.meta.savedAt;
+    // Opening a project derives its Process Library records from the state machine (shared libraries, Group C).
+    delete snapshot.sharedLibraries;
     return snapshot;
   };
 
@@ -139,6 +141,23 @@ try {
   page.once('dialog', (dialog) => dialog.dismiss());
   await open('cancelled.project.json', initial);
   assert.deepEqual(withoutTimestamp(await saveProject()), withoutTimestamp(project));
+
+  // The version 1 drawing added to the Structure Library: unresolved names, both forms kept in the project.
+  await tab('Internal Block Diagram').click();
+  await workspace.getByRole('button', { name: 'Add this drawing to the library' }).click();
+  const shared = page.getByRole('region', { name: 'Shared IBD workspace' });
+  await shared.getByRole('region', { name: 'Unresolved v1 names' }).waitFor();
+  const adopted = await saveProject();
+  const library = adopted.diagrams['block-definition'];
+  assert.equal(library.version, 2);
+  assert.equal(library.ibdContexts[0].connectors[0].id, 'connector-1');
+  assert.deepEqual(library.ibdContexts[0].partGeometry[ibd.parts[0].id], { x: ibd.parts[0].x, y: ibd.parts[0].y });
+  assert.deepEqual({ ...adopted.diagrams['internal-block'], mnsUseLegacy: undefined }, { ...ibd, mnsUseLegacy: undefined });
+  page.once('dialog', (dialog) => dialog.accept());
+  await open('adopted.project.json', adopted);
+  await notice('adopted.project.json');
+  assert.deepEqual((await saveProject()).diagrams['block-definition'], library);
+
   assert.deepEqual(errors, []);
   console.log('PASS project round trip, six diagram formats, IBD editing, dragged layout, reference registry, and malformed/cancelled opening.');
 } finally {

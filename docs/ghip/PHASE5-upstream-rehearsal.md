@@ -1,6 +1,6 @@
 # 5E 本機合併演練
 
-工作樹 C:/Users/ichit/Desktop/GHIP-Phase5-Rehearsal。detached HEAD，未推送。origin/main c4dd535f3022973e0b1056a28a6bf4e908298204 是 GHIP 與 ATOMIC-138/UML-Behavioral-Diagram-Stage2 main 6813f9f3bedee2b65034d8769270124ba0afefc4 的 merge-base。兩個 main 與上次相同。範例、src/shared/libraries、package.json、package-lock.json 沒有引入第二套版本。依賴透過指向 GHIP-Expansion/node_modules 的本機 junction 使用，勿遞迴刪除連結內容。
+工作樹 ~/Desktop/GHIP-Phase5-Rehearsal。detached HEAD，未推送。origin/main c4dd535f3022973e0b1056a28a6bf4e908298204 是 GHIP 與 ATOMIC-138/UML-Behavioral-Diagram-Stage2 main 6813f9f3bedee2b65034d8769270124ba0afefc4 的 merge-base。兩個 main 與上次相同。範例、src/shared/libraries、package.json、package-lock.json 沒有引入第二套版本。依賴透過指向 GHIP-Expansion/node_modules 的本機 junction 使用，勿遞迴刪除連結內容。
 
 在上游 detached HEAD 執行 git merge --no-commit --no-ff 03b9a98449777a2328155b3636103f1121f5aeac。兩個實際衝突檔案如下。
 

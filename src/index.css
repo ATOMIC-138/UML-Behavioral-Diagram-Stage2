@@ -904,6 +904,10 @@ button:disabled {
   stroke-width: 3;
 }
 
+/* Preserve the saved canvas viewport when both project panels are closed. */
+.project-inspectors { display: flex; flex-wrap: wrap; }
+.project-inspectors > details { flex: 1 1 auto; min-width: 0; }
+.project-inspectors > details[open] { flex-basis: 100%; overflow-wrap: anywhere; }
 .process-inspector { padding: .65rem 1rem; background: #f4f7fb; border-bottom: 1px solid #cbd5e1; color: #17243a; }
 .process-inspector summary { cursor: pointer; font-weight: 600; }
 .process-inspector-body { max-width: 900px; padding: .7rem 0; }

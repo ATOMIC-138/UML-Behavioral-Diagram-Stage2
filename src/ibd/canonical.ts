@@ -13,6 +13,7 @@
  *   partGeometry   {pathKey: {x, y, width?, height?}}    (top-level keys are role IDs, as before)
  *   portSides      {occurrenceId: side}                   (unchanged format, top-level occurrences)
  *   portGeometry   {pathKey: {side, offset?}}            (any occurrence, incl. nested; wins)
+ *   notes[]        {id, body, kind, annotated[]}         (occurrence paths or derived connector IDs)
  *   name, hidden[], expanded[], compartments{}, bends{}, labels{}
  */
 import * as B from '../bdd/integration.mjs';
@@ -22,7 +23,7 @@ import { newView, pathKey, keyPath, type IbdView, type PortSide } from './derive
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Lib = Record<string, any>;
-type Endpoint = { roleId?: Id | null; rolePath?: Id[]; portPath?: Id[]; role?: string; multiplicity?: Multiplicity; [k: string]: unknown };
+type Endpoint = { roleId?: Id | null; rolePath?: Id[]; portPath?: Id[]; role?: string; multiplicity?: Multiplicity; associationEndId?: Id; [k: string]: unknown };
 type Ctx = Record<string, any>;
 
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -33,10 +34,13 @@ const isPortKind = (kind: string) => kind === 'port' || kind in PORT_KINDS;
 const PROPERTY_KINDS = new Set(['part', 'reference', 'value', 'boundReference']);
 
 function classifierKind(kind: string): ClassifierKind {
-  if (kind === 'block' || kind === 'interfaceBlock' || kind === 'interface' || kind === 'valueType' || kind === 'signal' || kind === 'actor') return kind;
+  if (kind === 'block' || kind === 'interfaceBlock' || kind === 'interface' || kind === 'valueType' || kind === 'signal' || kind === 'actor') return kind as ClassifierKind;
   if (kind === 'associationBlock' || kind === 'constraintBlock') return 'block';
   return 'dataType';
 }
+
+/** Redefined features in either stored spelling (`redefinesId` or `redefinedIds`). */
+const redefinedBy = (f: any): Id[] => [...new Set<Id>([...(f.redefinesId ? [f.redefinesId] : []), ...(f.redefinedIds ?? [])])];
 
 const multiplicity = (f: any): Multiplicity => ({
   lower: f.lower ?? f.bounds?.lower ?? 1,
@@ -103,8 +107,9 @@ export function toIbdModel(lib: Lib): IbdModel {
       ownerId: byId(lib.packages, d.ownerId) ? d.ownerId : null,
       generals: generals.get(d.id) ?? [],
       ...(d.abstract ? { isAbstract: true } : {}),
+      ...(typeof d.legacyName === 'string' ? { legacyName: d.legacyName } : {}),
       ...(unit ? { unit: unit.symbol ?? unit.name } : {}),
-      behaviors: owned('behavior').map((b: any) => ({ id: b.id, name: b.name, classifierBehavior: !!b.classifierBehavior })),
+      behaviors: owned('behavior').map((b: any) => ({ id: b.id, name: b.name, classifierBehavior: b.behaviorRole === 'classifier' })),
       constraints: owned('constraint').map((c: any) => ({ id: c.id, name: c.name, expression: c.expression ?? '' })),
       sourceKind: d.kind,
     };
@@ -119,10 +124,14 @@ export function toIbdModel(lib: Lib): IbdModel {
         kind: (f.kind === 'boundReference' ? 'reference' : f.kind) as PropertyKind,
         typeId: f.localTypeId ?? f.typeId ?? null,
         multiplicity: multiplicity(f),
-        ...(f.default != null || f.defaultValue != null ? { defaultValue: String(f.default ?? f.defaultValue) } : {}),
-        ...(f.redefinesId ? { redefines: f.redefinesId } : {}),
+        // `defaultValue` is the shared field (BDD); `default` was written by earlier IBD versions.
+        ...(f.defaultValue != null || f.default != null
+          ? { defaultValue: String(f.defaultValue ?? f.default) }
+          : f.defaultLiteralId ? { defaultValue: byId(lib.features, f.defaultLiteralId)?.name ?? '' } : {}),
+        ...(redefinedBy(f).length ? { redefines: redefinedBy(f)[0], alsoRedefines: redefinedBy(f).slice(1) } : {}),
+        ...(f.subsetIds?.length ? { subsets: [...f.subsetIds] } : {}),
         ...(f.localTypeId && f.typeId ? { specificType: { baseTypeId: f.typeId } } : {}),
-        ...(Array.isArray(f.boundPath) && f.boundPath.length ? { boundTo: f.boundPath } : {}),
+        ...(f.kind === 'boundReference' && f.path?.length ? { boundTo: [...f.path], ...(f.pathBounds ? { boundMultiplicity: { ...f.pathBounds } } : {}) } : {}),
         source: { status: 'declared', source: 'structure library' },
       });
     } else if (isPortKind(f.kind)) {
@@ -156,13 +165,16 @@ export function toIbdModel(lib: Lib): IbdModel {
         path: endpointPath(e),
         ...(e.multiplicity ? { multiplicity: e.multiplicity } : {}),
         ...(e.role ? { role: e.role } : {}),
+        ...(e.associationEndId ? { associationEndId: e.associationEndId } : {}),
       });
+      const represented = (lib.features ?? []).find((f: any) => f.kind === 'connectorProperty' && f.ibdContextId === c.id && f.connectorId === k.id);
       const connector: Connector = {
         id, ownerId: c.subjectId, name: k.name ?? '',
         ends: [end(k.source, 'a'), end(k.target, 'b')],
         ...(k.kind === 'binding' ? { kind: 'binding' as const } : {}),
         ...(k.typeId ? { typeId: k.typeId } : {}),
         ...(k.directed ? { directed: true } : {}),
+        ...(represented ? { property: { id: represented.id, name: represented.name, typeId: represented.typeId ?? null } } : {}),
       };
       model.connectors.push(connector);
       for (const f of k.itemFlows ?? []) {
@@ -174,6 +186,15 @@ export function toIbdModel(lib: Lib): IbdModel {
       }
     }
   }
+  for (const c of lib.ibdContexts ?? []) {
+    for (const n of c.notes ?? []) {
+      model.comments.push({ id: `${c.id}::${n.id}`, ownerId: c.subjectId, body: n.body, kind: n.kind === 'constraint' ? 'constraint' : 'comment', annotated: [...n.annotated] });
+    }
+  }
+  model.associations = (lib.relationships ?? []).filter((r: any) => r.kind === 'association').map((r: any) => ({
+    id: r.id, name: r.name ?? '',
+    ends: (r.ends ?? []).map((e: any) => ({ id: e.id, role: byId(lib.features, e.propertyId)?.name ?? e.role ?? '', typeId: e.typeId, ...(e.lower != null || e.upper != null ? { multiplicity: multiplicity(e) } : {}) })),
+  }));
   model.usages = (lib.uses ?? []).map((u: any) => ({
     id: u.id,
     interactionId: u.source?.interactionId ?? u.interactionId ?? u.id,
@@ -235,7 +256,7 @@ export const saveView = (lib: Lib, view: IbdView): Lib => {
 // Structural edits (canonical, validated)
 // ------------------------------------------------------------------------------------------------
 
-function freshId(lib: Lib, prefix: string, alsoTaken: Iterable<Id> = []): Id {
+export function freshId(lib: Lib, prefix: string, alsoTaken: Iterable<Id> = []): Id {
   const records = [
     ...(lib.packages ?? []), ...(lib.definitions ?? []), ...(lib.features ?? []), ...(lib.relationships ?? []),
     ...(lib.uses ?? []), ...(lib.ibdContexts ?? []),
@@ -249,7 +270,9 @@ function freshId(lib: Lib, prefix: string, alsoTaken: Iterable<Id> = []): Id {
 const isDefinition = (lib: Lib, id: Id) => !!byId(lib.definitions, id);
 
 export function renameDeclaration(lib: Lib, id: Id, name: string): Lib {
-  if (!name.trim()) throw new Error('A name is required. / 名稱不可為空。');
+  // A role may be unnamed (": Type"); its ID keeps it distinct.
+  const role = ['part', 'reference', 'boundReference'].includes(byId(lib.features, id)?.kind);
+  if (!name.trim() && !role) throw new Error('A name is required. / 名稱不可為空。');
   if (isDefinition(lib, id)) return B.transact(lib, [{ op: 'update', collection: 'definitions', id, patch: { name } }]);
   return B.editFeature(lib, { type: 'update', id, patch: { name } });
 }
@@ -279,7 +302,23 @@ export function updateFeature(lib: Lib, id: Id, patch: Record<string, unknown>):
   if (feature?.kind === 'part' && typeof patch.typeId === 'string' && wouldContainItself(lib, feature.ownerId, patch.typeId)) {
     throw new Error(`A ${byId(lib.definitions, feature.ownerId)?.name ?? feature.ownerId} cannot contain itself as a part; use a reference.（組合不可包含自己，請改用 reference）`);
   }
-  return B.editFeature(lib, { type: 'update', id, patch });
+  // The feature API clones patches as JSON, which loses `undefined`: a cleared field is removed here instead.
+  const set = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
+  const cleared = Object.keys(patch).filter((key) => patch[key] === undefined);
+  let next = Object.keys(set).length ? B.editFeature(lib, { type: 'update', id, patch: set }) : lib;
+  if (cleared.length) {
+    next = copy(next);
+    const target = byId(next.features, id);
+    if (!target) throw new Error(`Unknown feature ${id}.`);
+    for (const key of cleared) delete target[key];
+    next = B.validateIntegrated(next);
+  }
+  return next;
+}
+
+/** The default value, in the field the BDD reads (a value linked to an enumeration literal becomes a plain one). */
+export function setDefaultValue(lib: Lib, id: Id, value: string): Lib {
+  return updateFeature(lib, id, { default: undefined, defaultLiteralId: undefined, defaultValue: value || undefined });
 }
 
 export function setMultiplicity(lib: Lib, id: Id, m: Multiplicity): Lib {
@@ -360,14 +399,14 @@ export function reconnectEnd(lib: Lib, derivedId: Id, end: 0 | 1, path: Id[]): L
     const key = end === 0 ? 'source' : 'target';
     const other = end === 0 ? c.target : c.source;
     if (pathKey(endpointPath(other)) === pathKey(path)) throw new Error('A connector must join two different ends.');
-    const keep = { ...(c[key].role ? { role: c[key].role } : {}), ...(c[key].multiplicity ? { multiplicity: c[key].multiplicity } : {}) };
+    const keep = { ...(c[key].role ? { role: c[key].role } : {}), ...(c[key].multiplicity ? { multiplicity: c[key].multiplicity } : {}), ...(c[key].associationEndId ? { associationEndId: c[key].associationEndId } : {}) };
     return { ...c, [key]: { ...pathEndpoint(lib, path), ...keep } };
   });
 }
 
 export function removeConnector(lib: Lib, derivedId: Id): Lib {
   const { contextId, connectorId } = splitConnectorId(derivedId);
-  return editConnectors(lib, contextId, (list) => list.filter((c) => c.id !== connectorId));
+  return editConnectors(withoutConnectorProperties(detachNotes(lib, (a) => a === derivedId), (c, k) => c === contextId && k === connectorId), contextId, (list) => list.filter((c) => c.id !== connectorId));
 }
 
 export function addItemFlow(lib: Lib, derivedId: Id, sourceEnd: 0 | 1, conveyedIds: Id[]): Lib {
@@ -397,12 +436,32 @@ export function removeItemFlow(lib: Lib, derivedFlowId: Id): Lib {
   return updateConnector(lib, connectorDerived, (c) => ({ ...c, itemFlows: (c.itemFlows ?? []).filter((f: any) => f.id !== flowId) }));
 }
 
+/** Notes stay when what they annotate is removed; only the dangling anchor goes. */
+function detachNotes(lib: Lib, gone: (anchor: string) => boolean): Lib {
+  if (!(lib.ibdContexts ?? []).some((c: any) => c.notes?.length)) return lib;
+  const out = copy(lib);
+  for (const c of out.ibdContexts) for (const n of c.notes ?? []) n.annotated = n.annotated.filter((a: string) => !gone(a));
+  return out;
+}
+
+/** Connector properties of removed connectors go with them (they represent nothing else). */
+function withoutConnectorProperties(lib: Lib, gone: (contextId: Id, connectorId: Id) => boolean): Lib {
+  const doomed = new Set<Id>((lib.features ?? []).filter((f: any) => f.kind === 'connectorProperty' && gone(f.ibdContextId, f.connectorId)).map((f: any) => f.id));
+  if (!doomed.size) return lib;
+  const out = copy(lib);
+  out.features = out.features.filter((f: any) => !doomed.has(f.id));
+  for (const r of [...out.definitions, ...out.relationships]) if (r.connectorPropertyIds) r.connectorPropertyIds = r.connectorPropertyIds.filter((id: Id) => !doomed.has(id));
+  return out;
+}
+
 /** Drops connectors (every context) whose endpoint path passes through one of `ids`, and view data of those paths. */
 function withoutReferences(lib: Lib, ids: Set<Id>): Lib {
-  const out = copy(lib);
+  let out = detachNotes(copy(lib), (a) => keyPath(a).some((id) => ids.has(id)));
+  const lost = new Set<string>();
   const touches = (key: string) => keyPath(key).some((id) => ids.has(id));
   for (const c of out.ibdContexts ?? []) {
-    c.connectors = (c.connectors ?? []).filter((k: any) => ![k.source, k.target].some((e: Endpoint) => endpointPath(e).some((id) => ids.has(id))));
+    for (const k of c.connectors ?? []) if ([k.source, k.target].some((e: Endpoint) => endpointPath(e).some((id) => ids.has(id)))) lost.add(derivedConnectorId(c.id, k.id));
+    c.connectors = (c.connectors ?? []).filter((k: any) => !lost.has(derivedConnectorId(c.id, k.id)));
     for (const field of ['partGeometry', 'portGeometry', 'bends', 'labels', 'compartments'] as const) {
       if (!c[field]) continue;
       for (const key of Object.keys(c[field])) if (touches(key.split('#')[0])) delete c[field][key];
@@ -411,12 +470,18 @@ function withoutReferences(lib: Lib, ids: Set<Id>): Lib {
     for (const field of ['hidden', 'expanded'] as const) if (c[field]) c[field] = c[field].filter((k: string) => !touches(k));
   }
   out.uses = (out.uses ?? []).filter((u: any) => !ids.has(u.roleId) && !ids.has(u.portId));
-  return out;
+  out = withoutConnectorProperties(out, (c, k) => lost.has(derivedConnectorId(c, k)));
+  return detachNotes(out, (a) => lost.has(a));
 }
 
 /** "Remove this role": the property, its connections, its view data and its IUT bindings. */
 export function removeRole(lib: Lib, roleId: Id): Lib {
-  return B.editFeature(withoutReferences(lib, new Set([roleId])), { type: 'delete', id: roleId });
+  // References bound through the role go first: their path would dangle.
+  let next = lib;
+  for (const f of lib.features ?? []) {
+    if (f.kind === 'boundReference' && f.id !== roleId && f.path?.includes(roleId) && byId(next.features, f.id)) next = removeRole(next, f.id);
+  }
+  return B.editFeature(withoutReferences(next, new Set([roleId])), { type: 'delete', id: roleId });
 }
 
 /** "Delete the shared declaration" of a port (and its nested ports) — affects every use of the type. */

@@ -23,6 +23,7 @@ import {
   removeRole,
   renameDeclaration,
   saveView,
+  setDefaultValue,
   setMultiplicity,
   setPortKind,
   splitConnectorId,
@@ -35,11 +36,13 @@ import {
 import {
   commonContainer,
   containerType,
+  dragBend,
   hideInView,
   movePart,
   movePort,
   moveLabel,
   pinLayout,
+  resizePart,
   setBends,
   setCompartment,
   setExpanded,
@@ -50,9 +53,11 @@ import { effectiveFeatureLines, generateIbd, sceneCounts } from '../../ibd/deriv
 import { exportIbdSvg, IbdSceneDrawing, sceneBounds, type IbdElementKind } from '../../ibd/derived/IbdSceneDrawing';
 import { effectiveFlows, impactOf, multiplicityText, nameOf, parseMultiplicity, qualifiedName, typeLabel, usagesOf, type Impact } from '../../ibd/derived/queries';
 import type { FlowDirection, Id, IbdModel, PortKind, PropertyKind } from '../../ibd/derived/types';
-import { keyPath, PORT_SIDES, withoutGeometry, type CompartmentKind, type IbdView, type PortSide } from '../../ibd/derived/view';
+import { keyPath, PART_COMPARTMENTS, PORT_COMPARTMENTS, PORT_SIDES, withoutGeometry, type CompartmentKind, type IbdView, type PortSide } from '../../ibd/derived/view';
 import { downloadFile } from '../../shared/download';
 import type { Point } from '../../types/graph';
+import { removeNote } from '../../ibd/declarations';
+import { AssociationEndSelect, BindingPanel, BoundReferenceForm, ConnectorPropertyPanel, DirectedFeatures, LegacyPanel, NoteForm, NotePanel, SpecificTypePanel, TypeDetails } from './IbdPanels';
 import { StructureContext } from './structureContext';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -65,6 +70,8 @@ const TOOLS: Array<[Mode, string, string]> = [
   ['value', 'Add Value', '新增 Value'],
   ['connector', 'Add Connector', '新增 Connector'],
 ];
+/** Classifiers an item flow can convey. */
+const CONVEYABLE = ['block', 'valueType', 'primitiveType', 'dataType', 'enumeration', 'signal'];
 const byId = (list: any[] | undefined, id: unknown) => (list ?? []).find((x) => x.id === id);
 
 function localPoint(el: Element, event: { clientX: number; clientY: number }): Point {
@@ -105,7 +112,7 @@ interface Gesture {
   base: IbdView;
   baseScene?: ReturnType<typeof generateIbd>;
   next?: IbdView;
-  target?: { kind: 'part' | 'port' | 'connector' | 'flow'; key: string; origin: Point };
+  target?: { kind: IbdElementKind; key: string; origin: Point };
   moved: boolean;
 }
 
@@ -160,6 +167,8 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
     return true;
   }, [isActive, scene]);
   if (fitRef) fitRef.current = fitToView;
+  // "Open internal structure" in the BDD names the IBD to show.
+  useEffect(() => { if (ctx.ibdRequest) { setChosen(ctx.ibdRequest.contextId); setSelected(null); setNoticeState({ text: '', error: false }); } }, [ctx.ibdRequest]);
   // Fit once when the context or tab opens (this effect must run before the one that fits), not on every edit.
   useEffect(() => { fitPending.current = true; }, [context?.id, isActive]);
   useEffect(() => { if (fitPending.current && fitToView()) fitPending.current = false; }, [fitToView]);
@@ -185,6 +194,8 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
   const part = selected?.kind === 'part' && scene ? scene.parts.find((p) => p.key === selected.key) : undefined;
   const portOcc = selected?.kind === 'port' && scene ? scene.ports.find((p) => p.key === selected.key) : undefined;
   const conn = selected?.kind === 'connector' && scene ? scene.connectors.find((c) => c.key === selected.key) : undefined;
+  const noteSel = selected?.kind === 'note' && scene ? scene.notes.find((n) => n.id === selected.key) : undefined;
+  const panel = { lib, model, run };
   const flowSel = selected?.kind === 'flow' && scene ? scene.connectors.flatMap((c) => c.flows.map((f) => ({ c, f }))).find(({ f }) => f.key === selected.key) : undefined;
 
   const ask = (title: string, ids: Id[], apply: (l: Lib) => Lib) => {
@@ -198,7 +209,8 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
     });
   };
   const requestDelete = () => {
-    if (part) ask(`Remove role ${part.label}（移除此 role）`, [part.property.id], (l) => removeRole(l, part.property.id));
+    if (noteSel) ask('Delete note（刪除註解）', [noteSel.id], (l) => removeNote(l, noteSel.id));
+    else if (part) ask(`Remove role ${part.label}（移除此 role）`, [part.property.id], (l) => removeRole(l, part.property.id));
     else if (portOcc) ask(`Delete port declaration ${portOcc.port.name}（刪除 port 宣告）`, [portOcc.port.id], (l) => deletePort(l, portOcc.port.id));
     else if (conn) ask(`Delete connector ${conn.label || conn.connector.id}（刪除 connector）`, [conn.connector.id], (l) => removeConnector(l, conn.connector.id));
     else if (flowSel) ask(`Delete item flow ${flowSel.f.label}`, [flowSel.f.flow.id], (l) => removeItemFlow(l, flowSel.f.flow.id));
@@ -236,8 +248,8 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
     const ownerId = containerType(model, view, container);
     if (!ownerId) return fail('That part has no type.（此 part 沒有型別）');
     const typeId = kind === 'value'
-      ? (newPartType && byId(lib.definitions, newPartType)?.kind !== 'block' ? newPartType : lib.definitions.find((d: any) => ['valueType', 'primitiveType', 'dataType'].includes(d.kind))?.id)
-      : (newPartType && byId(lib.definitions, newPartType)?.kind === 'block'
+      ? (newPartType && !['block', 'actor'].includes(byId(lib.definitions, newPartType)?.kind) ? newPartType : lib.definitions.find((d: any) => ['valueType', 'primitiveType', 'dataType'].includes(d.kind))?.id)
+      : (newPartType && ['block', 'actor'].includes(byId(lib.definitions, newPartType)?.kind)
         ? newPartType
         // Default: the first block that does not make the owner contain itself (a reference may point anywhere).
         : blocks.find((d: any) => kind === 'reference' ? d.id !== ownerId : !wouldContainItself(lib, ownerId, d.id))?.id);
@@ -269,6 +281,7 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
     if ((event && event.button !== 0) || gesture.current || !scene || !view) return;
     if (mode === 'part' || mode === 'reference' || mode === 'value') return;
     event?.stopPropagation();
+    if ((kind === 'label' || kind === 'property') && mode !== 'select') return;
     if (mode === 'connector') {
       if (kind !== 'part' && kind !== 'port') return;
       if (!source) {
@@ -303,9 +316,9 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
       pickMode('select');
       return;
     }
-    setSelected({ kind, key });
+    setSelected({ kind: kind === 'resize' ? 'part' : kind === 'label' || kind === 'property' ? 'connector' : kind, key });
     setPending(null);
-    if (!event || !canvas.current || kind === 'note') return;
+    if (!event || !canvas.current) return;
     const origin = kind === 'part'
       ? (() => { const b = scene.parts.find((p) => p.key === key)!.box; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()
       : kind === 'port' ? scene.ports.find((p) => p.key === key)!.point : { x: 0, y: 0 };
@@ -328,11 +341,18 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
       : g.target.kind === 'port'
         ? movePort(g.base, baseScene, g.target.key, { x: g.target.origin.x + dx, y: g.target.origin.y + dy })
         : g.target.kind === 'connector'
-          ? setBends(g.base, g.target.key, [screenToWorld(g.view, pt)])
-          : (() => {
-            const old = g.base.labels[g.target.key] ?? { dx: 0, dy: 0 };
-            return moveLabel(g.base, g.target.key, old.dx + dx, old.dy + dy);
-          })();
+          ? dragBend(g.base, baseScene, g.target.key, screenToWorld(g.view, g.start), screenToWorld(g.view, pt))
+          : g.target.kind === 'resize'
+            ? (() => {
+              const box = baseScene.parts.find((p) => p.key === g.target!.key)!.box;
+              return resizePart(g.base, baseScene, g.target!.key, box.width + dx, box.height + dy);
+            })()
+            : (() => {
+              const labelKey = g.target.kind === 'property' ? `${g.target.key}!property` : g.target.key;
+              // Defaults as drawn before anything is moved.
+              const old = g.base.labels[labelKey] ?? (g.target.kind === 'property' ? { dx: 0, dy: -64 } : { dx: 0, dy: 0 });
+              return moveLabel(g.base, labelKey, old.dx + dx, old.dy + dy);
+            })();
     g.next = next;
     setPreview(next);
   }
@@ -370,13 +390,13 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
   const usesList = (id: Id) => {
     const uses = usagesOf(model, id);
     return uses.length
-      ? <ul className="ibd-list" aria-label="Interaction uses">{uses.map((u) => <li key={u.id}>{u.interactionId}{u.callSite ? ` @ ${u.callSite}` : ''} → {u.rolePath.map((r) => nameOf(model, r)).join('.')}{u.operationId ? `.${nameOf(model, u.operationId)}()` : ''}</li>)}</ul>
+      ? <ul className="ibd-list" aria-label="Interaction uses">{uses.map((u) => <li key={u.id}>{u.interactionId}{u.callSite ? ` @ ${u.callSite}` : ''} → {u.rolePath.map((r) => nameOf(model, r)).join('.')}{u.operationId ? `.${nameOf(model, u.operationId)}()` : ''} <span className="ibd-muted">declared on {qualifiedName(model, model.operations.find((o) => o.id === u.operationId)?.ownerId ?? '')}</span> <button type="button" aria-label={`Remove use ${u.id}`} onClick={() => run((l) => B.removeInteractionBinding(l, u.id), 'Use removed; the declarations stay.（只移除使用，宣告保留）')}>✕</button></li>)}</ul>
       : <p className="ibd-muted">No interaction uses.（沒有互動使用）</p>;
   };
-  const compartments = (key: string) => view && (
+  const compartments = (key: string, kinds: CompartmentKind[] = PART_COMPARTMENTS) => view && (
     <fieldset className="ibd-compartments">
       <legend>Compartments（區格）</legend>
-      {(['values', 'operations', 'constraints', 'behaviors'] as CompartmentKind[]).map((c) => (
+      {kinds.map((c) => (
         <label key={c} className="ibd-check">
           <input type="checkbox" aria-label={`Show ${c}`} checked={(view.compartments[key] ?? []).includes(c)} onChange={(e) => changeView((v) => setCompartment(v, key, c, e.target.checked))} />
           {c}
@@ -416,7 +436,7 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
         <Field label="New part type" zh="新 part 型別">
           <select aria-label="New part type" value={newPartType} onChange={(e) => setNewPartType(e.target.value)}>
             <option value="">(automatic / 自動)</option>
-            {defs(['block', 'valueType', 'primitiveType', 'dataType']).map((d: any) => <option key={d.id} value={d.id}>{qualifiedName(model, d.id)}</option>)}
+            {defs(['block', 'actor', 'valueType', 'primitiveType', 'dataType']).map((d: any) => <option key={d.id} value={d.id}>{qualifiedName(model, d.id)}</option>)}
           </select>
         </Field>
         <button type="button" disabled={!ctx.canUndo()} onClick={() => { ctx.undo(); setSelected(null); setNotice('Undone.（已復原）'); }}>Undo shared edit</button>
@@ -458,6 +478,8 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
             )}
             {scene.warnings.map((w) => <p key={w} className="ibd-warning">{w}</p>)}
 
+            <LegacyPanel {...panel} />
+
             {!selected && (
               <>
                 <h3>Context（情境）</h3>
@@ -473,6 +495,8 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
                   }} />
                 </div>
                 {compartments('')}
+                <BoundReferenceForm key={view.contextId} {...panel} ownerId={view.contextId} />
+                <NoteForm key={`note-${view.id}`} {...panel} contextId={view.id} onAdded={(key) => setSelected({ kind: 'note', key })} />
                 {view.hidden.length > 0 && (
                   <>
                     <h3>Hidden in this view（此檢視隱藏）</h3>
@@ -489,13 +513,29 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
               const isValue = p.kind === 'value';
               return (
                 <>
-                  <h3>{p.kind === 'reference' ? 'Reference（參照）' : isValue ? 'Value（值）' : 'Part（零件）'}</h3>
+                  <h3>{p.boundTo ? 'Bound reference（綁定參照）' : p.kind === 'reference' ? 'Reference（參照）' : isValue ? 'Value（值）' : 'Part（零件）'}</h3>
                   <p className="ibd-muted">Owned by {qualifiedName(model, p.ownerId)}{part.inheritedFrom ? ' (inherited)' : ''} · path {part.key}</p>
                   <Field label="Part name" zh="role 名稱"><CommitInput label="Part name" value={p.name} onCommit={(name) => run((l) => renameDeclaration(l, p.id, name))} /></Field>
-                  <Field label="Part type" zh="型別">{typeSelect('Part type', isValue ? ['valueType', 'primitiveType', 'dataType', 'enumeration'] : ['block'], p.typeId, (typeId) => run((l) => updateFeature(l, p.id, { typeId })))}</Field>
+                  {!p.boundTo && <Field label="Part type" zh="型別">{typeSelect('Part type', isValue ? ['valueType', 'primitiveType', 'dataType', 'enumeration'] : ['block', 'actor'], p.specificType?.baseTypeId ?? p.typeId, (typeId) => run((l) => updateFeature(l, p.id, { typeId, ...(p.specificType ? { localTypeId: undefined } : {}) })))}</Field>}
                   {part.type && <Field label="Type name" zh="型別名稱，所有使用處一起變"><CommitInput label="Type name" value={part.type.name} onCommit={(name) => run((l) => renameDeclaration(l, part.type!.id, name))} /></Field>}
                   {multiplicityField(p.id, p.multiplicity, 'Multiplicity')}
-                  {isValue && <Field label="Default value" zh="預設值"><CommitInput label="Default value" value={p.defaultValue ?? ''} onCommit={(v) => run((l) => updateFeature(l, p.id, { default: v || undefined }))} /></Field>}
+                  {isValue && <Field label="Default value" zh="預設值"><CommitInput label="Default value" value={p.defaultValue ?? ''} onCommit={(v) => run((l) => setDefaultValue(l, p.id, v))} /></Field>}
+                  {p.redefines && <p className="ibd-muted">redefines {nameOf(model, p.redefines)} of {qualifiedName(model, model.properties.find((x) => x.id === p.redefines)?.ownerId ?? '')}</p>}
+                  <BindingPanel key={`bind-${p.id}`} {...panel} property={p} />
+                  <SpecificTypePanel key={`type-${p.id}`} {...panel} property={p} />
+                  {!isValue && (
+                    <div className="ibd-row">
+                      {(['width', 'height'] as const).map((side) => (
+                        <Field key={side} label={side === 'width' ? 'Width' : 'Height'} zh={side === 'width' ? '寬' : '高'}>
+                          <CommitInput label={`Part ${side}`} value={String(Math.round(part.box[side]))} onCommit={(text) => {
+                            const size = Number(text);
+                            if (!(size > 0)) return fail('Enter a positive number.（請輸入正數）');
+                            changeView((v) => resizePart(v, scene, part.key, side === 'width' ? size : part.box.width, side === 'height' ? size : part.box.height));
+                          }} />
+                        </Field>
+                      ))}
+                    </div>
+                  )}
                   <div className="ibd-row">
                     {part.hasInternals && !part.recursive && <Btn label={part.expanded ? 'Collapse' : 'Expand'} zh={part.expanded ? '收合' : '展開內部'} onClick={() => changeView((v) => setExpanded(v, part.key, !part.expanded))} />}
                     {part.type && !isValue && <Btn label="Add Part Port" zh="在型別新增 port" onClick={() => {
@@ -513,6 +553,8 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
                     }} />}
                   </div>
                   {compartments(part.key)}
+                  {part.type && !isValue && <TypeDetails {...panel} typeId={part.type.id} onOpenBehavior={ctx.navigateToDiagram} />}
+                  <NoteForm key={`note-${part.key}`} {...panel} contextId={view.id} anchor={part.key} />
                   <h4>Interaction uses（互動使用）</h4>
                   {usesList(p.id)}
                   <div className="ibd-row">
@@ -556,6 +598,9 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
                   <h4>Effective flows（有效方向）</h4>
                   {flows.length ? <ul className="ibd-list">{flows.map(({ flow, direction }) => <li key={flow.id}>{direction} {flow.name}{flow.typeId ? ` : ${typeLabel(model, flow.typeId)}` : ''}</li>)}</ul> : <p className="ibd-muted">No flow properties.</p>}
                   {features.length > 0 && <ul className="ibd-list">{features.map((f) => <li key={f}>{f}</li>)}</ul>}
+                  <DirectedFeatures {...panel} port={p} />
+                  {!portOcc.parentPortKey && compartments(portOcc.key, PORT_COMPARTMENTS)}
+                  <NoteForm key={`note-${portOcc.key}`} {...panel} contextId={view.id} anchor={portOcc.key} />
                   {p.typeId && byId(lib.definitions, p.typeId)?.kind === 'interfaceBlock' && (
                     <FlowPropertyForm lib={lib} model={model} onAdd={(name, direction, typeId) => run((l) => addFlowProperty(l, p.typeId!, name, direction, typeId), 'Flow property added to the interface.（已新增）')} />
                   )}
@@ -577,7 +622,7 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
               return (
                 <>
                   <h3>Connector</h3>
-                  <p className="ibd-muted">Owned by {qualifiedName(model, c.ownerId)} · ID {splitConnectorId(c.id).connectorId}</p>
+                  <p className="ibd-muted">{conn.role} · owned by {qualifiedName(model, c.ownerId)} · ID {splitConnectorId(c.id).connectorId}</p>
                   <Field label="Connector name" zh="名稱"><CommitInput label="Connector name" value={c.name} onCommit={(name) => run((l) => updateConnector(l, c.id, (k) => ({ ...k, name: name || undefined })))} /></Field>
                   <Field label="Connector kind" zh="種類">
                     <select aria-label="Connector kind" value={c.kind ?? 'normal'} onChange={(e) => run((l) => updateConnector(l, c.id, (k) => ({ ...k, kind: e.target.value === 'binding' ? 'binding' : undefined })))}>
@@ -585,7 +630,7 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
                     </select>
                   </Field>
                   <Field label="Association type" zh="association 型別">
-                    <select aria-label="Association type" value={stored.typeId ?? ''} onChange={(e) => run((l) => updateConnector(l, c.id, (k) => ({ ...k, typeId: e.target.value || undefined })))}>
+                    <select aria-label="Association type" value={stored.typeId ?? ''} onChange={(e) => run((l) => updateConnector(l, c.id, (k) => ({ ...k, typeId: e.target.value || undefined, source: { ...k.source, associationEndId: undefined }, target: { ...k.target, associationEndId: undefined } })))}>
                       <option value="">(none)</option>
                       {(lib.relationships ?? []).filter((r: any) => r.kind === 'association').map((r: any) => <option key={r.id} value={r.id}>{r.name || r.id}</option>)}
                       {defs(['associationBlock']).map((d: any) => <option key={d.id} value={d.id}>{d.name} (association block)</option>)}
@@ -605,9 +650,12 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
                           if (text.trim() && !m) return setNotice('Use n, n..m or n..*.');
                           run((l) => updateConnector(l, c.id, (k) => ({ ...k, [endKey(i)]: { ...k[endKey(i)], multiplicity: m } })));
                         }} /></Field>
+                      <AssociationEndSelect {...panel} connector={c} index={i as 0 | 1} />
                       <Btn label={`Reconnect End ${i + 1}`} zh="重接" pressed={mode === 'reconnect' && reconnect?.end === i} onClick={() => { setMode('reconnect'); setReconnect({ key: conn.key, end: i as 0 | 1 }); setNotice('Choose the new part or port.（選新端點）'); }} />
                     </fieldset>
                   ))}
+                  <ConnectorPropertyPanel key={`prop-${c.id}`} {...panel} occ={conn} />
+                  <NoteForm key={`note-${c.id}`} {...panel} contextId={view.id} anchor={c.id} />
                   <h4>Item flows（傳遞項目）</h4>
                   <ul className="ibd-list">
                     {conn.flows.map((f) => <li key={f.flow.id}>{f.flow.sourceEnd === 0 ? '1 → 2' : '2 → 1'} {f.label} <button type="button" aria-label={`Delete flow ${f.flow.id}`} onClick={() => run((l) => removeItemFlow(l, f.flow.id))}>✕</button></li>)}
@@ -620,6 +668,8 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
                 </>
               );
             })()}
+
+            {noteSel && <NotePanel key={noteSel.id} {...panel} scene={scene} note={noteSel} onRemoved={() => setSelected(null)} />}
 
             {flowSel && (
               <>
@@ -635,6 +685,25 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
                     itemProperty: name ? { name, typeId: flowSel.f.flow.itemProperty?.typeId ?? flowSel.f.flow.conveyed[0] ?? null } : undefined,
                   }))} />
                 </Field>
+                {flowSel.f.flow.itemProperty && (
+                  <Field label="Item property type" zh="item property 型別">
+                    {typeSelect('Item property type', CONVEYABLE, flowSel.f.flow.itemProperty.typeId, (typeId) => run((l) => updateItemFlow(l, flowSel.f.flow.id, { itemProperty: { ...flowSel.f.flow.itemProperty, typeId } })))}
+                  </Field>
+                )}
+                <fieldset className="ibd-form">
+                  <legend>Conveyed classifiers（傳遞的型別，可多個）</legend>
+                  {defs(CONVEYABLE).map((d: any) => {
+                    const conveyed = flowSel.f.flow.conveyed;
+                    const on = conveyed.includes(d.id);
+                    return (
+                      <label key={d.id} className="ibd-check">
+                        <input type="checkbox" aria-label={`Conveys ${qualifiedName(model, d.id)}`} checked={on} disabled={on && conveyed.length === 1}
+                          onChange={() => run((l) => updateItemFlow(l, flowSel.f.flow.id, { conveyedIds: on ? conveyed.filter((x) => x !== d.id) : [...conveyed, d.id] }))} />
+                        {qualifiedName(model, d.id)}
+                      </label>
+                    );
+                  })}
+                </fieldset>
                 <Btn label="Delete Selected" zh="刪除" danger onClick={() => ask(`Delete item flow ${flowSel.f.label}`, [flowSel.f.flow.id], (l) => removeItemFlow(l, flowSel.f.flow.id))} />
               </>
             )}

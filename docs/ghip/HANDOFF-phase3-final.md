@@ -1,6 +1,6 @@
 # GHIP Phase 3 最終交接
 
-**READY WITH LIMITATIONS** · 56/68 完整驗證，11 項有限制，5.6 受阻。基準 ghip/data-partition-integration-candidate 5e80d62aa4d9ab1185dc492e452593062b03ef1c。工作樹 C:\Users\ichit\Desktop\GHIP-Expansion。倉庫 [zty0508/UML-Behavioral-Diagram-Stage2](https://github.com/zty0508/UML-Behavioral-Diagram-Stage2)。
+**READY WITH LIMITATIONS** · 56/68 完整驗證，11 項有限制，5.6 受阻。基準 ghip/data-partition-integration-candidate 5e80d62aa4d9ab1185dc492e452593062b03ef1c。工作樹 ~/Desktop/GHIP-Expansion。倉庫 [zty0508/UML-Behavioral-Diagram-Stage2](https://github.com/zty0508/UML-Behavioral-Diagram-Stage2)。
 
 |階段|累積分支|程式提交|
 |---|---|---|
@@ -15,7 +15,7 @@
 ## 接手重現
 
 ```powershell
-Set-Location 'C:\Users\ichit\Desktop\GHIP-Expansion'
+Set-Location "$HOME/Desktop/GHIP-Expansion"
 git status -sb
 git fetch origin
 git ls-remote origin refs/heads/ghip/phase3-final-integration-candidate

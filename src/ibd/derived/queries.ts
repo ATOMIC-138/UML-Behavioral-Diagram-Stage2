@@ -94,7 +94,9 @@ export function qualifiedName(lib: IbdModel, id: Id): string {
 export function typeLabel(lib: IbdModel, id: Id | null | undefined): string {
   const c = classifier(lib, id);
   if (!c) return '';
-  const clash = lib.classifiers.some((other) => other.id !== c.id && other.name === c.name);
+  // An unresolved v1 name: kept as written, marked, and never treated as the same-named declaration.
+  if (c.legacyName !== undefined) return `${c.name}?`;
+  const clash = lib.classifiers.some((other) => other.id !== c.id && other.legacyName === undefined && other.name === c.name);
   return clash ? qualifiedName(lib, c.id) : c.name;
 }
 
@@ -192,7 +194,9 @@ export function portDirection(lib: IbdModel, p: Port): FlowDirection | null {
 export function effectiveFeatures(lib: IbdModel, p: Port): Array<{ operation: Operation; direction: string }> {
   const flip = { provided: 'required', required: 'provided', providedRequired: 'providedRequired' } as const;
   return featuresOf(lib, p.typeId, 'operations').map(({ record }) => {
-    const d = record.featureDirection ?? 'provided';
+    // The canonical library spells "provided and required" as `combined`.
+    const stored = (record.featureDirection as string | undefined) ?? 'provided';
+    const d = (stored === 'combined' ? 'providedRequired' : stored) as keyof typeof flip;
     return { operation: record, direction: p.isConjugated ? flip[d] : d };
   });
 }
@@ -268,6 +272,8 @@ export function removeDeclarations(lib: IbdModel, ids: Id[]): { library: IbdMode
     for (const c of ['properties', 'ports', 'flowProperties', 'operations'] as const) {
       for (const r of lib[c] as AnyRecord[]) if (r.ownerId === id) queue.push(r.id);
     }
+    // A bound reference cannot outlive the path it is bound to.
+    for (const p of lib.properties) if (p.boundTo?.includes(id)) queue.push(p.id);
     for (const c of lib.classifiers) if (c.ownerId === id) queue.push(c.id);
     for (const p of lib.packages) if (p.ownerId === id) queue.push(p.id);
     for (const c of lib.connectors) {
@@ -281,6 +287,8 @@ export function removeDeclarations(lib: IbdModel, ids: Id[]): { library: IbdMode
   for (const id of removed) {
     const { collection, record } = findDeclaration(lib, id)!;
     impact.removed.push({ id, collection, name: label(collection, record) });
+    const represented = collection === 'connectors' ? (record as unknown as Connector).property : undefined;
+    if (represented) impact.removed.push({ id: represented.id, collection: 'properties', name: `connector property ${represented.name}` });
   }
   const next: IbdModel = { ...lib };
   for (const collection of COLLECTIONS) {
@@ -314,39 +322,6 @@ export function removeDeclarations(lib: IbdModel, ids: Id[]): { library: IbdMode
 /** What `removeDeclarations` would do, without doing it. */
 export function impactOf(lib: IbdModel, ids: Id[]): Impact {
   return removeDeclarations(lib, ids).impact;
-}
-
-/**
- * Binds a type created from a v1 free-text name to an existing declaration: properties and ports typed
- * by the legacy type are retyped, its ports / properties are matched by name (or moved), and the legacy
- * type is removed. This is always an explicit designer action — same-named types are never merged
- * automatically.
- */
-export function bindLegacyType(lib: IbdModel, legacyId: Id, targetId: Id): IbdModel {
-  const legacy = classifier(lib, legacyId);
-  const target = classifier(lib, targetId);
-  if (!legacy || !target) throw new Error('Choose an existing type to bind to.');
-  if (legacyId === targetId) return lib;
-  const replace = new Map<Id, Id>([[legacyId, targetId]]);
-  let next = lib;
-  for (const c of ['ports', 'properties'] as const) {
-    for (const feature of lib[c].filter((r) => r.ownerId === legacyId)) {
-      const match = (lib[c] as AnyRecord[]).find((r) => r.ownerId === targetId && r.name === feature.name);
-      if (match) replace.set(feature.id, match.id);
-      else next = updateRecord(next, feature.id, { ownerId: targetId });
-    }
-  }
-  const swap = (x: Id) => replace.get(x) ?? x;
-  next = {
-    ...next,
-    properties: next.properties.map((p) => (p.typeId === legacyId ? { ...p, typeId: targetId, legacyTypeName: undefined } : p)),
-    ports: next.ports.map((p) => (p.typeId === legacyId ? { ...p, typeId: targetId } : p)),
-    connectors: next.connectors.map((c) => ({ ...c, ends: c.ends.map((e) => ({ ...e, path: e.path.map(swap) })) as Connector['ends'] })),
-    usages: next.usages.map((u) => ({ ...u, rolePath: u.rolePath.map(swap), portId: u.portId && swap(u.portId) })),
-  };
-  for (const p of next.properties) if (p.legacyTypeName === undefined && 'legacyTypeName' in p) delete (p as Record<string, unknown>).legacyTypeName;
-  const leftovers = [...replace.keys()].filter((id) => id !== legacyId);
-  return removeDeclarations(next, [legacyId, ...leftovers]).library;
 }
 
 // ------------------------------------------------------------------------------------------------

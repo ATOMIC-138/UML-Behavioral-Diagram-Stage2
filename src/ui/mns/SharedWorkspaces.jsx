@@ -10,6 +10,8 @@ import station from '../../../fixtures/integration/station.json';
 import {LegacyBindingPanel,InteractionBindingPanel} from './EvidencePanels.jsx';
 import {StructureContext} from './structureContext';
 import {SharedIbdEditor} from './SharedIbdEditor';
+import {createView} from '../../ibd/canonical';
+import {importV1} from '../../ibd/legacyImport';
 import './mns.css';
 const Context=StructureContext,id=prefix=>prefix+'-'+crypto.randomUUID();
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -17,7 +19,7 @@ const byId=(a,id)=>a.find(x=>x.id===id);
 function download(name,text,type='application/json'){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function empty(){const p=M.newLibrary();p.views.push({id:id('bdd'),name:'Structure BDD',scope:{kind:'all'},geometry:{}});return p}
 export function StructureProvider({children,readEvidence,structureRef,onNavigateDiagram}){
- const history=useRef(null),[lib,setLib]=useState(null);
+ const history=useRef(null),[lib,setLib]=useState(null),[ibdRequest,setIbdRequest]=useState(null);
  const sync=h=>{history.current=h;setLib(h?.present??null);return h?.present??null};
  const load=p=>sync(M.newHistory(B.validateIntegrated(p)));
  const commit=next=>{B.validateIntegrated(next);const h=history.current;return sync(h?{present:next,past:[...h.past,h.present],future:[]}:M.newHistory(next))};
@@ -30,7 +32,7 @@ export function StructureProvider({children,readEvidence,structureRef,onNavigate
    return ()=>load(next);
   }
  }));
- const state={lib,load,commit,update,readEvidence,navigateToDiagram:onNavigateDiagram,clear:()=>sync(null),current:()=>history.current?.present,undo:()=>sync(M.undo(history.current)),redo:()=>sync(M.redo(history.current)),canUndo:()=>!!history.current?.past.length,canRedo:()=>!!history.current?.future.length};
+ const state={lib,load,commit,update,readEvidence,navigateToDiagram:onNavigateDiagram,ibdRequest,openIbd:contextId=>{setIbdRequest({contextId});onNavigateDiagram?.('internal-block')},clear:()=>sync(null),current:()=>history.current?.present,undo:()=>sync(M.undo(history.current)),redo:()=>sync(M.redo(history.current)),canUndo:()=>!!history.current?.past.length,canRedo:()=>!!history.current?.future.length};
  return <Context.Provider value={state}>{children}</Context.Provider>
 }
 function StructuredBDD({onReturnLegacy}){
@@ -90,6 +92,7 @@ function StructuredBDD({onReturnLegacy}){
     </form>}
     <div ref={classRoot} className="mns-classifiers"/>
     {definition&&<div className="mns-features"><h2>Declarations · {definition.name}</h2>
+     {definition.kind==='block'&&<button type="button" onClick={()=>guard(()=>{let target=(lib.ibdContexts??[]).find(c=>c.subjectId===ownerId)?.id;if(!target)ctx.update(p=>{const made=createView(p,ownerId);target=made.id;return made.lib});ctx.openIbd(target)})}>Open internal structure (IBD)</button>}
      <LegacyBindingPanel key={'legacy-'+ownerId} lib={lib} ownerId={ownerId} update={ctx.update}/>
      <FeatureInspector key={ownerId} store={B.projectN(lib)} literalNames={Object.fromEntries(lib.features.filter(f=>f.kind==="literal").map(f=>[f.id,f.name]))} ownerId={ownerId} onChange={next=>ctx.update(p=>B.applyNProjection(p,next))} makeId={()=>id('feature')} onNavigate={setChosen} onOpenBehavior={(targetKind)=>ctx.navigateToDiagram?.(targetKind)} view={settings} onViewChange={next=>guard(()=>ctx.update(p=>B.updateCompartment(p,viewId,ownerId,next)))}/>
     </div>}
@@ -122,6 +125,14 @@ export function SharedInternalBlockWorkspace({ref,isActive}){
  const ctx=useContext(Context),legacy=useRef(null),sharedFit=useRef(null),[legacyMode,setLegacyMode]=useState(false);
  const hasModeField=useRef(false);
  const shared=!!ctx.lib&&!legacyMode;
+ const v1File=useRef(null),[notice,setNotice]=useState('');
+ useEffect(()=>{if(ctx.ibdRequest)setLegacyMode(false)},[ctx.ibdRequest]);
+ // A v1 drawing becomes library declarations with unresolved type names; the drawing itself is untouched.
+ const adopt=source=>{try{
+  const made=importV1(ctx.current()??null,source);
+  if(ctx.current())ctx.commit(made.lib);else ctx.load(made.lib);
+  setLegacyMode(false);ctx.openIbd(made.contextId);setNotice('Imported into the Structure Library: '+made.unresolved.length+' type names to bind.（已匯入，請綁定名稱）');
+ }catch(e){setNotice(e.message)}};
  useImperativeHandle(ref,()=>({
   importJsonText(text,name){hasModeField.current=false;setLegacyMode(true);return legacy.current.importJsonText(text,name)},
   fitToView(){if(shared)sharedFit.current?.();else legacy.current.fitToView()},
@@ -135,7 +146,13 @@ export function SharedInternalBlockWorkspace({ref,isActive}){
   }
  }));
  return <div className="mns-wrapper">
-  {ctx.lib&&<div className="mns-tools"><button onClick={()=>setLegacyMode(!legacyMode)}>{shared?'Use independent legacy IBD':'Open shared IBD'}</button></div>}
+  <div className="mns-tools">
+   {ctx.lib&&<button onClick={()=>setLegacyMode(!legacyMode)}>{shared?'Use independent legacy IBD':'Open shared IBD'}</button>}
+   {!shared&&<button onClick={()=>adopt(legacy.current.exportProjectSnapshot())}>Add this drawing to the library</button>}
+   <button onClick={()=>v1File.current.click()}>Import v1 IBD file</button>
+   <input ref={v1File} type="file" accept=".json,application/json" hidden aria-label="v1 IBD file" onChange={async e=>{const file=e.target.files[0];e.target.value='';if(file)adopt(await file.text())}}/>
+   {notice&&<span role="status">{notice}</span>}
+  </div>
   <div hidden={shared} className="mns-legacy"><InternalBlockWorkspace ref={legacy} isActive={isActive&&!shared}/></div>
   {shared&&<SharedIbdEditor isActive={isActive&&shared} fitRef={sharedFit}/>}
  </div>

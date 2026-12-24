@@ -178,6 +178,7 @@ export const activityNodeAdapter: ElementAdapter<ActivityNodeLike> = {
       id: n.interaction ?? n.id,
       name: text(n.label),
       ad: { type: text(n.objectType), state: text(n.state), keyword: text(n.keyword) },
+      ...(typeof n.librarySiteId === 'string' ? { extra: { librarySiteId: n.librarySiteId } } : {}),
     }),
   write: (n, v) => ({ ...n, ...activityNodeProps(v) }),
 };
@@ -255,6 +256,8 @@ export function saveActivityNodeDefinition(
   if (!node) return;
   if (!definition.id) {
     delete node.interaction;
+    if (typeof definition.extra?.librarySiteId === 'string') node.librarySiteId = definition.extra.librarySiteId;
+    else if (Object.hasOwn(node, 'librarySiteId')) delete node.librarySiteId;
     updateNode(nodeId, activityNodeProps(ownedValues(activityNodeAdapter, definition)));
     return;
   }
@@ -264,7 +267,9 @@ export function saveActivityNodeDefinition(
 
 export function activityNodeDefinition(doc: ActivityDocLike, node: ActivityNodeLike): InteractionDefinition {
   const id = activityNodeAdapter.idOf(node) ?? node.id;
-  return mergeFields(activityLibrary(doc)[id] ?? { id }, activityNodeAdapter.read(node), activityNodeAdapter.fields);
+  const own = activityNodeAdapter.read(node);
+  const merged = mergeFields(activityLibrary(doc)[id] ?? { id }, own, activityNodeAdapter.fields);
+  return own.extra ? { ...merged, extra: { ...merged.extra, ...own.extra } } : merged;
 }
 
 // =============================================================================================

@@ -20,7 +20,7 @@ docs/process-language-compatibility.md 限 seq 於 SD。AD standalone 回報 PAR
 
 ## 工作樹及驗收方式
 
-`ghip/strict-sequence`，`C:\Users\ichit\Desktop\GHIP-Strict-Sequence`，基底 6c9a4a6。需要 B 的 Decision、Continuation、Parallel 與 Fork/Join 交易及雙版面重建，故選已發布的 decision-retargeting。共享 a18eff7 尚不含上述五項。未提交或推送新修改。與共享、Julie、C 的相依見 [整合計畫](Developer-B-integration-plan.md)。
+`ghip/strict-sequence`，`~/Desktop/GHIP-Strict-Sequence`，基底 6c9a4a6。需要 B 的 Decision、Continuation、Parallel 與 Fork/Join 交易及雙版面重建，故選已發布的 decision-retargeting。共享 a18eff7 尚不含上述五項。未提交或推送新修改。與共享、Julie、C 的相依見 [整合計畫](Developer-B-integration-plan.md)。
 
 ```powershell
 node_modules\.bin\vitest.cmd run tests/activity/strictSequence.test.js tests/activity/loopControl.test.js tests/activity/semanticIntegration.test.js tests/activity/semanticGuiEditing.test.js tests/activity/continuationBinding.test.js tests/activity/decisionBypass.test.js tests/activity/semanticBranches.test.js tests/activity/combinedJoinFork.test.js tests/activity/parallelBranches.test.js tests/activity/explicitFork.test.js

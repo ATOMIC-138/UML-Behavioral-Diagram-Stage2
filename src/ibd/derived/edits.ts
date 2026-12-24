@@ -101,6 +101,43 @@ export function moveLabel(view: IbdView, key: string, dx: number, dy: number): I
   return { ...view, labels: { ...view.labels, [key]: { dx, dy } } };
 }
 
+/**
+ * Drags the connector line at `from` to `to`: moves the bend there, else inserts one in the nearest
+ * segment. The other corners of the current route are kept.
+ */
+export function dragBend(view: IbdView, scene: IbdScene, key: string, from: Point, to: Point): IbdView {
+  const occ = scene.connectors.find((c) => c.key === key);
+  if (!occ) return view;
+  const bends = occ.points.slice(1, -1).map((p) => ({ ...p }));
+  const near = bends.findIndex((p) => Math.hypot(p.x - from.x, p.y - from.y) <= 12);
+  if (near >= 0) bends[near] = to;
+  else {
+    const distance = (a: Point, b: Point) => {
+      const length2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+      const t = length2 ? Math.min(1, Math.max(0, ((from.x - a.x) * (b.x - a.x) + (from.y - a.y) * (b.y - a.y)) / length2)) : 0;
+      return Math.hypot(from.x - a.x - t * (b.x - a.x), from.y - a.y - t * (b.y - a.y));
+    };
+    let segment = 0;
+    for (let i = 1; i < occ.points.length - 1; i++) {
+      if (distance(occ.points[i], occ.points[i + 1]) < distance(occ.points[segment], occ.points[segment + 1])) segment = i;
+    }
+    bends.splice(segment, 0, to);
+  }
+  return setBends(view, key, bends);
+}
+
+/** Resizes a part, keeping its top-left corner; the box never gets smaller than its contents. */
+export function resizePart(view: IbdView, scene: IbdScene, key: string, width: number, height: number): IbdView {
+  const part = scene.parts.find((p) => p.key === key);
+  if (!part) return view;
+  const parent = part.parentKey ? scene.parts.find((p) => p.key === part.parentKey) : undefined;
+  const w = Math.max(20, width);
+  const h = Math.max(20, height);
+  const x = part.box.x + w / 2 - (parent?.box.x ?? 0);
+  const y = part.box.y + h / 2 - (parent?.box.y ?? 0);
+  return { ...view, layout: { ...view.layout, [key]: { x, y, width: w, height: h } } };
+}
+
 export function setBends(view: IbdView, connectorKey: string, bends: Point[] | null): IbdView {
   const next = { ...view.bends };
   if (bends) next[connectorKey] = bends;

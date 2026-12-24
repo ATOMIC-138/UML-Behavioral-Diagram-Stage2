@@ -1,6 +1,6 @@
 # 5.13 Combined Join / Fork 驗收與交接
 
-倉庫 [zty0508/UML-Behavioral-Diagram-Stage2](https://github.com/zty0508/UML-Behavioral-Diagram-Stage2.git)，分支 `ghip/combined-join-fork`，工作樹 `C:\Users\ichit\Desktop\GHIP-Combined-Join-Fork`。基準 `b5c622fbeb45da4112c66079b1054c93d134cd06`，包含 5.9 和 5.10。共同分支開工時為 `a18eff7`，本輪沒有合併、暫存、提交或推送 5.13。接手先看 `git status -sb -uall`、`git diff` 及新增檔。
+倉庫 [zty0508/UML-Behavioral-Diagram-Stage2](https://github.com/zty0508/UML-Behavioral-Diagram-Stage2.git)，分支 `ghip/combined-join-fork`，工作樹 `~/Desktop/GHIP-Combined-Join-Fork`。基準 `b5c622fbeb45da4112c66079b1054c93d134cd06`，包含 5.9 和 5.10。共同分支開工時為 `a18eff7`，本輪沒有合併、暫存、提交或推送 5.13。接手先看 `git status -sb -uall`、`git diff` 及新增檔。
 
 ## 候選稽核
 

@@ -46,6 +46,7 @@
 
 - 選取部件後按 **Add Part Port**，或按 **Add Boundary Port** 在外框上新增埠。可在屬性面板調整埠的位置、名稱及型別。
 - 選擇 **Add Connector**，再點擊兩個部件或埠建立連接。使用 **Fit to View** 查看完整圖面。
+- 由 Structure Library 自動產生的 IBD、v1 匯入與完整功能清單請見 [docs/ibd/README.md](docs/ibd/README.md)，範例模型在 `examples/ibd/`。
 - 使用 **Save JSON** 匯出 `internal-block-diagram` v1。可透過 **Open IBD JSON** 或 **Open File (Smart)** 開啟，也可以使用 **Save Project** 和其他圖表一起儲存。
 
 ## 快速開始（本機啟動）
