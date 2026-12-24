@@ -515,6 +515,7 @@ export function renderSequenceModel(svg, model, options = {}) {
     const group = drawMessage(msgLayer, {
       id: msg.id,
       type: effectiveType,
+      underlyingType: msg.type,
       fromX,
       toX,
       y: msg.y,

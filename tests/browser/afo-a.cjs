@@ -1,7 +1,10 @@
 // Run from the repository root with playwright-core on NODE_PATH and Edge installed.
+// Alternatively set AFO_BROWSER_EXECUTABLE to a compatible Chromium executable.
+// Set AFO_BROWSER_ARTIFACT_PREFIX to write verification artifacts outside fixtures.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const { chromium } = require("playwright-core");
+const artifactPrefix = process.env.AFO_BROWSER_ARTIFACT_PREFIX || "fixtures/afo/group-a";
 
 async function verify(page) {
   const errors = [];
@@ -66,9 +69,9 @@ async function verify(page) {
   assert.match(svg,/data-coregion/);
   assert.match(svg,/cart : Basket/);
   assert.deepEqual(errors,[]);
-  await fs.writeFile("fixtures/afo/group-a.svg",svg);
-  await fs.writeFile("fixtures/afo/group-a.json",JSON.stringify(data,null,2));
-  await page.screenshot({path:"fixtures/afo/group-a.png"});
+  await fs.writeFile(artifactPrefix + ".svg",svg);
+  await fs.writeFile(artifactPrefix + ".json",JSON.stringify(data,null,2));
+  await page.screenshot({path:artifactPrefix + ".png"});
   console.log("PASS Case 5 editing, coregion, reopen, layout and SVG");
 }
 
@@ -77,7 +80,9 @@ async function verify(page) {
   let browser;
   try {
     await server.listen();
-    browser = await chromium.launch({ channel: "msedge" });
+    browser = await chromium.launch(process.env.AFO_BROWSER_EXECUTABLE
+      ? { executablePath: process.env.AFO_BROWSER_EXECUTABLE, headless: true }
+      : { channel: "msedge" });
     console.log(browser.version());
     const page = await browser.newPage({ viewport: { width: 1680, height: 1120 } });
     await page.goto(server.resolvedUrls.local[0], { timeout: 150000 });

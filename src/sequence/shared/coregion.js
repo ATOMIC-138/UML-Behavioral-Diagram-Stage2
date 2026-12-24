@@ -1,4 +1,5 @@
 import { syncUsages } from "./usage.js";
+import { SELF_MESSAGE_LOOP_HEIGHT } from "../renderer/umlPrimitives.js";
 
 export const regions = model => model.meta?.context?.coregions ?? [];
 
@@ -39,13 +40,16 @@ export function drawRegions(model, svg, doc, create, viewFor, interactive) {
     const views = messages.map(m => viewFor(m.id));
     if (views.some(v => !v || v.transform !== views[0].transform)) continue;
     const line = model.lifelines.find(l => l.id === region.lifelineId);
-    const ys = messages.map(m => m.y);
+    const ys = messages.map((m, i) => m.y + (
+      region.events[i].end === "receive" && m.sender === m.receiver ? SELF_MESSAGE_LOOP_HEIGHT : 0
+    ));
     const top = Math.min(...ys)-10, bottom = Math.max(...ys)+10;
     const x = line.x;
     const path = create(doc,"path",{
       d: "M" + (x-12) + " " + top + " h24 M" + (x-12) + " " + bottom + " h24",
       stroke:"#254969", "stroke-width":3, fill:"none", "data-coregion":region.id,
       ...(views[0].transform ? {transform:views[0].transform} : {}),
+      ...(views[0].opacity !== 1 ? {opacity:views[0].opacity} : {}),
       ...(interactive ? {cursor:"pointer"} : {"pointer-events":"none"}),
     });
     svg.appendChild(path);
