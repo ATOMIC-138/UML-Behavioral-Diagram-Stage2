@@ -1,3 +1,4 @@
+import { regions, covered } from "../shared/coregion.js";
 import { editReply, syncUsages } from "../shared/usage.js";
 import { asyncMessage } from "../shared/asyncMessage.js";
 import { objectType, objectFields, syncParticipant } from "../shared/objectType.js";
@@ -526,12 +527,15 @@ export function deleteLifeline(model, lifelineId) {
   next.lifelines = next.lifelines.filter((l) => l.id !== lifelineId);
   const context = next.meta?.context;
   if (Array.isArray(context?.participants)) context.participants = context.participants.filter(p => p.id !== lifelineId);
+  if (regions(next).some(r => r.lifelineId === lifelineId)) throw new Error("Remove the coregion first.");
   const removedMsgIds = new Set();
   next.messages = next.messages.filter((m) => {
     const keep = m.sender !== lifelineId && m.receiver !== lifelineId;
     if (!keep) removedMsgIds.add(m.id);
     return keep;
   });
+  for (const r of regions(next)) covered(next,r);
+  if (context?.messageUsages) syncUsages(next);
   for (const frag of next.fragments) {
     if (Array.isArray(frag.messageIds)) {
       frag.messageIds = frag.messageIds.filter((id) => !removedMsgIds.has(id));
@@ -623,6 +627,7 @@ export function updateMessage(model, messageId, patch = {}) {
   if (msg.type === "lost") msg.receiver = "";
   if (msg.type === "self" && msg.sender) msg.receiver = msg.sender;
 
+  for (const r of regions(next)) covered(next,r);
   editReply(next, msg, patch);
   if (next.meta?.context?.messageUsages) syncUsages(next);
   // Messages of the same interaction share the edited fields (Task 4, src/shared/interaction).
@@ -635,6 +640,7 @@ export function updateMessage(model, messageId, patch = {}) {
 export function deleteMessage(model, messageId) {
   const next = cloneModel(model);
   next.messages = next.messages.filter((m) => m.id !== messageId);
+  for (const r of regions(next)) covered(next,r);
   if (next.meta?.context?.messageUsages || next.messages.some(m => m.replyToUsageId)) syncUsages(next);
   for (const frag of next.fragments) {
     if (Array.isArray(frag.messageIds)) {

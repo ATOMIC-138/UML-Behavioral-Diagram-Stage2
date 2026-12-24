@@ -1,3 +1,4 @@
+import { regions, setRegion } from "../shared/coregion.js";
 import { availableInteractionIds } from "../shared/fragmentProperties.js";
 import { rootPath, framePath } from "./hierarchyState.js";
 import { validateSequenceEdit } from '../../shared/hierarchy/adapters/sequence/rules.ts';
@@ -112,6 +113,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
 
   const contextMenu = createContextMenu(containerEl, {
     onSelectType(type) {
+      if (type === "coregion") return editRegion();
       startDrawMode(type);
     },
   });
@@ -222,6 +224,12 @@ export function mountEditor(containerEl, initialModel, options = {}) {
         },
       });
     }
+  }
+
+  function editRegion(region) {
+    if (navigationOnly()) return;
+    elementModal.openCoregion(state, region, (line, events) =>
+      commitFromDialog(setRegion(state,region?.id,line,events)));
   }
 
   function openAddLifeline() {
@@ -471,6 +479,13 @@ export function mountEditor(containerEl, initialModel, options = {}) {
           };
         });
       }
+    }
+
+    for (const path of svg.querySelectorAll("[data-coregion]")) {
+      const region = regions(state).find(r => r.id === path.getAttribute("data-coregion"));
+      if (!region) continue;
+      path.addEventListener("mousedown", e => e.stopPropagation());
+      path.addEventListener("click", e => { e.stopPropagation(); editRegion(region); });
     }
 
     // 4. Wire Message interactions (vertical drag + double-click to edit UML type/label/guard)

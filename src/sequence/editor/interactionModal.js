@@ -69,6 +69,7 @@ export function createContextMenu(containerEl, { onSelectType }) {
       { type: "break", label: "Draw break fragment" },
       { type: "critical", label: "Draw critical fragment" },
     ],
+    [{ type: "coregion", label: "Add coregion" }],
     [{ type: "ref", label: "Draw ref (Interaction Use)" }],
   ];
 
@@ -733,6 +734,36 @@ export function createElementModal(containerEl) {
   document.addEventListener("keydown", onKeyDown);
 
   return {
+    openCoregion(model, region, save) {
+      const line = makeSelect(model.lifelines.map(l => ({value:l.id,label:l.label || l.id})),region?.lifelineId);
+      const list = document.createElement("div");
+      let choices;
+      function refresh() {
+        choices = [];
+        list.replaceChildren();
+        for (const message of model.messages) {
+          for (const [endpoint,end] of [["sender","send"],["receiver","receive"]]) {
+            if (message[endpoint] !== line.value) continue;
+            const box = document.createElement("input");
+            box.type = "checkbox";
+            box.checked = !!region?.events.some(e => e.usageId === message.usageId && e.end === end);
+            choices.push({messageId:message.id,end,box});
+            list.append(makeField(message.id + " " + end + " " + message.interaction,box));
+          }
+        }
+      }
+      line.onchange = refresh;
+      openForm({
+        title:"Coregion · unordered occurrences", showDelete:!!region,
+        buildFields(container) {
+          container.append(makeField("Lifeline",line),list);
+          refresh();
+          return line;
+        },
+        onSubmit:() => save(line.value,choices.filter(c => c.box.checked).map(({messageId,end}) => ({messageId,end}))),
+        onDelete:() => save(line.value,null),
+      });
+    },
     openMessageDialog,
     openLifelineDialog,
     openFragmentDialog,
