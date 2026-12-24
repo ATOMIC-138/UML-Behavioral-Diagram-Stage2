@@ -1,3 +1,4 @@
+import { validateExecutions } from "../features/occurrences/model.js";
 import { rootPath, framePath } from "./hierarchyState.js";
 import { validateSequenceEdit } from '../../shared/hierarchy/adapters/sequence/rules.ts';
 import { indexSequenceHierarchy, sequenceFragmentId, sequenceReferenceId } from '../../shared/hierarchy/adapters/sequence/model.ts';
@@ -139,7 +140,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function updateState(nextState, emit = true) {
-    try { validate(nextState); }
+    try { validateExecutions(validate(nextState)); }
     catch (error) { report(error.message); return false; }
     const isBehaviorChange = emit && ["behavior", "mixed"].includes(
       classifyEdit(state, nextState, sequenceBehavior, sequenceLayout),

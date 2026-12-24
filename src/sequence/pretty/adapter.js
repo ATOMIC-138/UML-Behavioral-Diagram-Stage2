@@ -91,5 +91,5 @@ export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarc
     ...(model.interactionDefinitions ? { interactionDefinitions: model.interactionDefinitions } : {}),
     lifelines, messages, fragments, references, activations,
     notes: [...(model.notes ?? []), ...(model.constraints ?? []).map(c => ({...c, text: "{" + c.text + "}"}))] };
-  return projectInteractionDiagram(order ? order.finish(raw) : raw);
+  return order ? order.finish(raw, projectInteractionDiagram) : projectInteractionDiagram(raw);
 }

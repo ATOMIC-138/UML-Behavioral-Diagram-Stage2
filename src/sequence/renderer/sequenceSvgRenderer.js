@@ -177,7 +177,9 @@ export function renderSequenceModel(svg, model, options = {}) {
       if (mode === 'faded') opacity *= 0.25;
       if (mode === 'compact') transforms.push(compactTransform(chain[i]));
     }
-    return { opacity, transforms, transform: transforms.map(transformString).join(' ') };
+    const mapPoint = point => transforms.reduceRight(({ x, y }, t) =>
+      ({ x: t.x + x * t.scale, y: t.y + y * t.scale }), point);
+    return { opacity, transforms, mapPoint, transform: transforms.map(transformString).join(' ') };
   }
   function applyPresentation(node, view) {
     if (view.opacity !== 1) node.setAttribute('opacity', view.opacity);

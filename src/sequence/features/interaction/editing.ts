@@ -75,5 +75,5 @@ export function regenerateInteractionLayout(model: SequenceLayoutModel): Sequenc
     activations: model.activations,
     notes: model.notes,
   });
-  return { ...computeInitialLayout(raw), showFrame: model.showFrame };
+  return { ...computeInitialLayout(raw), showFrame: model.showFrame, navigation: structuredClone(model.navigation) };
 }

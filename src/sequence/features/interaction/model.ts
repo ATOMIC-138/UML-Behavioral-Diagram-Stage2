@@ -115,7 +115,7 @@ export function removeMessageProperties(model: SequenceLayoutModel, removed: Rea
   if (!afo) return;
   afo.records = afo.records.filter(record => record.kind !== USE || !removed.has(record.id));
   for (const record of afo.records) {
-    if (record.kind === 'operand' && record.contents) {
+    if ((record.kind === 'operand' || record.kind === 'interactionOrder') && record.contents) {
       record.contents = record.contents.filter(target => target.kind !== 'message' || !removed.has(target.id));
     }
   }
@@ -146,15 +146,20 @@ export function hasInteractionDefinitionData(model: Diagram) {
     model.meta?.context?.interactions || model.meta?.context?.parameters !== undefined);
 }
 
+let installed = false;
 export function installInteractionDefinition() {
-  return registerFeature('f1-interaction-definition', { project: projectDefinition });
+  const unregister = registerFeature('f1-interaction-definition', { project: projectDefinition });
+  installed = true;
+  return () => {
+    if (unregister()) installed = false;
+  };
 }
 
 /** Native Pretty adapter entry. Integrators can also register the projection on their shared pipeline. */
 export function projectInteractionDiagram(raw: SequenceRawDiagram): SequenceRawDiagram {
   const draft = structuredClone(raw);
   draft.fragments ??= [];
-  projectDefinition(draft);
+  if (!installed) projectDefinition(draft);
   return project(draft, {});
 }
 

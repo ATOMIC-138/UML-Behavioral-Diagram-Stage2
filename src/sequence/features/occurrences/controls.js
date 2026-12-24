@@ -31,11 +31,19 @@ export function bindControls(container, toolbar, editor, onSelect = () => {}) {
     if (!action) return;
     if (action === "cancel") return reset();
     if (action === "remove") return apply(draft => removeExecution(draft, selected));
-    if (action === "add") reset();
+    if (action === "add") {
+      reset();
+      // Legacy diagrams acquire the contract only on an explicit edit.
+      if (!editor.getModel().meta?.afo && !editor.editFeature(m => {
+        m.meta ??= {};
+        m.meta.afo = { version: 1, records: [] };
+      })) return;
+    }
     mode = action;
     output.textContent = mode === "finish" ? "請選取終點事件" : "請選取起點事件";
   };
   function pick(event) {
+    if (event.target.closest?.(".dsd-nested-interaction")) return;
     const model = editor.getModel();
     const target = selectedTarget(event.target, model);
     if (!target || !["message", "execution"].includes(target.kind)) return;

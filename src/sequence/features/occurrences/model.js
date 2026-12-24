@@ -1,7 +1,7 @@
 import { newId, resolve } from "../../contracts/foundation.js";
 
 export const execution = id => ({ kind: "execution", id });
-export const spans = model => model.meta.afo.records.filter(r => r.kind === "executionSpan");
+export const spans = model => (model.meta?.afo?.records ?? []).filter(r => r.kind === "executionSpan");
 
 export function occurrences(model) {
   return model.messages.flatMap(({ id }) => ["send", "receive"]
@@ -66,6 +66,10 @@ export function projectExecutions(model, context) {
       act.level = level ?? act.level;
     }
   }
+  validateExecutions(model);
+}
+
+export function validateExecutions(model) {
   for (const { id, targets } of spans(model)) {
     const [owner, start, finish] = targets ?? [];
     const act = resolve(model, execution(id))?.record;
@@ -75,4 +79,5 @@ export function projectExecutions(model, context) {
         !Number.isInteger(act.level ?? 0) || (act.level ?? 0) < 0)
       throw new Error("Invalid execution span");
   }
+  return model;
 }

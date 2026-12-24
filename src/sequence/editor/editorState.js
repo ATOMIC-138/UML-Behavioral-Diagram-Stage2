@@ -562,6 +562,8 @@ export function addMessage(
   };
 
   next.messages.push(message);
+  const root = next.meta?.afo?.records.find(r => r.kind === "interactionOrder");
+  root?.contents.push({ kind: "message", id: msgId });
   return { model: next, message };
 }
 

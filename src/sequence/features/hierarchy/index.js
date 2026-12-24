@@ -13,7 +13,7 @@ function validateUse(model, ref) {
         throw new Error("Invalid " + field);
       }
       if (field === "participantBindings" && (!resolve(model, { kind: "lifeline", id: actual }) ||
-          (child?.lifelines && !child.lifelines.some(line => line.id === name)))) {
+          (child?.lifelines && !child.lifelines.some(line => (typeof line === "string" ? line : line.id) === name)))) {
         throw new Error("Unknown lifeline in binding " + name);
       }
     }
@@ -55,7 +55,10 @@ export function collectUses() {
       const scope = parent ? branches.get(JSON.stringify([parent, index])) : root;
       scope.contents.push({ kind, id: item.id });
     },
-    finish: raw => project(raw, {}, [root, ...records]),
+    finish(raw, projectDiagram = project) {
+      const meta = { ...raw.meta, afo: { version: 1, records: [root, ...records] } };
+      return projectDiagram({ ...raw, meta }, {});
+    },
   };
 }
 

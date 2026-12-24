@@ -6,6 +6,8 @@ import { readProcessAlgebra } from '../conversion/source';
 import { mountEditor } from '../sequence/editor/svgEditor.js';
 import { computeInitialLayout } from '../sequence/layout/layoutEngine.js';
 import { InteractionFrameEditor } from '../sequence/features/interaction/InteractionFrameEditor';
+import { installGroupF } from '../sequence/features/groupF.js';
+import { bindControls } from '../sequence/features/occurrences/index.js';
 import { regenerateInteractionLayout } from '../sequence/features/interaction/editing';
 import { hasInteractionDefinitionData, setInteractionDefinition } from '../sequence/features/interaction/model';
 import {
@@ -38,6 +40,8 @@ export interface SequenceWorkspaceProps {
 
 export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWorkspaceProps>(
   function SequenceWorkspace({ isActive = true }, ref) {
+    const [documentVersion, setDocumentVersion] = useState(0);
+    const executionToolbar = useRef<HTMLDivElement>(null);
     const canvasHostRef = useRef<HTMLDivElement>(null);
     const editorRef = useRef<SequenceEditorHandle | null>(null);
     const currentRawRef = useRef<SequenceRawDiagram | null>(null);
@@ -57,6 +61,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
 
     const ensureEditor = useCallback((model: SequenceLayoutModel) => {
       setFrameEditorOpen(false);
+      setDocumentVersion(version => version + 1);
       if (editorRef.current) {
         interactions.close();
         editorRef.current.setModel(model);
@@ -164,12 +169,22 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     );
 
     useEffect(() => {
+      const release = installGroupF();
       openPresetByIndex(0);
       return () => {
         editorRef.current?.destroy();
         editorRef.current = null;
+        release();
       };
     }, [openPresetByIndex]);
+
+    useEffect(() => {
+      const host = canvasHostRef.current;
+      const editor = editorRef.current;
+      const toolbar = executionToolbar.current;
+      if (!host || !toolbar || !editor || modelSummary?.navigationContext) return;
+      return bindControls(host, toolbar, editor);
+    }, [openPresetByIndex, documentVersion, modelSummary?.navigationContext, isActive]);
 
     useEffect(() => {
       if (!isActive) {
@@ -258,7 +273,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     const handleResetLayout = () => {
       if (!editorRef.current) return;
       const current = editorRef.current.getModel();
-      if (!current.navigationContext && hasInteractionDefinitionData(current)) {
+      if (!current.navigationContext && (hasInteractionDefinitionData(current) || current.meta?.afo)) {
         try {
           const fresh = regenerateInteractionLayout(current);
           ensureEditor(fresh);
@@ -405,6 +420,10 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           </section>
 
           <div className="side-panel">
+            <section className="panel-card" hidden={Boolean(modelSummary?.navigationContext)}>
+              <h2>Execution</h2>
+              <div ref={executionToolbar} style={{ overflowWrap: 'anywhere' }} />
+            </section>
             {modelSummary?.navigationContext && <section className="panel-card">
               <h2>Interaction context</h2>
               <label><input type="checkbox" checked={modelSummary.navigation?.externalContext !== false}

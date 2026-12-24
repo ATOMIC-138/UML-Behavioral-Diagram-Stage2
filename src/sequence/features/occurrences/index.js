@@ -8,20 +8,15 @@ const boundary = (id, end) => ({ kind: "execution", id, end });
 const visibility = (view, event) => view.presentation(view.hierarchy.messageChain(event.id));
 
 export function measure(model, geometry, view) {
-  for (const event of occurrences(model)) {
-    const display = visibility(view, event);
-    const p = point(model, event, geometry);
-    if (!display || !p) continue;
-    const absolute = display.transforms.reduceRight(({ x, y }, t) =>
-      ({ x: t.x + x * t.scale, y: t.y + y * t.scale }), p);
-    geometry.set(geometryKey(event), absolute);
-  }
-
+  // Keep shared message points local. Only execution boundaries are absolute.
   const intervals = [];
   for (const { id, targets: [, start, finish] } of spans(model)) {
     const display = visibility(view, start);
     if (!display || display.transform !== visibility(view, finish)?.transform) continue;
-    const a = point(model, start, geometry), b = point(model, finish, geometry);
+    const [a, b] = [start, finish].map(t => {
+      const p = point(model, t, geometry);
+      return p && display.mapPoint(p);
+    });
     if (!a || !b || b.y <= a.y || a.x !== b.x) continue;
     const act = model.activations.find(item => item.id === id);
     intervals.push({ act, a, b, scale: display.transforms.reduce((s, t) => s * t.scale, 1) });
@@ -57,7 +52,7 @@ function render(model, view) {
     if (!a || !b) continue;
     const display = visibility(view, start);
     const scale = display.transforms.reduce((s, t) => s * t.scale, 1);
-    const level = Math.round((a.x - view.point(start).x) / (6 * scale));
+    const level = Math.round((a.x - display.mapPoint(view.point(start)).x) / (6 * scale));
     const layer = display.transform ? view.compactActivationLayer : view.activationLayer;
     const rect = drawActivation(layer, model.activations.find(act => act.id === id), {
       x: a.x, startY: a.y, endY: b.y, width: 12 * scale,
@@ -71,7 +66,8 @@ function render(model, view) {
   }
   if (view.interactive) {
     for (const event of occurrences(model)) {
-      if (visibility(view, event)) handle(event, view.point(event));
+      const p = view.point(event);
+      if (p) handle(event, visibility(view, event)?.mapPoint(p));
     }
   }
 }

@@ -1,3 +1,4 @@
+import { validateExecutions } from "../features/occurrences/model.js";
 import { interactionMessageLabels } from "../features/interaction/model";
 import { layoutUses } from "../features/hierarchy/layout.js";
 import { centerDistance } from "../../shared/layout/core.js";
@@ -93,7 +94,7 @@ function buildFragmentContainmentTree(rawFragments) {
 import { validate } from "../contracts/foundation.js";
 
 export function computeInitialLayout(rawDiagram, userConfig = {}) {
-  validate(rawDiagram);
+  validateExecutions(validate(rawDiagram));
   const config = {
     ...DEFAULT_LAYOUT_CONFIG,
     ...userConfig,
