@@ -67,7 +67,8 @@
     const [p0, p1] = pts;
     const horizontal = Math.abs(p0[1] - p1[1]) < 0.5;
     const transformation = e.kind === 'object' && e.transformationBehavior;
-    const segment = e.kind === 'object' && (e.rateKind || transformation) ? longestSegment(pts) : null;
+    const selection = e.kind === 'object' && e.selectionBehavior;
+    const segment = e.kind === 'object' && (e.rateKind || transformation || selection) ? longestSegment(pts) : null;
     if (e.guard) {
       if (horizontal) {
         const dir = Math.sign(p1[0] - p0[0]) || 1;
@@ -113,6 +114,15 @@
         }
         out.push(vert ? { x: at[0] + 7, y: at[1], text: e.label, anchor: 'start' } : { x: at[0], y: at[1] - 10, text: e.label, anchor: 'middle' });
       }
+    }
+    if (selection) {
+      const {x,y,vertical}=segment;
+      const offset=STYLE.labelSize+5;
+      // Reserve the left side for incoming routes when the flow runs vertically.
+      const label={x:vertical?x+8:x,y:vertical?y:y+offset,anchor:vertical?'start':'middle',
+        text:'«selection» '+selection.reference, selection:true};
+      while (out.some(other=>Math.abs(other.y-label.y)<offset)) label.y+=offset;
+      out.push(label);
     }
     if (transformation) {
       const { x, y, vertical } = segment;
@@ -265,7 +275,8 @@
       parts.push(`<path ${attrs({ d, ...line, 'marker-end': `url(#${id}-arrow)`, 'data-edge': e.id, 'data-kind': e.kind, 'data-source': e.source, 'data-target': e.target })}/>`);
       for (const l of edgeLabels(e)) {
         const label = text(l.x, l.y, l.text, { size: STYLE.labelSize, anchor: l.anchor, halo: true });
-        labelParts.push(l.transformation ? `<g ${attrs({ 'data-transformation-edge': e.id })}>${label}</g>` : label);
+        if (l.selection) labelParts.push('<g '+attrs({'data-selection-edge':e.id})+'>'+label+'</g>');
+        else labelParts.push(l.transformation ? `<g ${attrs({ 'data-transformation-edge': e.id })}>${label}</g>` : label);
       }
     }
     parts.push('</g>');

@@ -30,3 +30,23 @@ it.each(['continuous','discrete'])('D preserves direct and buffered flows during
     for(const label of ['renamed','«stream»','«'+rateKind+'» 12 Hz','{batch}','direct','deskFlow']) expect(svg).toContain(label);
   }
 });
+
+it.each(['smart','structured'])('combines selection, transformation and weight on an expansion flow in %s',layout=>{
+  const {input,projection}=generateActivityProjection({...dataExample,source:dataExample.pa},layout,uml);
+  const doc=model.prepare(input).doc;
+  const queue=doc.nodes.find(n=>n.id==='queue');
+  queue.selectionBehavior={id:'queue-rule',reference:'Oldest'};
+  const edge=doc.edges.find(e=>e.id==='deskFlow');
+  Object.assign(edge,{weight:'batchSize',rateKind:'discrete',rate:'12',units:'Hz',constraint:'{batch}',
+    selectionBehavior:{id:'desk-rule',reference:'Priority < 3'},
+    transformationBehavior:{reference:'normalize',sourceType:'Order',resultType:'Order'}});
+  const next=editData(projection,doc);
+  const persisted=restoreActivity(JSON.parse(JSON.stringify(saveActivity(model.serialize(doc),next))),uml);
+  const fresh=model.prepare(freshActivity(persisted,layout,uml)).doc;
+  verifyActivityPreview(fresh,next);
+  expect(editData(next,fresh).graph).toEqual(next.graph);
+  const svg=uml.exportSVG(model.toDrawing(fresh));
+  for(const label of ['data-selection-edge="deskFlow"','data-selection-node="queue"','«selection» Priority &lt; 3',
+    '«selection» Oldest','«transformation» normalize (Order → Order)','{weight = batchSize}','«discrete» 12 Hz'])
+    expect(svg).toContain(label);
+});

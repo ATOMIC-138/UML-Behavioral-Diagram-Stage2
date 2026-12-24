@@ -341,7 +341,7 @@
     for (const e of model.edges) {
       for (const p of e.points || []) add(p[0] - 1, p[1] - 1, p[0] + 1, p[1] + 1);
       const labels = [e.guard, e.constraint, e.label].filter(Boolean);
-      const edgeAnnotations = e.weight || e.probability !== undefined;
+      const edgeAnnotations = e.selectionBehavior || e.weight || e.probability !== undefined;
       if ((edgeAnnotations || e.rateKind || e.transformationBehavior) && e.points?.length >= 2 && AD.renderer) {
         for (const label of AD.renderer.edgeLabels(e).filter(item => edgeAnnotations || item.rate || item.transformation)) {
           const width = textWidth(label.text, AD.STYLE.labelSize);

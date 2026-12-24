@@ -82,6 +82,11 @@ module.exports = async session => {
   assert.deepEqual(binding(final,'order'),{id:'local-order-selector',reference:'Newest'});
   assert.deepEqual(binding(final,flow.id),expected);
   await verifyProject(session,final);
+  const labels = await evaluate(()=>[...document.querySelectorAll(
+    '.activity-workspace #canvas [data-selection-node], .activity-workspace #canvas [data-selection-edge]'
+  )].map(g=>[g.dataset.selectionNode || g.dataset.selectionEdge,g.textContent]));
+  assert.ok(labels.some(([owner,text])=>owner==='order' && text.includes('Newest')));
+  assert.ok(labels.some(([owner,text])=>owner===flow.id && text.includes('Priority < 3')));
   await selectEdge(flow.id);
   assert.equal(await read('id'),id);
   assert.equal(await read('reference'),expected.reference);
