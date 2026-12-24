@@ -79,6 +79,22 @@
       if (horizontal) out.push({ x: p0[0] + (Math.sign(p1[0] - p0[0]) || 1) * 6, y: p0[1] + 12, text: e.constraint, anchor: p1[0] >= p0[0] ? 'start' : 'end' });
       else out.push({ x: p0[0] + 7, y: p0[1] + (Math.sign(p1[1] - p0[1]) || 1) * (e.guard ? 28 : 13), text: e.constraint, anchor: 'start' });
     }
+    if (e.kind === 'object' && e.rateKind) {
+      const label = AD.symbols.rateLabel(e);
+      let best = -1, x, y, vertical;
+      for (let i = 1; i < pts.length; i++) {
+        const [a, b] = pts[i - 1], [c, d] = pts[i];
+        const length = Math.hypot(c - a, d - b);
+        if (length <= best) continue;
+        best = length;
+        vertical = Math.abs(c - a) < 0.5;
+        x = (a + c) / 2;
+        y = (b + d) / 2;
+      }
+      out.push(vertical
+        ? { x: x + 8, y: y + (e.label ? 17 : 0), text: label, anchor: 'start', rate: true }
+        : { x, y: y - (e.label || e.guard ? 26 : 10), text: label, anchor: 'middle', rate: true });
+    }
     if (e.label) {
       if (e.lightning) {
         const seg = segmentAt(pts, e.lightning);

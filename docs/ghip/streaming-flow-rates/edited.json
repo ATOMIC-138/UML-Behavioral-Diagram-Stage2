@@ -1,0 +1,402 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "source": {
+      "processAlgebra": "iStart . iWork . C",
+      "context": {
+        "interactions": {
+          "iStart": {
+            "outputs": [
+              "ticket : Ticket"
+            ]
+          },
+          "iWork": {
+            "inputs": [
+              "ticket : Ticket",
+              "unused : Spare"
+            ]
+          }
+        },
+        "objectFlows": [
+          {
+            "from": "iStart",
+            "fromPin": "ticket",
+            "to": "iWork",
+            "toPin": "ticket"
+          }
+        ]
+      }
+    },
+    "lastAutoLayout": {
+      "algorithm": "swimlane-sugiyama",
+      "layers": 4,
+      "reversedEdges": 0,
+      "dummyNodes": 0,
+      "laneOrderInput": [
+        "main"
+      ],
+      "laneOrder": [
+        "main"
+      ],
+      "laneSearch": "keep",
+      "candidatesEvaluated": 1,
+      "layeredCrossings": 0,
+      "laneSpan": 0,
+      "timeMs": 0.9
+    },
+    "layoutState": "modified",
+    "autoMetrics": {
+      "nodes": 4,
+      "edges": 4,
+      "lanes": 1,
+      "crossings": 1,
+      "edgeNodeIntersections": 0,
+      "nodeOverlaps": 0,
+      "nodesOutsideLane": 0,
+      "totalEdgeLength": 404,
+      "bends": 4,
+      "upwardEdges": 0,
+      "laneSpan": 0,
+      "area": 25536
+    },
+    "processAlgebraSynchronized": true,
+    "sourceStale": true,
+    "savedAt": "2026-12-24T06:29:05.903Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "name": "",
+      "implicit": true,
+      "order": 0,
+      "x": 0,
+      "width": 466,
+      "height": 364
+    }
+  ],
+  "nodes": [
+    {
+      "id": "2351ab36-0185-4685-b2e9-fc35cacc863d",
+      "type": "action",
+      "label": "iStart",
+      "pins": [
+        {
+          "name": "ticket",
+          "id": "72bd4323-c43c-45de-b2f2-af32ff297bb2",
+          "dir": "out",
+          "streaming": true,
+          "rateKind": "continuous",
+          "type": "Ticket"
+        }
+      ],
+      "interaction": "iStart",
+      "lane": "main",
+      "usageId": "07926be3-55d2-4ef4-bc4d-93143126956b",
+      "x": 117,
+      "y": 124,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "3f671de8-1542-46e1-84db-279c84407930",
+      "type": "action",
+      "label": "iWork",
+      "pins": [
+        {
+          "id": "db435433-751c-410b-9da5-2c9b75d5c9b4",
+          "streaming": true,
+          "dir": "in",
+          "name": "item",
+          "rateKind": "discrete",
+          "rate": "n / Δt",
+          "units": "kg/s",
+          "type": "Crate"
+        },
+        {
+          "name": "unused",
+          "id": "037fc4d9-8d63-4b50-987a-2cacb74e097a",
+          "dir": "in",
+          "type": "Spare"
+        }
+      ],
+      "interaction": "iWork",
+      "lane": "main",
+      "usageId": "7704f71d-c76c-4877-b577-3ec547be3de3",
+      "x": 117,
+      "y": 212,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "3a35b48f-4963-42bb-a540-eac31ca5cace",
+      "type": "initial",
+      "label": "",
+      "lane": "main",
+      "x": 156,
+      "y": 58,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "d0c69e78-d495-44da-a391-0a6ba3fd8f78",
+      "type": "connector",
+      "label": "C",
+      "continuation": true,
+      "lane": "main",
+      "x": 153,
+      "y": 300,
+      "width": 24,
+      "height": 24
+    }
+  ],
+  "edges": [
+    {
+      "id": "24ad25de-2601-419c-a957-1cc6e7ab95c7",
+      "from": "2351ab36-0185-4685-b2e9-fc35cacc863d",
+      "to": "3f671de8-1542-46e1-84db-279c84407930",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.40625
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.40625
+      }
+    },
+    {
+      "id": "28b5239a-5eeb-483d-ae70-9c89891aa295",
+      "from": "3a35b48f-4963-42bb-a540-eac31ca5cace",
+      "to": "2351ab36-0185-4685-b2e9-fc35cacc863d",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "d44f0071-f3a1-480c-928e-e24185986ab7",
+      "from": "3f671de8-1542-46e1-84db-279c84407930",
+      "to": "d0c69e78-d495-44da-a391-0a6ba3fd8f78",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "ad1008e1-6afe-4806-a430-d305e4e53605",
+      "from": "2351ab36-0185-4685-b2e9-fc35cacc863d",
+      "to": "3f671de8-1542-46e1-84db-279c84407930",
+      "kind": "object",
+      "sourcePin": "72bd4323-c43c-45de-b2f2-af32ff297bb2",
+      "targetPin": "db435433-751c-410b-9da5-2c9b75d5c9b4",
+      "waypoints": [
+        {
+          "x": 237,
+          "y": 144
+        },
+        {
+          "x": 237,
+          "y": 198
+        },
+        {
+          "x": 93,
+          "y": 198
+        },
+        {
+          "x": 93,
+          "y": 232
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "72bd4323-c43c-45de-b2f2-af32ff297bb2"
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "db435433-751c-410b-9da5-2c9b75d5c9b4"
+      },
+      "rateKind": "discrete",
+      "rate": "f(t)",
+      "units": "Hz"
+    }
+  ],
+  "regions": [],
+  "notes": [],
+  "activitySemantic": {
+    "version": 1,
+    "document": {
+      "format": "ghip-activity-semantic",
+      "version": 1,
+      "processId": "8d230447-3113-4977-b117-2c903c2d77e2",
+      "interactions": [
+        {
+          "id": "iStart"
+        },
+        {
+          "id": "iWork"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "2351ab36-0185-4685-b2e9-fc35cacc863d",
+          "kind": "action",
+          "occurrence": {
+            "usageId": "07926be3-55d2-4ef4-bc4d-93143126956b",
+            "interactionId": "iStart"
+          },
+          "pins": [
+            {
+              "name": "ticket",
+              "id": "72bd4323-c43c-45de-b2f2-af32ff297bb2",
+              "streaming": true,
+              "rateKind": "continuous",
+              "type": "Ticket",
+              "direction": "out"
+            }
+          ]
+        },
+        {
+          "id": "3f671de8-1542-46e1-84db-279c84407930",
+          "kind": "action",
+          "occurrence": {
+            "usageId": "7704f71d-c76c-4877-b577-3ec547be3de3",
+            "interactionId": "iWork"
+          },
+          "pins": [
+            {
+              "id": "db435433-751c-410b-9da5-2c9b75d5c9b4",
+              "streaming": true,
+              "name": "item",
+              "rateKind": "discrete",
+              "rate": "n / Δt",
+              "units": "kg/s",
+              "type": "Crate",
+              "direction": "in"
+            },
+            {
+              "name": "unused",
+              "id": "037fc4d9-8d63-4b50-987a-2cacb74e097a",
+              "type": "Spare",
+              "direction": "in"
+            }
+          ]
+        },
+        {
+          "id": "3a35b48f-4963-42bb-a540-eac31ca5cace",
+          "kind": "initial"
+        },
+        {
+          "id": "d0c69e78-d495-44da-a391-0a6ba3fd8f78",
+          "kind": "connector"
+        }
+      ],
+      "edges": [
+        {
+          "id": "24ad25de-2601-419c-a957-1cc6e7ab95c7",
+          "kind": "control",
+          "source": {
+            "nodeId": "2351ab36-0185-4685-b2e9-fc35cacc863d"
+          },
+          "target": {
+            "nodeId": "3f671de8-1542-46e1-84db-279c84407930"
+          }
+        },
+        {
+          "id": "28b5239a-5eeb-483d-ae70-9c89891aa295",
+          "kind": "control",
+          "source": {
+            "nodeId": "3a35b48f-4963-42bb-a540-eac31ca5cace"
+          },
+          "target": {
+            "nodeId": "2351ab36-0185-4685-b2e9-fc35cacc863d"
+          }
+        },
+        {
+          "id": "d44f0071-f3a1-480c-928e-e24185986ab7",
+          "kind": "control",
+          "source": {
+            "nodeId": "3f671de8-1542-46e1-84db-279c84407930"
+          },
+          "target": {
+            "nodeId": "d0c69e78-d495-44da-a391-0a6ba3fd8f78"
+          }
+        },
+        {
+          "id": "ad1008e1-6afe-4806-a430-d305e4e53605",
+          "kind": "object",
+          "source": {
+            "nodeId": "2351ab36-0185-4685-b2e9-fc35cacc863d",
+            "pinId": "72bd4323-c43c-45de-b2f2-af32ff297bb2"
+          },
+          "target": {
+            "nodeId": "3f671de8-1542-46e1-84db-279c84407930",
+            "pinId": "db435433-751c-410b-9da5-2c9b75d5c9b4"
+          },
+          "rateKind": "discrete",
+          "rate": "f(t)",
+          "units": "Hz"
+        }
+      ],
+      "conditions": [],
+      "paBaseline": {
+        "controlEdges": [
+          {
+            "id": "24ad25de-2601-419c-a957-1cc6e7ab95c7",
+            "sourceNodeId": "2351ab36-0185-4685-b2e9-fc35cacc863d",
+            "targetNodeId": "3f671de8-1542-46e1-84db-279c84407930"
+          },
+          {
+            "id": "28b5239a-5eeb-483d-ae70-9c89891aa295",
+            "sourceNodeId": "3a35b48f-4963-42bb-a540-eac31ca5cace",
+            "targetNodeId": "2351ab36-0185-4685-b2e9-fc35cacc863d"
+          },
+          {
+            "id": "d44f0071-f3a1-480c-928e-e24185986ab7",
+            "sourceNodeId": "3f671de8-1542-46e1-84db-279c84407930",
+            "targetNodeId": "d0c69e78-d495-44da-a391-0a6ba3fd8f78"
+          }
+        ],
+        "usagePins": []
+      }
+    },
+    "source": "iStart . iWork . C",
+    "bindings": [
+      {
+        "sourceOffset": 0,
+        "symbol": "iStart",
+        "interactionId": "iStart",
+        "usageId": "07926be3-55d2-4ef4-bc4d-93143126956b"
+      },
+      {
+        "sourceOffset": 9,
+        "symbol": "iWork",
+        "interactionId": "iWork",
+        "usageId": "7704f71d-c76c-4877-b577-3ec547be3de3"
+      }
+    ],
+    "structuralEdits": true,
+    "stale": false
+  }
+}

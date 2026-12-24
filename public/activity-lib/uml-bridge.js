@@ -46,7 +46,8 @@
     return m;
   }
   function cleanPin(p, i) {
-    const pin = { id: String(p.id || ('pin' + (i + 1))), name: p.name == null ? '' : String(p.name), dir: p.dir === 'out' ? 'out' : 'in' };
+    const { type, side, offset, role, ...extra } = p;
+    const pin = { ...extra, id: String(p.id || ('pin' + (i + 1))), name: p.name == null ? '' : String(p.name), dir: p.dir === 'out' ? 'out' : 'in' };
     if (p.type) pin.type = String(p.type);
     if (['left', 'right', 'top', 'bottom'].includes(p.side)) pin.side = p.side;
     if (isNum(p.offset)) pin.offset = p.offset;
@@ -249,6 +250,9 @@
       if (pe.kind === 'exception' && e.targetPin) pe.targetPin = e.targetPin;
       if (e.label) pe.guard = e.label;
       if (e.constraint) pe.constraint = e.constraint;
+      if (e.kind === 'object' && e.rateKind) {
+        for (const key of ['rateKind', 'rate', 'units']) if (e[key] !== undefined) pe[key] = e[key];
+      }
       if (e.name) pe.label = e.name;
       model.edges.push(pe);
     }
@@ -416,6 +420,9 @@
       if (e.handler) o.handler = clone(e.handler);
       if (e.guard) o.label = e.guard;
       if (e.constraint) o.constraint = e.constraint;
+      if (e.kind === 'object' && e.rateKind) {
+        for (const key of ['rateKind', 'rate', 'units']) if (e[key] !== undefined) o[key] = e[key];
+      }
       if (e.label) o.name = e.label;
       if (e.sourcePin) o.sourcePin = e.sourcePin;
       if (e.targetPin) o.targetPin = e.targetPin;

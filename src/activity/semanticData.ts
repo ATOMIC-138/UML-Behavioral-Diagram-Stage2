@@ -1,3 +1,4 @@
+import { validFlow } from './semanticFlowRates';
 import type { ProcessNode } from '../conversion/processLanguage';
 import { contextIdentity } from './semanticDocument';
 import type { ActivityEditorInput, ActivityLayoutMode } from './semanticIntegration';
@@ -27,7 +28,10 @@ function fields<T extends Row>(row: T, keys: string): T {
 export function dataGraph(input: ActivityEditorInput) {
   const nodes = input.nodes.map(n => fields<Node>({lane: 'main', ...n},
     'type interaction usageId ref label lane pins boundary objectType state keyword joinSpec orientation continuation'));
-  const edges = input.edges.map(e => fields<Row>({kind: 'control', ...e}, 'from to kind sourcePin targetPin label name constraint conditionId'));
+  const edges = input.edges.map(e => {
+    check(validFlow(e) && (e.rateKind === undefined || e.kind === 'object'), 'Invalid object flow rate');
+    return fields<Row>({kind: 'control', ...e}, 'from to kind sourcePin targetPin label name constraint conditionId rateKind rate units');
+  });
   const regions = ((input.regions ?? []) as Region[]).map(r => fields(r, 'kind label members mode'));
   const lanes = ((input.lanes ?? []) as Row[]).map((l, order) => ({...fields({...l, order}, 'implicit order'), name: l.name ?? ''}));
   const notes = ((input.notes ?? []) as Row[]).map(n => fields(n, 'text attachTo'));
@@ -41,7 +45,7 @@ export function dataGraph(input: ActivityEditorInput) {
     check(valid(n.type), 'Missing node type');
     check(!n.pins?.length || ['action','call','send','accept','raise','acceptTime'].includes(n.type),
       'Only action nodes can own data pins');
-    for (const pin of n.pins ?? []) check(['in','out'].includes(pin.dir), 'Invalid pin direction');
+    for (const pin of n.pins ?? []) check(validFlow(pin) && ['in','out'].includes(pin.dir), 'Invalid pin direction or flow properties');
     if (!n.boundary) continue;
     const b = n.boundary;
     check(n.type === 'object' && !n.pins?.length && ['in','out'].includes(b.dir) &&

@@ -1,0 +1,135 @@
+{
+  "format": "ghip-activity-semantic",
+  "version": 1,
+  "processId": "8d230447-3113-4977-b117-2c903c2d77e2",
+  "interactions": [
+    {
+      "id": "iStart"
+    },
+    {
+      "id": "iWork"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "2351ab36-0185-4685-b2e9-fc35cacc863d",
+      "kind": "action",
+      "occurrence": {
+        "usageId": "07926be3-55d2-4ef4-bc4d-93143126956b",
+        "interactionId": "iStart"
+      },
+      "pins": [
+        {
+          "name": "ticket",
+          "id": "72bd4323-c43c-45de-b2f2-af32ff297bb2",
+          "streaming": true,
+          "rateKind": "continuous",
+          "type": "Ticket",
+          "direction": "out"
+        }
+      ]
+    },
+    {
+      "id": "3f671de8-1542-46e1-84db-279c84407930",
+      "kind": "action",
+      "occurrence": {
+        "usageId": "7704f71d-c76c-4877-b577-3ec547be3de3",
+        "interactionId": "iWork"
+      },
+      "pins": [
+        {
+          "id": "db435433-751c-410b-9da5-2c9b75d5c9b4",
+          "streaming": true,
+          "name": "item",
+          "rateKind": "discrete",
+          "rate": "n / Δt",
+          "units": "kg/s",
+          "type": "Crate",
+          "direction": "in"
+        },
+        {
+          "name": "unused",
+          "id": "037fc4d9-8d63-4b50-987a-2cacb74e097a",
+          "type": "Spare",
+          "direction": "in"
+        }
+      ]
+    },
+    {
+      "id": "3a35b48f-4963-42bb-a540-eac31ca5cace",
+      "kind": "initial"
+    },
+    {
+      "id": "d0c69e78-d495-44da-a391-0a6ba3fd8f78",
+      "kind": "connector"
+    }
+  ],
+  "edges": [
+    {
+      "id": "24ad25de-2601-419c-a957-1cc6e7ab95c7",
+      "kind": "control",
+      "source": {
+        "nodeId": "2351ab36-0185-4685-b2e9-fc35cacc863d"
+      },
+      "target": {
+        "nodeId": "3f671de8-1542-46e1-84db-279c84407930"
+      }
+    },
+    {
+      "id": "28b5239a-5eeb-483d-ae70-9c89891aa295",
+      "kind": "control",
+      "source": {
+        "nodeId": "3a35b48f-4963-42bb-a540-eac31ca5cace"
+      },
+      "target": {
+        "nodeId": "2351ab36-0185-4685-b2e9-fc35cacc863d"
+      }
+    },
+    {
+      "id": "d44f0071-f3a1-480c-928e-e24185986ab7",
+      "kind": "control",
+      "source": {
+        "nodeId": "3f671de8-1542-46e1-84db-279c84407930"
+      },
+      "target": {
+        "nodeId": "d0c69e78-d495-44da-a391-0a6ba3fd8f78"
+      }
+    },
+    {
+      "id": "ad1008e1-6afe-4806-a430-d305e4e53605",
+      "kind": "object",
+      "source": {
+        "nodeId": "2351ab36-0185-4685-b2e9-fc35cacc863d",
+        "pinId": "72bd4323-c43c-45de-b2f2-af32ff297bb2"
+      },
+      "target": {
+        "nodeId": "3f671de8-1542-46e1-84db-279c84407930",
+        "pinId": "db435433-751c-410b-9da5-2c9b75d5c9b4"
+      },
+      "rateKind": "discrete",
+      "rate": "f(t)",
+      "units": "Hz"
+    }
+  ],
+  "conditions": [],
+  "paBaseline": {
+    "controlEdges": [
+      {
+        "id": "24ad25de-2601-419c-a957-1cc6e7ab95c7",
+        "sourceNodeId": "2351ab36-0185-4685-b2e9-fc35cacc863d",
+        "targetNodeId": "3f671de8-1542-46e1-84db-279c84407930"
+      },
+      {
+        "id": "28b5239a-5eeb-483d-ae70-9c89891aa295",
+        "sourceNodeId": "3a35b48f-4963-42bb-a540-eac31ca5cace",
+        "targetNodeId": "2351ab36-0185-4685-b2e9-fc35cacc863d"
+      },
+      {
+        "id": "d44f0071-f3a1-480c-928e-e24185986ab7",
+        "sourceNodeId": "3f671de8-1542-46e1-84db-279c84407930",
+        "targetNodeId": "d0c69e78-d495-44da-a391-0a6ba3fd8f78"
+      }
+    ],
+    "usagePins": []
+  }
+}
