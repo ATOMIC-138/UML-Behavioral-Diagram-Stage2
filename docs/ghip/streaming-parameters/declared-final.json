@@ -1,0 +1,457 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "activity": {
+      "version": 1,
+      "id": "review",
+      "name": "Review reports",
+      "parameters": [
+        {
+          "id": "draft",
+          "name": "Draft",
+          "direction": "in",
+          "typeId": "Report"
+        },
+        {
+          "id": "revision",
+          "name": "Revised",
+          "direction": "in",
+          "typeId": "Report",
+          "streaming": true
+        },
+        {
+          "id": "approved",
+          "name": "Accepted",
+          "direction": "out",
+          "typeId": "Report",
+          "streaming": true
+        },
+        {
+          "id": "699d7ebd-8f67-4b39-95ca-e89da9bb01a9",
+          "name": "Audit",
+          "typeId": "AuditTrail",
+          "direction": "return",
+          "streaming": true
+        }
+      ]
+    },
+    "dataLayout": "structured",
+    "source": {
+      "processAlgebra": "iReview . C",
+      "context": {
+        "interactions": {
+          "iReview": {
+            "inputs": [
+              "item : Report"
+            ],
+            "label": "Review",
+            "outputs": [
+              "result : Report"
+            ]
+          }
+        },
+        "options": {
+          "activityDeclaration": {
+            "id": "review",
+            "name": "Review reports",
+            "parameters": [
+              {
+                "direction": "in",
+                "id": "draft",
+                "name": "Draft",
+                "typeId": "Report"
+              },
+              {
+                "direction": "in",
+                "id": "revision",
+                "name": "Revision",
+                "typeId": "Report"
+              },
+              {
+                "direction": "out",
+                "id": "approved",
+                "name": "Approved",
+                "typeId": "Report"
+              }
+            ],
+            "version": 1
+          },
+          "dataBindings": {
+            "edges": [
+              {
+                "from": "source",
+                "id": "read",
+                "to": "iReview"
+              },
+              {
+                "from": "iReview",
+                "id": "write",
+                "to": "destination"
+              }
+            ],
+            "nodes": [
+              {
+                "id": "source",
+                "parameterId": "draft",
+                "type": "object"
+              },
+              {
+                "id": "destination",
+                "parameterId": "approved",
+                "type": "object"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "layoutState": "modified",
+    "name": "parameters-smart",
+    "sourceStale": true,
+    "savedAt": "2026-12-24T09:04:00.795Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "implicit": true,
+      "order": 0,
+      "name": "",
+      "width": 640,
+      "x": 0,
+      "height": 304
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "interaction": "iReview",
+      "label": "Review",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n1.in.item",
+          "name": "item",
+          "dir": "in",
+          "type": "Report"
+        },
+        {
+          "id": "n1.out.result",
+          "name": "result",
+          "dir": "out",
+          "type": "Report"
+        }
+      ],
+      "width": 96,
+      "height": 40,
+      "x": 272.964,
+      "y": 142
+    },
+    {
+      "id": "n2",
+      "type": "initial",
+      "lane": "main",
+      "label": "",
+      "width": 18,
+      "height": 18,
+      "x": 229.61649999999997,
+      "y": 63
+    },
+    {
+      "id": "n3",
+      "type": "connector",
+      "label": "C",
+      "lane": "main",
+      "continuation": true,
+      "width": 24,
+      "height": 24,
+      "x": 222.99599999999998,
+      "y": 240
+    },
+    {
+      "id": "source",
+      "type": "object",
+      "label": "Revised",
+      "lane": "main",
+      "parameterId": "revision",
+      "objectType": "Report",
+      "width": 123,
+      "height": 50,
+      "x": 15.995999999999981,
+      "y": 142.5
+    },
+    {
+      "id": "destination",
+      "type": "object",
+      "label": "Accepted",
+      "lane": "main",
+      "parameterId": "approved",
+      "objectType": "Report",
+      "width": 131,
+      "height": 50,
+      "x": 448.96399999999994,
+      "y": 88
+    },
+    {
+      "id": "N1xb",
+      "label": "Audit",
+      "type": "object",
+      "parameterId": "699d7ebd-8f67-4b39-95ca-e89da9bb01a9",
+      "objectType": "AuditTrail",
+      "x": 453.46399999999994,
+      "y": 197,
+      "lane": "main",
+      "width": 122,
+      "height": 50
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n2",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 238.61649999999997,
+          "y": 128
+        },
+        {
+          "x": 320.964,
+          "y": 128
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n1",
+      "to": "n3",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 320.964,
+          "y": 226
+        },
+        {
+          "x": 234.99599999999998,
+          "y": 226
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "read",
+      "from": "source",
+      "to": "n1",
+      "kind": "object",
+      "targetPin": "n1.in.item",
+      "waypoints": [
+        {
+          "x": 232.29025,
+          "y": 167.5
+        },
+        {
+          "x": 232.29025,
+          "y": 162
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n1.in.item"
+      }
+    },
+    {
+      "id": "write",
+      "from": "n1",
+      "to": "destination",
+      "kind": "object",
+      "sourcePin": "n1.out.result",
+      "waypoints": [
+        {
+          "x": 413.96399999999994,
+          "y": 162
+        },
+        {
+          "x": 413.96399999999994,
+          "y": 113
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n1.out.result"
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [],
+  "notes": [],
+  "activityData": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "interaction": "iReview",
+          "label": "Review",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n1.in.item",
+              "name": "item",
+              "dir": "in",
+              "type": "Report"
+            },
+            {
+              "id": "n1.out.result",
+              "name": "result",
+              "dir": "out",
+              "type": "Report"
+            }
+          ]
+        },
+        {
+          "id": "n2",
+          "type": "initial",
+          "lane": "main"
+        },
+        {
+          "id": "n3",
+          "type": "connector",
+          "label": "C",
+          "lane": "main",
+          "continuation": true
+        },
+        {
+          "id": "source",
+          "type": "object",
+          "label": "Revised",
+          "lane": "main",
+          "parameterId": "revision",
+          "objectType": "Report"
+        },
+        {
+          "id": "destination",
+          "type": "object",
+          "label": "Accepted",
+          "lane": "main",
+          "parameterId": "approved",
+          "objectType": "Report"
+        },
+        {
+          "id": "N1xb",
+          "type": "object",
+          "label": "Audit",
+          "lane": "main",
+          "parameterId": "699d7ebd-8f67-4b39-95ca-e89da9bb01a9",
+          "objectType": "AuditTrail"
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n2",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "e2",
+          "from": "n1",
+          "to": "n3",
+          "kind": "control"
+        },
+        {
+          "id": "read",
+          "from": "source",
+          "to": "n1",
+          "kind": "object",
+          "targetPin": "n1.in.item"
+        },
+        {
+          "id": "write",
+          "from": "n1",
+          "to": "destination",
+          "kind": "object",
+          "sourcePin": "n1.out.result"
+        }
+      ],
+      "regions": [],
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": ""
+        }
+      ],
+      "notes": [],
+      "meta": {
+        "activity": {
+          "version": 1,
+          "id": "review",
+          "name": "Review reports",
+          "parameters": [
+            {
+              "id": "draft",
+              "name": "Draft",
+              "direction": "in",
+              "typeId": "Report"
+            },
+            {
+              "id": "revision",
+              "name": "Revised",
+              "direction": "in",
+              "typeId": "Report",
+              "streaming": true
+            },
+            {
+              "id": "approved",
+              "name": "Accepted",
+              "direction": "out",
+              "typeId": "Report",
+              "streaming": true
+            },
+            {
+              "id": "699d7ebd-8f67-4b39-95ca-e89da9bb01a9",
+              "name": "Audit",
+              "typeId": "AuditTrail",
+              "direction": "return",
+              "streaming": true
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -4,6 +4,7 @@ export interface ActivityParameter {
   name: string;
   direction: 'in' | 'out' | 'inout' | 'return';
   typeId: string;
+  streaming?: boolean;
 }
 
 export interface ActivityDeclaration {
@@ -24,6 +25,7 @@ export function parameterIndex(activity: StoredActivity) {
   const byId = new Map<string,ActivityParameter>();
   for (const p of activity.parameters) {
     if (!p || !text(p.id) || !text(p.typeId) || !text(p.name) || byId.has(p.id) ||
+        (p.streaming !== undefined && typeof p.streaming !== 'boolean') ||
         !['in','out','inout','return'].includes(p.direction))
       throw Error('Invalid or duplicate activity parameter');
     byId.set(p.id,p);

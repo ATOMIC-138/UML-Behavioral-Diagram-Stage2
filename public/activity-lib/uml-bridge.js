@@ -33,7 +33,7 @@
 
   // ================================================================ sizes --
   /** PrettyAD node (centre coordinates) for a document node (top-left coordinates). */
-  function padNode(n) {
+  function padNode(n, streaming = false) {
     const m = {
       id: n.id, kind: AL.normType(n.type), label: n.label == null ? '' : String(n.label),
       x: n.x + n.width / 2, y: n.y + n.height / 2, w: n.width, h: n.height,
@@ -41,6 +41,7 @@
     if (n.combinedForkId) m.combinedForkId = n.combinedForkId;
     if (n.boundary) m.boundary = n.boundary;
     if (n.objectType) m.type = n.objectType;
+    if (n.parameterId && streaming === true) m.streaming = true;
     for (const k of UML_FIELDS) if (n[k] != null && n[k] !== '') m[k] = n[k];
     if (n.lane != null) m.lane = n.lane;
     if (Array.isArray(n.pins) && n.pins.length) m.pins = drawingPins(n);
@@ -76,14 +77,14 @@
   }
 
   /** Size of the UML symbol of a document node (installed into the layout engine). */
-  function symbolSize(n) {
+  function symbolSize(n, streaming = false) {
     if (n.boundary) return { width: 56, height: 14 };
     const kind = AL.normType(n.type);
     if (kind === 'fork' || kind === 'join') {
       const t = AD.STYLE.barThickness;
       return n.orientation === 'vertical' ? { width: t, height: BAR_LENGTH } : { width: BAR_LENGTH, height: t };
     }
-    const m = padNode(Object.assign({}, n, { x: 0, y: 0, width: 0, height: 0 }));
+    const m = padNode(Object.assign({}, n, { x: 0, y: 0, width: 0, height: 0 }), streaming);
     delete m.w; delete m.h;
     S.measureNode(m);
     return { width: Math.ceil(m.w), height: Math.ceil(m.h) };
@@ -235,6 +236,12 @@
       frame.labelX = index > 0 ? cuts[index-1]+10 : 10;
     }
   }
+  // A parameter declaration owns Streaming, even when several nodes show it.
+  function streamingParameters(doc) {
+    const params = doc.meta?.activity?.parameters;
+    return new Set(Array.isArray(params) ? params.filter(p => p?.streaming === true).map(p => p.id) : []);
+  }
+
   function activityFrame(doc) {
     const activity = doc.meta?.activity;
     if (!Array.isArray(activity?.parameters)) return null;
@@ -256,7 +263,8 @@
     const frame = activityFrame(doc);
     if (frame) model.partitions.push(frame);
     const ids = new Set();
-    for (const n of doc.nodes) { model.nodes.push(padNode(n)); ids.add(n.id); }
+    const streaming = streamingParameters(doc);
+    for (const n of doc.nodes) { model.nodes.push(padNode(n, streaming.has(n.parameterId))); ids.add(n.id); }
     for (const r of doc.regions || []) {
       const b = regionBox(doc, r);
       if (!b) continue;
@@ -546,7 +554,7 @@
   }
 
   return {
-    activityFrame, partitionHeader, padNode, symbolSize, extentBox, layoutMargin, regionBox, shapeById, pinPort, toPadModel, drawingMarkup, exportSVG,
+    streamingParameters, activityFrame, partitionHeader, padNode, symbolSize, extentBox, layoutMargin, regionBox, shapeById, pinPort, toPadModel, drawingMarkup, exportSVG,
     isPadModel, fromPadModel, fromProcessAlgebra, noteSize, portFromPoint, cleanPin,
     kinds: () => S.kinds(), examples: () => AD.examples || [], PrettyAD: AD, clone,
   };

@@ -713,13 +713,34 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   assert.deepEqual((await exportData('parameters-rejected')).activityData, original.activityData);
   await selectNode('source');
   await choose('parameterId', 'revision');
+  const streamField = prop('parameterStreaming');
+  const streamChecked = () => evaluate(selector => document.querySelector(selector).checked, streamField);
+  assert.equal(await streamChecked(), false);
+  await click(streamField);
+  assert.equal(await streamChecked(), true);
+  await choose('parameterId', 'draft');
+  assert.equal(await streamChecked(), false);
+  await choose('parameterId', 'revision');
+  assert.equal(await streamChecked(), true);
+  await click(streamField);
+  assert.equal(await streamChecked(), false);
+  await undo();
+  assert.equal(await streamChecked(), true);
+  await redo();
+  assert.equal(await streamChecked(), false);
+  await undo();
   await setField(prop('parameterName'), 'Revised');
   await selectNode('destination');
+  assert.equal(await streamChecked(), false);
+  await click(streamField);
   await setField(prop('parameterName'), 'Accepted');
   const changed = await exportData('parameters-edited');
   const params = changed.activityData.graph;
   assert.equal(params.nodes.find(n => n.id === 'source').parameterId, 'revision');
   assert.deepEqual(params.meta.activity.parameters.map(p => p.name), ['Draft', 'Revised', 'Accepted']);
+  assert.deepEqual(params.meta.activity.parameters.map(p => p.streaming), [undefined, true, true]);
+  assert.deepEqual(changed.meta.source, original.meta.source);
+  assert.deepEqual(params.nodes.filter(n => n.pins), original.activityData.graph.nodes.filter(n => n.pins));
   assert.deepEqual(params.edges, original.activityData.graph.edges);
   await undo();
   assert.equal((await exportData('parameters-undo')).activityData.graph.meta.activity.parameters[2].name, 'Approved');
@@ -753,6 +774,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
     assert.deepEqual((await exportData('parameters-' + layout)).activityData, changed.activityData);
     const svg = readFileSync(await download('export-svg', '.svg', 'parameters-' + layout), 'utf8');
     for (const label of ['act Review reports', 'Revised : Report', 'Accepted : Report']) assert.ok(svg.includes(label), label);
+    assert.equal(svg.split('{stream}').length - 1, 2);
   }
   console.log('PASS 6.8 activity parameters', artifacts);
   // Add a declaration and boundary node atomically, then edit the declaration.
@@ -760,6 +782,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await evaluate(() => { document.querySelector('[data-new-param="name"]').closest('details').open = true; });
   await setField(scope+'[data-new-param="name"]','Audit');
   await setField(scope+'[data-new-param="typeId"]','Text');
+  await click(scope+'[data-new-param="streaming"]');
   await click(scope+'[data-cmd="add-parameter"]');
   const addedParameter = await exportData('declared-added');
   const audit = addedParameter.nodes.find(n => n.parameterId && n.label === 'Audit');
@@ -774,7 +797,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await choose('parameterDirection','return');
   const finalParams = await exportData('declared-final');
   const param = finalParams.meta.activity.parameters.find(p => p.id === audit.parameterId);
-  assert.deepEqual(param,{id:audit.parameterId,name:'Audit',typeId:'AuditTrail',direction:'return'});
+  assert.deepEqual(param,{id:audit.parameterId,name:'Audit',typeId:'AuditTrail',direction:'return',streaming:true});
   await undo();
   assert.equal((await exportData('direction-undo')).meta.activity.parameters.at(-1).direction,'in');
   await redo();
@@ -791,7 +814,9 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
     assert.equal(port(audit.id).parameterId,audit.parameterId);
     const markup = readFileSync(await download('export-svg','.svg','declared-'+layout),'utf8');
     assert.ok(markup.includes('Audit : AuditTrail'));
+    assert.equal(markup.split('{stream}').length - 1, 3);
   }
+  console.log('PASS 9.9 parameter Streaming, rebind, history, creation, project and both layouts', artifacts);
   console.log('PASS 6.8 versioned declaration creation, direction, type and isolated reopen');
   await upload(join(artifacts, 'notes-attached.json'), scope + '#file-input');
   await waitFor('note import', async () => {

@@ -447,6 +447,12 @@
   }
 
   function attachBoundaries(doc) {
+    const streaming = UML.streamingParameters(doc);
+    for (const n of doc.nodes) if (n.parameterId && streaming.has(n.parameterId)) {
+      const size = UML.symbolSize(n, true);
+      n.width = Math.max(n.width, size.width);
+      n.height = Math.max(n.height, size.height);
+    }
     const frame = UML.activityFrame(doc);
     if (frame) {
       const sides = [[], []];

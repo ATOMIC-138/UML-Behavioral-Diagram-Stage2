@@ -119,6 +119,18 @@
   min-height: 44px;
 }
 
+.activity-workspace .row > label:has(> input[type="checkbox"]) {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.activity-workspace .row input[type="checkbox"] {
+  width: auto;
+  cursor: pointer;
+}
+
 .activity-workspace .btn-row {
   display: flex;
   flex-wrap: wrap;

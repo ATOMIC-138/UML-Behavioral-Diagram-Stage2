@@ -240,6 +240,7 @@
   function objectLines(n) {
     const name = n.type ? `${n.label} : ${n.type}` : n.label;
     const lines = wrapText(name || '', STYLE.wrapWidth, STYLE.fontSize);
+    if (n.streaming) lines.push('{stream}');
     if (n.state) lines.push(`[${n.state}]`);
     return lines;
   }

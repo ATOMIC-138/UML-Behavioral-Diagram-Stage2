@@ -1450,12 +1450,14 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       <div class="row"><label>名稱</label><input data-new-param="name"></div>
       <div class="row"><label>型別 ID</label><input data-new-param="typeId"></div>
       <div class="row"><label>方向</label><select data-new-param="direction">${parameterDirections('in')}</select></div>
+      <div class="row"><label>Streaming <input type="checkbox" data-new-param="streaming"></label></div>
       <button data-cmd="add-parameter">新增宣告並綁定</button></details>`;
   }
 
   function addParameter() {
     const read = key => propsBox.querySelector('[data-new-param="' + key + '"]').value.trim();
     const p = { id: crypto.randomUUID(), name: read('name'), typeId: read('typeId'), direction: read('direction') };
+    if (propsBox.querySelector('[data-new-param="streaming"]').checked) p.streaming = true;
     if (!p.name || !p.typeId) return toast('請填寫參數名稱與型別 ID。');
     const draft = structuredClone(state.doc);
     draft.meta.activity ??= { version: 1, id: crypto.randomUUID(), name: state.name || 'Activity', parameters: [] };
@@ -1487,6 +1489,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>宣告名稱</label><input data-field="parameterName" value="${esc(n.label)}"></div>
         <div class="row"><label>型別 ID</label><input data-field="parameterType" value="${esc(n.objectType)}"></div>
         <div class="row"><label>方向</label><select data-field="parameterDirection">${parameterDirections(doc.meta.activity.parameters.find(p => p.id === n.parameterId).direction)}</select></div>
+        <div class="row"><label>Streaming <input type="checkbox" data-field="parameterStreaming" ${doc.meta.activity.parameters.find(p => p.id === n.parameterId).streaming ? 'checked' : ''}></label></div>
         <p class="muted small">Parameter ID · ${esc(n.parameterId)}</p>`;
       else if (n.boundary) h = `<h2>${n.boundary.dir === 'in' ? 'Input' : 'Output'} Expansion Node</h2>
         <div class="row"><label>集合</label><input data-field="collection" value="${esc(n.boundary.collection)}"></div>
@@ -1837,12 +1840,13 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (s.kind === 'node') {
         const n = M.nodeById(doc, s.id);
         const specialPins = hasBoundPins(n.type);
-        if (dataMode() && n.parameterId && ['parameterId', 'parameterName', 'parameterType', 'parameterDirection'].includes(f)) {
+        if (dataMode() && n.parameterId && ['parameterId', 'parameterName', 'parameterType', 'parameterDirection', 'parameterStreaming'].includes(f)) {
           const p = doc.meta.activity.parameters.find(p => p.id === (f === 'parameterId' ? val : n.parameterId));
           if (!p) throw Error('Unknown activity parameter');
           if (f === 'parameterName') p.name = val.trim();
           if (f === 'parameterDirection') p.direction = val;
           if (f === 'parameterType') p.typeId = val.trim();
+          if (f === 'parameterStreaming') p.streaming = e.target.checked;
           for (const node of doc.nodes) if (node === n || node.parameterId === p.id)
             M.updateNodeOnly(doc, node.id, { parameterId: p.id, label: p.name, objectType: p.typeId });
         } else if (dataMode() && OBJECT_KINDS.includes(n.type) && ['label', 'objectType', 'state'].includes(f)) {

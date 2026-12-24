@@ -11,6 +11,33 @@ const model = loadActivityLib('model.js');
 const declaration = parameterExample.context.options.activityDeclaration;
 const project = options => ({name:'Transfer',source:'iWork . C',context:{interactions:{},options}});
 
+it.each(['smart', 'structured'])('projects streaming by declaration ID across all directions in %s', mode => {
+  const parameters = ['in','out','inout','return'].flatMap(direction =>
+    [true, false].map(streaming => ({ id: direction + streaming, direction, streaming, name:'Copy', typeId:'Report' })));
+  const activityDeclaration = {version:1,id:'transfer',name:'Transfer',parameters};
+  const { input, projection } = generateActivityProjection(project({activityDeclaration}),mode,uml);
+  const doc = model.prepare(input).doc;
+  const file = JSON.parse(JSON.stringify(saveActivity(model.serialize(doc),projection)));
+  const restored = restoreActivity(file,uml);
+  const rebuilt = model.prepare(freshActivity(restored,mode,uml)).doc;
+  verifyActivityPreview(rebuilt,restored);
+  expect(rebuilt.meta.activity).toEqual(activityDeclaration);
+  const drawing = model.toDrawing(rebuilt);
+  for (const {id,streaming} of parameters) {
+    const node = rebuilt.nodes.find(n => n.parameterId === id);
+    const symbol = drawing.nodes.find(n => n.id === node.id);
+    expect(!!symbol.streaming).toBe(streaming);
+    expect(node.height).toBeGreaterThanOrEqual(uml.symbolSize(node,streaming).height);
+  }
+  expect(uml.exportSVG(drawing).match(/\{stream\}/g)).toHaveLength(4);
+});
+
+it.each([null, 1, 'true', {}])('rejects a non-Boolean parameter Streaming flag %#', streaming => {
+  const invalid = structuredClone(declaration);
+  invalid.parameters[0].streaming = streaming;
+  expect(() => readActivityDeclaration(invalid)).toThrow(/parameter/);
+});
+
 it.each(['smart','structured'])('projects versioned declarations without a layout overlay in %s', mode => {
   const activityDeclaration = {version:1,id:'review',name:'Review',parameters:
     ['in','out','inout','return'].map(direction => ({id:direction,name:'Report',typeId:'Document',direction}))};

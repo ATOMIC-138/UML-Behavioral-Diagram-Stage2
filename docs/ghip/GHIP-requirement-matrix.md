@@ -4,9 +4,9 @@
 
 | 整列狀態 | 筆數 |
 | --- | ---: |
-| VERIFIED | 47 |
+| VERIFIED | 48 |
 | IMPLEMENTED BUT UNVERIFIED | 0 |
-| PARTIAL | 17 |
+| PARTIAL | 16 |
 | MISSING | 4 |
 | BLOCKED | 0 |
 | 合計 | 68 |
@@ -18,7 +18,7 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 - [整合驗收與 7.1 追加測試](final-integration.md)涵蓋 A、B、C 和 Julie 的成果。各分支交接文件保留當時的測試與限制。
 
 - A9 涵蓋 [11 項語意與持久化測試](../../tests/activity/structuralLinkActions.test.js)及 [Chrome 驗收](../../tests/browser/activity-structural-link-actions.cjs)。Chrome 透過 `node tests/browser/activity-semantic-integration.cjs --structural-link-actions` 驗證 GUI 建立與編輯、SVG 操作標籤、Undo／Redo、Save Project 重開、Smart／Structured Fresh Projection，以及既有物件流的 Pin ID。GUI 在本機圖或已同步的 Activity 資料圖中，以節點類型開啟操作設定。參照欄位接受本機特徵、關聯與關聯端識別值。
-- BC 為 [B+C 整合驗收與交接](bc-integration.md)。7.5、9.9 的本機測試通過，跨組契約未驗，保留 PARTIAL。
+- BC 為 [B+C 整合驗收與交接](bc-integration.md)。9.9 詳見[驗收](streaming-parameters/README.md)。7.5 的本機測試通過，跨組契約未驗，保留 PARTIAL。
 - E6 為[情境 E 驗證報告](scenario-e-verification.md)、[分區測試](../../tests/activity/semanticPartitions.test.js)、[Chrome 操作](../../tests/browser/activity-scenario-e.cjs)及 src/activity/semanticPartitions.ts。7.6–7.13 的 V 限本專案已實測的 Required result，含 Station V2 結構庫及本機配置對照。外組 IUT、配置交換、任意混合圖仍待驗收。7.5 的最新綁定範圍見 BC。
 - O6 為[物件與資料存放區驗收](object-store-verification.md)。範例 L19、L20、L21 在 Smart 與 Structured 均使用 data 路徑，另以不含 Central Buffer 的圖驗證編輯及重建。
 
@@ -130,7 +130,7 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | 9.6 | Transformation behavior | Preserve the transforming behavior and source and result types. Label the affected object flow. | M | M | M | M | M | M | MISSING | — | L | 無轉換與前後型別。 | 保存 transformation ID 和型別。 |
 | 9.7 | Decision input behavior | Keep the decision’s input computation separate from outgoing guards. Show it beside the decision. | M | M | M | M | M | M | MISSING | — | L | decision 計算與 guard 未區分。 | 定義 decision input behavior。 |
 | 9.8 | Decision input flow | Identify the additional input edge and preserve its decision input role through reconnection. | M | M | M | M | M | M | MISSING | — | L | 缺專用輸入流角色。 | 重接時保留 decision input edge ID。 |
-| 9.9 | Streaming parameters and pins | Display and edit streaming on each applicable parameter or pin independently of direction. | P | P | P | P | P | P | PARTIAL | BC | S,L | Pin 與 Call 參數可獨立切換 Streaming。 | 補 6.8 的活動邊界參數 Streaming 編輯與重開。 |
+| 9.9 | Streaming parameters and pins | Display and edit streaming on each applicable parameter or pin independently of direction. | V | V | V | V | V | V | VERIFIED | [驗收](streaming-parameters/README.md) | S,L | 活動邊界參數、Call 參數與 Pin 可分別編輯、顯示與重建。 | 跨組格式待確認。 |
 | 9.10 | Continuous rate | Preserve «continuous» and any rate or units on the specified model element. | V | V | V | V | V | V | VERIFIED | BC | S,L | Action、Call Pin 與物件流保留 continuous、值及單位。 | 新增邊界參數後另驗適用範圍。 |
 | 9.11 | Discrete rate | Preserve «discrete» and any rate or units. Keep this separate from streaming. | V | V | V | V | V | V | VERIFIED | BC | S,L | 同上適用範圍，discrete 與 Streaming 分開保存。 | 新增邊界參數後另驗適用範圍。 |
 | 9.12 | Probability | Attach the probability to the designated branch or outcome. Keep its value distinct from a Boolean guard and an edge weight. | V | V | V | V | V | V | VERIFIED | [驗收](../../tests/activity/edgeProbability.test.js) | S | v1宣告支援建立、重綁、方向、型別及專案重開。正式跨組格式待確認。 | 見整合驗收。 |
