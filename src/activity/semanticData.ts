@@ -1,3 +1,4 @@
+import { validateSelectionOwners } from './semanticSelection';
 import { validFlow } from './semanticFlowRates';
 import { actionKeys, isDataAction, validateAction } from './semanticActions';
 import type { ProcessNode } from '../conversion/processLanguage';
@@ -27,11 +28,12 @@ function fields<T extends Row>(row: T, keys: string): T {
 }
 
 export function dataGraph(input: ActivityEditorInput) {
+  validateSelectionOwners(input);
   const nodes = input.nodes.map(n => fields<Node>({lane: 'main', ...n},
-    'type interaction usageId ref label lane pins boundary objectType state keyword joinSpec orientation continuation ' + actionKeys(n.type)));
+    'type interaction usageId ref label lane pins boundary objectType state keyword joinSpec orientation continuation selectionBehavior ' + actionKeys(n.type)));
   const edges = input.edges.map(e => {
     check(validFlow(e) && (e.rateKind === undefined || e.kind === 'object'), 'Invalid object flow rate');
-    return fields<Row>({kind: 'control', ...e}, 'from to kind sourcePin targetPin label name constraint conditionId rateKind rate units');
+    return fields<Row>({kind: 'control', ...e}, 'from to kind sourcePin targetPin label name constraint conditionId rateKind rate units selectionBehavior');
   });
   const regions = ((input.regions ?? []) as Region[]).map(r => fields(r, 'kind label members mode'));
   const lanes = ((input.lanes ?? []) as Row[]).map((l, order) => ({...fields({...l, order}, 'implicit order'), name: l.name ?? ''}));

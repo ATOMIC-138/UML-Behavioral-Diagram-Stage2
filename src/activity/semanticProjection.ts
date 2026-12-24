@@ -62,7 +62,8 @@ export function projectActivitySemantics<Drawing extends BridgeOutput>(
       const flow = { id, kind, source: source.nodeId, target: target.nodeId,
         ...(edge.name && { label: edge.name }), ...(edge.constraint && { constraint: edge.constraint }) };
       return kind === 'object'
-        ? { ...flow, ...flowProperties({ ...edge }), sourcePin: source.pinId, targetPin: target.pinId, flowStyle: 'side' }
+        ? { ...flow, ...flowProperties({ ...edge }),
+          ...(edge.selectionBehavior && {selectionBehavior:{...edge.selectionBehavior}}), sourcePin: source.pinId, targetPin: target.pinId, flowStyle: 'side' }
         : { ...flow, ...(interruptRegionId && { kind: 'interrupt' as const, interruptRegionId }),
           ...(edge.conditionId && { guard: `[${conditions.get(edge.conditionId)}]` }) };
     }),
