@@ -4,10 +4,10 @@
 
 | 整列狀態 | 筆數 |
 | --- | ---: |
-| VERIFIED | 23 |
+| VERIFIED | 29 |
 | IMPLEMENTED BUT UNVERIFIED | 0 |
-| PARTIAL | 32 |
-| MISSING | 13 |
+| PARTIAL | 29 |
+| MISSING | 10 |
 | BLOCKED | 0 |
 | 合計 | 68 |
 
@@ -15,7 +15,8 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 
 ## 證據索引
 
-- E6 為[情境 E 驗證報告](scenario-e-verification.md)、[分區測試](../../tests/activity/semanticPartitions.test.js)、[Chrome 操作](../../tests/browser/activity-scenario-e.cjs)及 src/activity/semanticPartitions.ts。7.6–7.13 的 V 限本專案已實測的 Required result，含 Station V2 結構庫及本機配置對照。外組 IUT、配置交換、任意混合圖仍待驗收。7.5 尚缺正式集合 ID、方向與 pin 對應及元素型別 ID。
+- BC 為 [B+C 整合驗收與交接](bc-integration.md)。7.5、9.9 的本機測試通過，跨組契約未驗，保留 PARTIAL。
+- E6 為[情境 E 驗證報告](scenario-e-verification.md)、[分區測試](../../tests/activity/semanticPartitions.test.js)、[Chrome 操作](../../tests/browser/activity-scenario-e.cjs)及 src/activity/semanticPartitions.ts。7.6–7.13 的 V 限本專案已實測的 Required result，含 Station V2 結構庫及本機配置對照。外組 IUT、配置交換、任意混合圖仍待驗收。7.5 的最新綁定範圍見 BC。
 
 - D6 為[情境 D 驗證報告](scenario-d-verification.md)、[語意測試](../../tests/activity/semanticData.test.js)、[Chrome 操作](../../tests/browser/activity-scenario-d.cjs)及 src/activity/semanticData.ts。相較 A～C 的 12／40／16，6.6、6.10 已驗證，7.4 已驗證，7.5 部分完成。外部集合資料尚無正式綁定契約。
 
@@ -38,10 +39,10 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | 4.1 | Ordinary action | Generate a rounded action node. Keep the interaction ID and occurrence distinct from its displayed text. | V | V | V | V | V | V | VERIFIED | P,B | S | 限普通互動，未涵蓋事件。 | 加入正式 IUT 對照回歸。 |
 | 4.2 | Call Behavior Action | Reuse the rake symbol. Retain the invoked behavior and its parameter bindings. | P | V | V | P | P | P | PARTIAL | B,E,L23 | S,L | 有 ref、rake 與呼叫標籤，缺參數綁定。 | 加入參數與被呼叫行為的對照。 |
 | 4.3 | Process reference | Native creates a call from ref A. Preserve the target through the editor bridge. Let users navigate and rebind it. | P | P | V | P | P | P | PARTIAL | E,L22 | S,L | 可保留 processId，未整合 GUI 導航與重綁。 | 接上 Process Library 選擇器。 |
-| 4.4 | Send Signal Action | Reuse the send shape. Preserve the signal, payload, target and any pins. | M | P | V | P | P | M | PARTIAL | B2,L23 | L | 缺 signal、payload、target 的獨立記錄。 | 定義 signal reference 與 payload pins。 |
-| 4.5 | Accept Event Action | Preserve the accepted event and its binding. Distinguish the action from a handler attached to a region. | P | P | V | P | V | V | PARTIAL | NB,B2,L23 | S,L | B 保存普通事件及處理範圍。 | 補正式使用位置及一般 Accept 編輯。 |
-| 4.6 | Accept Time Event Action | Reuse the hourglass. Keep the time expression and distinguish relative and absolute triggers. | M | P | V | P | P | M | PARTIAL | B2,L23 | L | 只有圖形及文字，沒有相對或絕對觸發欄位。 | 加入時間運算式及模式。 |
-| 4.7 | Raise Exception Action | Project raise with its exception type and value pin. Let the user edit the type and binding together. | M | P | V | P | P | M | PARTIAL | B2,L26 | L | 例外名稱及 handler pin 有圖形資料，缺 raise 值綁定。 | 連結 exception type 與 value pin。 |
+| 4.4 | Send Signal Action | Reuse the send shape. Preserve the signal, payload, target and any pins. | V | V | V | V | V | V | VERIFIED | B2,L23,BC | S,L | Signal Reference、Payload、Target 及 Pin ID；改名保留 Object Flow 與速率。 | 交叉驗證外部訊號庫。 |
+| 4.5 | Accept Event Action | Preserve the accepted event and its binding. Distinguish the action from a handler attached to a region. | V | V | V | V | V | V | VERIFIED | NB,B2,L23,BC | S,L | 按使用位置保存事件與輸出 Pin，區分區域 Handler。 | 舊圖缺少 Handler 資訊時需來源對照。 |
+| 4.6 | Accept Time Event Action | Reuse the hourglass. Keep the time expression and distinguish relative and absolute triggers. | V | V | V | V | V | V | VERIFIED | B2,L23,BC | S,L | 沙漏保留獨立時間運算式與相對、絕對模式。 | 維持舊 after／at 標籤相容。 |
+| 4.7 | Raise Exception Action | Project raise with its exception type and value pin. Let the user edit the type and binding together. | V | V | V | V | V | V | VERIFIED | B2,L26,BC | S,L | 型別與 Value Pin 同次改綁，保留 Handler。 | 持續回歸巢狀處理範圍。 |
 | 4.8 | Operation call | Use the shared operation and signature fields. Preserve the target operation separately from a call to a behavior. | M | P | P | P | P | M | PARTIAL | L23（一般呼叫） | L | 共用操作資訊尚未成為 AD operation reference。 | 分離 operation 與 behavior 的 ID。 |
 | 4.9 | Action labels and parameters | Connect names, guards, arguments, results and behavior information to the shared interaction editor. Keep usage-specific values local. | P | P | P | V | P | P | PARTIAL | B,P | S | 共用名稱與個別標籤可分開，缺 argument、result 綁定。 | 連接參數至共用 Inspector。 |
 
@@ -91,7 +92,7 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | 7.2 | Structured Loop Node | Retain setup, test, body, test position and loop variables. A back edge alone loses these distinctions. | M | M | P | P | P | M | PARTIAL | L5（一般迴路） | L | 回邊未表示 setup、test、body 與 loop variables。 | 建立 Loop Node 子結構。 |
 | 7.3 | Conditional Node | Keep clauses, tests, bodies and result bindings. Distinguish this node from an ordinary decision and merge. | M | M | P | P | P | M | PARTIAL | L4（一般選擇） | L | 無獨立 clause、body 和結果綁定。 | 新增條件子句及輸出。 |
 | 7.4 | Expansion Region | Project expansion[mode] on the region. Display and edit iterative, parallel or stream mode. | V | V | V | V | V | V | VERIFIED | D6 | S,L | 已接受的頂層 expansion AST，三種模式及單一動作或 ref 本體。需具型別的 pin。 | 補巢狀與多集合區域。 |
-| 7.5 | Expansion Nodes | Draw input and output collection nodes across the boundary. Preserve element and collection bindings. | P | V | V | V | V | V | PARTIAL | D6 | S,L | 一進一出跨界四格符號、集合、元素型別與端點可重建。輸出集合仍用本機 ID。 | 接正式集合與元素型別 ID。 |
+| 7.5 | Expansion Nodes | Draw input and output collection nodes across the boundary. Preserve element and collection bindings. | P | V | V | V | V | V | PARTIAL | D6,BC | S,L | 本機跨界四格、方向、區內元素與區外集合端點可重建；限每區一進一出。 | 取得正式 Collection ID、Element Type ID 雙向映射。 |
 | 7.6 | Ordinary lanes | Generate labeled partitions and preserve membership through resizing and reordering. | V | V | V | V | V | V | VERIFIED | E6 | S,L | 依 ID 重排及調寬，成員與流程不變。 | 補區域混合圖 |
 | 7.7 | Named groups | Keep group identity distinct from its printed path. Show the parent header over its children. | V | V | V | V | V | V | VERIFIED | E6 | S,L | 同名群組以 ID 區別，父標題跨子欄。 | 補大量群組壓力測試 |
 | 7.8 | inlane | Project explicit assignments. Support more than one specified membership where the model supplies it. | V | V | V | V | V | V | VERIFIED | E6 | S,L | 支援多重指定，主格顯示節點，其他同軸成員見 Inspector。 | 增加同軸多重標記 |
@@ -124,7 +125,7 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 | 9.6 | Transformation behavior | Preserve the transforming behavior and source and result types. Label the affected object flow. | M | M | M | M | M | M | MISSING | — | L | 無轉換與前後型別。 | 保存 transformation ID 和型別。 |
 | 9.7 | Decision input behavior | Keep the decision’s input computation separate from outgoing guards. Show it beside the decision. | M | M | M | M | M | M | MISSING | — | L | decision 計算與 guard 未區分。 | 定義 decision input behavior。 |
 | 9.8 | Decision input flow | Identify the additional input edge and preserve its decision input role through reconnection. | M | M | M | M | M | M | MISSING | — | L | 缺專用輸入流角色。 | 重接時保留 decision input edge ID。 |
-| 9.9 | Streaming parameters and pins | Display and edit streaming on each applicable parameter or pin independently of direction. | M | M | M | M | M | M | MISSING | — | S | 方向與型別未表示 streaming。 | 新增參數及 pin streaming 旗標。 |
-| 9.10 | Continuous rate | Preserve «continuous» and any rate or units on the specified model element. | M | M | M | M | M | M | MISSING | — | S | 無 continuous rate。 | 保存連續率與單位。 |
-| 9.11 | Discrete rate | Preserve «discrete» and any rate or units. Keep this separate from streaming. | M | M | M | M | M | M | MISSING | — | S | 無 discrete rate。 | 保存離散率與單位。 |
+| 9.9 | Streaming parameters and pins | Display and edit streaming on each applicable parameter or pin independently of direction. | P | P | P | P | P | P | PARTIAL | BC | S,L | 輸入、輸出 Pin 與 Call 參數可獨立切換；6.8 邊界參數尚未交付。 | 取得正式參數 ID 後驗證邊界 GUI 及重開。 |
+| 9.10 | Continuous rate | Preserve «continuous» and any rate or units on the specified model element. | V | V | V | V | V | V | VERIFIED | BC | S,L | Action、Call Pin 與物件流保留 continuous、值及單位。 | 新增邊界參數後另驗適用範圍。 |
+| 9.11 | Discrete rate | Preserve «discrete» and any rate or units. Keep this separate from streaming. | V | V | V | V | V | V | VERIFIED | BC | S,L | 同上適用範圍，discrete 與 Streaming 分開保存。 | 新增邊界參數後另驗適用範圍。 |
 | 9.12 | Probability | Attach the probability to the designated branch or outcome. Keep its value distinct from a Boolean guard and an edge weight. | M | M | M | M | M | M | MISSING | — | S | 無機率欄位。 | 加入獨立於 guard 和 weight 的 probability。 |
