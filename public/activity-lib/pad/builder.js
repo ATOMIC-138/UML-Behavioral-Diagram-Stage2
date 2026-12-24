@@ -222,6 +222,10 @@
         };
       }
       if (pins.length) node.pins = pins.map((p) => ({ id: `${node.id}.${p.dir}.${p.name}`, ...p }));
+      if (kind === 'accept') {
+        if (forceKind === 'accept') node.handlerTrigger = true;
+        else node.acceptEvent = { eventRef: id, nodeId: node.id, interactionId: id };
+      }
       if (d.note) this.model.notes.push({ id: this.nextId('q'), text: String(d.note), attachTo: node.id });
       if (!this.byInteraction.has(id)) this.byInteraction.set(id, []);
       this.byInteraction.get(id).push(node.id);
@@ -369,7 +373,8 @@
         }
         case 'raise': {
           const node = this.addNode('raise', `raise ${ast.name}`, { exception: ast.name }, scope);
-          node.pins = [{ id: `${node.id}.in.exception`, name: 'exception', type: ast.name, dir: 'in', role: 'value' }];
+          node.valuePinId = node.id + '.in.exception';
+          node.pins = [{ id: node.valuePinId, name: 'exception', type: ast.name, dir: 'in', role: 'value' }];
           const f = this.single(node);
           f.exits = [];
           return f;

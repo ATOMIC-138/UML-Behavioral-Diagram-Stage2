@@ -29,7 +29,7 @@
 
   const clone = o => JSON.parse(JSON.stringify(o));
   const isNum = v => typeof v === 'number' && Number.isFinite(v);
-  const UML_FIELDS = ['state', 'keyword', 'joinSpec', 'orientation'];
+  const UML_FIELDS = ['state', 'keyword', 'joinSpec', 'orientation', 'trigger', 'timeExpression', 'signalRef', 'payload', 'target', 'payloadPinIds', 'valuePinId', 'acceptEvent', 'handlerTrigger'];
 
   // ================================================================ sizes --
   /** PrettyAD node (centre coordinates) for a document node (top-left coordinates). */
@@ -42,8 +42,27 @@
     if (n.objectType) m.type = n.objectType;
     for (const k of UML_FIELDS) if (n[k] != null && n[k] !== '') m[k] = n[k];
     if (n.lane != null) m.lane = n.lane;
-    if (Array.isArray(n.pins) && n.pins.length) m.pins = n.pins.map(cleanPin);
+    if (Array.isArray(n.pins) && n.pins.length) m.pins = drawingPins(n);
     return m;
+  }
+  // Derive positions only on drawing copies. Keep explicit offsets and the stored pins intact.
+  function drawingPins(n) {
+    const pins = n.pins.map(cleanPin);
+    if (!['send', 'raise', 'accept'].includes(n.type)) return pins;
+    for (const side of ['left','right','top','bottom']) {
+      const group = pins.filter(p => (p.side || (p.dir === 'in' ? 'left' : 'right')) === side);
+      if (group.length < 2) continue;
+      const length = (side === 'left' || side === 'right' ? n.height : n.width) || 40;
+      const step = Math.min(24, (length - PIN) / (group.length - 1));
+      const slots = group.map((_, i) => (i - (group.length - 1) / 2) * step);
+      const fixed = group.filter(p => p.offset != null);
+      for (const p of fixed) {
+        const nearest = slots.reduce((a,b) => Math.abs(a-p.offset) < Math.abs(b-p.offset) ? a : b);
+        slots.splice(slots.indexOf(nearest), 1);
+      }
+      for (const p of group) if (p.offset == null) p.offset = slots.shift();
+    }
+    return pins;
   }
   function cleanPin(p, i) {
     const { type, side, offset, role, ...extra } = p;
@@ -156,7 +175,7 @@
   /** Port {side, ratio, out} of a pin, for the layout engine's portPoint(). */
   function pinPort(owner, pinId) {
     if (!owner || !pinId) return null;
-    const pin = (owner.pins || []).find(p => p.id === pinId);
+    const pin = owner.pins && drawingPins(owner).find(p => p.id === pinId);
     if (!pin) return null;
     const c = { x: owner.x + owner.width / 2, y: owner.y + owner.height / 2, w: owner.width, h: owner.height };
     const g = S.pinGeometry(c, cleanPin(pin));

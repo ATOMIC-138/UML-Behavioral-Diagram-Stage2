@@ -182,6 +182,13 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await waitFor('Activity startup', async () => (await state())?.nodes.length > 0);
   await tab('Activity Diagram');
 
+  if (process.argv.includes('--actions') || process.argv.includes('--accept-event')) {
+    await require('./activity-action-semantics.cjs')({ command, evaluate, attach, artifacts, tab, generate, selectNode,
+      state, waitFor, exportData, setField, click, undo, redo, scope });
+    assert.deepEqual(runtimeErrors, []);
+    console.log('PASS action semantics', artifacts);
+    return;
+  }
   assert.equal(await generate('iStart . iWork . iFinish . C'), null);
   const basic = await state();
   assert.deepEqual([basic.projectionPath, basic.semanticStatus, basic.nodes.length, basic.edges.length], ['semantic', 'synced', 5, 4]);
