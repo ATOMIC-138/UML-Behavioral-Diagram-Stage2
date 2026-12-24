@@ -1312,6 +1312,57 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     };
   }
 
+  function parallelInspector(id) {
+    const projection = state.projection;
+    if (projection?.path !== 'branches' || HU.active()) return '';
+    const { branches, nodes } = projection.graph;
+    const owner = key => branches.find(g => g.operands.some(o => o.members.includes(key)));
+    const group = branches.find(g => g.kind === 'par' && (g.head === id || g.tail === id)) || owner(id);
+    if (group?.kind !== 'par') return '';
+    const current = group.operands.find(o => o.members.includes(id));
+    const action = key => owner(key) === group && nodes.some(n => n.id === key && n.kind === 'action');
+    const title = key => esc(shapeName(state.doc,key) + ' · ' + key);
+    const list = group.operands.map(o => {
+      const members = o.members.map(key => title(key)).join(' → ');
+      const label = esc(o.id) + (o.exits.length ? ' · 繼續' : ' · 終止');
+      return '<p>' + (o.entry ? '<button data-par-entry="' + esc(o.entry) + '">' + label + '</button>' : label) +
+        (current === o ? ' ✓' : '') + '<br>' + members + '</p>';
+    }).join('');
+    let swap = '';
+    if (current && action(id)) {
+      const choices = group.operands.filter(o => o !== current).flatMap(o =>
+        o.members.filter(action).map(key => '<option value="' + esc(key) + '">' + esc(o.id) + ' · ' + title(key) + '</option>'));
+      if (choices.length) swap = '<label>與另一分支交換動作<select data-par-swap="' + esc(group.head) +
+        '"><option value="">選擇動作</option>' + choices.join('') + '</select></label>';
+    }
+    return '<h3>平行分支 · ' + esc(group.head) + '</h3>' + list + swap;
+  }
+
+  function exchangeParallel(head, first, second) {
+    if (state.projection?.path !== 'branches' || HU.active() || !second) return;
+    try {
+      const doc = structuredClone(state.doc);
+      const projection = opts.semantic.editBranches(state.projection, doc, { head, first, second });
+      const edges = new Map(projection.graph.edges.map(edge => [edge.id, edge]));
+      for (const edge of doc.edges) {
+        const updated = edges.get(edge.id);
+        edge.from = updated.from;
+        edge.to = updated.to;
+      }
+      // Preserve the selected action and local routes, exchanging only the two positions.
+      const a = M.nodeById(doc, first), b = M.nodeById(doc, second);
+      for (const [key, size] of [['x','width'], ['y','height']]) {
+        const delta = (b[size] - a[size]) / 2;
+        [a[key], b[key]] = [b[key] + delta, a[key] - delta];
+      }
+      M.updateEdgesForNode(doc, first);
+      M.updateEdgesForNode(doc, second);
+      opts.semantic.verifyPreview(doc, projection);
+      commit(snapshot(), { doc, projection });
+    } catch (error) { toast(error.message, 5000); }
+    renderProps();
+  }
+
   function renderProps() {
     fieldBefore = null;
     const box = $('#props');
@@ -1431,6 +1482,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       h = `<h2>巢狀區域與處理器</h2><div class="btn-row">${controls}</div>${fields}
         <div class="btn-row"><button data-cmd="apply-handlers">套用處理器設定</button></div>` + h;
     }
+    if (s?.kind === 'node') h += parallelInspector(s.id);
     if (partitionMode() && s && ['lane','node'].includes(s.kind)) h += partitionInspector(s);
     box.innerHTML = h;
     if (partitionMode() && s?.kind === 'lane' && state.projection.graph.plan.parts.some(p => p.id === s.id && p.objectId)) {
@@ -1459,6 +1511,14 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   const propsBox = $('#props');
+  propsBox.addEventListener('click', event => {
+    const entry = event.target.dataset.parEntry;
+    if (entry && !HU.active()) { select('node', entry); render(); }
+  });
+  propsBox.addEventListener('change', event => {
+    const head = event.target.dataset.parSwap;
+    if (head && state.sel?.kind === 'node') exchangeParallel(head, state.sel.id, event.target.value);
+  });
   propsBox.addEventListener('change',handlePartition);
   propsBox.addEventListener('click',handlePartition);
   propsBox.addEventListener('focusin', () => { fieldBefore = snapshot(); });

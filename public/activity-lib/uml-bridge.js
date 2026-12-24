@@ -451,9 +451,28 @@
    * layout: 'structured' keeps PrettyAD's structured layout, 'smart' leaves
    * the coordinates out so the editor's smart initial placement runs.
    */
-  function fromProcessAlgebra(source, context, layout) {
+  function fromProcessAlgebra(source, context, layout, members) {
     const ast = AD.parseProcessAlgebra(source, context);
     const sem = AD.buildActivityDiagram(ast, context);
+    // Apply validated action identities before measurement and routing.
+    if (members?.size) {
+      const resolve = id => members.get(id) ?? id;
+      const visit = tree => {
+        if (!tree) return;
+        if (tree.t === 'node') tree.id = resolve(tree.id);
+        for (const child of tree.items || tree.branches || []) visit(child);
+      };
+      visit(sem.layoutTree);
+      for (const edge of sem.edges) {
+        edge.source = resolve(edge.source);
+        edge.target = resolve(edge.target);
+      }
+      for (const group of sem.branchGroups) for (const operand of group.operands) {
+        operand.members = operand.members.map(resolve);
+        operand.exits = operand.exits.map(resolve);
+        if (operand.entry) operand.entry = resolve(operand.entry);
+      }
+    }
     if (sem.partitions.length && !sem.regions.length && !sem.hasLoop && (!sem.axes || sem.axes.length <= 2) && AD.importPartitions) {
       const input = fromPadModel(sem, { source: { processAlgebra: source, context: context || {} } });
       return AD.importPartitions(input, sem, layout, context?.options?.partitionBindings);

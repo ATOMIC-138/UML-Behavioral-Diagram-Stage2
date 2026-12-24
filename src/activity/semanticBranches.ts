@@ -1,3 +1,4 @@
+import { exchangeMembers, parallelChanges, remapMembers } from './semanticParallel';
 import { contextIdentity } from './semanticDocument';
 import type { ActivityEditorInput, ActivityProjectionEngine, ActivityLayoutMode } from './semanticIntegration';
 
@@ -77,7 +78,8 @@ function targetGroup(graph: Graph, head: string) {
 
 // Compare against a known graph so a saved file cannot invent a continuation.
 export function validateBranchChange(base: Graph, next: Graph) {
-  const expected = structuredClone(base);
+  const changes = parallelChanges(base, next);
+  const expected = remapMembers(base, changes);
   for (const node of expected.nodes) {
     if (node.kind === 'join') node.joinSpec = next.nodes.find(n => n.id === node.id)?.joinSpec;
   }
@@ -103,18 +105,27 @@ export function validateBranchChange(base: Graph, next: Graph) {
     }
   }
   if (contextIdentity(expected) !== contextIdentity(next)) throw Error('Invalid branch topology or terminal flow.');
+  return changes;
 }
 
-export function editBranches(projection: BranchProjection, drawing: ActivityEditorInput): BranchProjection {
+export function editBranches(projection: BranchProjection, drawing: ActivityEditorInput,
+  exchange?: { head:string; first:string; second:string }): BranchProjection {
   const graph = branchGraph(drawing, projection.graph.branches);
   validateBranchChange(projection.graph, graph);
+  if (exchange) {
+    const next = exchangeMembers(graph, exchange.head, exchange.first, exchange.second);
+    validateBranchChange(graph, next);
+    return { ...projection, graph:next };
+  }
   return { ...projection, graph };
 }
 
 export function freshBranches(projection: BranchProjection, layout: ActivityLayoutMode, engine: ActivityProjectionEngine) {
-  const input = engine.fromProcessAlgebra(projection.source, JSON.parse(projection.contextKey), layout);
+  const context = JSON.parse(projection.contextKey);
+  let input = engine.fromProcessAlgebra(projection.source, context, layout);
   const base = branchGraph(input, input.branchGroups as BranchGroup[]);
-  validateBranchChange(base, projection.graph);
+  const changes = validateBranchChange(base, projection.graph);
+  if (changes.size) input = engine.fromProcessAlgebra(projection.source, context, layout, changes);
   for (const n of input.nodes) {
     if (n.type === 'join') n.joinSpec = projection.graph.nodes.find(node => node.id === n.id)?.joinSpec;
   }

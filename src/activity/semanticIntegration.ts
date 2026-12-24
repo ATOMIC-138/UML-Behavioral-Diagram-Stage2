@@ -33,7 +33,7 @@ export interface ActivityProjectionEngine {
     parseInteractionPin(spec: unknown, direction: 'in' | 'out', owner: string): { name: string; type?: string };
   };
   fromPadModel(model: ActivityPadInput, meta?: RecordData): ActivityEditorInput;
-  fromProcessAlgebra(source: string, context: RecordData, layout: ActivityLayoutMode): ActivityEditorInput;
+  fromProcessAlgebra(source: string, context: RecordData, layout: ActivityLayoutMode, members?: ReadonlyMap<string,string>): ActivityEditorInput;
 }
 
 // Handler records are derived from the PA and explicit condition/type overrides.
