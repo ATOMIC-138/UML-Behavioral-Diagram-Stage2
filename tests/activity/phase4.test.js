@@ -101,3 +101,16 @@ it('checks feature and element references for multiple boundary collections',()=
   refs.items.collectionId='missing';
   expect(()=>round(source,library,context)).toThrow(/collection/);
 });
+
+import { inspectWeakOperands } from '../../src/activity/weakSequenceInspection';
+import { checkProcess } from '../../src/conversion/processCompatibility';
+it('retains real operand boundaries without granting AD compatibility',()=>{
+  const source='i1 seq (i1 par i2)';
+  expect(inspectWeakOperands(source).map(x=>x.text)).toEqual(['i1','(i1 par i2)']);
+  expect(checkProcess(source,'SD').compatible).toBe(true);
+  expect(checkProcess(source,'AD').compatible).toBe(false);
+  expect(()=>generateActivityProjection({source,context:{}},'smart',uml)).toThrow();
+  expect(checkProcess('i1 strict i2','AD').compatible).toBe(true);
+  expect(()=>inspectWeakOperands('i1 strict i2')).toThrow();
+  expect(()=>inspectWeakOperands('i1 seq')).toThrow();
+});
