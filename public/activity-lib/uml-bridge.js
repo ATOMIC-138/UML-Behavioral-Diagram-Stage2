@@ -29,7 +29,7 @@
 
   const clone = o => JSON.parse(JSON.stringify(o));
   const isNum = v => typeof v === 'number' && Number.isFinite(v);
-  const UML_FIELDS = ['specialAction', 'state', 'keyword', 'joinSpec', 'orientation', 'trigger', 'timeExpression', 'signalRef', 'payload', 'target', 'payloadPinIds', 'valuePinId', 'acceptEvent', 'handlerTrigger', 'structuralFeature', 'linkAction', 'selectionBehavior', 'decisionInputBehavior'];
+  const UML_FIELDS = ['ref', 'invocation', 'specialAction', 'state', 'keyword', 'joinSpec', 'orientation', 'trigger', 'timeExpression', 'signalRef', 'payload', 'target', 'payloadPinIds', 'valuePinId', 'acceptEvent', 'handlerTrigger', 'structuralFeature', 'linkAction', 'selectionBehavior', 'decisionInputBehavior'];
 
   // ================================================================ sizes --
   /** PrettyAD node (centre coordinates) for a document node (top-left coordinates). */
@@ -43,6 +43,9 @@
     if (n.objectType) m.type = n.objectType;
     if (n.parameterId && streaming === true) m.streaming = true;
     for (const k of UML_FIELDS) if (n[k] != null && n[k] !== '') m[k] = n[k];
+    if (n.invocation) m.keyword = n.invocation.kind==='operation'
+      ? '«callOperation» '+(n.invocation.signature || n.invocation.operation)
+      : '«callBehavior» '+n.invocation.reference;
     if (n.specialAction) m.keyword = '«'+n.specialAction.kind+'» '+n.specialAction.target;
     if (n.lane != null) m.lane = n.lane;
     if (Array.isArray(n.pins) && n.pins.length) m.pins = drawingPins(n);

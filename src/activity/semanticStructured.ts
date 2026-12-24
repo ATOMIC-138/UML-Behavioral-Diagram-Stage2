@@ -20,6 +20,7 @@ export function structuredIndex(regions:Container[], edges:Link[], boundaries:[s
     }
     return seen.has(owner);
   }
+  for (const r of regions) contains(r.id,r.id);
   const index = groups.map(r=>{
     const parent = owners.get(r.id);
     contains(r.id,r.id);

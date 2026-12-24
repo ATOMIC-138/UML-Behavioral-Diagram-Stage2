@@ -187,7 +187,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await tab('Activity Diagram');
 
   if (process.argv.includes('--phase3')) {
-    await require('./activity-phase3.cjs')({generate,state,click,scope,selectNode,selectEdge,exportData,evaluate,undo,redo,download,setField,prop});
+    await require('./activity-phase3.cjs')({command,generate,state,click,scope,selectNode,selectEdge,exportData,evaluate,undo,redo,download,setField,prop});
     assert.deepEqual(runtimeErrors,[]);
     console.log('PASS Phase 3',artifacts);
     return;

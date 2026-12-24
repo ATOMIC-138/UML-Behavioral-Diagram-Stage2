@@ -1408,6 +1408,24 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     };
   }
 
+  function callFields(n) {
+    if (!dataMode()) return '';
+    if (n.ref) {
+      const defs = JSON.parse(state.projection.contextKey).definitions || {};
+      const names = Object.keys(defs).filter(id=>defs[id]?.kind==='AD' && defs[id].source);
+      return '<label>Process<select data-field="processRef">'+
+        (names.includes(n.ref)?'':opt(n.ref,'Missing · '+n.ref,n.ref))+
+        names.map(id=>opt(id,id,n.ref)).join('')+'</select></label>'+
+        '<button data-cmd="open-process" '+(names.includes(n.ref)?'':'disabled')+'>開啟參照流程</button>';
+    }
+    const a = n.invocation;
+    if (!a) return '';
+    const keys = a.kind==='operation' ? ['operation','signature','operationRefId','receiverRoleId','receiverTypeId'] : ['reference'];
+    return '<fieldset><legend>'+esc(a.kind)+'</legend>'+[...keys,'arguments','returnValue'].map(k=>
+      '<label>'+k+'<input data-field="invoke-'+k+'" value="'+esc(k==='arguments'?JSON.stringify(a.arguments||[]):a[k]||'')+'"></label>'
+    ).join('')+'</fieldset>';
+  }
+
   function expansionFields(doc, node) {
     if (!dataMode()) return '';
     return M.expansionBindings(doc, node.id).map(row => {
@@ -1425,7 +1443,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   // Keep the whole draft in the inspector until all role and pin references validate.
   function loopInspector(doc,r) {
     const loop = r.loop;
-    const members = r.members.map(id=>M.nodeById(doc,id));
+    const members = r.members.map(id=>M.nodeById(doc,id) || M.regionById(doc,id));
     if (members.some(n=>!n)) return '';
     const outputs = members.flatMap(n=>(n.pins || []).filter(p=>p.dir==='out'));
     const options = (pins,current) => opt('', '—', current || '') +
@@ -1453,7 +1471,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   function clauseFields(doc,r,c) {
     const actions = doc.nodes.filter(n=>['action','call','send','accept','acceptTime'].includes(n.type) &&
-      !doc.regions.some(other=>other!==r && other.kind==='structured' && other.members.includes(n.id)));
+      !doc.regions.some(other=>other!==r && other.kind==='structured' && other.members.includes(n.id))).concat(doc.regions.filter(child=>r.members.includes(child.id)));
     const outputs = actions.flatMap(n=>(n.pins || []).filter(p=>p.dir==='out'));
     const options = value=>opt('','—',value || '') + outputs.map(p=>opt(p.id,p.name+' · '+p.id,value)).join('');
     const roles = actions.map(n=>{
@@ -1473,7 +1491,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   function conditionalInspector(doc,r) {
-    if (r.loop || r.members.some(id=>!M.nodeById(doc,id))) return '';
+    if (r.loop || r.members.some(id=>!M.nodeById(doc,id) && !M.regionById(doc,id))) return '';
     return '<details '+(r.conditional?'open':'')+' data-conditional-editor><summary>Conditional Node</summary>'+
       '<p>每個動作只能指定一次。未指定的動作會留在容器外。</p><div data-clauses>'+
       (r.conditional?.clauses || []).map(c=>clauseFields(doc,r,c)).join('')+'</div>'+
@@ -1605,6 +1623,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       else if (n.boundary) h = `<h2>${n.boundary.dir === 'in' ? 'Input' : 'Output'} Expansion Node</h2>
         <div class="row"><label>集合</label><input data-field="collection" value="${esc(n.boundary.collection)}"></div>
         <div class="row"><label>元素型別</label><input data-field="elementType" value="${esc(n.boundary.elementType)}"></div>
+        <label>Collection ID<input data-field="collectionId" value="${esc(n.boundary.collectionId || '')}"></label>
+        <label>Element Type ID<input data-field="elementTypeId" value="${esc(n.boundary.elementTypeId || '')}"></label>
         <label>方向<select data-field="boundaryDir" ${doc.edges.some(e=>e.from===n.id || e.to===n.id)?'disabled':''}>
           ${opt('in','Input',n.boundary.dir)}${opt('out','Output',n.boundary.dir)}</select></label>
         <button data-cmd="delete">刪除擴展節點</button>
@@ -1624,6 +1644,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         ${isBar ? `<div class="row"><label>方向</label><select data-field="orientation">${opt('', '水平', n.orientation || '')}${opt('vertical', '垂直', n.orientation || '')}</select></div>` : ''}
         ${actionLike && !isObj ? `<div class="row"><label>關鍵字</label><input type="text" data-field="keyword" value="${esc(n.keyword || '')}" placeholder="例如 «iterative»"></div>` : ''}
         ${opts.semantic?.actions?.fields(n, esc, opt) || ''}
+        ${callFields(n)}
         ${n.specialAction ? '<label>'+esc(n.specialAction.kind)+' · Target<input data-field="specialTarget" value="'+esc(n.specialAction.target)+'"></label>' : ''}
         ${actionLike ? pinFields(n, semantic || dataMode() || hasBoundPins(n.type)) : ''}
         <div class="row"><label>泳道</label><select data-field="lane">${doc.lanes.map(l => opt(l.id, l.implicit ? '（無泳道）' : l.name, n.lane)).join('')}</select></div>
@@ -1984,7 +2005,14 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (s.kind === 'node') {
         const n = M.nodeById(doc, s.id);
         const specialPins = hasBoundPins(n.type);
-        if (dataMode() && f==='label' && n.interaction) {
+        if (dataMode() && f==='processRef' && n.ref) {
+          M.updateNodeOnly(doc,n.id,{ref:val,label:val});
+        } else if (dataMode() && f.startsWith('invoke-') && n.invocation) {
+          const a = {...n.invocation}, key=f.slice(7);
+          if (!val.trim()) delete a[key];
+          else a[key] = key==='arguments' ? JSON.parse(val) : val.trim();
+          M.updateNodeOnly(doc,n.id,{invocation:a,label:n.label});
+        } else if (dataMode() && f==='label' && n.interaction) {
           M.updateNodeOnly(doc,n.id,{label:val});
         } else if (f==='specialTarget' && n.specialAction) {
           M.updateNodeOnly(doc,n.id,{specialAction:{...n.specialAction,target:val.trim()}});
@@ -2018,6 +2046,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           if (specialPins) opts.semantic.actions.validateAction({ ...n, pins });
           M.setPins(doc, n.id, pins);
         } else if (n.boundary && f==='boundaryDir') n.boundary.dir = val;
+        else if (n.boundary && ['collectionId','elementTypeId'].includes(f)) {
+          if (val.trim()) n.boundary[f]=val.trim(); else delete n.boundary[f];
+        }
         else if (n.boundary && ['collection', 'elementType'].includes(f)) n.boundary[f] = val.trim();
         else if (f === 'x' || f === 'y') M.moveNode(doc, s.id, f === 'x' ? +val : n.x, f === 'y' ? +val : n.y);
         else if (f === 'width' || f === 'height') { n[f] = Math.max(4, +val || n[f]); M.updateEdgesForNode(doc, s.id); }
@@ -2269,6 +2300,29 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         const q = mutate(() => M.addNote(doc, { text: '註解', attachTo: s.id }));
         select('note', q.id); render(); focusField('text');
         break;
+      }
+      case 'open-process': {
+        const ref = M.nodeById(doc,s.id)?.ref;
+        const context=JSON.parse(state.projection.contextKey);
+        const def=context.definitions?.[ref];
+        if (def?.kind!=='AD' || !def.source) return toast('Missing process');
+        try {
+          const child=M.prepare(UML.fromProcessAlgebra(def.source,{interactions:context.interactions || {}},'smart')).doc;
+          const dialog=document.createElement('dialog');
+          const image=document.createElement('img');
+          image.alt=ref;
+          image.style.maxWidth='80vw';
+          image.style.maxHeight='70vh';
+          image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(UML.exportSVG(M.toDrawing(child),ref));
+          const close=document.createElement('button');
+          close.textContent='返回';
+          close.onclick=()=>dialog.close();
+          dialog.onclose=()=>dialog.remove();
+          dialog.append(ref,image,close);
+          document.body.append(dialog);
+          dialog.showModal();
+        } catch (error) { toast(error.message,5000); }
+        return;
       }
       case 'edit-interrupt': return interruptInspector(false);
       case 'add-boundary': {

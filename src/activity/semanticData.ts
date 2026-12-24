@@ -15,7 +15,7 @@ import type { ActivityEditorInput, ActivityLayoutMode } from './semanticIntegrat
 type Row = Record<string, unknown> & {id: string};
 type Region = Row & {members: string[]; pins?:Pin[]};
 type Pin = Row & {dir: 'in' | 'out'};
-type Node = Row & {pins?: Pin[], boundary?: {regionId: string; dir: 'in' | 'out'; collection: string; elementType: string}};
+type Node = Row & {pins?: Pin[], boundary?: {regionId: string; dir: 'in' | 'out'; collection: string; elementType: string; collectionId?:string; elementTypeId?:string}};
 export interface DataProjection {
   path: 'data';
   source: string;
@@ -38,7 +38,7 @@ export function dataGraph(input: ActivityEditorInput) {
   validateSelectionOwners(input);
   const nodes = input.nodes.map(n => fields<Node>({lane: 'main', ...n,
     decisionInputBehavior: readDecisionInputBehavior(n.type, n.decisionInputBehavior)},
-    'type specialAction interaction usageId ref label lane pins boundary parameterId objectType state keyword joinSpec orientation continuation selectionBehavior decisionInputBehavior ' + actionKeys(n.type)));
+    'type invocation specialAction interaction usageId ref label lane pins boundary parameterId objectType state keyword joinSpec orientation continuation selectionBehavior decisionInputBehavior ' + actionKeys(n.type)));
   const activity = input.meta?.activity as Activity | undefined;
   const parameters = activity === undefined ? undefined : parameterIndex(activity);
   for (const n of input.nodes) {
@@ -84,25 +84,36 @@ export function dataGraph(input: ActivityEditorInput) {
       'Only action nodes can own data pins');
     for (const pin of n.pins ?? []) check(validFlow(pin) && ['in','out'].includes(pin.dir), 'Invalid pin direction or flow properties');
     validateSpecial(n);
+    if (n.invocation !== undefined) {
+      const a=n.invocation as Record<string,unknown>;
+      check(a && valid(n.interaction) && (a.kind==='operation'
+        ? n.type==='action' && valid(a.operation) && (a.operationRefId===undefined || valid(a.operationRefId)) &&
+          (a.signature===undefined || valid(a.signature)) && !a.reference
+        : a.kind==='behavior' && n.type==='call' && valid(a.reference) && !a.operationRefId) &&
+        (a.arguments===undefined || Array.isArray(a.arguments) && a.arguments.every(valid)) &&
+        (a.returnValue===undefined || valid(a.returnValue)), 'Invalid invocation binding');
+    }
     validateAction({...n, type:n.type});
     if (!n.boundary) continue;
     const b = n.boundary;
     check(n.type === 'object' && !n.pins?.length && ['in','out'].includes(b.dir) &&
       valid(b.collection) && valid(b.elementType) &&
+      (b.collectionId===undefined || valid(b.collectionId)) && (b.elementTypeId===undefined || valid(b.elementTypeId)) &&
       regions.some(r => r.id === b.regionId && r.kind === 'expansion'), 'Invalid expansion binding');
   }
+  const owners = [...nodes,...regions.map(r=>({...r,type:r.kind}))];
   for (const r of regions) {
     check(['structured','interruptible','expansion'].includes(String(r.kind)), 'Unknown region kind');
     check(Array.isArray(r.members) && r.members.length && new Set(r.members).size === r.members.length &&
       r.members.every(id => (byId.has(id) && !byId.get(id)?.boundary) ||
-        (r.kind==='structured' && regions.some(child=>child.id===id && ['structured','expansion'].includes(String(child.kind))))), 'Invalid region membership');
+        (regions.some(child=>child.id===id && ['structured','expansion'].includes(String(child.kind))))), 'Invalid region membership');
     for (const pin of r.pins ?? []) {
       check(valid(pin.name) && ['in','out'].includes(pin.dir) && validFlow(pin), 'Invalid structured pin');
     }
-    if (r.kind==='structured') validateStructuredLoop(r,nodes,ids);
-    validateConditional(r,nodes,ids);
+    if (r.kind==='structured') validateStructuredLoop(r,owners,ids);
+    validateConditional(r,owners,ids);
     if (r.kind !== 'expansion') continue;
-    check(r.members.some(id => ['action','call'].includes(String(byId.get(id)?.type))), 'Expansion requires a body action');
+    check(r.members.some(id => ['action','call'].includes(String(byId.get(id)?.type)) || regions.some(child=>child.id===id && child.kind==='expansion')), 'Expansion requires a body action');
     check(['iterative','parallel','stream'].includes(String(r.mode)), 'Invalid expansion mode');
     for (const dir of ['in','out']) {
       const ports = nodes.filter(n => n.boundary?.regionId === r.id && n.boundary.dir === dir);
@@ -138,14 +149,16 @@ export function dataGraph(input: ActivityEditorInput) {
       else check(n.pins?.some(p => p.id === pin && p.dir === dir), 'Expected ' + dir + ' pin on ' + n.id);
       if (n.boundary) {
         const owner = regions.find(r => r.id === n.boundary?.regionId)!;
-        check(!peer.boundary && owner.members.includes(peer.id) === (n.boundary.dir !== dir),
+        check((peer.boundary ? peer.boundary.dir===n.boundary.dir && (owner.members.includes(peer.boundary.regionId) ||
+          regions.some(r=>r.id===peer.boundary?.regionId && r.members.includes(owner.id))) : true) &&
+          contains(owner.id,peer.id) === (n.boundary.dir !== dir),
           'Wrong side of expansion boundary');
       }
     };
     endpoint(a, b, e.sourcePin, 'out');
     if (b.type==='decision') check(!e.targetPin,'Invalid decision pin'); else endpoint(b, a, e.targetPin, 'in');
     for (const r of regions.filter(r => r.kind === 'expansion')) {
-      if (r.members.includes(a.id) !== r.members.includes(b.id))
+      if (contains(r.id,a.id) !== contains(r.id,b.id))
         check(a.boundary?.regionId === r.id || b.boundary?.regionId === r.id, 'Use an expansion node');
     }
   }
@@ -165,10 +178,17 @@ export function editData(previous: DataProjection, input: ActivityEditorInput): 
         check(current[key], 'Disconnect the flow before deleting its pin');
     }
   }
+  for (const r of previous.graph.regions) if (r.entry !== undefined)
+    check(graph.regions.find(g=>g.id===r.id)?.entry===r.entry,'Lost nested entry');
   const nodes = new Map(graph.nodes.map(n => [n.id, n]));
   for (const old of previous.graph.nodes) {
     const next = nodes.get(old.id);
-    if (next && old.entry !== undefined) check(next.entry===old.entry,'Lost nested entry');
+    if (next && old.invocation) check(next.invocation,'Lost invocation');
+    if (next && old.ref) {
+      const defs = JSON.parse(previous.contextKey).definitions;
+      check(next.type==='call' && valid(next.ref) && (next.ref===old.ref ||
+        defs?.[next.ref]?.kind==='AD' && valid(defs[next.ref].source)), 'Missing process target');
+    }
     if (next && old.specialAction) check(next.specialAction,'Lost specialized binding');
     if (next && old.boundary) check(next.boundary && (next.boundary.dir === old.boundary.dir ||
       !previous.graph.edges.some(e=>e.from===old.id || e.to===old.id)) &&
@@ -207,9 +227,16 @@ export function bindData(input: ActivityEditorInput, overlay: unknown) {
       Object.assign(node, { label: parameter.name, objectType: parameter.typeId });
     }
   }
+  // Optional local IDs for PA-generated ports. The display name remains independent.
+  const refs = (overlay as {collectionRefs?: Record<string,{collectionId:string;elementTypeId:string}>}).collectionRefs;
+  for (const [id,ref] of Object.entries(refs ?? {})) {
+    const port = resolve(id);
+    check(port.boundary && valid(ref.collectionId) && valid(ref.elementTypeId),'Invalid collection reference');
+    Object.assign(port.boundary,{collectionId:ref.collectionId,elementTypeId:ref.elementTypeId});
+  }
   const containers = (overlay as {structured?:Region[]}).structured;
   if (containers !== undefined) {
-    check(Array.isArray(containers) && containers.every(r=>r.kind==='structured'), 'Invalid structured nodes');
+    check(Array.isArray(containers) && containers.every(r=>['structured','expansion','interruptible'].includes(String(r.kind))), 'Invalid structured nodes');
     input.regions = [...((input.regions ?? []) as Region[]), ...structuredClone(containers)];
     for (const r of input.regions as Region[]) {
       if (r.entry === undefined) continue;

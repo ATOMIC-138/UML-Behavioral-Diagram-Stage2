@@ -17,7 +17,7 @@ export function validateStructuredLoop(r:Owner & {members:string[];loop?:unknown
   const members = [...loop.setup,...loop.test,...loop.body];
   const actions = nodes.filter(n=>r.members.includes(n.id));
   if (members.length!==r.members.length || new Set(members).size!==members.length ||
-      members.some(id=>!actions.some(n=>n.id===id && ['action','call','send','accept','acceptTime'].includes(String(n.type)))))
+      members.some(id=>!actions.some(n=>n.id===id && ['action','call','send','accept','acceptTime','structured','expansion'].includes(String(n.type)))))
     fail('Each action needs exactly one role');
   const outputs = (group:string[]) => actions.filter(n=>group.includes(n.id))
     .flatMap(n=>n.pins ?? []).filter(p=>p.dir==='out');

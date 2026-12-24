@@ -15,7 +15,7 @@ export function validateConditional(r:Owner & {members:string[]; conditional?:un
   const {clauses} = r.conditional as {clauses:Clause[]};
   requireValid(Array.isArray(clauses) && clauses.length, 'Missing clauses');
   const actions = new Map(nodes.filter(n=>r.members.includes(n.id) &&
-    ['action','call','send','accept','acceptTime'].includes(String(n.type))).map(n=>[n.id,n]));
+    ['action','call','send','accept','acceptTime','structured','expansion'].includes(String(n.type))).map(n=>[n.id,n]));
   const remaining = new Set(r.members);
   const named = (s:unknown) => typeof s==='string' && !!s.trim();
   const outputs = (group:string[]) => {

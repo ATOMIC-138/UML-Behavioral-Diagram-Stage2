@@ -107,7 +107,7 @@ const checkFields = new Set(['definitions', 'sourceMap', 'inlineInteractions', '
 const nativeFields = new Set(['interactions', 'objectFlows', 'notes', 'options']);
 const basicDefinitionFields = new Set(['label', 'kind', 'inputs', 'outputs', 'guard', 'from', 'to', 'sender', 'receiver',
   'arguments', 'returnValue', 'operation', 'signature', 'behavior', 'reference', 'expression']);
-const nativeDefinitionFields = new Set([...basicDefinitionFields, 'lane', 'note', 'state', 'type', 'keyword', 'structuralFeature', 'linkAction', 'target', 'valuePin']);
+const nativeDefinitionFields = new Set([...basicDefinitionFields, 'lane', 'note', 'state', 'type', 'keyword', 'structuralFeature', 'linkAction', 'target', 'valuePin', 'operationRefId', 'receiverTypeId', 'receiverRoleId']);
 const directFlowFields = new Set(['from', 'to', 'fromPin', 'toPin', 'object', 'rateKind', 'rate', 'units',
   'transformationBehavior', 'transformation', 'selectionBehavior', 'weight', 'probability']);
 
@@ -320,7 +320,7 @@ export function generateActivityProjection(
     }
     const ambiguous = input.importDiagnostics?.find(item => item.code === 'AMBIGUOUS_INTERACTION_OCCURRENCE');
     if (ambiguous) activityError('UNRESOLVED_IDENTITY', ambiguous.path, ambiguous.message);
-    const requiresData = input.nodes.some(n => n.specialAction || isDataAction(n.type)) || input.edges.some(e => e.transformationBehavior !== undefined);
+    const requiresData = input.nodes.some(n => n.invocation || n.specialAction || isDataAction(n.type)) || input.edges.some(e => e.transformationBehavior !== undefined);
     if (requiresData && (input.partitionSeed || (isRecord(context.options) && context.options.regionConditions))) {
       throw Error('Unsupported combined Activity data scope');
     }
@@ -365,7 +365,8 @@ export function generateActivityProjection(
     const basicData = (plainObjects || input.nodes.some(n => n.type === 'centralBuffer')) &&
       !input.nodes.some(n => ['decision','merge','join','fork'].includes(String(n.type))) &&
       !(Array.isArray(input.lanes) && input.lanes.some(lane => !lane.implicit));
-    if (!named && (expansion || overlay || basicData || requiresData) &&
+    const processCall = input.nodes.some(n=>n.type==='call' && n.ref && checkOptions.definitions?.[n.ref]?.kind==='AD');
+    if (!named && (processCall || expansion || overlay || basicData || requiresData) &&
         (expansion || !(input.regions as unknown[])?.length) && input.edges.every(e => ['control', 'object'].includes(String(e.kind)))) {
       if (overlay) bindData(input, overlay);
       const projection: DataProjection = previous?.path === 'data' && previous.source === source &&

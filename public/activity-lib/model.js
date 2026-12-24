@@ -537,6 +537,18 @@
   }
 
   // One row per clause for unranked actions. Leave explicit lanes and control ranks alone.
+  // A nested operand moves as one unit. Its pins and members keep their IDs.
+  function placeOperand(doc,id,x,y) {
+    const node=nodeById(doc,id);
+    const box=node ? UML.extentBox(node) : UML.regionBox(doc,regionById(doc,id));
+    const members=node ? [node] : doc.nodes.filter(n=>regionsOf(doc,n.id).includes(id));
+    for (const member of members) {
+      member.x += x-box.x;
+      member.y += y-box.y;
+    }
+    return box;
+  }
+
   function placeConditionalActions(doc) {
     if (!doc.meta.dataLayout || !isImplicit(doc)) return;
     for (const r of doc.regions) {
@@ -548,10 +560,7 @@
       for (const c of r.conditional.clauses) {
         let x = left, height = 0;
         for (const id of [...c.test,...c.body]) {
-          const n = nodeById(doc,id);
-          const box = UML.extentBox(n);
-          n.x += x-box.x;
-          n.y += top-box.y;
+          const box = placeOperand(doc,id,x,top);
           x += box.width + 64;
           height = Math.max(height,box.height);
         }
@@ -571,7 +580,13 @@
       if (doc.edges.some(e=>e.kind==='control' && (r.members.includes(e.from) || r.members.includes(e.to)))) continue;
       const phases = loop.testedFirst ? [loop.setup,loop.test,loop.body] : [loop.setup,loop.body,loop.test];
       const nodes = phases.flat().map(id=>nodeById(doc,id));
-      if (!nodes.length || nodes.some(n=>!n)) continue;
+      if (nodes.some(n=>!n)) {
+        let x=96;
+        const top=Math.max(HEADER_H,...doc.nodes.filter(n=>!regionsOf(doc,n.id).includes(r.id)).map(n=>n.y+n.height))+220;
+        for (const id of phases.flat()) x+=placeOperand(doc,id,x,top).width+72;
+        continue;
+      }
+      if (!nodes.length) continue;
       const others = doc.nodes.filter(n=>!nodes.includes(n)).map(n=>UML.extentBox(n));
       let x = Math.max(0,...others.map(b=>b.x+b.width)) + 96;
       const y = Math.max(HEADER_H+96, Math.min(...nodes.map(n=>n.y)));

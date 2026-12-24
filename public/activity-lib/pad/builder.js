@@ -197,9 +197,10 @@
 
     interaction(id, scope, forceKind) {
       const d = this.definition(id);
+      const operation = !forceKind && (d.kind==='operationCall' || (d.operationRefId && (!d.kind || d.kind==='action')));
       const special = !forceKind && ['createObject','destroyObject','valueSpecification','readVariable',
         'writeVariable','addVariableValue','removeVariableValue','clearVariableValue'].includes(d.kind);
-      let { kind, objectType } = this.resolveKind(id, special ? {...d,kind:'action'} : d);
+      let { kind, objectType } = this.resolveKind(id, special || operation ? {...d,kind:'action'} : d);
       if (forceKind === 'accept' && kind !== 'acceptTime') kind = 'accept';
       const pins = [];
       for (const [key, dir] of [['inputs', 'in'], ['outputs', 'out']]) {
@@ -232,6 +233,14 @@
         };
       }
       if (pins.length) node.pins = pins.map((p) => ({ id: `${node.id}.${p.dir}.${p.name}`, ...p }));
+      if (operation || kind==='call' && (d.reference || d.behavior || d.arguments || d.returnValue)) {
+        node.invocation = operation
+          ? {kind:'operation',operation:d.operation,signature:d.signature,operationRefId:d.operationRefId,
+              receiverRoleId:d.receiverRoleId,receiverTypeId:d.receiverTypeId}
+          : {kind:'behavior',reference:d.reference || d.behavior || id};
+        if (d.arguments) node.invocation.arguments = [...d.arguments];
+        if (d.returnValue) node.invocation.returnValue = d.returnValue;
+      }
       if (special) {
         const dir = ['createObject','valueSpecification','readVariable'].includes(d.kind) ? 'out' : 'in';
         const available = (node.pins || []).filter(p=>p.dir===dir);

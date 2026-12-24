@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
-module.exports=async({generate,click,scope,selectNode,selectEdge,exportData,evaluate,undo,redo,download,setField,prop})=>{
+module.exports=async({command,generate,click,scope,selectNode,selectEdge,exportData,evaluate,undo,redo,download,setField,prop})=>{
   const choose=(field,value)=>evaluate((selector,value)=>{
     const input=document.querySelector(selector);
     input.value=value;
@@ -46,4 +46,52 @@ module.exports=async({generate,click,scope,selectNode,selectEdge,exportData,eval
   assert.ok(!(await exportData('ordinary')).edges.find(e=>e.id==='aux').decisionInput);
   await undo();
   await check('decision-input','decisionInputFlow');
+  const cases=require('../activity/phase3Cases.cjs');
+  const load=async p=>assert.equal(await generate(p.source,'smart',p.context),null);
+  await load(cases.calls);
+  await selectNode('n2');
+  await choose('invoke-operationRefId','op5');
+  await choose('invoke-signature','sendV2(Box)');
+  await selectNode('n3');
+  await choose('invoke-reference','Ship');
+  await choose('invoke-arguments','["new"]');
+  const calls=(await exportData('calls')).nodes.filter(n=>n.invocation);
+  assert.equal(calls[0].invocation.reference,'Pack');
+  assert.equal(calls[1].invocation.operationRefId,'op5');
+  assert.deepEqual(calls[2].invocation.arguments,['new']);
+  await check('calls','Ship');
+  await load(cases.processRef);
+  await selectNode('n1');
+  await choose('processRef','B');
+  await click(scope+'[data-cmd=open-process]');
+  assert.equal(await evaluate(()=>document.querySelector('dialog[open] img')?.alt),'B');
+  await evaluate(()=>document.querySelector('dialog[open] button').click());
+  await check('process','B');
+  await load(cases.collections);
+  await selectNode('items');
+  await choose('collectionId','orders-2');
+  await choose('elementTypeId','OrderV2');
+  assert.equal((await exportData('ids')).nodes.find(n=>n.id==='items').boundary.collectionId,'orders-2');
+  await check('collection-ids','orders');
+  for(const [parent,child] of [['loop','loop'],['conditional','conditional'],['loop','conditional'],
+    ['conditional','expansion'],['expansion','expansion'],['interruptible','conditional']]){
+    const name=parent+'-'+child;
+    console.log('Checking',name);
+    await load(cases.nested(parent,child));
+    const before=(await exportData(name+'-before')).activityData.graph;
+    await click(scope+'[data-action=fit]');
+    const point=await evaluate(()=>{
+      const el=document.querySelector('.region-hit[data-id="outer"]');
+      const b=el.getBoundingClientRect();
+      return {x:b.x+23,y:b.y};
+    });
+    for(const type of ['mousePressed','mouseReleased']) await command('Input.dispatchMouseEvent',{type,button:'left',clickCount:1,...point});
+    const expansion=parent==='expansion';
+    await choose(expansion?'mode':'label',expansion?'iterative':'Renamed');
+    const after=(await exportData(name+'-after')).activityData.graph;
+    assert.deepEqual(after.nodes,before.nodes);
+    assert.deepEqual(after.regions.filter(r=>r.id!=='outer'),before.regions.filter(r=>r.id!=='outer'));
+    assert.notDeepEqual(after.regions,before.regions);
+    await check(name,expansion?'iterative':'Renamed');
+  }
 };
