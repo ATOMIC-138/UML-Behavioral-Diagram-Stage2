@@ -1,4 +1,5 @@
 import { interactionMessageLabels } from "../features/interaction/model";
+import { layoutUses } from "../features/hierarchy/layout.js";
 import { centerDistance } from "../../shared/layout/core.js";
 import { indexSequenceFragments, sequenceFragmentId } from '../../shared/hierarchy/adapters/sequence/model.ts';
 import {
@@ -513,7 +514,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
       width: Number.isFinite(ref.width)
         ? ref.width
         : Math.max(160, maxX - minX + config.fragmentPaddingX * 2),
-      height: Number.isFinite(ref.height) ? ref.height : ref.targetDiagramId ? 580 : 56,
+      height: Number.isFinite(ref.height) ? ref.height : ref.targetDiagramId && (!rawDiagram.meta?.afo || rawDiagram.interactionDefinitions?.[ref.targetDiagramId]) ? 580 : 56,
       ...(Array.isArray(ref.lifelineIds) ? { lifelineIds: [...ref.lifelineIds] } : {}),
     };
   });
@@ -558,7 +559,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
       })
     : [];
 
-  return {
+  return layoutUses({
     diagramId: rawDiagram?.diagramId || "untitled",
     ...(rawDiagram?.interactionDefinitions ? { interactionDefinitions: JSON.parse(JSON.stringify(rawDiagram.interactionDefinitions)) } : {}),
     ...(rawDiagram?.meta !== undefined ? { meta: rawDiagram.meta?.afo ? structuredClone(rawDiagram.meta) : rawDiagram.meta } : {}),
@@ -574,5 +575,5 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
       orderingMethod: method,
       cost,
     },
-  };
+  });
 }
