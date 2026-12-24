@@ -39,8 +39,16 @@ export function branchGraph(input: ActivityEditorInput, groups: BranchGroup[]) {
   if (!supportsBranches({ ...input, branchGroups: groups })) throw Error('Unsupported branch structure.');
   const edges = input.edges.map(e => {
     if (typeof e.from !== 'string' || typeof e.to !== 'string' || e.sourcePin || e.targetPin) throw Error('Invalid control flow.');
-    return { id: e.id, from: e.from, to: e.to, guard: text(e.label), name: text(e.name), constraint: text(e.constraint) };
+    return { id: e.id, from: e.from, to: e.to, guard: text(e.label), name: text(e.name), constraint: text(e.constraint),
+      ...(e.weight !== undefined && {weight:e.weight}), ...(e.probability !== undefined && {probability:e.probability}) };
   }).sort(byId);
+  // Inner C / © exits are consumed by the enclosing sequence. Only the
+  // outermost open exit may be represented by a shared connector.
+  const connectors = input.nodes.filter(n => n.type === 'connector');
+  if (connectors.length > 1 || connectors.some(n => n.label !== 'C' || n.continuation === false ||
+    !edges.some(e => e.to === n.id) || edges.some(e => e.from === n.id))) {
+    throw Error('Invalid exposed continuation.');
+  }
   const nodes = input.nodes.map(n => {
     const kind = String(n.type);
     if ((kind === 'flowFinal' || kind === 'activityFinal') && edges.some(e => e.from === n.id)) {
@@ -98,16 +106,30 @@ export function validateBranchChange(base: Graph, next: Graph) {
     edge.name = changed.name;
     edge.constraint = changed.constraint;
     edge.guard = changed.guard;
+    // Carry annotations by flow ID; editing them belongs to the annotation inspector.
+    if (changed.weight !== undefined) edge.weight = changed.weight;
+    if (changed.probability !== undefined) edge.probability = changed.probability;
     if (edge.from !== changed.from || edge.to === changed.to) continue;
     const group = targetGroup(expected, edge.from);
-    if (!group?.operands.some(o => o.entry === edge.to) || !group.operands.some(o => o.entry === changed.to)) {
+    if (!group || !base.edges.some(e => e.from === edge.from && e.to === changed.to)) {
       throw Error('Targets must belong to the same decision or explicit fork.');
     }
     edge.to = changed.to;
   }
   for (const group of expected.branches) {
+    // A bypass goes to the enclosing continuation, without an entry node.
+    const destinations = (graph: Graph) => graph.edges.filter(e => e.from === group.head).map(e => e.to).sort();
+    if (group.kind === 'alt' && contextIdentity(destinations(base)) !== contextIdentity(destinations(expected)))
+      throw Error('A branch cannot lose its entry.');
+    const bypass = expected.edges.filter(e => e.from === group.head && !group.operands.some(o => o.entry === e.to)).sort(byId);
     for (const operand of group.operands) {
-      if (!operand.entry) continue;
+      if (!operand.entry) {
+        const flow = bypass.shift();
+        if (!flow) throw Error('Missing bypass.');
+        operand.entryEdgeId = flow.id;
+        operand.exitIds = [flow.id];
+        continue;
+      }
       const entry = expected.edges.find(e => e.from === group.head && e.to === operand.entry);
       if (!entry) throw Error('A branch cannot lose its entry.');
       operand.entryEdgeId = entry.id;
@@ -148,9 +170,12 @@ export function freshBranches(projection: BranchProjection, layout: ActivityLayo
   for (const e of input.edges) {
     const original = base.edges.find(item => item.id === e.id)!;
     const group = targetGroup(base, original.from);
-    const updated = group?.operands.some(o => o.entry === original.to)
-      ? fields.find(item => item.from === original.from && item.to === original.to)!
-      : fields.find(item => item.id === original.id)!;
+    const slot = group?.operands.find(o => o.entryEdgeId === original.id);
+    const id = slot ? projection.graph.branches.find(g => g.head === original.from)!
+      .operands.find(o => o.id === slot.id)!.entryEdgeId : original.id;
+    const updated = fields.find(item => item.id === id)!;
+    if (updated.weight !== undefined) e.weight = updated.weight;
+    if (updated.probability !== undefined) e.probability = updated.probability;
     Object.assign(e, { id: updated.id, name: updated.name, label: updated.guard, constraint: updated.constraint });
   }
   return input;

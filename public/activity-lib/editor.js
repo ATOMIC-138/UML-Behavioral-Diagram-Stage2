@@ -1433,10 +1433,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       };
       const targetGroup = state.projection?.path === 'branches' &&
         state.projection.graph.branches.find(g => (g.kind === 'alt' || g.kind === 'fork') &&
-          g.head === e.from && g.operands.some(o => o.entry === e.to));
+          g.head === e.from && g.operands.some(o => o.entryEdgeId === e.id));
+      const targets = targetGroup && targetGroup.operands.map(o => {
+        const flow = doc.edges.find(edge => edge.id === o.entryEdgeId);
+        const repeated = !o.entry && targetGroup.operands.filter(p => !p.entry).length > 1;
+        return { flow, value: repeated ? 'bypass:' + flow.id : flow.to,
+          label: (o.entry ? '' : 'Bypass ' + o.id + ' → ') + shapeName(doc, flow.to) + ' · ' + flow.to };
+      });
       const endpointField = field => targetGroup && field === 'to'
-        ? `<select data-field="branchTarget" title="交換同一${targetGroup.kind === 'fork' ? '顯式 Fork' : '決策'}的兩個分支目標">${targetGroup.operands.filter(o => o.entry)
-          .map(o => opt(o.entry, shapeName(doc, o.entry) + ' · ' + o.entry, e.to)).join('')}</select>`
+        ? `<select data-field="branchTarget" title="交換同一${targetGroup.kind === 'fork' ? '顯式 Fork' : '決策'}的兩個分支目標">${targets.map(t => opt(t.value, t.label, t.flow.id === e.id ? t.value : null)).join('')}</select>`
         : synced() || dataMode()
         ? `<select data-field="${field}">${doc.nodes.map(n => opt(n.id, (n.label || n.type) + ' · ' + n.id, e[field])).join('')}</select>`
         : `<span>${esc(shapeName(doc, e[field]))}</span>`;
@@ -1573,8 +1578,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (state.projection?.path === 'branches' && s.kind === 'edge') {
       const selectedEdge = doc.edges.find(edge => edge.id === s.id);
       if (f === 'branchTarget') {
-        const other = doc.edges.find(edge => edge.from === selectedEdge.from && edge.to === val);
-        if (!other || other === selectedEdge) return;
+        const group = state.projection?.path === 'branches' && state.projection.graph.branches
+          .find(g => ['alt','fork'].includes(g.kind) && g.head === selectedEdge.from);
+        const other = group && doc.edges.find(edge => edge.from === group.head &&
+          group.operands.some(o => o.entryEdgeId === edge.id &&
+            (edge.to === val || (!o.entry && val === 'bypass:' + edge.id))));
+        if (!other || other.to === selectedEdge.to) { renderProps(); return; }
         // Preserve the port and route to each destination, including hand-routed segments.
         for (const key of ['to', 'sourcePort', 'targetPort', 'waypoints', 'manual']) {
           [selectedEdge[key], other[key]] = [other[key], selectedEdge[key]];
