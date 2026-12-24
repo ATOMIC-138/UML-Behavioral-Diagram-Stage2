@@ -3,6 +3,9 @@ import { usageFields } from "../shared/usage.js";
 import { asyncMessage } from "../shared/asyncMessage.js";
 import { objectType } from "../shared/objectType.js";
 import { loopBoundsLabel } from "../shared/fragmentProperties.js";
+import { validateExecutions } from "../features/occurrences/model.js";
+import { interactionMessageLabels } from "../features/interaction/model";
+import { layoutUses } from "../features/hierarchy/layout.js";
 import { centerDistance } from "../../shared/layout/core.js";
 import { indexSequenceFragments, sequenceFragmentId } from '../../shared/hierarchy/adapters/sequence/model.ts';
 import {
@@ -58,32 +61,8 @@ function estimateLifelineHeaderWidth(ll) {
   return Math.max(96, nameW, stereoW);
 }
 
-function formatRawMessageLabel(msg) {
-  const base = (msg?.label && String(msg.label).trim()) || msg?.interaction || "";
-  const guard = msg?.guard && String(msg.guard).trim();
-  if (!guard) return base;
-  const bracketed = guard.startsWith("[") && guard.endsWith("]") ? guard : `[${guard}]`;
-  return base ? `${bracketed} ${base}` : bracketed;
-}
-
 function isSelfRawMessage(msg) {
   return msg?.type === "self" || Boolean(msg?.sender && msg.sender === msg.receiver);
-}
-
-function estimateMessageTopExtra(msg, xByLifelineId) {
-  const label = formatRawMessageLabel(msg);
-  if (!label) return 0;
-  if (isSelfRawMessage(msg)) {
-    const lines = wrapTextLines(label, 34);
-    return Math.max(0, lines.length - 1) * 16;
-  }
-  const fromX = msg?.sender ? xByLifelineId.get(msg.sender) : undefined;
-  const toX = msg?.receiver ? xByLifelineId.get(msg.receiver) : undefined;
-  const spanWidth =
-    fromX !== undefined && toX !== undefined ? Math.max(80, Math.abs(toX - fromX)) : 88;
-  const maxChars = Math.max(18, Math.min(52, Math.floor(spanWidth / 6.5)));
-  const lines = wrapTextLines(label, maxChars);
-  return Math.max(0, lines.length - 1) * 16;
 }
 
 function buildFragmentContainmentTree(rawFragments) {
@@ -121,7 +100,7 @@ function buildFragmentContainmentTree(rawFragments) {
 import { validate } from "../contracts/foundation.js";
 
 export function computeInitialLayout(rawDiagram, userConfig = {}) {
-  validate(rawDiagram);
+  validateExecutions(validate(rawDiagram));
   const config = {
     ...DEFAULT_LAYOUT_CONFIG,
     ...userConfig,
@@ -131,6 +110,23 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
   const normalizedLifelines = normalizeLifelines(rawDiagram?.lifelines || []);
   const lifelineById = new Map(normalizedLifelines.map((l) => [l.id, l]));
   const lifelineIds = normalizedLifelines.map((l) => l.id);
+
+  const messageLabel = interactionMessageLabels(rawDiagram);
+  function estimateMessageTopExtra(msg, xByLifelineId) {
+    const label = messageLabel(msg);
+    if (!label) return 0;
+    if (isSelfRawMessage(msg)) {
+      const lines = wrapTextLines(label, 34);
+      return Math.max(0, lines.length - 1) * 16;
+    }
+    const fromX = msg?.sender ? xByLifelineId.get(msg.sender) : undefined;
+    const toX = msg?.receiver ? xByLifelineId.get(msg.receiver) : undefined;
+    const spanWidth =
+      fromX !== undefined && toX !== undefined ? Math.max(80, Math.abs(toX - fromX)) : 88;
+    const maxChars = Math.max(18, Math.min(52, Math.floor(spanWidth / 6.5)));
+    const lines = wrapTextLines(label, maxChars);
+    return Math.max(0, lines.length - 1) * 16;
+  }
 
   const rawMessages = Array.isArray(rawDiagram?.messages) ? rawDiagram.messages : [];
   const rawFragments = Array.isArray(rawDiagram?.fragments) ? rawDiagram.fragments.map(f =>
@@ -534,7 +530,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
       width: Number.isFinite(ref.width)
         ? ref.width
         : Math.max(160, maxX - minX + config.fragmentPaddingX * 2),
-      height: Number.isFinite(ref.height) ? ref.height : ref.targetDiagramId ? 580 : 56,
+      height: Number.isFinite(ref.height) ? ref.height : ref.targetDiagramId && (!rawDiagram.meta?.afo || rawDiagram.interactionDefinitions?.[ref.targetDiagramId]) ? 580 : 56,
       ...(Array.isArray(ref.lifelineIds) ? { lifelineIds: [...ref.lifelineIds] } : {}),
     };
   });
@@ -583,7 +579,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
       })
     : [];
 
-  return {
+  return layoutUses({
     diagramId: rawDiagram?.diagramId || "untitled",
     ...(rawDiagram?.interactionDefinitions ? { interactionDefinitions: JSON.parse(JSON.stringify(rawDiagram.interactionDefinitions)) } : {}),
     ...(rawDiagram?.meta !== undefined ? { meta: rawDiagram.meta?.afo ? structuredClone(rawDiagram.meta) : rawDiagram.meta } : {}),
@@ -599,5 +595,5 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
       orderingMethod: method,
       cost,
     },
-  };
+  });
 }

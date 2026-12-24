@@ -2,16 +2,20 @@ import { covered } from "../shared/coregion.js";
 import { bindSites } from "../shared/usage.js";
 import { asyncMessage } from "../shared/asyncMessage.js";
 import { objectType } from "../shared/objectType.js";
+import { projectInteractionDiagram } from "../features/interaction/model";
+import { collectUses, hierarchyInstalled } from "../features/hierarchy/index.js";
 import { parse } from "./parser.js";
 import { loopBoundsLabel } from "../shared/fragmentProperties.js";
 
 const types = new Map(Object.entries({
   sync: "synchronous", async: "asynchronous", signal: "asynchronous",
+  synchronous: "synchronous", asynchronous: "asynchronous", self: "self", destroy: "destroy",
   reply: "reply", create: "create", delete: "destroy", found: "found", lost: "lost",
 }));
 
 // Convert the Pretty renderer's logical input before K's initial layout runs.
-export function prettyToRaw({ diagramId, algebra, model }) {
+export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarchyInstalled && !!model?.references } = {}) {
+  const order = hierarchy ? collectUses() : null;
   if (!Array.isArray(model?.participants) || !model.participants.length) {
     throw new Error("Pretty input requires model.participants.");
   }
@@ -42,7 +46,7 @@ export function prettyToRaw({ diagramId, algebra, model }) {
     }
     if (node.kind === "message") {
       const m = model.interactions?.[node.id];
-      if (!m || !types.has(m.type) || typeof m.label !== "string" ||
+      if (!m || !types.has(m.type) || (m.label !== undefined && typeof m.label !== "string") ||
           (m.type === "found" ? m.from != null : !participants.has(m.from)) ||
           (m.type === "lost" ? m.to != null : !participants.has(m.to))) {
         throw new Error("Invalid interaction or endpoint: " + node.id);
@@ -51,7 +55,8 @@ export function prettyToRaw({ diagramId, algebra, model }) {
       messages.push({ ...asyncMessage(m), id, interaction: node.id,
         sender: m.from ?? "", receiver: m.to ?? "", label: m.label, type: types.get(m.type), side: m.side,
         ...(m.guard !== undefined ? { guard: m.guard } : {}) });
-      return [{ kind: "message", id }];
+      order?.child("message", messages.at(-1), parentId, parentOperandIndex);
+      return [{ kind: "message", id: messages.at(-1).id }];
     }
     if (node.kind === "ref") {
       const ref = model.references?.[node.name];
@@ -64,7 +69,8 @@ export function prettyToRaw({ diagramId, algebra, model }) {
         ...(parentId ? { parentFragmentId: parentId, parentOperandIndex } : {}),
         ...(typeof ref.targetDiagramId === 'string' ? { targetDiagramId: ref.targetDiagramId, height: Number.isFinite(ref.height) ? ref.height : 56 } : {}),
         ...(ref.participantBindings ? { participantBindings: structuredClone(ref.participantBindings) } : {}) });
-      return [{ kind: "ref", id }];
+      order?.child("ref", references.at(-1), parentId, parentOperandIndex, node.name);
+      return [{ kind: "ref", id: references.at(-1).id }];
     }
     const frame = { id: "fragment" + (fragments.length + 1), parentId, ...(parentOperandIndex !== undefined ? { parentOperandIndex } : {}), type: node.op,
       interactions: [...(node.filter ?? [])], operands: [], messageIds: [] };
@@ -75,9 +81,11 @@ export function prettyToRaw({ diagramId, algebra, model }) {
       frame.loopBounds = { ...node.loopBounds };
       frame.headerNote = loopBoundsLabel(frame.loopBounds);
     }
+    order?.child("frame", frame, parentId, parentOperandIndex);
     fragments.push(frame);
     for (const [i, operand] of node.operands.entries()) {
       const start = messages.length;
+      order?.operand(frame.id, i, node.guards?.[i] ?? "");
       const members = visit(operand, frame.id, i);
       const messageIds = messages.slice(start).map(m => m.id);
       frame.operands.push({ guard: node.guards?.[i] ?? "", messageIds, members });
@@ -94,9 +102,10 @@ export function prettyToRaw({ diagramId, algebra, model }) {
     return { lifeline: a.participant, startMessageId: messages[a.start-1].id,
       endMessageId: messages[a.end-1].id, level: a.depth ?? 0 };
   });
-  return { diagramId: diagramId || model.title || "pretty-diagram", title: model.title,
-    meta: { source: algebra, context: { ...(model.coregions ? {coregions:structuredClone(model.coregions)} : {}), ...(model.messageUsages ? {messageUsages: structuredClone(model.messageUsages)} : {}), ...(model.library || model.structure ? { structure: model.library?.structure ?? model.structure } : {}), participants: model.participants, interactions: model.interactions, references: model.references } },
+  const raw = { diagramId: diagramId || model.title || "pretty-diagram", title: model.title,
+    meta: { source: algebra, context: { ...(model.coregions ? {coregions:structuredClone(model.coregions)} : {}), ...(model.messageUsages ? {messageUsages: structuredClone(model.messageUsages)} : {}), ...(model.library || model.structure ? { structure: model.library?.structure ?? model.structure } : {}), participants: model.participants, interactions: model.interactions, references: model.references, title: model.title, parameters: model.parameters } },
     ...(model.interactionDefinitions ? { interactionDefinitions: model.interactionDefinitions } : {}),
     lifelines, messages, fragments, references, activations,
     notes: [...(model.notes ?? []), ...(model.constraints ?? []).map(c => ({...c, text: "{" + c.text + "}"}))] };
+  return order ? order.finish(raw, projectInteractionDiagram) : projectInteractionDiagram(raw);
 }

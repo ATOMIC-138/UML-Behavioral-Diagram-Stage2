@@ -2,6 +2,10 @@ import { regions, covered } from "../shared/coregion.js";
 import { editReply, syncUsages } from "../shared/usage.js";
 import { asyncMessage } from "../shared/asyncMessage.js";
 import { objectType, objectFields, syncParticipant } from "../shared/objectType.js";
+import { applyMessageOverrides, messageOverrides, removeMessageProperties } from "../features/interaction/model";
+import { layoutUses } from "../features/hierarchy/layout.js";
+import { newId, validate as validateContract } from "../contracts/foundation.js";
+import { patchUse, detach, placeUse } from "../features/hierarchy/index.js";
 import { sequenceSnapshot, sequenceFragmentId, sequenceReferenceId } from '../../shared/hierarchy/adapters/sequence/model.ts';
 import { mutations } from '../../shared/hierarchy/core/mutations.ts';
 import { encloseChildren, hasFragmentTopGuard } from "../layout/nesting.js";
@@ -562,6 +566,7 @@ export function deleteLifeline(model, lifelineId) {
   if (Array.isArray(next.activations)) {
     next.activations = next.activations.filter((a) => a.lifeline !== lifelineId && !removedMsgIds.has(a.startMessageId) && !removedMsgIds.has(a.endMessageId));
   }
+  removeMessageProperties(next, removedMsgIds);
   return next;
 }
 
@@ -573,13 +578,7 @@ export function addMessage(
   { id, interaction, label, sender = "", receiver = "", type = "synchronous", guard, y, ...properties }
 ) {
   const next = cloneModel(model);
-  const existingIds = new Set(next.messages.map((m) => m.id));
-  let msgId = (id && String(id).trim()) || "";
-  if (!msgId) {
-    let idx = next.messages.length + 1;
-    while (existingIds.has(`occ${idx}`)) idx += 1;
-    msgId = `occ${idx}`;
-  }
+  const msgId = (id && String(id).trim()) || newId("message");
 
   const maxY = next.messages.length > 0 ? Math.max(...next.messages.map((m) => m.y)) : 80;
   const finalY = Number.isFinite(y) ? clamp(Math.round(y), MIN_MESSAGE_Y) : maxY + 56;
@@ -603,6 +602,8 @@ export function addMessage(
   next.messages.push(message);
   editReply(next, message, properties);
   if (next.meta?.context?.messageUsages) syncUsages(next);
+  const root = next.meta?.afo?.records.find(r => r.kind === "interactionOrder");
+  root?.contents.push({ kind: "message", id: msgId });
   return { model: next, message };
 }
 
@@ -638,7 +639,9 @@ export function updateMessage(model, messageId, patch = {}) {
   editReply(next, msg, patch);
   if (next.meta?.context?.messageUsages) syncUsages(next);
   // Messages of the same interaction share the edited fields (Task 4, src/shared/interaction).
-  return shareSequenceMessageEdit(model, next, messageId);
+  const shared = shareSequenceMessageEdit(model, next, messageId);
+  for (const message of shared.messages) applyMessageOverrides(message, messageOverrides(shared, message.id));
+  return shared;
 }
 
 /**
@@ -663,6 +666,7 @@ export function deleteMessage(model, messageId) {
       (a) => a.startMessageId !== messageId && a.endMessageId !== messageId
     );
   }
+  removeMessageProperties(next, new Set([messageId]));
   return next;
 }
 
@@ -672,17 +676,13 @@ export function deleteMessage(model, messageId) {
 export function addReference(model, { label = "InteractionUse", x1, y1, x2, y2, lifelineIds }) {
   const next = cloneModel(model);
   if (!Array.isArray(next.references)) next.references = [];
-  const existingIds = new Set(next.references.map((r) => r.id));
-  let idx = 1;
-  while (existingIds.has(`ref_${idx}`)) idx += 1;
-
   const left = clamp(Math.round(Math.min(x1, x2)), MIN_FRAGMENT_XY);
   const top = clamp(Math.round(Math.min(y1, y2)), MIN_FRAGMENT_XY);
   const width = Math.max(Math.round(Math.abs(x2 - x1)), 120);
   const height = Math.max(Math.round(Math.abs(y2 - y1)), 52);
 
   const reference = {
-    id: `ref_${idx}`,
+    id: newId("ref"),
     label: String(label).trim() || "InteractionUse",
     x: left,
     y: top,
@@ -692,6 +692,7 @@ export function addReference(model, { label = "InteractionUse", x1, y1, x2, y2, 
   };
 
   next.references.push(reference);
+  placeUse(reference.id)(next);
   return { model: next, reference };
 }
 
@@ -720,9 +721,20 @@ export function updateReference(model, refId, patch = {}) {
   if (!Array.isArray(next.references)) return next;
   const ref = next.references.find((r) => r.id === refId);
   if (!ref) return next;
+  const contract = next.meta?.afo?.records.some(r => r.kind === "operand" || r.kind === "interactionOrder");
+  if (contract) patchUse(next, ref, patch);
+  if (patch.position) {
+    placeUse(refId, patch.position.operand, patch.position.index)(next);
+    for (const frame of next.fragments) for (const operand of frame.operands ?? []) {
+      const record = next.meta?.afo?.records.find(r => r.kind === "operand" && r.id === operand.id);
+      if (record) operand.members = record.contents.filter(c => ["message", "ref", "frame"].includes(c.kind)).map(c => ({kind:c.kind === "frame" ? "fragment" : c.kind,id:c.id}));
+    }
+    if (next.layoutMeta) layoutUses(next);
+  }
   if (patch.label !== undefined && String(patch.label).trim()) {
     ref.label = String(patch.label).trim();
   }
+  if (contract) return validateContract(next);
   const hasTargetPatch = Object.hasOwn(patch, "targetDiagramId");
   const hasBindingPatch = Object.hasOwn(patch, "participantBindings");
   if (hasTargetPatch) {
@@ -756,13 +768,14 @@ export function updateReference(model, refId, patch = {}) {
 export function deleteReference(model, refId) {
   const next = cloneModel(model);
   if (!Array.isArray(next.references)) return next;
+  detach(next, refId);
   next.references = next.references.filter((r) => r.id !== refId);
   for (const fragment of next.fragments) {
     for (const operand of fragment.operands || []) {
       if (Array.isArray(operand.members)) operand.members = operand.members.filter(member => member.kind !== "ref" || member.id !== refId);
     }
   }
-  return next;
+  return validateContract(next);
 }
 
 export function moveNote(model, noteId, dx, dy) {

@@ -1,5 +1,6 @@
 import { editableOperandGuards, readLoopBounds, normalizeLoopBounds, referenceParticipants } from "../shared/fragmentProperties.js";
 
+import { referenceFields } from "../features/hierarchy/fields.js";
 /**
  * Floating HTML context menu (right-click) and interactive modals for:
  *  - `ignore` / `consider` interaction-list editing
@@ -643,7 +644,8 @@ export function createElementModal(containerEl) {
     });
   }
 
-  function openReferenceDialog({ reference, definitions = {}, lifelines = [], onSave, onDelete }) {
+  function openReferenceDialog({ reference, definitions = {}, lifelines = [], operands = [], contract = false, onSave, onDelete }) {
+    let readFields;
     let labelInput;
     let targetSelect;
     let mappingInputs = [];
@@ -678,17 +680,26 @@ export function createElementModal(containerEl) {
       },
       buildFields(container) {
         labelInput = makeInput(reference.label || "", "e.g. SessionStart");
+        if (contract) {
+        container.append(makeField("Display label", labelInput));
+        readFields = referenceFields(container, reference, operands, { makeField, makeInput, makeSelect });
+        } else {
         targetSelect = makeSelect(options, initialTarget);
         bindingPanel = document.createElement("div");
         targetSelect.addEventListener("change", refreshBindings);
         refreshBindings();
         container.append(makeField("Reference display name", labelInput),
           makeField("Target interaction definition", targetSelect), bindingPanel);
+        }
         return labelInput;
       },
       onSubmit() {
         const lbl = labelInput.value.trim();
         if (!lbl) throw new Error("Reference name cannot be empty.");
+        if (contract) {
+        onSave({ label: lbl, ...readFields() });
+          return;
+        }
         const target = targetSelect.value;
         const patch = { label: lbl };
         if (target !== initialTarget) patch.targetDiagramId = target || null;

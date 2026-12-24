@@ -2,7 +2,7 @@
  * Form state of the shared interaction editor (src/ui/InteractionEditor.tsx) and its conversion to and
  * from an `InteractionDefinition`. Kept apart from the component so it can be tested without React.
  */
-import { parseSignature } from '../shared/interaction/signature';
+import { parseSignature, splitArguments } from '../shared/interaction/signature';
 import type { DiagramKind, InteractionDefinition, MessageSort } from '../shared/interaction/types';
 
 export const MESSAGE_SORT_OPTIONS: Array<{ value: MessageSort | 'signal'; label: string }> = [
@@ -100,7 +100,7 @@ export function definitionFromDraft(base: InteractionDefinition, d: Draft, diagr
   if (Object.keys(attributes).length) extra.attributes = attributes;
   else delete extra.attributes;
   const triggers = list(d.triggers);
-  const args = list(d.args);
+  const args = diagram === 'sd' ? splitArguments(d.args) : list(d.args);
   const def: InteractionDefinition = {
     ...base,
     id: d.id.trim(),

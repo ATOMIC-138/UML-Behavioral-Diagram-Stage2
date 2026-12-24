@@ -7,14 +7,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { SequenceMessageEditRequest } from '../sequence/editor/svgEditor.js';
+import { interactionEditorDefinition, saveInteractionDefinition, saveMessageUse } from '../sequence/features/interaction/editing';
+import { interactionEntry } from '../sequence/features/interaction/model';
 import {
   activityLibrary,
   activityNodeDefinition,
   countUsages,
   saveActivityNodeDefinition,
-  saveSequenceMessageDefinition,
   sequenceLibrary,
-  sequenceMessageDefinition,
   type ActivityDocLike,
   type ActivityNodeLike,
 } from '../shared/interaction/diagrams';
@@ -31,7 +31,11 @@ export function useSequenceInteractionEditor(active = true): {
   dialog: ReactNode;
 } {
   const [request, setRequest] = useState<SequenceMessageEditRequest | null>(null);
-  const editMessage = useCallback((next: SequenceMessageEditRequest) => setRequest(next), []);
+  const [scope, setScope] = useState<'use' | 'definition'>('use');
+  const editMessage = useCallback((next: SequenceMessageEditRequest) => {
+    setScope(next.creating ? 'definition' : 'use');
+    setRequest(next);
+  }, []);
   const close = useCallback(() => setRequest(null), []);
   useEffect(() => {
     if (!active) setRequest(null);
@@ -42,28 +46,40 @@ export function useSequenceInteractionEditor(active = true): {
     const { model } = request;
     const message = model.messages.find((m) => m.id === request.messageId);
     if (!message) return null;
+    const library = Object.fromEntries(Object.entries(sequenceLibrary(model)).map(([id, definition]) => {
+      const entry = interactionEntry(model, id);
+      return [id, { ...definition,
+        arguments: Array.isArray(entry.arguments) ? entry.arguments as string[] : undefined,
+        returnValue: typeof entry.returnValue === 'string' ? entry.returnValue : undefined,
+      }];
+    }));
     return {
       message,
-      definition: sequenceMessageDefinition(model, message),
-      library: sequenceLibrary(model),
+      definition: interactionEditorDefinition(model, message, scope),
+      library,
       usages: countUsages(model.messages.map((m) => m.interaction)),
       participants: model.lifelines.map((l) => ({ id: l.id, label: l.label })),
     };
-  }, [request]);
+  }, [request, scope]);
 
   const dialog =
     request && view ? (
       <InteractionEditor
+        key={scope}
         diagram="sd"
         idRequired
-        elementLabel={`Message ${view.message.id}`}
+        sequenceScope={{ value: scope, change: request.creating ? undefined : setScope }}
+        elementLabel={request.creating ? 'New UML message' : `Message ${view.message.id}`}
         definition={view.definition}
         library={view.library}
         usages={view.usages}
         participants={view.participants}
         onClose={() => setRequest(null)}
         onDelete={request.remove}
-        onSave={(definition) => request.commit(saveSequenceMessageDefinition(request.model, view.message.id, definition))}
+        onSave={(definition) => {
+          const save = scope === 'use' ? saveMessageUse : saveInteractionDefinition;
+          request.commit(save(request.model, view.message.id, definition));
+        }}
       />
     ) : null;
 

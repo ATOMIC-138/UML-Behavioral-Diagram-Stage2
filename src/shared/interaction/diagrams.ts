@@ -31,10 +31,26 @@ const isRecord = (v: unknown): v is Raw => !!v && typeof v === 'object' && !Arra
 const text = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
 
 /** Writes the given library entries into a context object (returns a new context). */
-function withEntries(context: unknown, library: InteractionLibrary, ids: Iterable<string>, dialect: DefinitionDialect): Raw {
+function withEntries(
+  context: unknown, library: InteractionLibrary, ids: Iterable<string>, dialect: DefinitionDialect, explicitBindings = false,
+): Raw {
   const ctx: Raw = isRecord(context) ? { ...context } : {};
   const interactions: Raw = isRecord(ctx.interactions) ? { ...ctx.interactions } : {};
-  for (const id of ids) if (library[id]) interactions[id] = writeDefinition(library[id], dialect);
+  for (const id of ids) {
+    if (!Object.hasOwn(library, id)) continue;
+    const existing = interactions[id];
+    const definition = library[id];
+    const entry = writeDefinition(definition, dialect);
+    // Saving SD fields preserves a source kind such as signal when its UML arrow sort is unchanged.
+    if (dialect === 'sd' && isRecord(existing) && isRecord(entry) && typeof existing.type === 'string' &&
+        Object.hasOwn(MESSAGE_SORT_ALIASES, existing.type) &&
+        MESSAGE_SORT_ALIASES[existing.type] === definition.sd?.messageSort) entry.type = existing.type;
+    if (explicitBindings && isRecord(entry)) {
+      if (definition.arguments !== undefined) entry.arguments = definition.arguments;
+      if (definition.returnValue !== undefined) entry.returnValue = definition.returnValue;
+    }
+    Object.defineProperty(interactions, id, { value: entry, enumerable: true, writable: true, configurable: true });
+  }
   ctx.interactions = interactions;
   return ctx;
 }
@@ -99,10 +115,12 @@ export const sequenceMessageAdapter: ElementAdapter<SequenceMessageLike> = {
 export const sequenceLibrary = (model: Pick<SequenceModelLike, 'meta'>): InteractionLibrary =>
   readInteractionLibrary(model.meta?.context ?? {});
 
-function withSequenceLibrary<M extends SequenceModelLike>(model: M, before: InteractionLibrary, library: InteractionLibrary): M {
-  const ids = changedIds(before, library);
+function withSequenceLibrary<M extends SequenceModelLike>(
+  model: M, before: InteractionLibrary, library: InteractionLibrary, explicitId?: string,
+): M {
+  const ids = explicitId ? [explicitId] : changedIds(before, library);
   if (!ids.length) return model;
-  return { ...model, meta: { ...(model.meta ?? {}), context: withEntries(model.meta?.context, library, ids, 'sd') } } as M;
+  return { ...model, meta: { ...(model.meta ?? {}), context: withEntries(model.meta?.context, library, ids, 'sd', Boolean(explicitId)) } } as M;
 }
 
 /** Edit hook for the SD editor (`updateMessage`): shares the edited message's fields. */
@@ -118,7 +136,9 @@ export function shareSequenceMessageEdit<M extends SequenceModelLike>(before: M,
 }
 
 /** Saves a definition from the shared editor into an SD model (library + every message using it). */
-export function applySequenceDefinition<M extends SequenceModelLike>(model: M, definition: InteractionDefinition): M {
+export function applySequenceDefinition<M extends SequenceModelLike>(
+  model: M, definition: InteractionDefinition, explicitBindings = false,
+): M {
   const library = sequenceLibrary(model);
   const shared = applyDefinition(sequenceMessageAdapter, model.messages, library, definition);
   const messages = applyUpdates(sequenceMessageAdapter, model.messages, shared.updates).map(m => {
@@ -129,7 +149,12 @@ export function applySequenceDefinition<M extends SequenceModelLike>(model: M, d
       ? {...rest, asyncKind: 'signal' as const, signalRefId: definition.signalRefId, payload: definition.arguments}
       : {...rest, asyncKind: 'call' as const, operationRefId: definition.operationRefId, arguments: definition.arguments};
   });
-  return withSequenceLibrary({ ...model, messages } as M, library, shared.library);
+  if (explicitBindings) {
+    // Signature expansion also serves legacy diagrams. F1 actuals come from the submitted fields.
+    const saved = shared.library[definition.id];
+    shared.library[definition.id] = { ...saved, arguments: definition.arguments, returnValue: definition.returnValue };
+  }
+  return withSequenceLibrary({ ...model, messages } as M, library, shared.library, explicitBindings ? definition.id : undefined);
 }
 
 /** Saves a definition edited for one SD message (relinking the message when its id changed). */
