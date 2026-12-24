@@ -77,7 +77,11 @@
       return { name, type: type || undefined, dir };
     }
     if (spec && typeof spec === 'object' && typeof spec.name === 'string' && spec.name.trim()) {
-      return { name: spec.name.trim(), type: spec.type || undefined, dir };
+      const pin = { name: spec.name.trim(), type: spec.type || undefined, dir };
+      for (const key of ['streaming', 'rateKind', 'rate', 'units']) {
+        if (spec[key] !== undefined) pin[key] = spec[key];
+      }
+      return pin;
     }
     return fail(`${owner}: each pin must be a string like "order : Order" or {"name": "order", "type": "Order"}`);
   }
@@ -112,7 +116,7 @@
 
     addEdge(source, target, props = {}) {
       const edge = { id: this.nextId('e'), kind: props.kind || 'control', source, target };
-      for (const key of ['guard', 'constraint', 'label', 'route', 'bypass', 'sourcePin', 'targetPin', 'flowStyle']) {
+      for (const key of ['guard', 'constraint', 'label', 'route', 'bypass', 'sourcePin', 'targetPin', 'flowStyle', 'rateKind', 'rate', 'units']) {
         if (props[key] != null && props[key] !== '') edge[key] = props[key];
       }
       this.model.edges.push(edge);
@@ -218,6 +222,10 @@
         };
       }
       if (pins.length) node.pins = pins.map((p) => ({ id: `${node.id}.${p.dir}.${p.name}`, ...p }));
+      if (kind === 'accept') {
+        if (forceKind === 'accept') node.handlerTrigger = true;
+        else node.acceptEvent = { eventRef: id, nodeId: node.id, interactionId: id };
+      }
       if (d.note) this.model.notes.push({ id: this.nextId('q'), text: String(d.note), attachTo: node.id });
       if (!this.byInteraction.has(id)) this.byInteraction.set(id, []);
       this.byInteraction.get(id).push(node.id);
@@ -794,7 +802,8 @@
         const outPin = this.findPin(from, flow.fromPin, 'out', what);
         const inPin = this.findPin(to, flow.toPin, 'in', what);
         if (flow.object == null) {
-          this.addEdge(from.id, to.id, { kind: 'object', sourcePin: outPin.id, targetPin: inPin.id, flowStyle: 'side' });
+          this.addEdge(from.id, to.id, { kind: 'object', sourcePin: outPin.id, targetPin: inPin.id, flowStyle: 'side',
+            rateKind: flow.rateKind, rate: flow.rate, units: flow.units });
           return;
         }
         const spec = typeof flow.object === 'string' ? { label: flow.object } : flow.object;

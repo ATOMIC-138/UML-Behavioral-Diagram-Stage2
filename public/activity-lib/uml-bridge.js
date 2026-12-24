@@ -29,7 +29,7 @@
 
   const clone = o => JSON.parse(JSON.stringify(o));
   const isNum = v => typeof v === 'number' && Number.isFinite(v);
-  const UML_FIELDS = ['state', 'keyword', 'joinSpec', 'orientation', 'trigger', 'timeExpression', 'signalRef', 'payload', 'target', 'payloadPinIds', 'valuePinId'];
+  const UML_FIELDS = ['state', 'keyword', 'joinSpec', 'orientation', 'trigger', 'timeExpression', 'signalRef', 'payload', 'target', 'payloadPinIds', 'valuePinId', 'acceptEvent', 'handlerTrigger'];
 
   // ================================================================ sizes --
   /** PrettyAD node (centre coordinates) for a document node (top-left coordinates). */
@@ -48,7 +48,7 @@
   // Derive positions only on drawing copies. Keep explicit offsets and the stored pins intact.
   function drawingPins(n) {
     const pins = n.pins.map(cleanPin);
-    if (!['send', 'raise'].includes(n.type)) return pins;
+    if (!['send', 'raise', 'accept'].includes(n.type)) return pins;
     for (const side of ['left','right','top','bottom']) {
       const group = pins.filter(p => (p.side || (p.dir === 'in' ? 'left' : 'right')) === side);
       if (group.length < 2) continue;
@@ -65,7 +65,8 @@
     return pins;
   }
   function cleanPin(p, i) {
-    const pin = { id: String(p.id || ('pin' + (i + 1))), name: p.name == null ? '' : String(p.name), dir: p.dir === 'out' ? 'out' : 'in' };
+    const { type, side, offset, role, ...extra } = p;
+    const pin = { ...extra, id: String(p.id || ('pin' + (i + 1))), name: p.name == null ? '' : String(p.name), dir: p.dir === 'out' ? 'out' : 'in' };
     if (p.type) pin.type = String(p.type);
     if (['left', 'right', 'top', 'bottom'].includes(p.side)) pin.side = p.side;
     if (isNum(p.offset)) pin.offset = p.offset;
@@ -268,6 +269,9 @@
       if (pe.kind === 'exception' && e.targetPin) pe.targetPin = e.targetPin;
       if (e.label) pe.guard = e.label;
       if (e.constraint) pe.constraint = e.constraint;
+      if (e.kind === 'object' && e.rateKind) {
+        for (const key of ['rateKind', 'rate', 'units']) if (e[key] !== undefined) pe[key] = e[key];
+      }
       if (e.name) pe.label = e.name;
       model.edges.push(pe);
     }
@@ -435,6 +439,9 @@
       if (e.handler) o.handler = clone(e.handler);
       if (e.guard) o.label = e.guard;
       if (e.constraint) o.constraint = e.constraint;
+      if (e.kind === 'object' && e.rateKind) {
+        for (const key of ['rateKind', 'rate', 'units']) if (e[key] !== undefined) o[key] = e[key];
+      }
       if (e.label) o.name = e.label;
       if (e.sourcePin) o.sourcePin = e.sourcePin;
       if (e.targetPin) o.targetPin = e.targetPin;

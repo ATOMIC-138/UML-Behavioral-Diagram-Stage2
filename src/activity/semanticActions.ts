@@ -1,5 +1,7 @@
 type Pin = {id:string; dir:string; name?:string; type?:string; role?:string};
 type Action = {
+  id?:string; interaction?:string; handlerTrigger?:boolean;
+  acceptEvent?:{eventRef:string; nodeId:string; interactionId?:string; resultPinId?:string};
   type:string; label?:string; pins?:Pin[];
   trigger?:string; timeExpression?:string;
   signalRef?:string; payload?:string; target?:string; payloadPinIds?:string[];
@@ -7,6 +9,7 @@ type Action = {
 };
 
 export function actionKeys(type:unknown) {
+  if (type === 'accept') return 'acceptEvent handlerTrigger';
   if (type === 'acceptTime') return 'trigger timeExpression';
   if (type === 'send') return 'signalRef payload target payloadPinIds';
   if (type === 'raise') return 'exception valuePinId';
@@ -15,6 +18,15 @@ export function actionKeys(type:unknown) {
 const inputs = (n:Action) => (n.pins ?? []).filter(p => p.dir === 'in' && p.role !== 'exception');
 
 export function validateAction(n:Action) {
+  if (n.type === 'accept' && n.acceptEvent !== undefined) {
+    const binding = n.acceptEvent;
+    if (n.handlerTrigger || !binding || !n.id || binding.nodeId !== n.id ||
+        binding.interactionId !== n.interaction || typeof binding.eventRef !== 'string' || !binding.eventRef.trim())
+      throw Error('Invalid Accept Event occurrence or event reference.');
+    if (binding.resultPinId !== undefined && !n.pins?.some(p =>
+      p.dir === 'out' && p.id && p.id === binding.resultPinId))
+      throw Error('Choose an output pin on this Accept Event action.');
+  }
   const pins = inputs(n);
   const check = (ids:string[]) => {
     if (!Array.isArray(ids) || new Set(ids).size !== ids.length ||
@@ -40,7 +52,14 @@ export function validateAction(n:Action) {
 // Collect all fields before changing the node so the entire edit has one history entry.
 function patch(n:Action, value:(field:string)=>string, selected:string[]) {
   let changes:Partial<Action>;
-  if (n.type === 'acceptTime') {
+  if (n.type === 'accept') {
+    if (!n.id || n.handlerTrigger) throw Error('Handler triggers are edited through their source.');
+    const eventRef = value('eventRef').trim();
+    const resultPinId = value('resultPinId');
+    changes = {acceptEvent: {eventRef, nodeId:n.id,
+      ...(n.interaction ? {interactionId:n.interaction} : {}),
+      ...(resultPinId ? {resultPinId} : {})}};
+  } else if (n.type === 'acceptTime') {
     const trigger = value('trigger'), timeExpression = value('timeExpression').trim();
     changes = {trigger, timeExpression, label:(trigger === 'absolute' ? 'at ' : 'after ') + timeExpression};
   } else if (n.type === 'send') {
@@ -68,7 +87,15 @@ function fields(n:Action, esc:(s?:string)=>string, opt:(v:string,t:string,cur?:s
   const text = (key:string,label:string,v?:string) => row(label,`<input aria-label="${label}" data-sem="${key}" value="${esc(v)}">`);
   const pins = inputs(n);
   let html = '';
-  if (n.type === 'acceptTime') {
+  if (n.type === 'accept') {
+    if (n.handlerTrigger) return '<p>Handler trigger · 請從程序代數編輯處理範圍與事件。</p>';
+    const binding = n.acceptEvent;
+    const outputs = (n.pins ?? []).filter(p => p.dir === 'out');
+    html = text('eventRef','Accepted Event',binding?.eventRef ?? n.interaction ?? n.label)
+      + row('Result Pin',`<select data-sem="resultPinId">${opt('', '未綁定', binding?.resultPinId ?? '')}${outputs.map(p =>
+        opt(p.id, (p.name ?? '') + ' (' + p.id + ')', binding?.resultPinId)).join('')}</select>`)
+      + `<p class="muted small">Occurrence · ${esc(n.id)}${n.interaction ? ' · ' + esc(n.interaction) : ''}</p>`;
+  } else if (n.type === 'acceptTime') {
     const match = /^(after|at)\s+(.+)$/i.exec(n.label ?? '');
     const mode = n.trigger ?? (match?.[1].toLowerCase() === 'at' ? 'absolute' : 'relative');
     html = row('Trigger',`<select data-sem="trigger">${opt('relative','Relative',mode)}${opt('absolute','Absolute',mode)}</select>`)

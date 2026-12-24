@@ -5,10 +5,50 @@ const sample = require('../activity/actionSample.cjs');
 
 module.exports = async ({command,evaluate,attach,artifacts,tab,generate,selectNode,
   state,waitFor,exportData,setField,click,undo,redo,scope}) => {
-  assert.equal(await generate(sample.source,'smart',sample.context),null);
-  await waitFor('actions',async () => (await state()).projectionPath === 'data');
+  const session = {command,evaluate,attach,artifacts,tab,scope,state,waitFor,exportData,click};
+  const pinField = (id,key) => scope+'#props [data-field="'+key+'"][data-pin-id="'+id+'"]';
+  const choosePin = (id,key,value) => evaluate((selector,value) => {
+    const select = document.querySelector(selector);
+    select.focus();
+    select.value = value;
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+  },pinField(id,key),value);
+  if (process.argv.includes('--bc-parameters')) {
+    const {processAlgebra,context} = require('../../docs/ghip/scenario-d/reference.json');
+    assert.equal(await generate(processAlgebra,'smart',context),null);
+    await waitFor('call parameters',async () => (await state()).projectionPath === 'data');
+    const baseline = await exportData('bc-parameters-before');
+    const call = doc => doc.nodes.find(n => n.type === 'call');
+    const {id,pins} = call(baseline);
+    await selectNode(id);
+    for (const p of pins) {
+      await choosePin(p.id,'pin-streaming','true');
+      const changed = await exportData('bc-'+p.dir);
+      assert.equal(call(changed).pins.find(pin => pin.id === p.id).streaming,true);
+      await undo();
+      const previous = await exportData('bc-undo-'+p.dir);
+      assert.ok(!call(previous).pins.find(pin => pin.id === p.id).streaming);
+      await redo();
+      assert.deepEqual((await exportData('bc-redo-'+p.dir)).activityData,changed.activityData);
+      await selectNode(id);
+    }
+    assert.deepEqual(pins.map(p => p.dir),['in','out']);
+    await choosePin(pins[0].id,'pin-streaming','false');
+    const final = await exportData('bc-parameters');
+    assert.deepEqual(call(final).pins.map(p => p.streaming),[false,true]);
+    assert.deepEqual(final.activityData.graph.edges,baseline.activityData.graph.edges);
+    return verifyProject(session,final);
+  }
   const field = key => scope + '#props [data-sem="'+key+'"]';
   const apply = () => click(scope+'[data-cmd="apply-action"]');
+  if (process.argv.includes('--accept-event')) {
+    const edited = await require('./activity-accept-event.cjs')({
+      ...session,generate,selectNode,field,apply,setField,undo,redo,
+    });
+    return verifyProject(session,edited);
+  }
+  assert.equal(await generate(sample.source,'smart',sample.context),null);
+  await waitFor('actions',async () => (await state()).projectionPath === 'data');
   const initial = await exportData('actions-initial');
   let current = initial;
   const node = (type,doc=current) => doc.nodes.find(n => n.type === type);
@@ -44,9 +84,19 @@ module.exports = async ({command,evaluate,attach,artifacts,tab,generate,selectNo
   assert.deepEqual(sent.pins,node('send',initial).pins);
   assert.deepEqual(sent.payloadPinIds,[sent.pins[0].id]);
   assert.equal(current.edges.find(e => e.kind === 'object').targetPin,sent.pins[0].id);
+  // B+C: a payload binding and flow properties must survive on the same pin.
+  const payloadId = sent.pins[0].id;
+  await selectNode(sent.id);
+  await choosePin(payloadId,'pin-streaming','true');
+  await choosePin(payloadId,'rateKind','continuous');
+  await setField(pinField(payloadId,'rate'),'12');
+  await setField(pinField(payloadId,'units'),'Hz');
+  current = await exportData('bc-before-rename');
+  assert.equal(node('send').pins[0].streaming,true);
   await selectNode(sent.id);
   await setField(scope+'#props [data-field="pin-name"]','renamed');
   current = await exportData('send-renamed');
+  assert.deepEqual(node('send').pins[0],{...sent.pins[0],name:'renamed',streaming:true,rateKind:'continuous',rate:'12',units:'Hz'});
   assert.equal(node('send').pins[0].name,'renamed');
   assert.equal(node('send').pins[0].id,sent.pins[0].id);
   assert.deepEqual(node('send').payloadPinIds,sent.payloadPinIds);
@@ -70,6 +120,10 @@ module.exports = async ({command,evaluate,attach,artifacts,tab,generate,selectNo
   assert.equal(raised.pins[1].type,'Timeout');
   assert.equal(raised.pins[1].role,'value');
   assert.equal(raised.pins[0].role,undefined);
+  await verifyProject(session,current);
+};
+
+async function verifyProject({command,evaluate,attach,artifacts,tab,scope,state,waitFor,exportData,click},current) {
   const old = new Set(readdirSync(artifacts));
   await evaluate(() => [...document.querySelectorAll('.app-header button')].find(b => b.textContent === 'Save Project').click());
   const file = await waitFor('save project',() => readdirSync(artifacts).find(f => f.endsWith('.json') && !old.has(f)));
@@ -107,4 +161,4 @@ module.exports = async ({command,evaluate,attach,artifacts,tab,generate,selectNo
     const {data} = await command('Page.captureScreenshot',{format:'png'});
     writeFileSync(join(artifacts,mode+'.png'),Buffer.from(data,'base64'));
   }
-};
+}

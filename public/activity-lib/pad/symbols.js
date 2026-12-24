@@ -68,8 +68,13 @@
   }
 
   // ---------- pins ----------
+  function rateLabel(element) {
+    return element.rateKind ? ['«' + element.rateKind + '»', element.rate, element.units].filter(Boolean).join(' ') : '';
+  }
+
   function pinLabel(pin) {
-    return pin.type ? `${pin.name} : ${pin.type}` : pin.name;
+    const name = pin.type ? `${pin.name} : ${pin.type}` : pin.name;
+    return [name, pin.streaming && '{stream}', rateLabel(pin)].filter(Boolean).join(' ');
   }
 
   /** Geometry of a pin attached to a node: center, outer connection point, side. */
@@ -104,6 +109,12 @@
       const s = STYLE.pinSize;
       out += `<rect ${attrs({ x: g.cx - s / 2, y: g.cy - s / 2, width: s, height: s, ...outline, 'data-pin': pin.id, 'data-pin-role': pin.role || pin.dir })}/>`;
       const lp = pinLabelPlacement(node, pin);
+      const peers = node.pins.filter(p => (p.offset || 0) === (pin.offset || 0) &&
+        pinGeometry(node, p).side === g.side);
+      if (peers.some(p => p.streaming || p.rateKind)) {
+        const row = peers.indexOf(pin);
+        if (row > 0) lp.y += 29 + 15 * (row - 1);
+      }
       const label = pinLabel(pin);
       if (label) out += text(lp.x, lp.y, label, { size: STYLE.pinLabelSize, anchor: lp.anchor, halo: true });
     }
@@ -347,6 +358,6 @@
   AD.svg = { attrs, text, fmt, outline, line };
   AD.symbols = {
     register, get, kinds: () => [...registry.keys()],
-    measureNode, nodeExtent, drawNode, pinGeometry, pinLabel, measureNote, drawNote
+    measureNode, nodeExtent, drawNode, pinGeometry, pinLabel, rateLabel, measureNote, drawNote
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

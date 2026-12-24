@@ -1,0 +1,200 @@
+{
+  "accept-before": [
+    {
+      "id": "n1",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "iReceive",
+        "nodeId": "n1",
+        "interactionId": "iReceive"
+      }
+    },
+    {
+      "id": "n3",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "iReceive",
+        "nodeId": "n3",
+        "interactionId": "iReceive"
+      }
+    }
+  ],
+  "accept-edited": [
+    {
+      "id": "n1",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "iReceive",
+        "nodeId": "n1",
+        "interactionId": "iReceive"
+      }
+    },
+    {
+      "id": "n3",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "OrderReady",
+        "nodeId": "n3",
+        "interactionId": "iReceive",
+        "resultPinId": "n3.out.status"
+      }
+    }
+  ],
+  "accept-undo": [
+    {
+      "id": "n1",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "iReceive",
+        "nodeId": "n1",
+        "interactionId": "iReceive"
+      }
+    },
+    {
+      "id": "n3",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "iReceive",
+        "nodeId": "n3",
+        "interactionId": "iReceive"
+      }
+    }
+  ],
+  "accept-redo": [
+    {
+      "id": "n1",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "iReceive",
+        "nodeId": "n1",
+        "interactionId": "iReceive"
+      }
+    },
+    {
+      "id": "n3",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "OrderReady",
+        "nodeId": "n3",
+        "interactionId": "iReceive",
+        "resultPinId": "n3.out.status"
+      }
+    }
+  ],
+  "accept-renamed": [
+    {
+      "id": "n1",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "iReceive",
+        "nodeId": "n1",
+        "interactionId": "iReceive"
+      }
+    },
+    {
+      "id": "n3",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "OrderReady",
+        "nodeId": "n3",
+        "interactionId": "iReceive",
+        "resultPinId": "n3.out.status"
+      }
+    }
+  ],
+  "actions-reopen": [
+    {
+      "id": "n1",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "iReceive",
+        "nodeId": "n1",
+        "interactionId": "iReceive"
+      }
+    },
+    {
+      "id": "n3",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "OrderReady",
+        "nodeId": "n3",
+        "interactionId": "iReceive",
+        "resultPinId": "n3.out.status"
+      }
+    }
+  ],
+  "actions-smart": [
+    {
+      "id": "n1",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "iReceive",
+        "nodeId": "n1",
+        "interactionId": "iReceive"
+      }
+    },
+    {
+      "id": "n3",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "OrderReady",
+        "nodeId": "n3",
+        "interactionId": "iReceive",
+        "resultPinId": "n3.out.status"
+      }
+    }
+  ],
+  "actions-structured": [
+    {
+      "id": "n1",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "iReceive",
+        "nodeId": "n1",
+        "interactionId": "iReceive"
+      }
+    },
+    {
+      "id": "n3",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "OrderReady",
+        "nodeId": "n3",
+        "interactionId": "iReceive",
+        "resultPinId": "n3.out.status"
+      }
+    }
+  ],
+  "mixed-smart": [
+    {
+      "id": "n1",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "LocalEvent",
+        "nodeId": "n1",
+        "interactionId": "iReceive"
+      }
+    },
+    {
+      "id": "n3",
+      "interaction": "iEvent",
+      "handlerTrigger": true
+    }
+  ],
+  "mixed-structured": [
+    {
+      "id": "n1",
+      "interaction": "iReceive",
+      "acceptEvent": {
+        "eventRef": "LocalEvent",
+        "nodeId": "n1",
+        "interactionId": "iReceive"
+      }
+    },
+    {
+      "id": "n3",
+      "interaction": "iEvent",
+      "handlerTrigger": true
+    }
+  ]
+}

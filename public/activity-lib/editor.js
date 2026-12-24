@@ -1178,7 +1178,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         }
       }
       const pins = new Map((node.pins || []).map(pin => [pin.id, pin]));
-      for (const input of $$('#props input[data-pin-id]')) {
+      for (const input of $$('#props input[data-pin-id][data-field^=pin-]')) {
         const pin = pins.get(input.dataset.pinId);
         input.value = (input.dataset.field === 'pin-name' ? pin.name : pin.type) ?? '';
       }
@@ -1188,14 +1188,38 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     return !!edge.conditionId && state.doc.edges.some(other => other.id !== edge.id && other.conditionId === edge.conditionId);
   }
 
+  function rateFields(element, pin = false) {
+    const attr = pin ? 'data-pin-id="' + esc(element.id) + '"' : '';
+    const input = (key, label) => '<div class="row"><label>' + label +
+      '</label><input type="text" data-field="' + key + '" ' + attr + ' value="' + esc(element[key]) + '"></div>';
+    return '<div class="row"><label>Rate</label><select data-field="rateKind" ' + attr + '>' +
+      '<option value="">Unspecified</option>' +
+      ['continuous', 'discrete'].map(k => '<option value="' + k + '"' + (element.rateKind === k ? ' selected' : '') +
+        '>«' + k + '»</option>').join('') + '</select></div>' +
+      (element.rateKind ? input('rate', 'Value') + input('units', 'Units') : '');
+  }
+
+  function changeRate(element, field, value) {
+    if (field === 'rateKind' && !value) {
+      delete element.rateKind;
+      delete element.rate;
+      delete element.units;
+    } else if (value) element[field] = value;
+    else delete element[field];
+  }
+
   function pinFields(node, semantic) {
     const pins = node.pins || [];
     const bulk = `<div class="row"><label>Pins</label><textarea data-field="pins" rows="${Math.max(2, pins.length + 1)}" placeholder="in order : Order&#10;out receipt : Receipt @right">${esc(pins.map(pinLine).join('\n'))}</textarea></div>`;
-    if (!semantic || !pins.length) return bulk;
+    if (!pins.length) return bulk;
+    const properties = pin => `<div class="row"><label>Streaming</label><select data-field="pin-streaming" data-pin-id="${esc(pin.id)}" aria-label="Streaming ${esc(pin.name)}">
+      <option value="false">Off</option><option value="true" ${pin.streaming ? 'selected' : ''}>On</option></select></div>` + rateFields(pin, true);
+    if (state.projection?.path === 'handlers') return bulk;
+    if (!semantic) return bulk + pins.map(pin => esc(pin.name) + properties(pin)).join('');
     return pins.map(pin => {
       const direction = pin.dir === 'out' ? 'Output' : 'Input';
       return `<div class="row"><label>${direction} pin 名稱</label><input type="text" aria-label="${direction} pin 名稱" data-field="pin-name" data-pin-id="${esc(pin.id)}" value="${esc(pin.name)}"></div>
-        <div class="row"><label>${direction} pin 型別</label><input type="text" aria-label="${direction} pin 型別" data-field="pin-type" data-pin-id="${esc(pin.id)}" value="${esc(pin.type)}"></div>`;
+        <div class="row"><label>${direction} pin 型別</label><input type="text" aria-label="${direction} pin 型別" data-field="pin-type" data-pin-id="${esc(pin.id)}" value="${esc(pin.type)}"></div>${properties(pin)}`;
     }).join('') + `<details><summary>編輯 pin 結構（改名請用上方欄位）</summary>${bulk}</details>`;
   }
   const pinLine = p => `${p.dir === 'out' ? 'out' : 'in'} ${p.name || ''}${p.type ? ' : ' + p.type : ''}${p.side ? ' @' + p.side : ''}${p.role === 'exception' ? ' !exception' : ''}`.replace(/\s+/g, ' ').trim();
@@ -1219,7 +1243,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (m[4]) pin.side = m[4].toLowerCase();
       if (m[5]) pin.role = 'exception';
       const prev = (old || []).find(p => p.dir === pin.dir && (p.name || '') === pin.name && !pins.some(q => q.id === p.id));
-      if (prev) { pin.id = prev.id; if (prev.offset != null) pin.offset = prev.offset; if (!pin.role && prev.role) pin.role = prev.role; }
+      if (prev) {
+        const { name, dir, type, ...attributes } = prev;
+        pins.push({ ...attributes, ...pin });
+        continue;
+      }
+
       pins.push(pin);
     }
     if (semantic && !unique(pins)) throw new Error('同方向的 pin 需要不同名稱。');
@@ -1312,6 +1341,20 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     };
   }
 
+  function expansionFields(doc, node) {
+    if (!dataMode()) return '';
+    return M.expansionBindings(doc, node.id).map(row => {
+      const title = row.side === 'element' ? '區內元素' : '區外集合';
+      const options = row.choices.map((c, i) => opt(JSON.stringify([c.nodeId, c.pinId ?? null]),
+        c.label, i === row.selected ? JSON.stringify([c.nodeId, c.pinId ?? null]) : '')).join('');
+      return '<div class="row"><label>' + title + (row.edgeId ? ' · ' + esc(row.edgeId) : '') +
+        '</label><select aria-label="' + title + '" data-expansion="' + row.side +
+        '" data-flow="' + esc(row.edgeId || '') + '"' + (options ? '' : ' disabled') + '>' +
+        '<option value="" disabled' + (row.selected < 0 ? ' selected' : '') + '>' +
+        (options ? '選擇綁定端點' : '尚無可用端點') + '</option>' + options + '</select></div>';
+    }).join('');
+  }
+
   function renderProps() {
     fieldBefore = null;
     const box = $('#props');
@@ -1328,10 +1371,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const isObj = OBJECT_KINDS.includes(n.type), isBar = n.type === 'fork' || n.type === 'join';
       const actionLike = !['initial', 'activityFinal', 'flowFinal', 'decision', 'merge', 'fork', 'join', 'connector'].includes(n.type);
       const regionOf = (doc.regions || []).find(r => r.members.includes(n.id));
-      if (n.boundary) h = `<h2>Expansion Node · ${esc(n.boundary.dir)}</h2>
+      if (n.boundary) h = `<h2>${n.boundary.dir === 'in' ? 'Input' : 'Output'} Expansion Node</h2>
         <div class="row"><label>集合</label><input data-field="collection" value="${esc(n.boundary.collection)}"></div>
         <div class="row"><label>元素型別</label><input data-field="elementType" value="${esc(n.boundary.elementType)}"></div>
-        <p>Region · ${esc(n.boundary.regionId)}</p>`;
+        <p>Region · ${esc(n.boundary.regionId)}</p>${expansionFields(doc, n)}`;
       else h = `<h2>節點 ${esc(n.id)}${n.interaction ? ` <span class="muted">· ${esc(n.interaction)}</span>` : ''}</h2>
         <div class="row"><label>類型</label><select data-field="type">${TYPES.map(([v, t]) => opt(v, t, n.type)).join('')}</select></div>
         <div class="row"><label>${occurrence ? '此 occurrence 的標籤' : isObj ? '名稱' : '文字'}</label><textarea data-field="label" rows="2">${esc(n.label)}</textarea></div>
@@ -1342,7 +1385,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         ${isBar ? `<div class="row"><label>方向</label><select data-field="orientation">${opt('', '水平', n.orientation || '')}${opt('vertical', '垂直', n.orientation || '')}</select></div>` : ''}
         ${actionLike && !isObj ? `<div class="row"><label>關鍵字</label><input type="text" data-field="keyword" value="${esc(n.keyword || '')}" placeholder="例如 «iterative»"></div>` : ''}
         ${opts.semantic?.actions?.fields(n, esc, opt) || ''}
-        ${actionLike ? pinFields(n, semantic || dataMode() || ['send','raise'].includes(n.type)) : ''}
+        ${actionLike ? pinFields(n, semantic || dataMode() || ['send','raise','accept'].includes(n.type)) : ''}
         <div class="row"><label>泳道</label><select data-field="lane">${doc.lanes.map(l => opt(l.id, l.implicit ? '（無泳道）' : l.name, n.lane)).join('')}</select></div>
         <div class="row"><label>區域</label><select data-field="region">${opt('', '（無）', regionOf ? regionOf.id : '')}${(doc.regions || []).map(r => opt(r.id, `${r.kind === 'expansion' ? '擴展' : r.kind === 'structured' ? '結構化' : '可中斷'} ${r.label || ''} (${r.id})`, regionOf ? regionOf.id : '')).join('')}</select></div>
         <div class="row"><label>X / Y</label><div class="pair"><input type="number" data-field="x" value="${r1(n.x)}"><input type="number" data-field="y" value="${r1(n.y)}"></div></div>
@@ -1378,6 +1421,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>類型</label><select data-field="kind">${EDGE_KIND_NAMES.map(([v, t]) => opt(v, t, e.kind || 'control')).join('')}</select></div>
         <div class="row"><label>Guard</label><input type="text" data-field="label" value="${esc(e.label || '')}" placeholder="例如 [approved]"></div>
         ${semanticProperty(s, 'label') ? `<p class="muted small" data-shared-guard ${hasSharedGuard(e) ? '' : 'hidden'}>此欄只修改這條控制流。其他連線會保留原本的共用條件。</p>` : ''}
+        ${e.kind === 'object' ? rateFields(e) : ''}
         <div class="row"><label>限制</label><input type="text" data-field="constraint" value="${esc(e.constraint || '')}" placeholder="例如 {min = 1, max = 3}"></div>
         <div class="row"><label>名稱</label><input type="text" data-field="name" value="${esc(e.name || '')}" placeholder="例外型別 / 中斷名稱"></div>
         ${synced() && e.kind === 'control' ? '' : pinSel(a, 'sourcePin', 'out') + pinSel(b, 'targetPin', 'in')}
@@ -1459,6 +1503,17 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   const propsBox = $('#props');
+  propsBox.addEventListener('change', event => {
+    const { expansion, flow } = event.target.dataset;
+    if (!expansion || !dataMode() || state.sel?.kind !== 'node' || HU.active()) return;
+    try {
+      const [nodeId, pinId] = JSON.parse(event.target.value);
+      const draft = structuredClone(state.doc);
+      M.bindExpansion(draft, state.sel.id, expansion, flow || undefined, nodeId, pinId ?? undefined);
+      commit(snapshot(), { doc: draft });
+    } catch (error) { toast(error.message, 5000); }
+    renderProps();
+  });
   propsBox.addEventListener('change',handlePartition);
   propsBox.addEventListener('click',handlePartition);
   propsBox.addEventListener('focusin', () => { fieldBefore = snapshot(); });
@@ -1522,6 +1577,42 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         renderProps();
         return;
       }
+      const rateField = ['rateKind', 'rate', 'units'].includes(f);
+      if (s.kind === 'edge' && rateField) {
+        const update = draft => {
+          const edge = draft.edges.find(item => item.id === s.id);
+          if (edge.kind !== 'object') throw Error('Expected object flow');
+          changeRate(edge, f, val);
+          const properties = {};
+          for (const key of ['rateKind', 'rate', 'units']) {
+            if (edge[key] !== undefined) properties[key] = edge[key];
+          }
+          return [{ type: 'object-rate', edgeId: edge.id, properties }];
+        };
+        if (synced()) structural(update);
+        else { update(doc); commit(before); }
+        renderProps();
+        return;
+      }
+      if (s.kind === 'node' && (f === 'pin-streaming' || rateField)) {
+        const pins = structuredClone(M.nodeById(doc, s.id).pins);
+        const pin = pins.find(p => p.id === e.target.dataset.pinId);
+        if (rateField) changeRate(pin, f, val);
+        else pin.streaming = val === 'true';
+        if (synced()) {
+          structural(draft => {
+            M.setPins(draft, s.id, pins);
+            return [{ type: 'replace-pins', nodeId: s.id,
+              pins: pins.map(({ dir, ...p }) => ({ ...p, direction: dir })) }];
+          });
+          renderProps();
+        } else {
+          M.setPins(doc, s.id, pins);
+          commit(before);
+          renderProps();
+        }
+        return;
+      }
       const edit = semanticProperty(s, f, val, e.target.dataset.pinId);
       if (edit) {
         try { commitSemanticProperty(edit); }
@@ -1530,7 +1621,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       }
       if (s.kind === 'node') {
         const n = M.nodeById(doc, s.id);
-        const specialPins = ['send', 'raise'].includes(n.type);
+        const specialPins = ['send', 'raise', 'accept'].includes(n.type);
         if ((dataMode() || specialPins) && ['pin-name', 'pin-type'].includes(f)) {
           const pins = structuredClone(n.pins);
           const pin = pins.find(p => p.id === e.target.dataset.pinId);
@@ -1592,7 +1683,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     } catch (err) { toast(err.message, 5000); renderProps(); return; }
     commit(before);
     fieldBefore = snapshot();
-    if (f.startsWith('pin-') && ['send','raise'].includes(M.nodeById(doc,s.id)?.type)) renderProps();
+    if (f.startsWith('pin-') && ['send','raise','accept'].includes(M.nodeById(doc,s.id)?.type)) renderProps();
     else if (dataMode() && f.startsWith('pin-')) refreshSemanticFields();
     if (['type', 'lane', 'region', 'pins', 'kind', 'orientation', 'from', 'to'].includes(f)) renderProps();
   });
@@ -1794,6 +1885,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   // --------------------------------------------------- file operations --
   function prepareInput(data, strict = false) {
     const result = M.prepare(data, layoutOptions(), strict);
+    // Older nested layouts identify the trigger on the outgoing handler edge.
+    for (const node of result.doc.nodes.filter(n => n.type === 'accept')) {
+      if (result.doc.edges.some(e => e.from === node.id && ['accept','interrupt'].includes(e.handler?.kind)))
+        node.handlerTrigger = true;
+      opts.semantic?.actions?.validateAction(node);
+    }
     if (strict && (result.mode !== 'restored' || result.warnings.length)) {
       throw new Error('Activity project data has invalid elements or missing layout coordinates.');
     }
@@ -1938,6 +2035,13 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     try {
       const layout = $('#fresh-layout').value;
       const input = opts.semantic.fresh(state.projection, layout, UML);
+      // Handler scope is regenerated from PA. Ordinary Accept bindings belong to the occurrence.
+      if (state.projection.path === 'handlers') {
+        for (const node of input.nodes.filter(n => n.type === 'accept' && !n.handlerTrigger)) {
+          const old = M.nodeById(state.doc, node.id);
+          if (old?.acceptEvent) node.acceptEvent = structuredClone(old.acceptEvent);
+        }
+      }
       copyMembership(input);
       const { doc, warnings } = prepareInput(input);
       // PrettyAD can route across the target when the input pin faces away.
