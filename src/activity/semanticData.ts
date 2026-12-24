@@ -1,5 +1,5 @@
 import { validFlow } from './semanticFlowRates';
-import { actionKeys, validateAction } from './semanticActions';
+import { actionKeys, isDataAction, validateAction } from './semanticActions';
 import type { ProcessNode } from '../conversion/processLanguage';
 import { contextIdentity } from './semanticDocument';
 import type { ActivityEditorInput, ActivityLayoutMode } from './semanticIntegration';
@@ -44,7 +44,7 @@ export function dataGraph(input: ActivityEditorInput) {
   const byId = new Map(nodes.map(n => [n.id, n]));
   for (const n of nodes) {
     check(valid(n.type), 'Missing node type');
-    check(!n.pins?.length || ['action','call','send','accept','raise','acceptTime'].includes(n.type),
+    check(!n.pins?.length || isDataAction(n.type) || ['action','call','send','accept','raise','acceptTime'].includes(n.type),
       'Only action nodes can own data pins');
     for (const pin of n.pins ?? []) check(validFlow(pin) && ['in','out'].includes(pin.dir), 'Invalid pin direction or flow properties');
     validateAction({...n, type:n.type});
@@ -114,6 +114,10 @@ export function editData(previous: DataProjection, input: ActivityEditorInput): 
       next.boundary.regionId === old.boundary.regionId, 'Cannot reassign a boundary');
   }
   return { ...previous, graph };
+}
+
+export function startLocalData(input: ActivityEditorInput): DataProjection {
+  return { path: 'data', source: '', contextKey: contextIdentity({}), graph: dataGraph(input) };
 }
 
 export function freshData(p: DataProjection, layout: ActivityLayoutMode): ActivityEditorInput {

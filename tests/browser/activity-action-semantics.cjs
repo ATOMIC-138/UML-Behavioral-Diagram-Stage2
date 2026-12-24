@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const {readdirSync, writeFileSync} = require('node:fs');
+const {readdirSync, statSync, writeFileSync} = require('node:fs');
 const {join} = require('node:path');
 const sample = require('../activity/actionSample.cjs');
 
@@ -123,10 +123,12 @@ module.exports = async ({command,evaluate,attach,artifacts,tab,generate,selectNo
   await verifyProject(session,current);
 };
 
-async function verifyProject({command,evaluate,attach,artifacts,tab,scope,state,waitFor,exportData,click},current) {
-  const old = new Set(readdirSync(artifacts));
+async function verifyProject({command,evaluate,attach,artifacts,tab,scope,state,waitFor,exportData,click},current,prefix = 'actions') {
+  const downloads = () => readdirSync(artifacts).filter(file => file.endsWith('.project.json'));
+  const modified = file => statSync(join(artifacts, file)).mtimeMs;
+  const old = new Map(downloads().map(file => [file, modified(file)]));
   await evaluate(() => [...document.querySelectorAll('.app-header button')].find(b => b.textContent === 'Save Project').click());
-  const file = await waitFor('save project',() => readdirSync(artifacts).find(f => f.endsWith('.json') && !old.has(f)));
+  const file = await waitFor('save project',() => downloads().find(file => old.get(file) !== modified(file)));
   const {browserContextId} = await command('Target.createBrowserContext',{},null);
   const target = await command('Target.createTarget',{url:'about:blank',browserContextId},null);
   await attach(target.targetId);
@@ -145,7 +147,7 @@ async function verifyProject({command,evaluate,attach,artifacts,tab,scope,state,
       await click(scope+'[data-action=fresh-projection]');
       assert.ok((await evaluate(() => document.querySelector('#toast').textContent)).endsWith(' '+mode));
     }
-    const actual = await exportData('actions-'+mode);
+    const actual = await exportData(prefix+'-'+mode);
     assert.deepEqual(actual.activityData,current.activityData);
     for (const n of actual.nodes) assert.ok(Number.isFinite(n.x) && Number.isFinite(n.y));
     const positions = await evaluate(() => Array.from(document.querySelectorAll(
@@ -159,6 +161,8 @@ async function verifyProject({command,evaluate,attach,artifacts,tab,scope,state,
     for (const [i,a] of actual.nodes.entries()) for (const b of actual.nodes.slice(i+1))
       assert.ok(a.x+a.width <= b.x || b.x+b.width <= a.x || a.y+a.height <= b.y || b.y+b.height <= a.y);
     const {data} = await command('Page.captureScreenshot',{format:'png'});
-    writeFileSync(join(artifacts,mode+'.png'),Buffer.from(data,'base64'));
+    writeFileSync(join(artifacts,prefix+'-'+mode+'.png'),Buffer.from(data,'base64'));
   }
 }
+
+module.exports.verifyProject = verifyProject;

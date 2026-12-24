@@ -2,6 +2,7 @@ import { flowProperties } from './semanticFlowRates';
 import { freshPartitions, verifyPartitions, type PartitionProjection } from './semanticPartitions';
 import { expandBody, bindData, dataGraph, freshData, type DataProjection } from './semanticData';
 import { branchGraph, supportsBranches, freshBranches, type BranchProjection } from './semanticBranches';
+import { isDataAction } from './semanticActions';
 import { readDefinition } from '../shared/interaction/adapters';
 import { formatProcessDiagnostic, type ProcessCheck } from '../conversion/processCompatibility';
 import { checkProcessDocument, diagramCheckOptions } from '../conversion/processDocument';
@@ -95,7 +96,7 @@ export { contextIdentity } from './semanticDocument';
 const checkFields = new Set(['definitions', 'sourceMap', 'inlineInteractions', 'structureLibrary']);
 const nativeFields = new Set(['interactions', 'objectFlows', 'notes', 'options']);
 const basicDefinitionFields = new Set(['label', 'kind', 'inputs', 'outputs', 'guard', 'from', 'to', 'sender', 'receiver']);
-const nativeDefinitionFields = new Set([...basicDefinitionFields, 'lane', 'note', 'state', 'type', 'keyword']);
+const nativeDefinitionFields = new Set([...basicDefinitionFields, 'lane', 'note', 'state', 'type', 'keyword', 'structuralFeature', 'linkAction']);
 const directFlowFields = new Set(['from', 'to', 'fromPin', 'toPin', 'object', 'rateKind', 'rate', 'units']);
 
 interface DirectPinFlow {
@@ -286,6 +287,10 @@ export function generateActivityProjection(
       : engine.fromProcessAlgebra(nativeSource, context, expansion ? 'smart' : layout);
     const ambiguous = input.importDiagnostics?.find(item => item.code === 'AMBIGUOUS_INTERACTION_OCCURRENCE');
     if (ambiguous) activityError('UNRESOLVED_IDENTITY', ambiguous.path, ambiguous.message);
+    const dataActions = input.nodes.some(n => isDataAction(n.type));
+    if (dataActions && (input.partitionSeed || (isRecord(context.options) && context.options.regionConditions))) {
+      throw Error('Unsupported combined Activity data scope');
+    }
     if (isRecord(context.options) && context.options.regionConditions) {
       if (named || !input.edges.some(e => isRecord(e.handler) && e.handler.kind === 'region')) {
         throw Error('Expected a region condition on a native interrupt handler.');
@@ -317,14 +322,14 @@ export function generateActivityProjection(
     const basicData = input.nodes.some(n => n.type === 'centralBuffer') &&
       !input.nodes.some(n => ['decision','merge','join','fork'].includes(String(n.type))) &&
       !(Array.isArray(input.lanes) && input.lanes.some(lane => !lane.implicit));
-    if (!named && (expansion || overlay || basicData) &&
+    if (!named && (expansion || overlay || basicData || dataActions) &&
         (expansion || !(input.regions as unknown[])?.length) && input.edges.every(e => ['control', 'object'].includes(String(e.kind)))) {
       if (overlay) bindData(input, overlay);
       const projection: DataProjection = previous?.path === 'data' && previous.source === source &&
         previous.contextKey === contextKey ? previous : { path: 'data', source, contextKey, graph: dataGraph(input) };
       return { input: freshData(projection, layout), projection };
     }
-    if (expansion || overlay) throw Error('Unsupported combined Activity data scope');
+    if (expansion || overlay || dataActions) throw Error('Unsupported combined Activity data scope');
     if (!named && supportsBranches(input)) {
       if (previous?.path === 'branches' && previous.source === source && previous.contextKey === contextKey) {
         return { input: freshBranches(previous, layout, engine), projection: previous };

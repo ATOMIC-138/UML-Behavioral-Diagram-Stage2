@@ -13,11 +13,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   const TYPES = [
     ['action', '動作 Action'], ['call', '呼叫行為 CallBehaviorAction'], ['accept', '接收事件 AcceptEventAction'],
     ['acceptTime', '時間事件 AcceptTimeEvent'], ['send', '送出訊號 SendSignalAction'], ['raise', '拋出例外 RaiseException'],
+    ['structuralFeature', '結構特徵動作 Structural Feature Action'],
+    ['linkAction', '連結動作 Link Action'],
     ['object', '物件 Object node'], ['centralBuffer', '中央緩衝 «centralBuffer»'], ['dataStore', '資料儲存 «datastore»'],
     ['initial', '起始 Initial'], ['activityFinal', '活動結束 Activity final'], ['flowFinal', '流程結束 Flow final'],
     ['connector', '連接點 Connector'], ['decision', '決策 Decision'], ['merge', '合併 Merge'], ['fork', '分叉 Fork'], ['join', '匯合 Join'],
   ];
   const TYPE_NAME = Object.fromEntries(TYPES);
+  const isDataAction = type => opts.semantic?.actions?.isDataAction(type);
+  const hasBoundPins = type => isDataAction(type) || ['send', 'raise', 'accept'].includes(type);
   const OBJECT_KINDS = ['object', 'centralBuffer', 'dataStore'];
   const EDGE_KIND_NAMES = [['control', '控制流 Control flow'], ['object', '物件流 Object flow'], ['interrupt', '中斷 Interrupting edge'], ['exception', '例外處理 Exception handler']];
   const HEADER = AL.DEFAULTS.laneHeaderHeight;
@@ -151,7 +155,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!change?.fresh && (change?.projection || (changeKind
       ? changeKind === 'behavior' || changeKind === 'mixed'
       : activityBehavior(previous) !== activityBehavior(doc)))) {
-      if (doc.meta.source) doc.meta.sourceStale = true;
+      if (doc.meta.source && !(projection?.path === 'data' && projection.source === '')) doc.meta.sourceStale = true;
       // Hierarchy commands only change validated membership records, not the underlying graph.
       if (!change?.projection && !change?.hierarchyEdit && projection?.path === 'semantic' && !projection.stale) {
         projection = { ...projection, stale: true };
@@ -1376,7 +1380,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>元素型別</label><input data-field="elementType" value="${esc(n.boundary.elementType)}"></div>
         <p>Region · ${esc(n.boundary.regionId)}</p>${expansionFields(doc, n)}`;
       else h = `<h2>節點 ${esc(n.id)}${n.interaction ? ` <span class="muted">· ${esc(n.interaction)}</span>` : ''}</h2>
-        <div class="row"><label>類型</label><select data-field="type">${TYPES.map(([v, t]) => opt(v, t, n.type)).join('')}</select></div>
+        <div class="row"><label>類型</label><select data-field="type">${TYPES.filter(([v]) => !isDataAction(v) ||
+          v === n.type || dataMode() || (!state.projection && !doc.meta.source)).map(([v, t]) => opt(v, t, n.type)).join('')}</select></div>
         <div class="row"><label>${occurrence ? '此 occurrence 的標籤' : isObj ? '名稱' : '文字'}</label><textarea data-field="label" rows="2">${esc(n.label)}</textarea></div>
         ${occurrence ? `<div class="btn-row"><button data-cmd="clear-local-label" ${occurrence.local?.label === undefined ? 'disabled' : ''}>恢復共用名稱</button></div>` : ''}
         ${isObj ? `<div class="row"><label>型別</label><input type="text" data-field="objectType" value="${esc(n.objectType || '')}" placeholder="例如 Order"></div>
@@ -1385,7 +1390,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         ${isBar ? `<div class="row"><label>方向</label><select data-field="orientation">${opt('', '水平', n.orientation || '')}${opt('vertical', '垂直', n.orientation || '')}</select></div>` : ''}
         ${actionLike && !isObj ? `<div class="row"><label>關鍵字</label><input type="text" data-field="keyword" value="${esc(n.keyword || '')}" placeholder="例如 «iterative»"></div>` : ''}
         ${opts.semantic?.actions?.fields(n, esc, opt) || ''}
-        ${actionLike ? pinFields(n, semantic || dataMode() || ['send','raise','accept'].includes(n.type)) : ''}
+        ${actionLike ? pinFields(n, semantic || dataMode() || hasBoundPins(n.type)) : ''}
         <div class="row"><label>泳道</label><select data-field="lane">${doc.lanes.map(l => opt(l.id, l.implicit ? '（無泳道）' : l.name, n.lane)).join('')}</select></div>
         <div class="row"><label>區域</label><select data-field="region">${opt('', '（無）', regionOf ? regionOf.id : '')}${(doc.regions || []).map(r => opt(r.id, `${r.kind === 'expansion' ? '擴展' : r.kind === 'structured' ? '結構化' : '可中斷'} ${r.label || ''} (${r.id})`, regionOf ? regionOf.id : '')).join('')}</select></div>
         <div class="row"><label>X / Y</label><div class="pair"><input type="number" data-field="x" value="${r1(n.x)}"><input type="number" data-field="y" value="${r1(n.y)}"></div></div>
@@ -1532,6 +1537,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (s.kind === 'region' && f === 'label') { M.updateRegion(state.doc, s.id, { label: e.target.value }); afterChange(); }
   });
   propsBox.addEventListener('change', e => {
+    if (['structuralOperation', 'linkOperation'].includes(e.target.dataset.sem)) {
+      for (const group of propsBox.querySelectorAll('[data-action-operations]')) {
+        group.hidden = !group.dataset.actionOperations.split(' ').includes(e.target.value);
+      }
+    }
     const f = e.target.dataset.field;
     const s = state.sel;
     if (!f || !s) return;
@@ -1621,7 +1631,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       }
       if (s.kind === 'node') {
         const n = M.nodeById(doc, s.id);
-        const specialPins = ['send', 'raise', 'accept'].includes(n.type);
+        const specialPins = hasBoundPins(n.type);
         if ((dataMode() || specialPins) && ['pin-name', 'pin-type'].includes(f)) {
           const pins = structuredClone(n.pins);
           const pin = pins.find(p => p.id === e.target.dataset.pinId);
@@ -1683,7 +1693,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     } catch (err) { toast(err.message, 5000); renderProps(); return; }
     commit(before);
     fieldBefore = snapshot();
-    if (f.startsWith('pin-') && ['send','raise','accept'].includes(M.nodeById(doc,s.id)?.type)) renderProps();
+    if (f.startsWith('pin-') && hasBoundPins(M.nodeById(doc,s.id)?.type)) renderProps();
     else if (dataMode() && f.startsWith('pin-')) refreshSemanticFields();
     if (['type', 'lane', 'region', 'pins', 'kind', 'orientation', 'from', 'to'].includes(f)) renderProps();
   });
@@ -1696,7 +1706,17 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         const changes = opts.semantic.actions.patch(node,
           key => propsBox.querySelector('[data-sem="' + key + '"]').value,
           Array.from(propsBox.querySelectorAll('[data-sem="payloadPin"]:checked'), p => p.value));
-        mutate(() => M.updateNodeOnly(state.doc, s.id, changes));
+        if (isDataAction(node.type)) changes.type = node.type;
+        if (isDataAction(node.type) && !state.projection && !state.doc.meta.source) {
+          const doc = structuredClone(state.doc);
+          M.updateNodeOnly(doc, s.id, changes);
+          const projection = opts.semantic.startLocalData(doc);
+          doc.meta.source = { processAlgebra: '', context: {} };
+          doc.meta.dataLayout = 'smart';
+          commit(snapshot(), { doc, projection });
+        } else {
+          mutate(() => M.updateNodeOnly(state.doc, s.id, changes));
+        }
         renderProps();
       } catch (err) { toast(err.message, 5000); }
       return;
@@ -1886,8 +1906,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   function prepareInput(data, strict = false) {
     const result = M.prepare(data, layoutOptions(), strict);
     // Older nested layouts identify the trigger on the outgoing handler edge.
-    for (const node of result.doc.nodes.filter(n => n.type === 'accept')) {
-      if (result.doc.edges.some(e => e.from === node.id && ['accept','interrupt'].includes(e.handler?.kind)))
+    for (const node of result.doc.nodes.filter(n => n.type === 'accept' || isDataAction(n.type))) {
+      if (node.type === 'accept' && result.doc.edges.some(e => e.from === node.id && ['accept','interrupt'].includes(e.handler?.kind)))
         node.handlerTrigger = true;
       opts.semantic?.actions?.validateAction(node);
     }
