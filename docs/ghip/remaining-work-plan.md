@@ -1,10 +1,10 @@
-# GHIP 整合後的 22 項待辦清單
+# GHIP 整合後的 21 項待辦清單
 
-依[需求矩陣](GHIP-requirement-matrix.md)逐列核對。68 項中，46 項已驗證、18 項部分完成、4 項尚未實作。詳見[整合驗收](final-integration.md)。
+依[需求矩陣](GHIP-requirement-matrix.md)逐列核對。68 項中，47 項已驗證、17 項部分完成、4 項尚未實作。詳見[整合驗收](final-integration.md)。
 
 ## 建議順序
 
-1. 另行評估 7.1 的遠端分支 `ghip/structured-activity-nodes`（`9390caf`），尚未納入本輪。
+1. [7.1 巢狀結構節點](final-integration.md) 已驗證。接著比對 7.2、4.9、6.13、9.6 的遠端提交與整合分支。
 2. 沿用 6.8 宣告驗證 9.9 的活動參數 Streaming，並確認跨組參數格式及 7.5 的集合與元素型別 ID。
 3. 補 5.6、9.6～9.8。同步確認事件、條件、操作與例外型別的跨組識別。
 
@@ -30,11 +30,10 @@
 | --- | --- | --- | --- | --- |
 | 6.13 | Edge constraint | 部分完成 | 保留名稱、條件、限制及迴圈界限。 | 補同一迴圈邊的混合標註驗收。 |
 
-## 第 7 節（4 項）
+## 第 7 節（3 項）
 
 | 編號 | 需求 | 狀態 | 現況 | 下一步 |
 | --- | --- | --- | --- | --- |
-| 7.1 | Structured Activity Node | 部分完成 | 有區域框及階層，缺結構節點完整邊界語意。 | 保存巢狀區域、邊界 pin 和外部連結。 |
 | 7.2 | Structured Loop Node | 部分完成 | 回邊未表示 setup、test、body 與 loop variables。 | 建立 Loop Node 子結構。 |
 | 7.3 | Conditional Node | 部分完成 | 無獨立 clause、body 和結果綁定。 | 新增條件子句及輸出。 |
 | 7.5 | Expansion Nodes | 部分完成 | 本機跨界四格、方向、區內元素與區外集合端點可重建；限每區一進一出。 | 取得正式 Collection ID、Element Type ID 雙向映射。 |

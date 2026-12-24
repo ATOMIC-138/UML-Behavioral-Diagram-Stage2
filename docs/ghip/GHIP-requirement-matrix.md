@@ -4,9 +4,9 @@
 
 | 整列狀態 | 筆數 |
 | --- | ---: |
-| VERIFIED | 46 |
+| VERIFIED | 47 |
 | IMPLEMENTED BUT UNVERIFIED | 0 |
-| PARTIAL | 18 |
+| PARTIAL | 17 |
 | MISSING | 4 |
 | BLOCKED | 0 |
 | 合計 | 68 |
@@ -15,7 +15,7 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 
 ## 證據索引
 
-- [四分支整合驗收](final-integration.md)涵蓋 A、B、C 和 Julie 的成果。各分支交接文件保留當時的測試與限制。
+- [整合驗收與 7.1 追加測試](final-integration.md)涵蓋 A、B、C 和 Julie 的成果。各分支交接文件保留當時的測試與限制。
 
 - A9 涵蓋 [11 項語意與持久化測試](../../tests/activity/structuralLinkActions.test.js)及 [Chrome 驗收](../../tests/browser/activity-structural-link-actions.cjs)。Chrome 透過 `node tests/browser/activity-semantic-integration.cjs --structural-link-actions` 驗證 GUI 建立與編輯、SVG 操作標籤、Undo／Redo、Save Project 重開、Smart／Structured Fresh Projection，以及既有物件流的 Pin ID。GUI 在本機圖或已同步的 Activity 資料圖中，以節點類型開啟操作設定。參照欄位接受本機特徵、關聯與關聯端識別值。
 - BC 為 [B+C 整合驗收與交接](bc-integration.md)。7.5、9.9 的本機測試通過，跨組契約未驗，保留 PARTIAL。
@@ -93,7 +93,7 @@ V 表示 VERIFIED，有執行證據。U 表示 IMPLEMENTED BUT UNVERIFIED，有�
 
 | ID | 原功能名 | Required result | 語意 | 生成 | 繪製 | GUI | 儲存 | Fresh | 整列 | 測試 | 來源 | 限制與範圍 | 下一步 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 7.1 | Structured Activity Node | Generate a named container and its members. Preserve nesting, boundary pins and external links. | M | P | V | P | P | M | PARTIAL | L26,H | L,H | 有區域框及階層，缺結構節點完整邊界語意。 | 保存巢狀區域、邊界 pin 和外部連結。 |
+| 7.1 | Structured Activity Node | Generate a named container and its members. Preserve nesting, boundary pins and external links. | V | V | V | V | V | V | VERIFIED | [7.1 驗收](HANDOFF-structured-activity.md) | L | 本機資料綁定可保存巢狀成員、邊界 Pin 與內外連線，兩種排版重建通過。 | 跨組交換格式尚待確認。 |
 | 7.2 | Structured Loop Node | Retain setup, test, body, test position and loop variables. A back edge alone loses these distinctions. | M | M | P | P | P | M | PARTIAL | L5（一般迴路） | L | 回邊未表示 setup、test、body 與 loop variables。 | 建立 Loop Node 子結構。 |
 | 7.3 | Conditional Node | Keep clauses, tests, bodies and result bindings. Distinguish this node from an ordinary decision and merge. | M | M | P | P | P | M | PARTIAL | L4（一般選擇） | L | 無獨立 clause、body 和結果綁定。 | 新增條件子句及輸出。 |
 | 7.4 | Expansion Region | Project expansion[mode] on the region. Display and edit iterative, parallel or stream mode. | V | V | V | V | V | V | VERIFIED | D6 | S,L | 已接受的頂層 expansion AST，三種模式及單一動作或 ref 本體。需具型別的 pin。 | 補巢狀與多集合區域。 |

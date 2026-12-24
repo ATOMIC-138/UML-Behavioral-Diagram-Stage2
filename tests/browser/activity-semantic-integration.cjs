@@ -794,7 +794,10 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   }
   console.log('PASS 6.8 versioned declaration creation, direction, type and isolated reopen');
   await upload(join(artifacts, 'notes-attached.json'), scope + '#file-input');
-  await waitFor('note import', async () => (await state()).semanticStatus === 'synced');
+  await waitFor('note import', async () => {
+    const current = await state();
+    return current.semanticStatus === 'synced' && current.processId === annotated.activitySemantic.document.processId;
+  });
   await tool('add-note');
   await setField(prop('text'), 'Independent note');
   await choose('attachTo', uses[0].id);
