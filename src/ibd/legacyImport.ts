@@ -33,13 +33,21 @@ function readV1(source: unknown): any {
   const raw: any = typeof source === 'string' ? JSON.parse(source.replace(/^\uFEFF/, '')) : copy(source);
   const pairs = new Set<string>();
   const distinct = Array.isArray(raw?.connectors) ? raw.connectors.filter((c: any) => {
-    const pair = JSON.stringify([c?.source, c?.target].sort());
+    if (!c || typeof c !== 'object') return true;
+    const pair = JSON.stringify([c.source, c.target].sort());
     return pairs.has(pair) ? false : pairs.add(pair);
   }) : raw?.connectors;
   readInternalBlock(JSON.stringify({ ...raw, connectors: distinct }));
   const endpoints = new Set([...raw.parts, ...raw.ports].map((x: any) => x.id));
-  if (raw.connectors.some((c: any) => typeof c.id !== 'string' || !c.id || c.source === c.target || !endpoints.has(c.source) || !endpoints.has(c.target))) {
-    throw new Error('A connector must join two different parts or ports.');
+  const seenConnectorIds = new Set<string>();
+  for (const c of raw.connectors) {
+    if (typeof c?.id !== 'string' || !c.id.trim() || seenConnectorIds.has(c.id)) {
+      throw new Error('Duplicate or invalid connector ID.');
+    }
+    seenConnectorIds.add(c.id);
+    if (c.source === c.target || !endpoints.has(c.source) || !endpoints.has(c.target)) {
+      throw new Error('A connector must join two different parts or ports.');
+    }
   }
   return raw;
 }
@@ -181,5 +189,33 @@ export function bindLegacyType(lib: Lib, legacyId: Id, targetId: Id, options: { 
   // Resolved: this placeholder, and those of its matched ports, are no longer used.
   const next = B.applyNProjection(out, B.projectN(out));
   const unused = [legacyId, ...portTypes].filter((id) => typeof byId(next.definitions, id)?.legacyName === 'string' && !next.features.some((f: any) => f.typeId === id));
+  if (unused.length) {
+    const unusedSet = new Set(unused);
+    next.views = (next.views ?? []).map((v: any) => {
+      const view = copy(v);
+      if (view.geometry) {
+        for (const key of Object.keys(view.geometry)) {
+          if (unusedSet.has(key)) delete view.geometry[key];
+        }
+      }
+      if (view.compartments) {
+        for (const key of Object.keys(view.compartments)) {
+          if (unusedSet.has(key)) delete view.compartments[key];
+        }
+      }
+      if (Array.isArray(view.hiddenIds)) {
+        view.hiddenIds = view.hiddenIds.filter((id: Id) => !unusedSet.has(id));
+      }
+      if (view.scope?.kind === 'definitions' && Array.isArray(view.scope.ids)) {
+        const hadLegacy = view.scope.ids.includes(legacyId);
+        const filtered = view.scope.ids.filter((id: Id) => !unusedSet.has(id));
+        if (hadLegacy && !filtered.includes(targetId)) filtered.push(targetId);
+        view.scope = { ...view.scope, ids: filtered };
+      } else if (view.scope?.kind === 'block' && unusedSet.has(view.scope.id)) {
+        view.scope = target.kind === 'block' ? { ...view.scope, id: targetId } : { kind: 'all' };
+      }
+      return view;
+    });
+  }
   return B.transact(next, unused.map((id) => ({ op: 'delete', collection: 'definitions', id })));
 }

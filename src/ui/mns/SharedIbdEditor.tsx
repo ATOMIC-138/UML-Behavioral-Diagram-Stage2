@@ -516,7 +516,7 @@ export function SharedIbdEditor({ isActive, fitRef }: { isActive: boolean; fitRe
                   <h3>{p.boundTo ? 'Bound reference（綁定參照）' : p.kind === 'reference' ? 'Reference（參照）' : isValue ? 'Value（值）' : 'Part（零件）'}</h3>
                   <p className="ibd-muted">Owned by {qualifiedName(model, p.ownerId)}{part.inheritedFrom ? ' (inherited)' : ''} · path {part.key}</p>
                   <Field label="Part name" zh="role 名稱"><CommitInput label="Part name" value={p.name} onCommit={(name) => run((l) => renameDeclaration(l, p.id, name))} /></Field>
-                  <Field label="Part type" zh="型別">{typeSelect('Part type', isValue ? ['valueType', 'primitiveType', 'dataType', 'enumeration'] : ['block', 'actor'], p.specificType?.baseTypeId ?? p.typeId, (typeId) => run((l) => updateFeature(l, p.id, { typeId, ...(p.specificType ? { localTypeId: undefined } : {}) })))}</Field>
+                  {!p.boundTo && <Field label="Part type" zh="型別">{typeSelect('Part type', isValue ? ['valueType', 'primitiveType', 'dataType', 'enumeration'] : ['block', 'actor'], p.specificType?.baseTypeId ?? p.typeId, (typeId) => run((l) => updateFeature(l, p.id, { typeId, ...(p.specificType ? { localTypeId: undefined } : {}) })))}</Field>}
                   {part.type && <Field label="Type name" zh="型別名稱，所有使用處一起變"><CommitInput label="Type name" value={part.type.name} onCommit={(name) => run((l) => renameDeclaration(l, part.type!.id, name))} /></Field>}
                   {multiplicityField(p.id, p.multiplicity, 'Multiplicity')}
                   {isValue && <Field label="Default value" zh="預設值"><CommitInput label="Default value" value={p.defaultValue ?? ''} onCommit={(v) => run((l) => setDefaultValue(l, p.id, v))} /></Field>}

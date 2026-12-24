@@ -437,4 +437,39 @@ describe('acceptance: persistence of an imported version 1 file', () => {
     expect(context(lib).partGeometry).toBeUndefined();
     expect(sceneCounts(scene(lib, made.id))).toEqual(sceneCounts(scene(lib)));
   });
+
+  it('cleans up BDD view references to placeholder definitions when binding legacy v1 types', () => {
+    const made = importV1(fresh(), v1);
+    const legacyId = made.lib.features.find((f: any) => f.id === 'a').typeId;
+    const withViewRefs = {
+      ...made.lib,
+      views: made.lib.views.map((v: any, idx: number) => idx === 0
+        ? {
+            ...v,
+            geometry: { ...(v.geometry ?? {}), [legacyId]: { x: 120, y: 240 } },
+            compartments: { ...(v.compartments ?? {}), [legacyId]: { inherited: false } },
+            hiddenIds: [...(v.hiddenIds ?? []), legacyId],
+            scope: { kind: 'definitions', ids: ['B1', 'B2', legacyId] },
+          }
+        : v),
+    };
+    const bound = reopen(bindLegacyType(withViewRefs, legacyId, 'B2'));
+    const view0 = bound.views[0];
+    expect(view0.geometry?.[legacyId]).toBeUndefined();
+    expect(view0.compartments?.[legacyId]).toBeUndefined();
+    expect(view0.hiddenIds ?? []).not.toContain(legacyId);
+    expect(view0.scope.ids).not.toContain(legacyId);
+    expect(view0.scope.ids).toContain('B2');
+  });
+
+  it('rejects duplicate connector IDs in parallel connectors during v1 import', () => {
+    const duplicate = {
+      ...v1,
+      connectors: [
+        { id: 'dup', name: 'first', source: 'pa', target: 'pc' },
+        { id: 'dup', name: 'second', source: 'pa', target: 'pc' },
+      ],
+    };
+    expect(() => importV1(fresh(), duplicate)).toThrow('Duplicate or invalid connector ID.');
+  });
 });
