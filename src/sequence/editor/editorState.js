@@ -435,7 +435,14 @@ export function updateFragment(model, fragmentId, patch = {}) {
     if (note) frag.headerNote = note;
     else delete frag.headerNote;
   }
-  if (patch.operandGuards !== undefined) applyOperandGuards(frag, patch.operandGuards);
+  if (patch.operandGuards !== undefined) {
+    applyOperandGuards(frag, patch.operandGuards);
+    for (const op of frag.operands ?? []) {
+      const record = next.meta?.afo?.records.find(r =>
+        r.kind === "operand" && r.frameId === fragmentId && r.id === op.id);
+      if (record) record.guard = op.guard;
+    }
+  }
   if (patch.label !== undefined) {
     const trimmed = String(patch.label).trim();
     if (trimmed) frag.label = trimmed;

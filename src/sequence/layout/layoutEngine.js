@@ -1,3 +1,4 @@
+import { orderedBands } from "../features/sequencing/orderedBands.js";
 import { usageFields } from "../shared/usage.js";
 import { asyncMessage } from "../shared/asyncMessage.js";
 import { objectType } from "../shared/objectType.js";
@@ -376,6 +377,8 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
     };
   });
 
+  const contents = new Map((rawDiagram.meta?.afo?.records ?? [])
+    .filter(r => r.kind === "operand").map(r => [r.id, r.contents]));
   const fragments = rawFragments.map((frag, idx) => {
     const box = boxByFragIndex[idx];
     const width = box.right - box.left;
@@ -385,7 +388,9 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
           ...(op.id !== undefined ? { id: op.id } : {}),
           ...(op.guard !== undefined ? { guard: op.guard } : {}),
           ...(Array.isArray(op.messageIds) ? { messageIds: [...op.messageIds] } : {}),
-          ...(Array.isArray(op.members) ? { members: op.members.map(member => ({ ...member })) } : {}),
+          ...(contents.get(op.id)?.every(c => ["message", "ref", "frame"].includes(c.kind))
+            ? { members: contents.get(op.id).map(({ kind, id }) => ({ kind: kind === "frame" ? "fragment" : kind, id })) }
+            : Array.isArray(op.members) ? { members: op.members.map(member => ({ ...member })) } : {}),
           ...(Number.isFinite(op.dividerY) ? { dividerY: op.dividerY } : {}),
         }))
       : undefined;
@@ -534,48 +539,9 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
     };
   });
 
-  // An equation consisting exclusively of root-level ref-only operands has
-  // no message rows to drive frame sizing or divider placement. Allocate rows
-  // from its explicit operand content instead. Mixed/nested ref placement is
-  // intentionally left to the regular layout path until its ordering contract
-  // covers all member kinds.
-  if (!messages.length && fragments.length && fragments.every(f =>
-    !f.parentId && f.operands?.length && f.operands.every(op =>
-      Array.isArray(op.members) && op.members.every(m => m.kind === "ref")))) {
-    const refsById = new Map(references.map(ref => [ref.id, ref]));
-    const ownedIds = new Set(fragments.flatMap(f => f.operands.flatMap(op => op.members.map(m => m.id))));
-    // Do not repack diagrams with unrelated references or missing targets.
-    if (ownedIds.size === references.length && references.every(ref => ownedIds.has(ref.id))) {
-      let top = Math.max(config.startY, headerBottom + 18);
-      for (const frame of fragments) {
-        const frameRefs = frame.operands.flatMap(op => op.members.map(m => refsById.get(m.id)));
-        if (frameRefs.some(ref => !ref)) continue;
-        if (frameRefs.length) {
-          const left = Math.min(...frameRefs.map(ref => ref.x));
-          const right = Math.max(...frameRefs.map(ref => ref.x + ref.width));
-          frame.x = Math.max(10, left - 12);
-          frame.width = right + 12 - frame.x;
-        }
-        frame.y = top;
-        let cursor = top + (hasFragmentTopGuard(frame) ? 64 : 50);
-        frame.dividers = [];
-        for (const [i, operand] of frame.operands.entries()) {
-          if (i > 0) {
-            frame.dividers.push(cursor);
-            cursor += operand.guard ? 38 : 14;
-          }
-          for (const member of operand.members) {
-            const ref = refsById.get(member.id);
-            ref.y = cursor;
-            cursor += ref.height + 16;
-          }
-          if (!operand.members.length) cursor += 36; // legal empty branch
-        }
-        frame.height = cursor + 10 - top;
-        top += frame.height + 32;
-      }
-    }
-  }
+  const contentBottom = orderedBands(fragments, references, messages,
+    Math.max(config.startY, headerBottom + 18), config.messageSpacing,
+    msg => estimateMessageTopExtra(msg, xByLifelineId));
 
   // 7. Optional explicit Activations & Notes
   const activations = Array.isArray(rawDiagram?.activations)
@@ -609,7 +575,7 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
             ? n.y
             : afterMsg
               ? afterMsg.y + 18
-              : lastMsgY + 34 + idx * 60,
+              : (contentBottom ?? lastMsgY) + 34 + idx * 60,
           width: Number.isFinite(n.width) ? n.width : 170,
           height: Number.isFinite(n.height) ? n.height : 52,
           ...(n.targetLifeline ? { targetLifeline: n.targetLifeline } : {}),
