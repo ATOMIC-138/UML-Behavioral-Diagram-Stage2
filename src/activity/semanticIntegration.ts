@@ -329,7 +329,7 @@ export function generateActivityProjection(
         return { input: freshBranches(previous, layout, engine), projection: previous };
       }
       const graph = branchGraph(input, input.branchGroups as Parameters<typeof branchGraph>[1]);
-      return { input, projection: { path: 'branches', source, contextKey, graph } };
+      return { input, projection: { path: 'branches', source, contextKey, graph, strictSequences: input.strictSequences } };
     }
     return {
       input, projection: { path: 'legacy', reason: legacyReason ?? (checked.ast

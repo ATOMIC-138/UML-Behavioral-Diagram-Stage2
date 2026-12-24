@@ -1445,10 +1445,14 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         : synced() || dataMode()
         ? `<select data-field="${field}">${doc.nodes.map(n => opt(n.id, (n.label || n.type) + ' · ' + n.id, e[field])).join('')}</select>`
         : `<span>${esc(shapeName(doc, e[field]))}</span>`;
+      const loop = state.projection?.path === 'branches' && state.projection.graph.branches
+        .find(g => g.kind === 'loop' && g.operands[0].entryEdgeId === e.id);
       h = `<h2>連線 ${esc(e.id)}</h2>
         <div class="row"><label>起點</label>${endpointField('from')}</div>
         <div class="row"><label>${targetGroup?.kind === 'fork' ? 'Fork 目標（交換）' : '終點'}</label>${endpointField('to')}</div>
         <div class="row"><label>類型</label><select data-field="kind">${EDGE_KIND_NAMES.map(([v, t]) => opt(v, t, e.kind || 'control')).join('')}</select></div>
+        ${loop ? '<div class="row"><label>迴圈條件與界限</label><input data-field="loopSpec" value="' +
+          esc([e.label,e.constraint].filter(Boolean).join(' ')) + '" placeholder="[retry] {min = 1, max = 3}"></div>' : ''}
         <div class="row"><label>Guard</label><input type="text" data-field="label" value="${esc(e.label || '')}" placeholder="例如 [approved]"></div>
         ${semanticProperty(s, 'label') ? `<p class="muted small" data-shared-guard ${hasSharedGuard(e) ? '' : 'hidden'}>此欄只修改這條控制流。其他連線會保留原本的共用條件。</p>` : ''}
         <div class="row"><label>限制</label><input type="text" data-field="constraint" value="${esc(e.constraint || '')}" placeholder="例如 {min = 1, max = 3}"></div>
@@ -1577,6 +1581,18 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     }
     if (state.projection?.path === 'branches' && s.kind === 'edge') {
       const selectedEdge = doc.edges.find(edge => edge.id === s.id);
+      if (f === 'loopSpec') {
+        const loop = state.projection.graph.branches.find(g => g.kind === 'loop' && g.operands[0].entryEdgeId === s.id);
+        const spec = /^\s*(\[.+\])(?:\s+(\{.*\}))?\s*$/.exec(val);
+        if (!loop || !spec) { renderProps(); toast('請輸入 [條件] 及選填的迴圈界限'); return; }
+        const draft = structuredClone(doc);
+        const test = draft.edges.find(edge => edge.id === s.id);
+        test.label = spec[1];
+        if (spec[2]) test.constraint = spec[2]; else delete test.constraint;
+        commit(snapshot(), { doc: draft });
+        renderProps();
+        return;
+      }
       if (f === 'branchTarget') {
         const group = state.projection?.path === 'branches' && state.projection.graph.branches
           .find(g => ['alt','fork'].includes(g.kind) && g.head === selectedEdge.from);

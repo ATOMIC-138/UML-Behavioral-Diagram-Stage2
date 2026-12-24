@@ -409,7 +409,8 @@
     });
 
     const doc = { lanes, nodes, regions, edges: [], notes: [], meta: Object.assign({}, meta || {}) };
-    if (model.branchGroups && !model.hasLoop) doc.branchGroups = clone(model.branchGroups);
+    if (model.strictSequences) doc.strictSequences = clone(model.strictSequences);
+    if (model.branchGroups) doc.branchGroups = clone(model.branchGroups);
     const tmp = { nodes, regions };
     for (const e of model.edges) {
       const o = { id: e.id, from: e.source, to: e.target, kind: e.kind || 'control' };
@@ -453,7 +454,13 @@
    * the coordinates out so the editor's smart initial placement runs.
    */
   function fromProcessAlgebra(source, context, layout, members) {
-    const ast = AD.parseProcessAlgebra(source, context);
+    let ast;
+    try { ast = AD.parseProcessAlgebra(source, context); }
+    catch (error) {
+      if (!(error instanceof AD.ParseError)) throw error;
+      ast = AD.processAlgebraSyntax.revisedStrict(source);
+      if (!ast) throw error;
+    }
     const sem = AD.buildActivityDiagram(ast, context);
     // Apply validated action identities before measurement and routing.
     if (members?.size) {

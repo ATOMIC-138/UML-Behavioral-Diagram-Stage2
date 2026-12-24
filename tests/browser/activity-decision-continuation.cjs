@@ -194,12 +194,45 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   },prop(field),value);
   await newSession();
 
-  const source = '((i1 . C) alt [yes, else] C) >> i2 . ©';
+  const strict = process.argv.includes('--strict');
+  const loop = process.argv.includes('--loop');
+  const bare = process.argv.includes('--bare');
+  const source = bare ? '((i1 strict i1) alt [yes, else] C) . i2' : loop ? '(loop(1,3)[retry]: i3 . C) >> ((i1 . C) alt [yes, else] C) >> i2 . ©' : strict ? '((i1 strict i1 . C) alt [yes, else] C) >> i2 . ©' :
+    '((i1 . C) alt [yes, else] C) >> i2 . ©';
   assert.equal(await generate(source,'structured',{interactions:{i1:'Same',i2:'Same'}}),null);
   await loaded();
   const initial = await exportData('initial');
   const find = kind => initial.nodes.find(n=>n.type===kind).id;
-  const head = find('decision'), tail = find('merge'), connector = find('connector');
+  if (bare) {
+    const sequences = initial.activityBranches.strictSequences;
+    assert.deepEqual(sequences.map(s=>s.operator),['strict','.']);
+    assert.equal(new Set(sequences.flatMap(s=>s.operands.map(o=>o.id))).size,4);
+  }
+  if (strict) {
+    const seq = initial.activityBranches.strictSequences;
+    assert.deepEqual([...new Set(seq.map(s=>s.operator))].sort(),['.','>>','strict']);
+    assert.deepEqual(seq.find(s=>s.operator==='strict').operands.map(o=>o.entry),
+      initial.nodes.filter(n=>n.interaction==='i1').map(n=>n.id));
+  }
+  const alt = initial.activityBranches.graph.branches.find(g=>g.kind==='alt');
+  const head = alt.head, tail = alt.tail, connector = find('connector');
+  let testId;
+  if (loop) {
+    const group = initial.activityBranches.graph.branches.find(g=>g.kind==='loop');
+    testId = group.operands[0].entryEdgeId;
+    await selectEdge(testId);
+    await setField(prop('loopSpec'),'[again] {min = 2, max = 5}');
+    const edited = (await exportData('loop-edit')).activityBranches;
+    const test = edited.graph.edges.find(e=>e.id===testId);
+    assert.equal(test.guard,'[again]');
+    assert.equal(test.constraint,'{min = 2, max = 5}');
+    await setField(prop('loopSpec'),'[broken] {min = 7, max = 1}');
+    assert.deepEqual((await exportData('loop-invalid')).activityBranches,edited);
+    await undo();
+    assert.deepEqual((await exportData('loop-undo')).activityBranches,initial.activityBranches);
+    await redo();
+    assert.deepEqual((await exportData('loop-redo')).activityBranches,edited);
+  }
   const arms = initial.edges.filter(e=>e.from===head);
   const arm = arms.find(e=>e.to!==tail), bypass = arms.find(e=>e.to===tail);
   const next = initial.edges.find(e=>e.from===tail).to;
@@ -238,6 +271,10 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
     await same(mode);
     const xml = await svg(mode+'-svg');
 
+    if (loop) {
+      assert.ok(xml.includes('[again]') && xml.includes('min = 2, max = 5'));
+      assert.equal(edge(testId).guard,'[again]');
+    }
     for (const value of ['[yes]','[else]','dispatch','{batch}','>C<']) assert.ok(xml.includes(value),value);
     for (const flow of expected.graph.edges) assert.ok(xml.includes('data-edge="'+flow.id+'"'));
     await screenshot(mode);
@@ -284,6 +321,8 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await redo();
   await same('redo-rejected');
 
+  if (loop) console.log('PASS 5.14 loop unit edit, rejected bounds, history, persistence and SVG');
+  if (strict) console.log('PASS 5.5 repeated usage and strict operands');
   console.log('PASS 5.7 and 5.4 bypass, continuation, validation, history, storage, named views, JSON, project and both layouts');
   assert.deepEqual(runtimeErrors,[]);
   console.log('Evidence',artifacts);

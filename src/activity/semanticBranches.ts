@@ -1,10 +1,11 @@
+import { validateLoop } from './semanticLoop';
 import { validateCombined } from './semanticCombined';
 import { exchangeMembers, parallelChanges, remapMembers } from './semanticParallel';
 import { contextIdentity } from './semanticDocument';
 import type { ActivityEditorInput, ActivityProjectionEngine, ActivityLayoutMode } from './semanticIntegration';
 
 interface BranchGroup {
-  kind: 'alt' | 'par' | 'fork';
+  kind: 'alt' | 'par' | 'fork' | 'loop';
   head: string;
   tail?: string;
   operands: { id: string; entry: string | null; members: string[]; exits: string[] }[];
@@ -14,6 +15,8 @@ export interface BranchProjection {
   path: 'branches';
   source: string;
   contextKey: string;
+  // Immutable source operands. Edited targets and parallel membership live in graph.
+  strictSequences?: unknown;
   graph: ReturnType<typeof branchGraph>;
 }
 
@@ -74,6 +77,7 @@ export function branchGraph(input: ActivityEditorInput, groups: BranchGroup[]) {
       const exitIds = entry ? edges.filter(e => exits.includes(e.from) && !members.includes(e.to)).map(e => e.id) : [edge.id];
       return { id, entry, members, exits, entryEdgeId: edge.id, exitIds };
     });
+    if (group.kind === 'loop') validateLoop(group.head, group.tail, operands, edges);
     if (available.size) throw Error('Unexpected branch entry.');
     return { kind: group.kind, head: group.head, tail: group.tail, operands };
   });
@@ -135,6 +139,9 @@ export function validateBranchChange(base: Graph, next: Graph) {
       operand.entryEdgeId = entry.id;
     }
   }
+  for (const group of expected.branches) {
+    if (group.kind === 'loop') validateLoop(group.head, group.tail, group.operands, expected.edges);
+  }
   validateCombined(expected.nodes, expected.edges);
   if (contextIdentity(expected) !== contextIdentity(next)) throw Error('Invalid branch topology or terminal flow.');
   return changes;
@@ -155,6 +162,9 @@ export function editBranches(projection: BranchProjection, drawing: ActivityEdit
 export function freshBranches(projection: BranchProjection, layout: ActivityLayoutMode, engine: ActivityProjectionEngine) {
   const context = JSON.parse(projection.contextKey);
   let input = engine.fromProcessAlgebra(projection.source, context, layout);
+  if (projection.strictSequences !== undefined &&
+    contextIdentity(projection.strictSequences) !== contextIdentity(input.strictSequences))
+    throw Error('Invalid strict sequence source binding.');
   const base = branchGraph(input, input.branchGroups as BranchGroup[]);
   const changes = validateBranchChange(base, projection.graph);
   if (changes.size) input = engine.fromProcessAlgebra(projection.source, context, layout, changes);

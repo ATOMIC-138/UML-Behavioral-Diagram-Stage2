@@ -50,7 +50,8 @@ export function saveActivity(snapshot: ActivityEditorInput, projection: Activity
   }
   if (projection?.path === 'branches') {
     verifyActivityPreview(snapshot, projection);
-    return { ...snapshot, activityBranches: { version: 1, graph: structuredClone(projection.graph) } };
+    return { ...snapshot, activityBranches: { version: 1, graph: structuredClone(projection.graph),
+      ...(projection.strictSequences !== undefined && {strictSequences: structuredClone(projection.strictSequences)}) } };
   }
   if (projection?.path === 'handlers') {
     verifyActivityPreview(snapshot, projection);
@@ -119,7 +120,7 @@ export function restoreActivity(snapshot: ActivityEditorInput, engine?: Activity
     }
     const projection: BranchProjection = {
       path: 'branches', source: origin.processAlgebra, contextKey: contextIdentity(origin.context),
-      graph: data.graph as BranchProjection['graph'],
+      graph: data.graph as BranchProjection['graph'], strictSequences: data.strictSequences,
     };
     verifyActivityPreview(snapshot, projection);
     freshActivity(projection, 'smart', engine);

@@ -1,3 +1,5 @@
+import { checkProcessDocument } from '../conversion/processDocument';
+import type { ProcessNode } from '../conversion/processLanguage';
 import { importPartitions } from './semanticPartitions';
 import { lex } from "../conversion/core/language/lexer";
 import { parseExpression, type StandaloneExpression } from "../conversion/core/language/standalone-parser";
@@ -30,13 +32,17 @@ function toActivityAst(node: StandaloneExpression): ActivityAst {
       for (let i = node.elements.length - 2; i >= 0; i--) {
         const head = node.elements[i];
         if (head.kind !== "Interaction") throw new Error("Expected an Activity prefix interaction.");
-        // PrettyAD draws both '.' and 'strict' as the same ordered action.
+        // Retain the accepted source binding locally without changing the public AST.
         next = { type: "prefix", id: head.name, next };
+        Object.defineProperty(next, "strictSource", { value: {
+          offset: head.span.start.offset, operator: node.connectors?.[i] ?? "."
+        } });
       }
       return next;
     }
     case "ContinuationChain":
-      return { type: "sequence", branches: node.elements.map(toActivityAst), guards: [] };
+      return Object.defineProperty({ type: "sequence" as const, branches: node.elements.map(toActivityAst), guards: [] },
+        "strictSource", { value: { offset: node.span.start.offset, operator: ">>" } });
     case "Alternative":
       return { type: "alt", branches: node.branches.map(toActivityAst), guards: node.guards ?? [] };
     case "Parallel":
@@ -63,7 +69,42 @@ function toActivityAst(node: StandaloneExpression): ActivityAst {
   }
 }
 
+// The shared AD checker also accepts bare actions and compound left operands.
+// Adapt only compatible strict chains when the standalone prefix grammar fails.
+function revisedStrict(source: string): ActivityAst | null {
+  const checked = checkProcessDocument(source, 'AD');
+  if (!checked.compatible || !checked.ast) return null;
+  let ordered = false;
+  function lower(node: ProcessNode): ActivityAst | null {
+    const children = node.children.map(lower);
+    if (children.some(child => !child)) return null;
+    const branches = children as ActivityAst[];
+    switch (node.kind) {
+      case 'group': return branches[0];
+      case 'interaction': return node.details?.length || branches.length ? null :
+        {type:'prefix', id:node.operator.text, next:{type:'continue', symbol:'C'}};
+      case 'marker': return {type:['C','©'].includes(node.operator.text) ? 'continue' : 'terminate', symbol:node.operator.text};
+      case 'strict': {
+        const operators = node.operators?.map(op=>({operator:op.text, offset:op.span.start.offset}));
+        if (!operators || operators.length !== branches.length-1) return null;
+        ordered = true;
+        return Object.defineProperty({type:'sequence' as const, branches, guards:[]}, 'strictSource',
+          {value:{...operators[0], operators}});
+      }
+      case 'alt': case 'par': return {type:node.kind,branches,guards:node.guards?.map(g=>g.text) ?? []};
+      case 'fork': return {type:'fork',branches};
+      case 'join': return {type:'join',cond:node.details?.[0]?.text ?? ''};
+      case 'region': return node.attributes?.length === 1 && node.attributes[0].text === 'activityFinal' ?
+        {type:'group',attrs:[{kind:'activityFinal'}],body:branches[0]} : null;
+      default: return null;
+    }
+  }
+  const result = lower(checked.ast);
+  return ordered ? result : null;
+}
+
 const processAlgebraSyntax = {
+  revisedStrict,
   parse(source: string) {
     const { ast, diagnostics } = parseExpression(source, "activity");
     return { ast: ast && toActivityAst(ast), diagnostics };
