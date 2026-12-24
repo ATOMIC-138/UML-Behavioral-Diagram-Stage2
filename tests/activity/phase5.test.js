@@ -85,3 +85,10 @@ it('rejects a missing specialized target in a synthetic interaction',()=>{
   lib.interactions=[{id:'I1',receiverTypeId:'OP1',ad:{kind:'createObject',outputs:['sensor : Sensor']}}];
   expect(()=>generate(lib,'P2')).toThrow(/specialized/);
 });
+
+it('blocks recursive proposals before committing to the project',()=>{
+  const {input}=generate(station,'P1');
+  Object.assign(input.nodes.find(n=>n.ref),{ref:'Main',targetProcessId:'P1'});
+  expect(()=>proposeReferences(input,projectInput(station,'P1').context,station)).toThrow(/Recursive/);
+  expect(station.processes[0].expression).toBe('ref Acquire');
+});

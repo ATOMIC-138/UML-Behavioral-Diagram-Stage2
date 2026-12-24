@@ -101,6 +101,21 @@ const fs=require('node:fs');
     assert.ok(rects.length>=30);
     for(const [i,a] of rects.entries()) for(const b of rects.slice(i+1))
       assert.ok(a.x+a.width<=b.x || b.x+b.width<=a.x || a.y+a.height<=b.y || b.y+b.height<=a.y);
+    await read('P1');
+    const [project]=await Promise.all([page.waitForEvent('download'),text('Save Project')]);
+    const projectFile=path.join(output,'published.project.json');
+    await project.saveAs(projectFile);
+    const snapshot=JSON.parse(fs.readFileSync(projectFile,'utf8'));
+    assert.equal(snapshot.sharedLibraries.exchange.processes.find(p=>p.id==='P1').expression,'ref Ship');
+    await page.reload();
+    await text('Activity Diagram');
+    await ad.locator('#canvas .node-hit').first().waitFor();
+    await page.locator('input[aria-label="Open File (Smart)"]').setInputFiles(projectFile);
+    await ad.locator('#canvas .node-hit[data-id=n1]').first().waitFor();
+    await pa();
+    await ad.locator('#ad-library').selectOption('P1');
+    await click('#ad-read');
+    assert.equal(await ad.locator('#pa-source').inputValue(),'ref Ship');
     assert.deepEqual(errors,[]);
     console.log('PASS project import and navigation');
   } catch(e) { await capture('failure'); console.log(errors,e.message); process.exitCode=1; }
