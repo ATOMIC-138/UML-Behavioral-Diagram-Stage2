@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import sample from '../../fixtures/rs-order-conversion.smd.json';
-import { convertDiagram, type ConvertibleDiagramKind, type DiagramConversion } from '../../src/conversion/convertDiagram';
+import { convertDiagram, generateProcessDiagram, type ConvertibleDiagramKind, type DiagramConversion } from '../../src/conversion/convertDiagram';
 import { backend } from '../../src/editor/backend';
 import { formatTransitionLabel } from '../../src/editor/umlGeometry';
 import { loadActivityLib } from '../activity/loadActivityLib.js';
@@ -47,6 +47,56 @@ function reopenSource(conversion: DiagramConversion) {
 }
 
 describe('Process Algebra in the unified workspace', () => {
+  it('projects explicit SMD pseudostate expressions without inferring replacement initial or choice vertices', () => {
+    const source = 'System = pseudo(initial: i1 . C) . pseudo(choice: i2 . C, i3 . C) . pseudo(junction: i1 . C, i2 . C) . pseudo(fork: i2 . C, i3 . C) . pseudo(join: i3 . C) . pseudo(shallowH: i1 . C) . pseudo(deepH: i2 . C) . pseudo(entryP: i3 . C) . pseudo(exitP: i1 . C) . pseudo(terminate)';
+    const converted = generateProcessDiagram({ ...project, source }, 'state-machine');
+    const output = backend.loadSavedDocument(converted.file);
+    const projectedKinds = output.nodes.map(({ pseudostateKind }) => pseudostateKind).filter(Boolean);
+    expect(projectedKinds).toEqual([
+      'initial', 'choice', 'junction', 'fork', 'join', 'shallowHistory', 'deepHistory', 'entryPoint', 'exitPoint', 'terminate',
+    ]);
+    expect(output.nodes.filter(({ pseudostateKind }) => pseudostateKind === 'initial')).toHaveLength(1);
+    expect(output.nodes.filter(({ pseudostateKind }) => pseudostateKind === 'choice')).toHaveLength(1);
+    expect(output.nodes.find(({ pseudostateKind }) => pseudostateKind === 'fork')).toBeDefined();
+    expect(output.nodes.find(({ pseudostateKind }) => pseudostateKind === 'join')).toBeDefined();
+    expect(output.nodes.find(({ pseudostateKind }) => pseudostateKind === 'terminate')).toBeDefined();
+  });
+
+  it('projects named region, deferred events and invariant from an accepted SMD region expression', () => {
+    const source = 'System = (["Running", defer[start, stop], invariant[ready && count > 0]]: i1 . C)';
+    const output = backend.loadSavedDocument(generateProcessDiagram({ ...project, source }, 'state-machine').file);
+    expect(output.regions).toContainEqual(expect.objectContaining({
+      label: 'Running',
+      behaviors: { defer: ['start', 'stop'], invariant: 'ready && count > 0' },
+    }));
+    expect(output.nodes.find(({ interaction }) => interaction === 'i1')?.regionId)
+      .toBe(output.regions.find(({ label }) => label === 'Running')?.id);
+  });
+
+  it('attaches entry, compound do and exit expressions to the state resolved from their owner process', () => {
+    const source = 'System = entry((i1 >> i2) : i3) . do((i2 >> i1) : i3) . exit(i2 : i3) . i3 . C';
+    const output = backend.loadSavedDocument(generateProcessDiagram({ ...project, source }, 'state-machine').file);
+    const owner = output.nodes.find(({ interaction }) => interaction === 'i3')!;
+    expect(owner).toBeDefined();
+    expect(owner.behaviors).toEqual({ entry: ['i1 >> i2'], do: ['i2 >> i1'], exit: ['i2'] });
+    expect(output.nodes.filter(({ interaction }) => interaction === 'i3')).toHaveLength(1);
+    expect(output.edges.some(({ source, target }) => source === owner.id && target === owner.id)).toBe(false);
+  });
+
+  it('projects guarded alternatives directly into one shared named destination without a merge placeholder', () => {
+    const source = 'System = (((i1 . C) alt[accepted, retry] (i2 . C)) >> (i3 . C))';
+    const output = backend.loadSavedDocument(generateProcessDiagram({ ...project, source }, 'state-machine').file);
+    const destination = output.nodes.find(({ interaction }) => interaction === 'i3')!;
+    const incoming = output.edges.filter(({ target }) => target === destination.id);
+    const branchStates = ['i1', 'i2'].map((interaction) => output.nodes.find((node) => node.interaction === interaction)!);
+    const branchTransitions = output.edges.filter(({ target }) => branchStates.some((node) => node.id === target));
+    expect(output.nodes.filter(({ interaction }) => interaction === 'i3')).toHaveLength(1);
+    expect(output.nodes.some(({ pseudostateKind }) => pseudostateKind === 'junction')).toBe(false);
+    expect(new Set(incoming.map(({ source }) => source)).size).toBe(2);
+    expect(branchTransitions.map(({ guard }) => guard).sort()).toEqual(['accepted', 'retry']);
+    expect(incoming.every(({ guard }) => guard === undefined)).toBe(true);
+  });
+
   it.each(directions)('reopens native parallel elements from %s to %s exactly once', (from, to) => {
     const conversion = convertDiagram(sourceFor(from), from, to);
     const saved = reopenDocument(conversion);

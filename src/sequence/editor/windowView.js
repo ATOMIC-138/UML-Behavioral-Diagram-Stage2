@@ -13,7 +13,7 @@ export function makeWindowSpec(handle, source, parentKey, size) {
   }
   return {
     key: JSON.stringify([parentKey || '', handle.path]),
-    source,
+    source, path: handle.path,
     targetDiagramId: selected.diagramId,
     focus: handle.kind === 'fragment' ? { frame: handle.frame, size } : null,
     context: {

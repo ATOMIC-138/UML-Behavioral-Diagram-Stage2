@@ -3,7 +3,7 @@ import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { VisibleGraph } from '../types/graph';
 import { drawEdges, type Box } from './geometry';
-import { ArrowMarkers, drawnBoxes, UML_THEME, UmlDiagram } from './UmlShapes';
+import { ArrowMarkers, drawnBoxes, MachineFrame, UML_THEME, UmlDiagram } from './UmlShapes';
 
 const PADDING = 24;
 // Characters XML 1.0 cannot carry at all, even escaped (imported names may hold them).
@@ -23,8 +23,16 @@ export function diagramBounds(graph: VisibleGraph): Box {
   };
 }
 
-function drawingPage(graph: VisibleGraph): Box {
+function drawingPage(graph: VisibleGraph, machine?: { name: string; protocol?: boolean }): Box {
   const content = diagramBounds(graph);
+  if (machine) {
+    return {
+      x: Math.floor(content.x - 48),
+      y: Math.floor(content.y - 56),
+      width: Math.ceil(content.width + 96),
+      height: Math.ceil(content.height + 104),
+    };
+  }
   return {
     x: Math.floor(content.x - PADDING),
     y: Math.floor(content.y - PADDING),
@@ -33,8 +41,8 @@ function drawingPage(graph: VisibleGraph): Box {
   };
 }
 
-export function exportSvg(graph: VisibleGraph, viewport?: Box): string {
-  const page = viewport ?? drawingPage(graph);
+export function exportSvg(graph: VisibleGraph, viewport?: Box, machine?: { name: string; protocol?: boolean }): string {
+  const page = viewport ?? drawingPage(graph, machine);
   const diagram = h(UmlDiagram, { graph, edges: drawEdges(graph) });
   const markup = renderToStaticMarkup(
     h(
@@ -53,7 +61,9 @@ export function exportSvg(graph: VisibleGraph, viewport?: Box): string {
         clipPathUnits: 'userSpaceOnUse',
       }, h('rect', { ...page }))),
       h('rect', { ...page, fill: UML_THEME.surface }),
-      viewport ? h('g', { clipPath: 'url(#smd-output-viewport)' }, diagram) : diagram,
+      viewport
+        ? h('g', { clipPath: 'url(#smd-output-viewport)' }, machine && h(MachineFrame, { graph, ...machine }), diagram)
+        : h('g', null, machine && h(MachineFrame, { graph, ...machine }), diagram),
     ),
   );
   return `<?xml version="1.0" encoding="UTF-8"?>\n${markup.replace(NOT_XML, '')}\n`;

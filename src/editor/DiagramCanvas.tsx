@@ -3,7 +3,7 @@ import type { MouseEvent, PointerEvent, Ref } from 'react';
 import type { Point, VisibleEdge, VisibleGraph, VisibleNode } from '../types/graph';
 import type { StateEligibility, StateId } from '../types/hierarchy';
 import { drawEdges, type Viewport } from './geometry';
-import { ArrowMarkers, UmlDiagram } from './UmlShapes';
+import { ArrowMarkers, MachineFrame, UmlDiagram } from './UmlShapes';
 import type { Mode, Selection } from './useDiagramInteraction';
 
 export interface CanvasHandlers {
@@ -36,6 +36,8 @@ export interface DiagramCanvasProps {
   eligibility?: ReadonlyMap<StateId, StateEligibility> | null;
   handlers: CanvasHandlers;
   svgRef?: Ref<SVGSVGElement>;
+  machineName?: string;
+  protocol?: boolean;
 }
 
 export function DiagramCanvas({
@@ -48,6 +50,8 @@ export function DiagramCanvas({
   svgRef,
   activeRegionId,
   eligibility,
+  machineName,
+  protocol,
 }: DiagramCanvasProps) {
   const edges = drawEdges(graph);
   const selectedEdge = selection?.type === 'edge' ? edges.find((item) => item.edge.id === selection.id) : undefined;
@@ -64,6 +68,7 @@ export function DiagramCanvas({
         <ArrowMarkers />
       </defs>
       <g transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
+        {machineName !== undefined && <MachineFrame graph={graph} name={machineName} protocol={protocol} />}
         <UmlDiagram
           graph={graph}
           edges={edges}

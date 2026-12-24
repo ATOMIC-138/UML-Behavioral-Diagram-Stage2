@@ -40,7 +40,7 @@ export function validateUmlDocument(doc: StateMachineDocument): UmlDiagnostic[] 
       to = target?.pseudostateKind;
     const sourceIsPseudo = Boolean(from) || source?.umlKind === 'pseudostate';
     const targetIsPseudo = Boolean(to) || target?.umlKind === 'pseudostate';
-    if (e.triggers?.some((t) => t.trim())) {
+    if (e.triggerEvents?.length ? e.triggerEvents.some(event => event.kind !== 'completion') : e.triggers?.some((t) => t.trim())) {
       if (from === 'initial' && top(e.source))
         report(e.id, 'initial-trigger-context', '請確認起點的觸發條件是否代表建立事件。', 'warning');
       else if (sourceIsPseudo) report(e.id, 'pseudostate-trigger', '偽狀態的出線不能有觸發條件。');
@@ -55,6 +55,8 @@ export function validateUmlDocument(doc: StateMachineDocument): UmlDiagnostic[] 
     const a = chain(e.source),
       b = chain(e.target);
     const common = commonScope(e.source, e.target);
+    if (e.transitionKind === 'local' && (!regions.has(e.source) || !b.includes(e.source)))
+      report(e.id, 'local-transition-target', 'Local transition must target a vertex inside its source composite.', 'warning');
     if (a[0] !== b[0] && (orthogonal(a[0]) || orthogonal(b[0])))
       report(e.id, 'cross-root-region', '請確認跨頂層區域的連線歸屬。', 'warning');
     else if (

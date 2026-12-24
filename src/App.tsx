@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { convertDiagram, isConvertible, type ConvertibleDiagramKind, type DiagramConversion } from './conversion/convertDiagram';
 import { ProcessInspector } from './ui/ProcessInspector';
 import type { ProcessTarget } from './conversion/processCompatibility';
@@ -9,13 +9,24 @@ import {
   type DiagramWorkspaceHandle,
 } from './shared/diagramContract';
 import { downloadFile } from './shared/download';
-import { isProjectFile, isProjectKind, prepareProject, serializeProject } from './shared/projectDocument';
+import { isProjectFile, isProjectKind, prepareProject, saveSession } from './shared/projectDocument';
+import { capture, emptySession, newDrawing, supportsViews } from './shared/namedViews/store';
+import { isViewFile, needsProject, readViewFile, stageLocatedProject } from './shared/namedViews/portable';
+import type { NamedView, ProjectV2, Session } from './shared/namedViews/types';
+import { applyWorking, NamedViews } from './ui/NamedViews';
+import { ImportView } from './ui/ImportView';
 import { InteractionOverviewWorkspace } from './ui/InteractionOverviewWorkspace';
 import { ActivityWorkspace } from './ui/ActivityWorkspace';
 import { StructureProvider, SharedBlockDefinitionWorkspace, SharedInternalBlockWorkspace } from './ui/mns/SharedWorkspaces.jsx';
 import type { StructureHandle } from './ui/mns/structureContext';
 import { collectBehaviorEvidence } from './ui/mns/behaviorEvidence';
 
+import { SharedLibraryContext } from './ui/sharedLibraryContext';
+import { ProjectLibraryManager } from './ui/ProjectLibraryManager';
+import { collections, emptyLibrary, isLibrary, readLibrary, type Library } from './shared/libraries/model';
+
+const hasLibraryData = (lib: Library) => collections.some(k => lib[k].length > 0);
+import { migrateProcessRegistry } from './shared/libraries/process';
 import { FileButton } from './ui/FileButton';
 import { SequenceWorkspace } from './ui/SequenceWorkspace';
 import { StateMachineWorkspace, type StateMachineWorkspaceHandle } from './ui/StateMachineWorkspace';
@@ -44,11 +55,33 @@ const KIND_LABELS: Record<DiagramKind, string> = {
 export function App({ preview = null }: { preview?: DiagramConversion | null } = {}) {
   const [activeTab, setActiveTab] = useState<DiagramKind>(preview?.kind ?? 'state-machine');
   const [globalNotice, setGlobalNotice] = useState<{ text: string; isError: boolean } | null>(null);
+  const noticeTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
   const [conversionError, setConversionError] = useState<string | null>(null);
   const [conversionTarget, setConversionTarget] = useState<ConvertibleDiagramKind | ''>('');
   const [previewLink, setPreviewLink] = useState<string | null>(null);
 
   const [projectFilename, setProjectFilename] = useState('behavioral-diagrams.project.json');
+  const [session, setSession] = useState(emptySession);
+  const [library, setLibrary] = useState(emptyLibrary);
+  const [pendingLibrary, setPendingLibrary] = useState<Library | null>(null);
+  const hasPersistedExchange = useRef(false);
+  function changeLibrary(next: Library) {
+    setLibrary(next);
+    setSession(current => ({ ...current, status: 'dirty' }));
+  }
+  const [incoming, setIncoming] = useState<NamedView>();
+  const viewPicker = useRef<HTMLInputElement>(null);
+  const newMachine = useCallback(() => setSession(s => newDrawing(s, 'state-machine')), []);
+  const newSequence = useCallback(() => setSession(s => newDrawing(s, 'sequence')), []);
+  const newActivity = useCallback(() => setSession(s => newDrawing(s, 'activity')), []);
+
+  useEffect(() => {
+    if (session.status !== 'dirty') return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [session.status]);
   const openFileSequence = useRef(0);
   const shellRef = useRef<HTMLDivElement>(null);
   const smRef = useRef<StateMachineWorkspaceHandle>(null);
@@ -66,6 +99,20 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     const ref = preview.kind === 'state-machine' ? smRef : preview.kind === 'sequence' ? seqRef : actRef;
     ref.current?.importJsonText(preview.file, `${preview.name}.json`);
   }, [preview]);
+
+  function switchTab(kind: DiagramKind) {
+    if (kind === activeTab) return;
+    // Once hidden the SVG measures 0 × 0. Keep the last visible camera for project saves.
+    if (supportsViews(activeTab)) {
+      try {
+        const camera = workspaces[activeTab].current?.getLiveView?.().camera;
+        if (camera) setSession(s => ({ ...s, lastCamera: { ...s.lastCamera, [activeTab]: camera } }));
+      } catch {
+        // An unmounted editor or a drag in progress has no settled camera.
+      }
+    }
+    setActiveTab(kind);
+  }
 
   const handleConvert = (kind: ConvertibleDiagramKind) => {
     setConversionError(null);
@@ -86,6 +133,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
 
   useEffect(() => {
     const onSaveActive = (event: KeyboardEvent) => {
+      if (document.querySelector('.nv-dialog[open]')) return;
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') {
         return;
       }
@@ -103,9 +151,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
 
   const showNotice = (text: string, isError = false) => {
     setGlobalNotice({ text, isError });
-    window.setTimeout(() => {
-      setGlobalNotice((prev) => (prev?.text === text ? null : prev));
-    }, 4500);
+    window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setGlobalNotice(null), 4500);
   };
 
   const getProjectWorkspaces = () => {
@@ -120,16 +167,58 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       const activeDiagram = isProjectKind(activeTab) ? activeTab : 'state-machine';
       const editors = getProjectWorkspaces();
       const sharedStructure = structureRef.current?.exportStructureSnapshot?.();
-      const project = serializeProject(editors, activeDiagram, sharedStructure ? { structure: sharedStructure } : undefined);
-      downloadFile(projectFilename, project, 'application/json');
+      const sharedLibraries: Record<string, unknown> = {
+        ...(sharedStructure ? { structure: sharedStructure } : {}),
+        ...(hasLibraryData(library) || hasPersistedExchange.current ? { exchange: library } : {}),
+      };
+      const { text, next } = saveSession(session, editors, activeDiagram, Object.keys(sharedLibraries).length ? sharedLibraries : undefined);
+      downloadFile(projectFilename, text, 'application/json');
+      setSession(next);
       Object.values(editors).forEach(editor => editor.markProjectSaved?.());
-      showNotice(`Saved project "${projectFilename}".`);
+      showNotice(`已匯出「${projectFilename}」，請確認下載完成。`);
     } catch (error) {
       showNotice(error instanceof Error ? error.message : String(error), true);
     }
   };
 
-  const handleSmartOpen = async (file: File) => {
+  const prepare = (value: unknown) => prepareProject(value, getProjectWorkspaces(),
+    (shared, diagrams) => {
+      const restoreStructure = structureRef.current?.prepareStructureSnapshot?.(shared?.structure);
+      const hadExchange = shared?.exchange !== undefined;
+      const nextLibrary = hadExchange ? readLibrary(shared.exchange) : migrateProcessRegistry(emptyLibrary(), diagrams['state-machine']);
+      return () => {
+        restoreStructure?.();
+        hasPersistedExchange.current = hadExchange;
+        setLibrary(nextLibrary);
+        setPendingLibrary(null);
+      };
+    });
+
+  function importView(base: Session, target: NamedView, located?: { project: ProjectV2; filename: string }) {
+    if (located) {
+      const staged = stageLocatedProject(located.project, base, target);
+      const ready = prepare(staged);
+      ready.restore();
+      setProjectFilename(located.filename);
+      setSession({ ...ready.session, status: 'dirty', selected: { ...ready.session.selected, [target.kind]: target.id } });
+      setActiveTab(target.kind);
+    } else {
+      const handle = getProjectWorkspaces()[target.kind];
+      if (!handle.exportProjectSnapshot || !handle.getLiveView) throw new Error('請等工作區載入完成。');
+      const raw = handle.exportProjectSnapshot();
+      const current = raw.closed ? null : capture(base, target.kind, raw, handle.getLiveView());
+      const next = applyWorking(base, handle, current, target);
+      setSession(next);
+      switchTab(target.kind);
+    }
+    setIncoming(undefined);
+    setConversionTarget('');
+    setConversionError(null);
+    setPreviewLink(null);
+    showNotice('已開啟視圖「' + target.name + '」。');
+  }
+
+  const handleSmartOpen = async (file: File, viewOnly = false) => {
     const request = ++openFileSequence.current;
     try {
       const text = (await file.text()).replace(/^\uFEFF/, '');
@@ -142,14 +231,23 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         return;
       }
 
+      if (viewOnly || isViewFile(parsed)) {
+        const view = readViewFile(parsed);
+        needsProject(session, view);
+        setIncoming(view);
+        return;
+      }
+      if (isLibrary(parsed)) {
+        setPendingLibrary(readLibrary(parsed));
+        return;
+      }
       if (isProjectFile(parsed)) {
-        const prepared = prepareProject(
-          parsed,
-          getProjectWorkspaces(),
-          (sharedLibs) => structureRef.current?.prepareStructureSnapshot?.(sharedLibs?.structure) ?? (() => {}),
-        );
-        if (!window.confirm('Open this project and replace the current diagrams included in the project?')) return;
+        const prepared = prepare(parsed);
+        if (!window.confirm(session.status === 'dirty'
+          ? '視圖或暫存工作尚未儲存。開啟其他專案會取代目前內容。確定繼續？'
+          : 'Open this project and replace the current diagrams included in the project?')) return;
         prepared.restore();
+        setSession(prepared.session);
         setActiveTab(prepared.activeDiagram);
         setProjectFilename(file.name);
         setConversionTarget('');
@@ -164,7 +262,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         return;
       }
 
-      setActiveTab(kind);
+      switchTab(kind);
       setConversionTarget('');
       setConversionError(null);
       setPreviewLink(null);
@@ -202,7 +300,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
                 aria-selected={selected}
                 className={selected ? 'diagram-tab is-active' : 'diagram-tab'}
                 onClick={() => {
-                  setActiveTab(tab.id);
+                  switchTab(tab.id);
                   setConversionTarget('');
                   setConversionError(null);
                   setPreviewLink(null);
@@ -241,17 +339,28 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
               Open Converted Diagram
             </button>
           </>}
+          {supportsViews(activeTab) && <NamedViews kind={activeTab} session={session} setSession={setSession}
+            editor={() => workspaces[activeTab].current} saveProject={handleSaveProject}
+            pickView={() => viewPicker.current?.click()} />}
           <button type="button" className="btn-smart-open" onClick={handleSaveProject}>
             Save Project
           </button>
           <FileButton
             label="Open File (Smart)"
             className="btn-smart-open"
-            title="Open a project or import State Machine / Sequence / Activity / BDD / IOD / IBD JSON."
+            title="Open a project, a named view or a diagram JSON file."
             onFile={handleSmartOpen}
           />
         </div>
       </header>
+      <input hidden ref={viewPicker} type="file" accept=".json,application/json" aria-label="Import View"
+        onChange={e => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void handleSmartOpen(file, true);
+        }} />
+      {incoming && <ImportView view={incoming} session={session} cancel={() => setIncoming(undefined)}
+        saveProject={handleSaveProject} commit={importView} />}
 
       {previewLink && (
         <div className="global-banner" role="status">
@@ -269,7 +378,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
 
       {globalNotice && (
         <div
-          className={globalNotice.isError ? 'global-banner is-error' : 'global-banner'}
+          className={globalNotice.isError ? 'global-banner app-notice is-error' : 'global-banner app-notice'}
           role="status"
           aria-live="polite"
         >
@@ -280,33 +389,37 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         </div>
       )}
 
-      {processTargets[activeTab] && <ProcessInspector
-        initialTarget={processTargets[activeTab]!}
-        loadCurrent={() => workspaces[activeTab].current?.getProcessAlgebra?.()}
-        onGenerated={result => {
-          const fallback = openConversionPreview(result);
-          setPreviewLink(fallback);
-          if (!fallback) showNotice('Opened the generated diagram preview.');
-        }}
-      />}
+      <SharedLibraryContext.Provider value={{ library, onChange: changeLibrary }}>
       <StructureProvider
         structureRef={structureRef}
         onNavigateDiagram={(kind: DiagramKind) => {
-          setActiveTab(kind);
+          switchTab(kind);
           setConversionTarget('');
           setConversionError(null);
           setPreviewLink(null);
         }}
         readEvidence={() => collectBehaviorEvidence({'state-machine': smRef.current, sequence: seqRef.current, activity: actRef.current})}
       >
+        <ProjectLibraryManager library={library} onChange={changeLibrary}
+          pending={pendingLibrary} onPending={setPendingLibrary} />
+        {processTargets[activeTab] && <ProcessInspector
+          initialTarget={processTargets[activeTab]!}
+          library={library} onLibraryChange={changeLibrary}
+          loadCurrent={() => workspaces[activeTab].current?.getProcessAlgebra?.()}
+          onGenerated={result => {
+            const fallback = openConversionPreview(result);
+            setPreviewLink(fallback);
+            if (!fallback) showNotice('Opened the generated diagram preview.');
+          }}
+        />}
         <div className="workspace-slot" hidden={activeTab !== 'state-machine'}>
-          <StateMachineWorkspace ref={smRef} isActive={activeTab === 'state-machine'} />
+          <StateMachineWorkspace ref={smRef} onNewDocument={newMachine} isActive={activeTab === 'state-machine'} />
         </div>
         <div className="workspace-slot" hidden={activeTab !== 'sequence'}>
-          <SequenceWorkspace ref={seqRef} isActive={activeTab === 'sequence'} />
+          <SequenceWorkspace ref={seqRef} onNewDocument={newSequence} isActive={activeTab === 'sequence'} />
         </div>
         <div className="workspace-slot" hidden={activeTab !== 'activity'}>
-          <ActivityWorkspace ref={actRef} isActive={activeTab === 'activity'} />
+          <ActivityWorkspace ref={actRef} onNewDocument={newActivity} isActive={activeTab === 'activity'} />
         </div>
         <div className="workspace-slot" hidden={activeTab !== 'interaction-overview'}><InteractionOverviewWorkspace ref={iodRef} isActive={activeTab === 'interaction-overview'} /></div>
         <div className="workspace-slot" hidden={activeTab !== 'block-definition'}>
@@ -316,6 +429,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
           <SharedInternalBlockWorkspace ref={ibdRef} isActive={activeTab === 'internal-block'} />
         </div>
       </StructureProvider>
+      </SharedLibraryContext.Provider>
     </div>
   );
 }

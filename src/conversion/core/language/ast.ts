@@ -109,6 +109,13 @@ export interface PseudostateNode extends AstNodeBase {
   branches: ExpressionNode[];
 }
 
+export interface StateBehaviorNode extends AstNodeBase {
+  kind: "StateBehavior";
+  behaviorKind: "entry" | "do" | "exit";
+  behavior: ExpressionNode;
+  owner: ExpressionNode;
+}
+
 export type CombinedFragmentOperator =
   | "opt"
   | "neg"
@@ -172,4 +179,5 @@ export type ExpressionNode =
   | AugmentedInteractionNode
   | RegionNode
   | PseudostateNode
+  | StateBehaviorNode
   | InterruptRegionNode;

@@ -5,6 +5,7 @@ import { ELEMENT_OPTIONS } from './elementOptions';
 import { FileButton } from './FileButton';
 
 export interface ToolbarProps {
+  children?: React.ReactNode;
   presetNames: string[];
   selectedPreset: number;
   hasDocument: boolean;
@@ -152,6 +153,7 @@ export function Toolbar(props: ToolbarProps) {
           Fit to View
         </button>
       </div>
+      {props.children}
     </nav>
   );
 }

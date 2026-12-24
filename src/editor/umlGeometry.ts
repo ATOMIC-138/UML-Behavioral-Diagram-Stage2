@@ -1,3 +1,4 @@
+import { formatProtocolContractLabel, formatTypedEventLabels } from '../model/transitionEvents';
 /**
  * Pure UML 2.5 geometry, sizing, outline clipping, text formatting, and edge label avoidance.
  * Zero React or DOM dependencies so layout, geometry, model, and SVG layers share exact coordinates.
@@ -167,19 +168,20 @@ export function formatBehaviorLines(behaviors?: StateBehaviors): string[] {
 }
 
 export function formatTransitionLabel(
-  edge: Pick<TransitionEdge, 'label' | 'triggers' | 'guard' | 'effect' | 'sourceText'>,
+  edge: Pick<TransitionEdge, 'label' | 'triggers' | 'triggerEvents' | 'guard' | 'effect' | 'sourceText' | 'protocolContract'>,
   options?: { preferSource?: boolean },
 ): string {
   const preferSource = options?.preferSource ?? true;
+  const protocolText = formatProtocolContractLabel(edge.protocolContract);
   if (preferSource && edge.sourceText !== undefined && edge.sourceText !== '') {
-    return edge.sourceText;
+    return [edge.sourceText, protocolText].filter(Boolean).join(' · ');
   }
-  const triggerPart = edge.triggers?.filter(Boolean).join(', ') ?? '';
+  const typedTriggers = formatTypedEventLabels(edge.triggerEvents);
+  const triggerPart = typedTriggers?.length ? typedTriggers.join(', ') : edge.triggers?.filter(Boolean).join(', ') ?? '';
   const guardPart = edge.guard ? `[${edge.guard}]` : '';
   const effectPart = edge.effect ? `/ ${edge.effect}` : '';
   const composed = [triggerPart, guardPart, effectPart].filter(Boolean).join(' ');
-  if (composed) return composed;
-  return edge.sourceText ?? edge.label ?? '';
+  return [composed || edge.sourceText || edge.label || '', protocolText].filter(Boolean).join(' · ');
 }
 
 export function formatInternalTransitionLines(internalTransitions?: InternalTransition[]): string[] {

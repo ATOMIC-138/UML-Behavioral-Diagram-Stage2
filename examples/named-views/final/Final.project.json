@@ -1,0 +1,3160 @@
+{
+  "format": "uml-behavioral-project",
+  "version": 2,
+  "projectId": "named-views-final",
+  "activeDiagram": "state-machine",
+  "diagrams": {
+    "block-definition": {
+      "format": "block-definition-diagram",
+      "version": 1,
+      "blocks": [
+        {
+          "id": "b1",
+          "name": "Controller",
+          "x": 120,
+          "y": 100,
+          "values": ""
+        }
+      ],
+      "relationships": []
+    },
+    "interaction-overview": {
+      "format": "interaction-overview-diagram",
+      "version": 1,
+      "nodes": [
+        {
+          "id": "i1",
+          "kind": "Initial",
+          "x": 100,
+          "y": 100,
+          "label": ""
+        }
+      ],
+      "flows": []
+    },
+    "internal-block": {
+      "format": "internal-block-diagram",
+      "version": 1,
+      "blockName": "Controller",
+      "parts": [
+        {
+          "id": "device",
+          "name": "device",
+          "type": "Device",
+          "x": -90,
+          "y": 110
+        }
+      ],
+      "ports": [
+        {
+          "id": "input",
+          "name": "input",
+          "type": "Signal",
+          "partId": null,
+          "side": "left"
+        },
+        {
+          "id": "receive",
+          "name": "receive",
+          "type": "Signal",
+          "partId": "device",
+          "side": "left"
+        }
+      ],
+      "connectors": [
+        {
+          "id": "wire",
+          "name": "data",
+          "source": "input",
+          "target": "receive"
+        }
+      ],
+      "mnsUseLegacy": false
+    },
+    "state-machine": {
+      "kind": "state-machine",
+      "diagramId": "a93e900b-9f10-4fe1-a7ba-50bec0162c10",
+      "revisionId": "89d5a137-f2f8-46f0-ad11-520aa9e7d9dd",
+      "display": {
+        "rootId": "recovery",
+        "depth": 2,
+        "expansion": {
+          "telemetry": false,
+          "logging": false
+        }
+      },
+      "camera": {
+        "scale": 1.770000038755403,
+        "pan": {
+          "x": -979.729963893536,
+          "y": -133.58000938027567
+        },
+        "canvas": {
+          "width": 1400,
+          "height": 809
+        },
+        "scroll": [],
+        "center": {
+          "x": 948.9999588218419,
+          "y": 303.9999986432956
+        }
+      }
+    },
+    "sequence": {
+      "kind": "sequence",
+      "diagramId": "a23c0508-28fd-44aa-93d6-567af07d6f87",
+      "revisionId": "71fa2437-1c3f-43b3-a916-91ee5e39d11f",
+      "display": {
+        "focusPath": [
+          [
+            "diagram",
+            "checkout"
+          ],
+          [
+            "ref",
+            "payment-ref-2"
+          ]
+        ],
+        "returnViews": [
+          {
+            "length": 1,
+            "viewport": {
+              "zoom": 0.9628205128205128,
+              "panX": 16,
+              "panY": 16
+            }
+          }
+        ],
+        "frames": [
+          {
+            "path": [
+              [
+                "diagram",
+                "checkout"
+              ],
+              [
+                "ref",
+                "payment-ref"
+              ]
+            ],
+            "mode": "collapsed"
+          }
+        ],
+        "depth": 3,
+        "externalContext": true,
+        "showFrame": true
+      },
+      "camera": {
+        "scale": 1.7812180018963522,
+        "pan": {
+          "x": -1101.9683175234857,
+          "y": -319.62769180808016
+        },
+        "canvas": {
+          "width": 1374,
+          "height": 783
+        },
+        "scroll": [],
+        "center": {
+          "x": 1004.351132550245,
+          "y": 399.23675319415514
+        }
+      }
+    },
+    "activity": {
+      "kind": "activity",
+      "diagramId": "fe8ec5b4-a657-4714-b4b1-bd43f7e1dc11",
+      "revisionId": "5c8eb4bf-3ff9-4aa4-b763-f99f5d847f7a",
+      "display": {
+        "rootId": "processing",
+        "depth": 1,
+        "expansion": {
+          "receipt": false
+        }
+      },
+      "camera": {
+        "scale": 1.6511503661959468,
+        "pan": {
+          "x": -319.7040914941324,
+          "y": -249.02515955733406
+        },
+        "canvas": {
+          "width": 1400,
+          "height": 810
+        },
+        "scroll": [],
+        "center": {
+          "x": 617.5719137218307,
+          "y": 396.102725074113
+        }
+      }
+    }
+  },
+  "revisions": [
+    {
+      "kind": "state-machine",
+      "diagramId": "d-order",
+      "revisionId": "eq1",
+      "drawing": {
+        "format": "state-machine-diagram",
+        "version": 2,
+        "schemaVersion": "1.1",
+        "layoutApplied": true,
+        "nodes": [
+          {
+            "umlKind": "pseudostate",
+            "pseudostateKind": "initial",
+            "id": "start",
+            "label": "",
+            "x": 0,
+            "y": 94,
+            "width": 24,
+            "height": 24,
+            "regionId": null,
+            "isUserCreated": false
+          },
+          {
+            "umlKind": "pseudostate",
+            "pseudostateKind": "fork",
+            "id": "fork",
+            "label": "",
+            "x": 124,
+            "y": 82,
+            "width": 14,
+            "height": 48,
+            "regionId": null,
+            "isUserCreated": false
+          },
+          {
+            "interaction": "i1",
+            "id": "invoice",
+            "label": "Prepare invoice",
+            "x": 274,
+            "y": 40,
+            "width": 125.59999999999998,
+            "height": 48,
+            "regionId": "billing",
+            "isUserCreated": false
+          },
+          {
+            "interaction": "i2",
+            "id": "packing",
+            "label": "Pack order",
+            "x": 274,
+            "y": 128,
+            "width": 100,
+            "height": 48,
+            "regionId": "warehouse",
+            "isUserCreated": false
+          },
+          {
+            "umlKind": "pseudostate",
+            "pseudostateKind": "join",
+            "id": "join",
+            "label": "",
+            "x": 550,
+            "y": 82,
+            "width": 14,
+            "height": 48,
+            "regionId": null,
+            "isUserCreated": false
+          },
+          {
+            "interaction": "i3",
+            "id": "ship",
+            "label": "Dispatch order",
+            "x": 664,
+            "y": 82,
+            "width": 118.15999999999998,
+            "height": 48,
+            "regionId": null,
+            "isUserCreated": false
+          },
+          {
+            "umlKind": "final",
+            "id": "end",
+            "label": "",
+            "x": 882.16,
+            "y": 94,
+            "width": 24,
+            "height": 24,
+            "regionId": null,
+            "isUserCreated": false
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_1",
+            "source": "start",
+            "target": "fork",
+            "waypoints": [],
+            "isUserCreated": false
+          },
+          {
+            "id": "e_2",
+            "source": "fork",
+            "target": "invoice",
+            "waypoints": [
+              {
+                "x": 158,
+                "y": 98
+              }
+            ],
+            "isUserCreated": false
+          },
+          {
+            "id": "e_3",
+            "source": "fork",
+            "target": "packing",
+            "waypoints": [
+              {
+                "x": 158,
+                "y": 114
+              }
+            ],
+            "isUserCreated": false
+          },
+          {
+            "id": "e_4",
+            "source": "invoice",
+            "target": "join",
+            "waypoints": [
+              {
+                "x": 530,
+                "y": 98
+              }
+            ],
+            "isUserCreated": false
+          },
+          {
+            "id": "e_5",
+            "source": "packing",
+            "target": "join",
+            "waypoints": [
+              {
+                "x": 530,
+                "y": 114
+              }
+            ],
+            "isUserCreated": false
+          },
+          {
+            "id": "e_6",
+            "source": "join",
+            "target": "ship",
+            "waypoints": [],
+            "isUserCreated": false
+          },
+          {
+            "id": "e_7",
+            "source": "ship",
+            "target": "end",
+            "waypoints": [],
+            "isUserCreated": false
+          }
+        ],
+        "regions": [
+          {
+            "role": "composite",
+            "id": "orders",
+            "label": "Order preparation",
+            "parentId": null,
+            "x": 238,
+            "y": 0,
+            "width": 212,
+            "height": 212,
+            "collapsed": false,
+            "collapsedRadius": 36
+          },
+          {
+            "role": "orthogonal-region",
+            "id": "billing",
+            "label": "Billing",
+            "parentId": "orders",
+            "x": 254,
+            "y": 20,
+            "width": 180,
+            "height": 88,
+            "collapsed": false,
+            "collapsedRadius": 36
+          },
+          {
+            "role": "orthogonal-region",
+            "id": "warehouse",
+            "label": "Warehouse",
+            "parentId": "orders",
+            "x": 254,
+            "y": 108,
+            "width": 180,
+            "height": 88,
+            "collapsed": false,
+            "collapsedRadius": 36,
+            "separatorSegments": [
+              [
+                {
+                  "x": 238,
+                  "y": 108
+                },
+                {
+                  "x": 301.31,
+                  "y": 108
+                }
+              ],
+              [
+                {
+                  "x": 386.69,
+                  "y": 108
+                },
+                {
+                  "x": 450,
+                  "y": 108
+                }
+              ]
+            ]
+          }
+        ],
+        "meta": {
+          "name": "OrderPreparation"
+        },
+        "metadata": {
+          "modelId": "model-orders",
+          "referenceDefinitions": [
+            {
+              "name": "OrderSupport",
+              "processAlgebra": "check . STOP"
+            }
+          ]
+        }
+      },
+      "process": {
+        "source": "OrderPreparation = ((i1 . C) par (i2 . C)) >> (i3 . C)",
+        "context": {
+          "participants": [
+            {
+              "id": "OrderService",
+              "label": "Order service"
+            },
+            {
+              "id": "Billing",
+              "label": "Billing"
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse"
+            }
+          ],
+          "interactions": {
+            "i1": {
+              "label": "Prepare invoice",
+              "from": "OrderService",
+              "to": "Billing"
+            },
+            "i2": {
+              "label": "Pack order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            },
+            "i3": {
+              "label": "Dispatch order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            }
+          }
+        }
+      },
+      "resources": []
+    },
+    {
+      "kind": "state-machine",
+      "diagramId": "d-order",
+      "revisionId": "eq2",
+      "drawing": {
+        "format": "state-machine-diagram",
+        "version": 2,
+        "schemaVersion": "1.1",
+        "layoutApplied": true,
+        "nodes": [
+          {
+            "umlKind": "pseudostate",
+            "pseudostateKind": "initial",
+            "id": "start",
+            "label": "",
+            "x": 0,
+            "y": 94,
+            "width": 24,
+            "height": 24,
+            "regionId": null,
+            "isUserCreated": false
+          },
+          {
+            "umlKind": "pseudostate",
+            "pseudostateKind": "fork",
+            "id": "fork",
+            "label": "",
+            "x": 124,
+            "y": 82,
+            "width": 14,
+            "height": 48,
+            "regionId": null,
+            "isUserCreated": false
+          },
+          {
+            "interaction": "i1",
+            "id": "invoice",
+            "label": "Prepare invoice",
+            "x": 274,
+            "y": 40,
+            "width": 125.59999999999998,
+            "height": 48,
+            "regionId": "billing",
+            "isUserCreated": false
+          },
+          {
+            "interaction": "i2",
+            "id": "packing",
+            "label": "Pack order",
+            "x": 274,
+            "y": 128,
+            "width": 100,
+            "height": 48,
+            "regionId": "warehouse",
+            "isUserCreated": false
+          },
+          {
+            "umlKind": "pseudostate",
+            "pseudostateKind": "join",
+            "id": "join",
+            "label": "",
+            "x": 550,
+            "y": 82,
+            "width": 14,
+            "height": 48,
+            "regionId": null,
+            "isUserCreated": false
+          },
+          {
+            "interaction": "i3",
+            "id": "ship",
+            "label": "Dispatch revised order",
+            "x": 664,
+            "y": 82,
+            "width": 118.15999999999998,
+            "height": 48,
+            "regionId": null,
+            "isUserCreated": false
+          },
+          {
+            "umlKind": "final",
+            "id": "end",
+            "label": "",
+            "x": 882.16,
+            "y": 94,
+            "width": 24,
+            "height": 24,
+            "regionId": null,
+            "isUserCreated": false
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_1",
+            "source": "start",
+            "target": "fork",
+            "waypoints": [],
+            "isUserCreated": false
+          },
+          {
+            "id": "e_2",
+            "source": "fork",
+            "target": "invoice",
+            "waypoints": [
+              {
+                "x": 158,
+                "y": 98
+              }
+            ],
+            "isUserCreated": false
+          },
+          {
+            "id": "e_3",
+            "source": "fork",
+            "target": "packing",
+            "waypoints": [
+              {
+                "x": 158,
+                "y": 114
+              }
+            ],
+            "isUserCreated": false
+          },
+          {
+            "id": "e_4",
+            "source": "invoice",
+            "target": "join",
+            "waypoints": [
+              {
+                "x": 530,
+                "y": 98
+              }
+            ],
+            "isUserCreated": false
+          },
+          {
+            "id": "e_5",
+            "source": "packing",
+            "target": "join",
+            "waypoints": [
+              {
+                "x": 530,
+                "y": 114
+              }
+            ],
+            "isUserCreated": false
+          },
+          {
+            "id": "e_6",
+            "source": "join",
+            "target": "ship",
+            "waypoints": [],
+            "isUserCreated": false
+          },
+          {
+            "id": "e_7",
+            "source": "ship",
+            "target": "end",
+            "waypoints": [],
+            "isUserCreated": false
+          }
+        ],
+        "regions": [
+          {
+            "role": "composite",
+            "id": "orders",
+            "label": "Order preparation",
+            "parentId": null,
+            "x": 238,
+            "y": 0,
+            "width": 212,
+            "height": 212,
+            "collapsed": false,
+            "collapsedRadius": 36
+          },
+          {
+            "role": "orthogonal-region",
+            "id": "billing",
+            "label": "Billing",
+            "parentId": "orders",
+            "x": 254,
+            "y": 20,
+            "width": 180,
+            "height": 88,
+            "collapsed": false,
+            "collapsedRadius": 36
+          },
+          {
+            "role": "orthogonal-region",
+            "id": "warehouse",
+            "label": "Warehouse",
+            "parentId": "orders",
+            "x": 254,
+            "y": 108,
+            "width": 180,
+            "height": 88,
+            "collapsed": false,
+            "collapsedRadius": 36,
+            "separatorSegments": [
+              [
+                {
+                  "x": 238,
+                  "y": 108
+                },
+                {
+                  "x": 301.31,
+                  "y": 108
+                }
+              ],
+              [
+                {
+                  "x": 386.69,
+                  "y": 108
+                },
+                {
+                  "x": 450,
+                  "y": 108
+                }
+              ]
+            ]
+          }
+        ],
+        "meta": {
+          "name": "OrderPreparation"
+        },
+        "metadata": {
+          "modelId": "model-orders",
+          "referenceDefinitions": [
+            {
+              "name": "OrderSupport",
+              "processAlgebra": "check . STOP"
+            }
+          ]
+        }
+      },
+      "process": {
+        "source": "OrderPreparation = ((i1 . C) par (i2 . C)) >> (i3 . C)",
+        "context": {
+          "participants": [
+            {
+              "id": "OrderService",
+              "label": "Order service"
+            },
+            {
+              "id": "Billing",
+              "label": "Billing"
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse"
+            }
+          ],
+          "interactions": {
+            "i1": {
+              "label": "Prepare invoice",
+              "from": "OrderService",
+              "to": "Billing"
+            },
+            "i2": {
+              "label": "Pack order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            },
+            "i3": {
+              "label": "Dispatch order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            }
+          }
+        },
+        "sourceStale": true
+      },
+      "resources": []
+    },
+    {
+      "kind": "state-machine",
+      "diagramId": "a93e900b-9f10-4fe1-a7ba-50bec0162c10",
+      "revisionId": "89d5a137-f2f8-46f0-ad11-520aa9e7d9dd",
+      "drawing": {
+        "format": "state-machine-diagram",
+        "version": 2,
+        "schemaVersion": "1.1",
+        "layoutApplied": true,
+        "nodes": [
+          {
+            "anonymous": true,
+            "umlKind": "pseudostate",
+            "pseudostateKind": "initial",
+            "id": "initial",
+            "label": "",
+            "x": 36,
+            "y": 328,
+            "width": 24,
+            "height": 24,
+            "regionId": null,
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "ready",
+            "label": "Ready",
+            "x": 185,
+            "y": 312,
+            "width": 122,
+            "height": 56,
+            "regionId": "controller",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "metric",
+            "label": "Report",
+            "x": 216,
+            "y": 580,
+            "width": 134,
+            "height": 56,
+            "regionId": "telemetry",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "send",
+            "label": "Send request",
+            "x": 575,
+            "y": 312,
+            "width": 152,
+            "height": 56,
+            "regionId": "attempt",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "stop",
+            "label": "Exhausted",
+            "x": 1165,
+            "y": 312,
+            "width": 158,
+            "height": 56,
+            "regionId": "attempt",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "append",
+            "label": "Append log",
+            "x": 768,
+            "y": 575,
+            "width": 134,
+            "height": 56,
+            "regionId": "logging",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "flush",
+            "label": "Flush",
+            "x": 1040,
+            "y": 575,
+            "width": 126,
+            "height": 56,
+            "regionId": "logging",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "drain",
+            "label": "Drain",
+            "x": 1700,
+            "y": 312,
+            "width": 128,
+            "height": 56,
+            "regionId": "shutdown",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": false,
+            "umlKind": "state",
+            "id": "closed",
+            "label": "Closed",
+            "x": 1890,
+            "y": 312,
+            "width": 130,
+            "height": 56,
+            "regionId": "shutdown",
+            "isUserCreated": true
+          },
+          {
+            "anonymous": true,
+            "umlKind": "final",
+            "id": "end",
+            "label": "",
+            "x": 2165,
+            "y": 328,
+            "width": 24,
+            "height": 24,
+            "regionId": null,
+            "isUserCreated": true
+          }
+        ],
+        "edges": [
+          {
+            "id": "start",
+            "source": "initial",
+            "target": "controller",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "fail",
+            "triggers": [
+              "failure"
+            ],
+            "labelAnchor": {
+              "t": 0.5,
+              "normalOffset": -20
+            },
+            "source": "ready",
+            "target": "recovery",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "poll",
+            "triggers": [
+              "poll"
+            ],
+            "source": "ready",
+            "target": "telemetry",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "last",
+            "triggers": [
+              "timeout"
+            ],
+            "guard": "last attempt",
+            "effect": "stop()",
+            "labelAnchor": {
+              "t": 0.5287356321807253,
+              "normalOffset": -50.499999998615465
+            },
+            "source": "send",
+            "target": "stop",
+            "waypoints": [
+              {
+                "x": 790,
+                "y": 340
+              },
+              {
+                "x": 790,
+                "y": 382
+              },
+              {
+                "x": 1100,
+                "y": 382
+              },
+              {
+                "x": 1100,
+                "y": 340
+              }
+            ],
+            "isUserCreated": true
+          },
+          {
+            "id": "log",
+            "source": "retry",
+            "target": "logging",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "persist",
+            "triggers": [
+              "write"
+            ],
+            "labelAnchor": {
+              "t": 0.5,
+              "normalOffset": -20
+            },
+            "source": "append",
+            "target": "flush",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "shutdown-request",
+            "triggers": [
+              "shutdown"
+            ],
+            "labelAnchor": {
+              "t": 0.5,
+              "normalOffset": -21
+            },
+            "source": "controller",
+            "target": "shutdown",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "done",
+            "source": "drain",
+            "target": "closed",
+            "waypoints": [],
+            "isUserCreated": true
+          },
+          {
+            "id": "finish",
+            "source": "shutdown",
+            "target": "end",
+            "waypoints": [],
+            "isUserCreated": true
+          }
+        ],
+        "regions": [
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "controller",
+            "label": "Controller",
+            "parentId": null,
+            "x": 138,
+            "y": 35,
+            "width": 1370,
+            "height": 730,
+            "collapsed": false,
+            "collapsedRadius": 43
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "telemetry",
+            "label": "Telemetry",
+            "parentId": "controller",
+            "x": 170,
+            "y": 510,
+            "width": 225,
+            "height": 185,
+            "collapsed": false,
+            "collapsedRadius": 54
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "recovery",
+            "label": "Recovery",
+            "parentId": "controller",
+            "x": 440,
+            "y": 113,
+            "width": 1018,
+            "height": 598,
+            "collapsed": false,
+            "collapsedRadius": 43
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "retry",
+            "label": "Retry",
+            "parentId": "recovery",
+            "x": 485,
+            "y": 175,
+            "width": 928,
+            "height": 306,
+            "collapsed": false,
+            "collapsedRadius": 43
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "attempt",
+            "label": "Attempt",
+            "parentId": "retry",
+            "x": 525,
+            "y": 235,
+            "width": 848,
+            "height": 202,
+            "collapsed": false,
+            "collapsedRadius": 43
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "logging",
+            "label": "Logging",
+            "parentId": "recovery",
+            "x": 730,
+            "y": 512,
+            "width": 480,
+            "height": 165,
+            "collapsed": false,
+            "collapsedRadius": 53
+          },
+          {
+            "anonymous": false,
+            "role": "composite",
+            "id": "shutdown",
+            "label": "Shutdown",
+            "parentId": null,
+            "x": 1665,
+            "y": 207,
+            "width": 390,
+            "height": 294,
+            "collapsed": false,
+            "collapsedRadius": 43
+          }
+        ],
+        "metadata": {
+          "modelId": "recovery-controller",
+          "referenceDefinitions": [
+            {
+              "name": "Audit",
+              "processAlgebra": "receive >> record >> finish"
+            }
+          ]
+        },
+        "meta": {
+          "name": "Recovery controller"
+        }
+      },
+      "process": {},
+      "resources": []
+    },
+    {
+      "kind": "sequence",
+      "diagramId": "a23c0508-28fd-44aa-93d6-567af07d6f87",
+      "revisionId": "35a8b6a7-86be-4d8e-818c-e273e1469746",
+      "drawing": {
+        "format": "sequence-diagram",
+        "version": 1,
+        "diagramId": "checkout",
+        "title": "Checkout",
+        "lifelines": [
+          {
+            "id": "Payment",
+            "x": 126
+          },
+          {
+            "id": "Bank",
+            "x": 520
+          },
+          {
+            "id": "Order",
+            "x": 770
+          },
+          {
+            "id": "Ledger",
+            "x": 1164
+          }
+        ],
+        "messages": [
+          {
+            "id": "m1",
+            "sender": "Order",
+            "receiver": "Payment",
+            "interaction": "payOrder",
+            "y": 111
+          },
+          {
+            "id": "m2",
+            "sender": "Payment",
+            "receiver": "Bank",
+            "interaction": "reserveFunds",
+            "y": 161
+          },
+          {
+            "id": "m3",
+            "sender": "Order",
+            "receiver": "Ledger",
+            "interaction": "postPayment",
+            "y": 161
+          },
+          {
+            "id": "m4",
+            "sender": "Ledger",
+            "receiver": "Order",
+            "interaction": "receipt",
+            "y": 670,
+            "type": "reply"
+          },
+          {
+            "id": "m5",
+            "sender": "Bank",
+            "receiver": "Payment",
+            "interaction": "confirmed",
+            "y": 670,
+            "type": "reply"
+          }
+        ],
+        "references": [
+          {
+            "id": "payment-ref",
+            "label": "ProcessPayment",
+            "targetDiagramId": "payment",
+            "participantBindings": {
+              "Processor": "Payment",
+              "Gateway": "Bank"
+            },
+            "x": 50,
+            "y": 202,
+            "width": 546,
+            "height": 406,
+            "lifelineIds": [
+              "Payment",
+              "Bank"
+            ]
+          },
+          {
+            "id": "payment-ref-2",
+            "label": "ProcessPayment",
+            "targetDiagramId": "payment",
+            "participantBindings": {
+              "Processor": "Order",
+              "Gateway": "Ledger"
+            },
+            "x": 694,
+            "y": 202,
+            "width": 546,
+            "height": 406,
+            "lifelineIds": [
+              "Order",
+              "Ledger"
+            ]
+          }
+        ],
+        "fragments": [],
+        "interactionDefinitions": {
+          "payment": {
+            "diagramId": "payment",
+            "title": "ProcessPayment",
+            "lifelines": [
+              {
+                "id": "Processor",
+                "x": 194
+              },
+              {
+                "id": "Gateway",
+                "x": 750
+              }
+            ],
+            "messages": [
+              {
+                "id": "p1",
+                "interaction": "requestPayment",
+                "sender": "Processor",
+                "receiver": "Gateway",
+                "y": 120
+              },
+              {
+                "id": "p2",
+                "interaction": "paymentResult",
+                "sender": "Gateway",
+                "receiver": "Processor",
+                "y": 180
+              }
+            ],
+            "fragments": [],
+            "references": [
+              {
+                "id": "authorize-ref",
+                "label": "AuthorizePayment",
+                "targetDiagramId": "authorize",
+                "participantBindings": {
+                  "Authorizer": "Gateway",
+                  "Service": "Processor"
+                },
+                "x": 146,
+                "y": 225,
+                "width": 652,
+                "height": 380,
+                "lifelineIds": [
+                  "Processor",
+                  "Gateway"
+                ]
+              }
+            ]
+          },
+          "authorize": {
+            "diagramId": "authorize",
+            "title": "AuthorizePayment",
+            "lifelines": [
+              {
+                "id": "Authorizer",
+                "x": 194
+              },
+              {
+                "id": "Service",
+                "x": 750
+              }
+            ],
+            "messages": [
+              {
+                "id": "a1",
+                "interaction": "authorize",
+                "sender": "Service",
+                "receiver": "Authorizer",
+                "y": 152
+              },
+              {
+                "id": "a2",
+                "interaction": "approved",
+                "sender": "Authorizer",
+                "receiver": "Service",
+                "y": 212
+              }
+            ],
+            "fragments": [
+              {
+                "id": "auth-loop",
+                "type": "loop",
+                "origin": "generated",
+                "x": 96,
+                "y": 88,
+                "width": 758,
+                "height": 148,
+                "messageIds": [
+                  "a1",
+                  "a2"
+                ],
+                "interactions": [],
+                "guard": "retry if needed"
+              }
+            ],
+            "references": [
+              {
+                "id": "bank-ref",
+                "label": "ContactBank",
+                "targetDiagramId": "bank",
+                "participantBindings": {
+                  "Bank": "Authorizer",
+                  "Client": "Service"
+                },
+                "x": 146,
+                "y": 255,
+                "width": 652,
+                "height": 280,
+                "lifelineIds": [
+                  "Authorizer",
+                  "Service"
+                ]
+              }
+            ]
+          },
+          "bank": {
+            "diagramId": "bank",
+            "title": "ContactBank",
+            "lifelines": [
+              {
+                "id": "Bank",
+                "x": 194
+              },
+              {
+                "id": "Client",
+                "x": 750
+              }
+            ],
+            "messages": [
+              {
+                "id": "b1",
+                "interaction": "checkAuthorization",
+                "sender": "Client",
+                "receiver": "Bank",
+                "y": 120
+              },
+              {
+                "id": "b2",
+                "interaction": "authorizationResult",
+                "sender": "Bank",
+                "receiver": "Client",
+                "y": 180
+              }
+            ],
+            "fragments": []
+          }
+        }
+      },
+      "process": {},
+      "resources": [],
+      "localLayouts": {
+        "payment": {
+          "diagramId": "payment",
+          "title": "ProcessPayment",
+          "lifelines": [
+            {
+              "id": "Processor",
+              "x": 194
+            },
+            {
+              "id": "Gateway",
+              "x": 750
+            }
+          ],
+          "messages": [
+            {
+              "id": "p1",
+              "interaction": "requestPayment",
+              "sender": "Processor",
+              "receiver": "Gateway",
+              "y": 120
+            },
+            {
+              "id": "p2",
+              "interaction": "paymentResult",
+              "sender": "Gateway",
+              "receiver": "Processor",
+              "y": 180
+            }
+          ],
+          "fragments": [],
+          "references": [
+            {
+              "id": "authorize-ref",
+              "label": "AuthorizePayment",
+              "targetDiagramId": "authorize",
+              "participantBindings": {
+                "Authorizer": "Gateway",
+                "Service": "Processor"
+              },
+              "x": 146,
+              "y": 225,
+              "width": 652,
+              "height": 380,
+              "lifelineIds": [
+                "Processor",
+                "Gateway"
+              ]
+            }
+          ]
+        },
+        "authorize": {
+          "diagramId": "authorize",
+          "title": "AuthorizePayment",
+          "lifelines": [
+            {
+              "id": "Authorizer",
+              "x": 194
+            },
+            {
+              "id": "Service",
+              "x": 750
+            }
+          ],
+          "messages": [
+            {
+              "id": "a1",
+              "interaction": "authorize",
+              "sender": "Service",
+              "receiver": "Authorizer",
+              "y": 152
+            },
+            {
+              "id": "a2",
+              "interaction": "approved",
+              "sender": "Authorizer",
+              "receiver": "Service",
+              "y": 212
+            }
+          ],
+          "fragments": [
+            {
+              "id": "auth-loop",
+              "type": "loop",
+              "origin": "generated",
+              "x": 96,
+              "y": 88,
+              "width": 758,
+              "height": 148,
+              "messageIds": [
+                "a1",
+                "a2"
+              ],
+              "interactions": [],
+              "guard": "retry if needed"
+            }
+          ],
+          "references": [
+            {
+              "id": "bank-ref",
+              "label": "ContactBank",
+              "targetDiagramId": "bank",
+              "participantBindings": {
+                "Bank": "Authorizer",
+                "Client": "Service"
+              },
+              "x": 146,
+              "y": 255,
+              "width": 652,
+              "height": 280,
+              "lifelineIds": [
+                "Authorizer",
+                "Service"
+              ]
+            }
+          ]
+        },
+        "bank": {
+          "diagramId": "bank",
+          "title": "ContactBank",
+          "lifelines": [
+            {
+              "id": "Bank",
+              "x": 194
+            },
+            {
+              "id": "Client",
+              "x": 750
+            }
+          ],
+          "messages": [
+            {
+              "id": "b1",
+              "interaction": "checkAuthorization",
+              "sender": "Client",
+              "receiver": "Bank",
+              "y": 120
+            },
+            {
+              "id": "b2",
+              "interaction": "authorizationResult",
+              "sender": "Bank",
+              "receiver": "Client",
+              "y": 180
+            }
+          ],
+          "fragments": []
+        }
+      }
+    },
+    {
+      "kind": "sequence",
+      "diagramId": "a23c0508-28fd-44aa-93d6-567af07d6f87",
+      "revisionId": "71fa2437-1c3f-43b3-a916-91ee5e39d11f",
+      "drawing": {
+        "format": "sequence-diagram",
+        "version": 1,
+        "diagramId": "checkout",
+        "title": "Checkout",
+        "lifelines": [
+          {
+            "id": "Payment",
+            "x": 126
+          },
+          {
+            "id": "Bank",
+            "x": 520
+          },
+          {
+            "id": "Order",
+            "x": 770
+          },
+          {
+            "id": "Ledger",
+            "x": 1214
+          }
+        ],
+        "messages": [
+          {
+            "id": "m1",
+            "sender": "Order",
+            "receiver": "Payment",
+            "interaction": "payOrder",
+            "y": 111
+          },
+          {
+            "id": "m2",
+            "sender": "Payment",
+            "receiver": "Bank",
+            "interaction": "reserveFunds",
+            "y": 161
+          },
+          {
+            "id": "m3",
+            "sender": "Order",
+            "receiver": "Ledger",
+            "interaction": "postPayment",
+            "y": 161
+          },
+          {
+            "id": "m4",
+            "sender": "Ledger",
+            "receiver": "Order",
+            "interaction": "receipt",
+            "y": 670,
+            "type": "reply"
+          },
+          {
+            "id": "m5",
+            "sender": "Bank",
+            "receiver": "Payment",
+            "interaction": "confirmed",
+            "y": 670,
+            "type": "reply"
+          }
+        ],
+        "references": [
+          {
+            "id": "payment-ref",
+            "label": "ProcessPayment",
+            "targetDiagramId": "payment",
+            "participantBindings": {
+              "Processor": "Payment",
+              "Gateway": "Bank"
+            },
+            "x": 50,
+            "y": 202,
+            "width": 546,
+            "height": 406,
+            "lifelineIds": [
+              "Payment",
+              "Bank"
+            ]
+          },
+          {
+            "id": "payment-ref-2",
+            "label": "ProcessPayment",
+            "targetDiagramId": "payment",
+            "participantBindings": {
+              "Processor": "Order",
+              "Gateway": "Ledger"
+            },
+            "x": 730,
+            "y": 202,
+            "width": 524,
+            "height": 406,
+            "lifelineIds": [
+              "Order",
+              "Ledger"
+            ]
+          }
+        ],
+        "fragments": [],
+        "interactionDefinitions": {
+          "payment": {
+            "diagramId": "payment",
+            "title": "ProcessPayment",
+            "lifelines": [
+              {
+                "id": "Processor",
+                "x": 194
+              },
+              {
+                "id": "Gateway",
+                "x": 750
+              }
+            ],
+            "messages": [
+              {
+                "id": "p1",
+                "interaction": "requestPayment",
+                "sender": "Processor",
+                "receiver": "Gateway",
+                "y": 120
+              },
+              {
+                "id": "p2",
+                "interaction": "paymentResult",
+                "sender": "Gateway",
+                "receiver": "Processor",
+                "y": 180
+              }
+            ],
+            "fragments": [],
+            "references": [
+              {
+                "id": "authorize-ref",
+                "label": "AuthorizePayment",
+                "targetDiagramId": "authorize",
+                "participantBindings": {
+                  "Authorizer": "Gateway",
+                  "Service": "Processor"
+                },
+                "x": 146,
+                "y": 225,
+                "width": 652,
+                "height": 380,
+                "lifelineIds": [
+                  "Processor",
+                  "Gateway"
+                ]
+              }
+            ]
+          },
+          "authorize": {
+            "diagramId": "authorize",
+            "title": "AuthorizePayment",
+            "lifelines": [
+              {
+                "id": "Authorizer",
+                "x": 194
+              },
+              {
+                "id": "Service",
+                "x": 750
+              }
+            ],
+            "messages": [
+              {
+                "id": "a1",
+                "interaction": "authorize",
+                "sender": "Service",
+                "receiver": "Authorizer",
+                "y": 152
+              },
+              {
+                "id": "a2",
+                "interaction": "approved",
+                "sender": "Authorizer",
+                "receiver": "Service",
+                "y": 212
+              }
+            ],
+            "fragments": [
+              {
+                "id": "auth-loop",
+                "type": "loop",
+                "origin": "generated",
+                "x": 96,
+                "y": 88,
+                "width": 758,
+                "height": 148,
+                "messageIds": [
+                  "a1",
+                  "a2"
+                ],
+                "interactions": [],
+                "guard": "retry if needed"
+              }
+            ],
+            "references": [
+              {
+                "id": "bank-ref",
+                "label": "ContactBank",
+                "targetDiagramId": "bank",
+                "participantBindings": {
+                  "Bank": "Authorizer",
+                  "Client": "Service"
+                },
+                "x": 146,
+                "y": 255,
+                "width": 652,
+                "height": 280,
+                "lifelineIds": [
+                  "Authorizer",
+                  "Service"
+                ]
+              }
+            ]
+          },
+          "bank": {
+            "diagramId": "bank",
+            "title": "ContactBank",
+            "lifelines": [
+              {
+                "id": "Bank",
+                "x": 194
+              },
+              {
+                "id": "Client",
+                "x": 750
+              }
+            ],
+            "messages": [
+              {
+                "id": "b1",
+                "interaction": "checkAuthorization",
+                "sender": "Client",
+                "receiver": "Bank",
+                "y": 120
+              },
+              {
+                "id": "b2",
+                "interaction": "authorizationResult",
+                "sender": "Bank",
+                "receiver": "Client",
+                "y": 180
+              }
+            ],
+            "fragments": []
+          }
+        }
+      },
+      "process": {},
+      "resources": [],
+      "localLayouts": {
+        "payment": {
+          "diagramId": "payment",
+          "title": "ProcessPayment",
+          "lifelines": [
+            {
+              "id": "Processor",
+              "x": 194
+            },
+            {
+              "id": "Gateway",
+              "x": 790
+            }
+          ],
+          "messages": [
+            {
+              "id": "p1",
+              "interaction": "requestPayment",
+              "sender": "Processor",
+              "receiver": "Gateway",
+              "y": 120
+            },
+            {
+              "id": "p2",
+              "interaction": "paymentResult",
+              "sender": "Gateway",
+              "receiver": "Processor",
+              "y": 180
+            }
+          ],
+          "fragments": [],
+          "references": [
+            {
+              "id": "authorize-ref",
+              "label": "AuthorizePayment",
+              "targetDiagramId": "authorize",
+              "participantBindings": {
+                "Authorizer": "Gateway",
+                "Service": "Processor"
+              },
+              "x": 154,
+              "y": 225,
+              "width": 676,
+              "height": 380,
+              "lifelineIds": [
+                "Processor",
+                "Gateway"
+              ]
+            }
+          ]
+        },
+        "authorize": {
+          "diagramId": "authorize",
+          "title": "AuthorizePayment",
+          "lifelines": [
+            {
+              "id": "Authorizer",
+              "x": 194
+            },
+            {
+              "id": "Service",
+              "x": 750
+            }
+          ],
+          "messages": [
+            {
+              "id": "a1",
+              "interaction": "authorize",
+              "sender": "Service",
+              "receiver": "Authorizer",
+              "y": 152
+            },
+            {
+              "id": "a2",
+              "interaction": "approved",
+              "sender": "Authorizer",
+              "receiver": "Service",
+              "y": 212
+            }
+          ],
+          "fragments": [
+            {
+              "id": "auth-loop",
+              "type": "loop",
+              "origin": "generated",
+              "x": 96,
+              "y": 88,
+              "width": 758,
+              "height": 148,
+              "messageIds": [
+                "a1",
+                "a2"
+              ],
+              "interactions": [],
+              "guard": "retry if needed"
+            }
+          ],
+          "references": [
+            {
+              "id": "bank-ref",
+              "label": "ContactBank",
+              "targetDiagramId": "bank",
+              "participantBindings": {
+                "Bank": "Authorizer",
+                "Client": "Service"
+              },
+              "x": 146,
+              "y": 255,
+              "width": 652,
+              "height": 280,
+              "lifelineIds": [
+                "Authorizer",
+                "Service"
+              ]
+            }
+          ]
+        },
+        "bank": {
+          "diagramId": "bank",
+          "title": "ContactBank",
+          "lifelines": [
+            {
+              "id": "Bank",
+              "x": 194
+            },
+            {
+              "id": "Client",
+              "x": 750
+            }
+          ],
+          "messages": [
+            {
+              "id": "b1",
+              "interaction": "checkAuthorization",
+              "sender": "Client",
+              "receiver": "Bank",
+              "y": 120
+            },
+            {
+              "id": "b2",
+              "interaction": "authorizationResult",
+              "sender": "Bank",
+              "receiver": "Client",
+              "y": 180
+            }
+          ],
+          "fragments": []
+        }
+      }
+    },
+    {
+      "kind": "activity",
+      "diagramId": "fe8ec5b4-a657-4714-b4b1-bd43f7e1dc11",
+      "revisionId": "2927a60a-08e2-4643-8191-9f2af7aec4f1",
+      "drawing": {
+        "format": "activity-diagram-layout",
+        "version": 2,
+        "meta": {
+          "name": "orders-ad",
+          "title": "訂單處理",
+          "layoutState": "restored"
+        },
+        "lanes": [
+          {
+            "id": "sales",
+            "name": "訂單服務",
+            "width": 320,
+            "order": 0,
+            "x": 0,
+            "height": 658
+          },
+          {
+            "id": "billing",
+            "name": "付款服務",
+            "width": 410,
+            "order": 1,
+            "x": 320,
+            "height": 658
+          },
+          {
+            "id": "records",
+            "name": "憑證服務",
+            "width": 360,
+            "order": 2,
+            "x": 730,
+            "height": 658
+          }
+        ],
+        "nodes": [
+          {
+            "id": "A1",
+            "label": "接收訂單",
+            "lane": "sales",
+            "type": "action",
+            "x": 86,
+            "y": 76,
+            "width": 144,
+            "height": 48
+          },
+          {
+            "id": "A2",
+            "label": "核對付款",
+            "lane": "billing",
+            "type": "action",
+            "x": 440,
+            "y": 180,
+            "width": 144,
+            "height": 48
+          },
+          {
+            "id": "A3",
+            "label": "授權扣款",
+            "lane": "billing",
+            "type": "action",
+            "x": 440,
+            "y": 310,
+            "width": 144,
+            "height": 48
+          },
+          {
+            "id": "A4",
+            "label": "建立收據",
+            "lane": "records",
+            "type": "action",
+            "x": 820,
+            "y": 310,
+            "width": 144,
+            "height": 48
+          },
+          {
+            "id": "A5",
+            "label": "歸檔收據",
+            "lane": "records",
+            "type": "action",
+            "x": 820,
+            "y": 450,
+            "width": 144,
+            "height": 48
+          },
+          {
+            "id": "A6",
+            "label": "確認入帳",
+            "lane": "billing",
+            "type": "action",
+            "x": 440,
+            "y": 450,
+            "width": 144,
+            "height": 48
+          },
+          {
+            "id": "A7",
+            "label": "發送通知",
+            "lane": "billing",
+            "type": "action",
+            "x": 440,
+            "y": 570,
+            "width": 144,
+            "height": 48
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "A1",
+            "to": "A2",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 158,
+                "y": 138
+              },
+              {
+                "x": 512,
+                "y": 138
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "e1",
+            "from": "A2",
+            "to": "A3",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "e2",
+            "from": "A3",
+            "to": "A4",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "right",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "left",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "e3",
+            "from": "A4",
+            "to": "A5",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "e4",
+            "from": "A5",
+            "to": "A6",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "left",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "right",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "e5",
+            "from": "A6",
+            "to": "A7",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          }
+        ],
+        "regions": [
+          {
+            "id": "intake",
+            "kind": "interruptible",
+            "members": [
+              "A1"
+            ]
+          }
+        ],
+        "notes": [
+          {
+            "id": "review",
+            "text": "先核對訂單金額",
+            "attachTo": "A2",
+            "x": 814,
+            "y": 192,
+            "width": 110,
+            "height": 33
+          }
+        ],
+        "hierarchies": [
+          {
+            "id": "order",
+            "name": "訂單處理",
+            "parentId": null,
+            "entryNode": "A1",
+            "memberNodes": [
+              "A1",
+              "A2",
+              "A3",
+              "A4",
+              "A5",
+              "A6",
+              "A7"
+            ],
+            "childIds": [
+              "processing"
+            ],
+            "boundaryControlFlows": [],
+            "boundaryObjectFlows": [],
+            "interface": {
+              "inputs": [],
+              "outputs": []
+            },
+            "geometry": {
+              "x": 50,
+              "y": 40,
+              "width": 950,
+              "height": 614
+            },
+            "savedMembership": [
+              "A1",
+              "A2",
+              "A3",
+              "A4",
+              "A5",
+              "A6",
+              "A7"
+            ]
+          },
+          {
+            "id": "processing",
+            "name": "付款處理",
+            "parentId": "order",
+            "entryNode": "A2",
+            "memberNodes": [
+              "A2",
+              "A3",
+              "A4",
+              "A5",
+              "A6",
+              "A7"
+            ],
+            "childIds": [
+              "receipt",
+              "notice"
+            ],
+            "boundaryControlFlows": [
+              {
+                "id": "e0",
+                "from": "A1",
+                "to": "A2",
+                "type": "control",
+                "direction": "in",
+                "originalType": "control"
+              }
+            ],
+            "boundaryObjectFlows": [],
+            "interface": {
+              "inputs": [
+                {
+                  "id": "e0",
+                  "from": "A1",
+                  "to": "A2",
+                  "type": "control",
+                  "direction": "in",
+                  "originalType": "control"
+                }
+              ],
+              "outputs": []
+            },
+            "geometry": {
+              "x": 412,
+              "y": 152,
+              "width": 580,
+              "height": 494
+            },
+            "savedMembership": [
+              "A2",
+              "A3",
+              "A4",
+              "A5",
+              "A6",
+              "A7"
+            ]
+          },
+          {
+            "id": "receipt",
+            "name": "收據存檔",
+            "parentId": "processing",
+            "entryNode": "A4",
+            "memberNodes": [
+              "A4",
+              "A5"
+            ],
+            "childIds": [],
+            "boundaryControlFlows": [
+              {
+                "id": "e2",
+                "from": "A3",
+                "to": "A4",
+                "type": "control",
+                "direction": "in",
+                "originalType": "control"
+              },
+              {
+                "id": "e4",
+                "from": "A5",
+                "to": "A6",
+                "type": "control",
+                "direction": "out",
+                "originalType": "control"
+              }
+            ],
+            "boundaryObjectFlows": [],
+            "interface": {
+              "inputs": [
+                {
+                  "id": "e2",
+                  "from": "A3",
+                  "to": "A4",
+                  "type": "control",
+                  "direction": "in",
+                  "originalType": "control"
+                }
+              ],
+              "outputs": [
+                {
+                  "id": "e4",
+                  "from": "A5",
+                  "to": "A6",
+                  "type": "control",
+                  "direction": "out",
+                  "originalType": "control"
+                }
+              ]
+            },
+            "geometry": {
+              "x": 808,
+              "y": 298,
+              "width": 168,
+              "height": 212
+            },
+            "savedMembership": [
+              "A4",
+              "A5"
+            ]
+          },
+          {
+            "id": "notice",
+            "name": "入帳通知",
+            "parentId": "processing",
+            "entryNode": "A6",
+            "memberNodes": [
+              "A6",
+              "A7"
+            ],
+            "childIds": [],
+            "boundaryControlFlows": [
+              {
+                "id": "e4",
+                "from": "A5",
+                "to": "A6",
+                "type": "control",
+                "direction": "in",
+                "originalType": "control"
+              }
+            ],
+            "boundaryObjectFlows": [],
+            "interface": {
+              "inputs": [
+                {
+                  "id": "e4",
+                  "from": "A5",
+                  "to": "A6",
+                  "type": "control",
+                  "direction": "in",
+                  "originalType": "control"
+                }
+              ],
+              "outputs": []
+            },
+            "geometry": {
+              "x": 428,
+              "y": 438,
+              "width": 168,
+              "height": 192
+            },
+            "savedMembership": [
+              "A6",
+              "A7"
+            ]
+          }
+        ]
+      },
+      "process": {},
+      "resources": []
+    },
+    {
+      "kind": "activity",
+      "diagramId": "fe8ec5b4-a657-4714-b4b1-bd43f7e1dc11",
+      "revisionId": "5c8eb4bf-3ff9-4aa4-b763-f99f5d847f7a",
+      "drawing": {
+        "format": "activity-diagram-layout",
+        "version": 2,
+        "meta": {
+          "name": "orders-ad",
+          "title": "訂單處理",
+          "layoutState": "modified"
+        },
+        "lanes": [
+          {
+            "id": "sales",
+            "name": "訂單服務",
+            "width": 320,
+            "order": 0,
+            "x": 0,
+            "height": 658
+          },
+          {
+            "id": "billing",
+            "name": "付款服務",
+            "width": 410,
+            "order": 1,
+            "x": 320,
+            "height": 658
+          },
+          {
+            "id": "records",
+            "name": "憑證服務",
+            "width": 360,
+            "order": 2,
+            "x": 730,
+            "height": 658
+          }
+        ],
+        "nodes": [
+          {
+            "id": "A1",
+            "label": "接收訂單",
+            "lane": "sales",
+            "type": "action",
+            "x": 86,
+            "y": 76,
+            "width": 144,
+            "height": 48
+          },
+          {
+            "id": "A2",
+            "label": "核對付款",
+            "lane": "billing",
+            "type": "action",
+            "x": 440,
+            "y": 180,
+            "width": 144,
+            "height": 48
+          },
+          {
+            "id": "A3",
+            "label": "授權扣款",
+            "lane": "billing",
+            "type": "action",
+            "x": 440,
+            "y": 330,
+            "width": 144,
+            "height": 48
+          },
+          {
+            "id": "A4",
+            "label": "建立收據",
+            "lane": "records",
+            "type": "action",
+            "x": 820,
+            "y": 310,
+            "width": 144,
+            "height": 48
+          },
+          {
+            "id": "A5",
+            "label": "歸檔收據",
+            "lane": "records",
+            "type": "action",
+            "x": 820,
+            "y": 450,
+            "width": 144,
+            "height": 48
+          },
+          {
+            "id": "A6",
+            "label": "確認入帳",
+            "lane": "billing",
+            "type": "action",
+            "x": 440,
+            "y": 450,
+            "width": 144,
+            "height": 48
+          },
+          {
+            "id": "A7",
+            "label": "發送通知",
+            "lane": "billing",
+            "type": "action",
+            "x": 440,
+            "y": 570,
+            "width": 144,
+            "height": 48
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "from": "A1",
+            "to": "A2",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 158,
+                "y": 138
+              },
+              {
+                "x": 512,
+                "y": 138
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "e1",
+            "from": "A2",
+            "to": "A3",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 512,
+                "y": 244
+              },
+              {
+                "x": 551,
+                "y": 244
+              },
+              {
+                "x": 551,
+                "y": 314
+              },
+              {
+                "x": 512,
+                "y": 314
+              }
+            ],
+            "manual": true,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "e2",
+            "from": "A3",
+            "to": "A4",
+            "kind": "control",
+            "waypoints": [
+              {
+                "x": 702,
+                "y": 354
+              },
+              {
+                "x": 702,
+                "y": 334
+              }
+            ],
+            "manual": false,
+            "sourcePort": {
+              "side": "right",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "left",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "e3",
+            "from": "A4",
+            "to": "A5",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "e4",
+            "from": "A5",
+            "to": "A6",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "left",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "right",
+              "ratio": 0.5
+            }
+          },
+          {
+            "id": "e5",
+            "from": "A6",
+            "to": "A7",
+            "kind": "control",
+            "waypoints": [],
+            "manual": false,
+            "sourcePort": {
+              "side": "bottom",
+              "ratio": 0.5
+            },
+            "targetPort": {
+              "side": "top",
+              "ratio": 0.5
+            }
+          }
+        ],
+        "regions": [
+          {
+            "id": "intake",
+            "kind": "interruptible",
+            "members": [
+              "A1"
+            ]
+          }
+        ],
+        "notes": [
+          {
+            "id": "review",
+            "text": "先核對訂單金額",
+            "attachTo": "A2",
+            "x": 814,
+            "y": 192,
+            "width": 110,
+            "height": 33
+          }
+        ],
+        "hierarchies": [
+          {
+            "id": "order",
+            "name": "訂單處理",
+            "parentId": null,
+            "entryNode": "A1",
+            "memberNodes": [
+              "A1",
+              "A2",
+              "A3",
+              "A4",
+              "A5",
+              "A6",
+              "A7"
+            ],
+            "childIds": [
+              "processing"
+            ],
+            "boundaryControlFlows": [],
+            "boundaryObjectFlows": [],
+            "interface": {
+              "inputs": [],
+              "outputs": []
+            },
+            "geometry": {
+              "x": 50,
+              "y": 40,
+              "width": 950,
+              "height": 614
+            },
+            "savedMembership": [
+              "A1",
+              "A2",
+              "A3",
+              "A4",
+              "A5",
+              "A6",
+              "A7"
+            ]
+          },
+          {
+            "id": "processing",
+            "name": "付款處理",
+            "parentId": "order",
+            "entryNode": "A2",
+            "memberNodes": [
+              "A2",
+              "A3",
+              "A4",
+              "A5",
+              "A6",
+              "A7"
+            ],
+            "childIds": [
+              "receipt",
+              "notice"
+            ],
+            "boundaryControlFlows": [
+              {
+                "id": "e0",
+                "from": "A1",
+                "to": "A2",
+                "type": "control",
+                "direction": "in",
+                "originalType": "control"
+              }
+            ],
+            "boundaryObjectFlows": [],
+            "interface": {
+              "inputs": [
+                {
+                  "id": "e0",
+                  "from": "A1",
+                  "to": "A2",
+                  "type": "control",
+                  "direction": "in",
+                  "originalType": "control"
+                }
+              ],
+              "outputs": []
+            },
+            "geometry": {
+              "x": 412,
+              "y": 152,
+              "width": 580,
+              "height": 494
+            },
+            "savedMembership": [
+              "A2",
+              "A3",
+              "A4",
+              "A5",
+              "A6",
+              "A7"
+            ]
+          },
+          {
+            "id": "receipt",
+            "name": "收據存檔",
+            "parentId": "processing",
+            "entryNode": "A4",
+            "memberNodes": [
+              "A4",
+              "A5"
+            ],
+            "childIds": [],
+            "boundaryControlFlows": [
+              {
+                "id": "e2",
+                "from": "A3",
+                "to": "A4",
+                "type": "control",
+                "direction": "in",
+                "originalType": "control"
+              },
+              {
+                "id": "e4",
+                "from": "A5",
+                "to": "A6",
+                "type": "control",
+                "direction": "out",
+                "originalType": "control"
+              }
+            ],
+            "boundaryObjectFlows": [],
+            "interface": {
+              "inputs": [
+                {
+                  "id": "e2",
+                  "from": "A3",
+                  "to": "A4",
+                  "type": "control",
+                  "direction": "in",
+                  "originalType": "control"
+                }
+              ],
+              "outputs": [
+                {
+                  "id": "e4",
+                  "from": "A5",
+                  "to": "A6",
+                  "type": "control",
+                  "direction": "out",
+                  "originalType": "control"
+                }
+              ]
+            },
+            "geometry": {
+              "x": 808,
+              "y": 298,
+              "width": 168,
+              "height": 212
+            },
+            "savedMembership": [
+              "A4",
+              "A5"
+            ]
+          },
+          {
+            "id": "notice",
+            "name": "入帳通知",
+            "parentId": "processing",
+            "entryNode": "A6",
+            "memberNodes": [
+              "A6",
+              "A7"
+            ],
+            "childIds": [],
+            "boundaryControlFlows": [
+              {
+                "id": "e4",
+                "from": "A5",
+                "to": "A6",
+                "type": "control",
+                "direction": "in",
+                "originalType": "control"
+              }
+            ],
+            "boundaryObjectFlows": [],
+            "interface": {
+              "inputs": [
+                {
+                  "id": "e4",
+                  "from": "A5",
+                  "to": "A6",
+                  "type": "control",
+                  "direction": "in",
+                  "originalType": "control"
+                }
+              ],
+              "outputs": []
+            },
+            "geometry": {
+              "x": 428,
+              "y": 438,
+              "width": 168,
+              "height": 192
+            },
+            "savedMembership": [
+              "A6",
+              "A7"
+            ]
+          }
+        ]
+      },
+      "process": {},
+      "resources": []
+    }
+  ],
+  "views": [
+    {
+      "version": 1,
+      "id": "eq-view",
+      "name": "01 • Equation",
+      "projectId": "named-views-final",
+      "kind": "state-machine",
+      "diagramId": "d-order",
+      "revisionId": "eq1",
+      "display": {
+        "rootId": null,
+        "depth": null,
+        "expansion": {}
+      },
+      "camera": {
+        "scale": 1,
+        "pan": {
+          "x": 40,
+          "y": 50
+        },
+        "canvas": {
+          "width": 1400,
+          "height": 809
+        },
+        "center": {
+          "x": 660,
+          "y": 354.5
+        },
+        "scroll": []
+      }
+    },
+    {
+      "version": 1,
+      "id": "eq-edited",
+      "name": "02 • Edited",
+      "projectId": "named-views-final",
+      "kind": "state-machine",
+      "diagramId": "d-order",
+      "revisionId": "eq2",
+      "display": {
+        "rootId": null,
+        "depth": null,
+        "expansion": {}
+      },
+      "camera": {
+        "scale": 1,
+        "pan": {
+          "x": 40,
+          "y": 50
+        },
+        "canvas": {
+          "width": 1400,
+          "height": 809
+        },
+        "center": {
+          "x": 660,
+          "y": 354.5
+        },
+        "scroll": []
+      }
+    },
+    {
+      "kind": "state-machine",
+      "diagramId": "a93e900b-9f10-4fe1-a7ba-50bec0162c10",
+      "revisionId": "89d5a137-f2f8-46f0-ad11-520aa9e7d9dd",
+      "display": {
+        "rootId": null,
+        "depth": null,
+        "expansion": {
+          "telemetry": false,
+          "logging": false
+        }
+      },
+      "camera": {
+        "scale": 0.8000000000886092,
+        "pan": {
+          "x": 19.999999901422257,
+          "y": 84.49998760823428
+        },
+        "canvas": {
+          "width": 1400,
+          "height": 809
+        },
+        "scroll": [],
+        "center": {
+          "x": 850.000000029075,
+          "y": 400.0000154454026
+        }
+      },
+      "version": 1,
+      "id": "21d74d59-22fa-4d7f-ab4a-a820def5398c",
+      "name": "01 • Overview",
+      "projectId": "named-views-final"
+    },
+    {
+      "kind": "state-machine",
+      "diagramId": "a93e900b-9f10-4fe1-a7ba-50bec0162c10",
+      "revisionId": "89d5a137-f2f8-46f0-ad11-520aa9e7d9dd",
+      "display": {
+        "rootId": "recovery",
+        "depth": 2,
+        "expansion": {
+          "telemetry": false,
+          "logging": false
+        }
+      },
+      "camera": {
+        "scale": 1.1300000038240887,
+        "pan": {
+          "x": -373.5000085118727,
+          "y": -62.190024748568476
+        },
+        "canvas": {
+          "width": 1400,
+          "height": 809
+        },
+        "scroll": [],
+        "center": {
+          "x": 950.0000043176889,
+          "y": 413.0000205037343
+        }
+      },
+      "version": 1,
+      "id": "cbdaa231-8ed0-42c8-a3ef-1f8b4e27b62c",
+      "name": "02 • Recovery",
+      "projectId": "named-views-final"
+    },
+    {
+      "kind": "state-machine",
+      "diagramId": "a93e900b-9f10-4fe1-a7ba-50bec0162c10",
+      "revisionId": "89d5a137-f2f8-46f0-ad11-520aa9e7d9dd",
+      "display": {
+        "rootId": "recovery",
+        "depth": 2,
+        "expansion": {
+          "telemetry": false,
+          "logging": false
+        }
+      },
+      "camera": {
+        "scale": 1.770000038755403,
+        "pan": {
+          "x": -979.729963893536,
+          "y": -133.58000938027567
+        },
+        "canvas": {
+          "width": 1400,
+          "height": 809
+        },
+        "scroll": [],
+        "center": {
+          "x": 948.9999588218419,
+          "y": 303.9999986432956
+        }
+      },
+      "version": 1,
+      "id": "15099c5d-b8f5-491d-a475-5fc5124b863b",
+      "name": "03 • Last attempt",
+      "projectId": "named-views-final"
+    },
+    {
+      "kind": "sequence",
+      "diagramId": "a23c0508-28fd-44aa-93d6-567af07d6f87",
+      "revisionId": "35a8b6a7-86be-4d8e-818c-e273e1469746",
+      "display": {
+        "focusPath": [
+          [
+            "diagram",
+            "checkout"
+          ]
+        ],
+        "frames": [],
+        "depth": 2,
+        "externalContext": true,
+        "showFrame": true
+      },
+      "camera": {
+        "scale": 0.9628205128205128,
+        "pan": {
+          "x": 16,
+          "y": 16
+        },
+        "canvas": {
+          "width": 1374,
+          "height": 783
+        },
+        "scroll": [],
+        "center": {
+          "x": 696.9107856191744,
+          "y": 390
+        }
+      },
+      "version": 1,
+      "id": "4a20abe8-ae97-4584-ae10-62548664fa57",
+      "name": "01 • Overview",
+      "projectId": "named-views-final"
+    },
+    {
+      "kind": "sequence",
+      "diagramId": "a23c0508-28fd-44aa-93d6-567af07d6f87",
+      "revisionId": "71fa2437-1c3f-43b3-a916-91ee5e39d11f",
+      "display": {
+        "focusPath": [
+          [
+            "diagram",
+            "checkout"
+          ],
+          [
+            "ref",
+            "payment-ref-2"
+          ]
+        ],
+        "returnViews": [
+          {
+            "length": 1,
+            "viewport": {
+              "zoom": 0.9628205128205128,
+              "panX": 16,
+              "panY": 16
+            }
+          }
+        ],
+        "frames": [
+          {
+            "path": [
+              [
+                "diagram",
+                "checkout"
+              ],
+              [
+                "ref",
+                "payment-ref"
+              ]
+            ],
+            "mode": "collapsed"
+          }
+        ],
+        "depth": 3,
+        "externalContext": true,
+        "showFrame": true
+      },
+      "camera": {
+        "scale": 1.7812180018963522,
+        "pan": {
+          "x": -1101.9683175234857,
+          "y": -319.62769180808016
+        },
+        "canvas": {
+          "width": 1374,
+          "height": 783
+        },
+        "scroll": [],
+        "center": {
+          "x": 1004.351132550245,
+          "y": 399.23675319415514
+        }
+      },
+      "version": 1,
+      "id": "2661b079-68fd-4de7-b7d4-65446e3819e7",
+      "name": "02 • Payment (second)",
+      "projectId": "named-views-final"
+    },
+    {
+      "kind": "activity",
+      "diagramId": "fe8ec5b4-a657-4714-b4b1-bd43f7e1dc11",
+      "revisionId": "2927a60a-08e2-4643-8191-9f2af7aec4f1",
+      "display": {
+        "rootId": null,
+        "depth": null,
+        "expansion": {}
+      },
+      "camera": {
+        "scale": 1.1702127659574468,
+        "pan": {
+          "x": 62.23404255319144,
+          "y": 20
+        },
+        "canvas": {
+          "width": 1400,
+          "height": 810
+        },
+        "scroll": [],
+        "center": {
+          "x": 545,
+          "y": 329
+        }
+      },
+      "version": 1,
+      "id": "7e644bf7-fe22-4c3e-91e0-eb5cb56fdced",
+      "name": "01 • 泳道總覽",
+      "projectId": "named-views-final"
+    },
+    {
+      "kind": "activity",
+      "diagramId": "fe8ec5b4-a657-4714-b4b1-bd43f7e1dc11",
+      "revisionId": "5c8eb4bf-3ff9-4aa4-b763-f99f5d847f7a",
+      "display": {
+        "rootId": "processing",
+        "depth": 1,
+        "expansion": {
+          "receipt": false
+        }
+      },
+      "camera": {
+        "scale": 1.6511503661959468,
+        "pan": {
+          "x": -319.7040914941324,
+          "y": -249.02515955733406
+        },
+        "canvas": {
+          "width": 1400,
+          "height": 810
+        },
+        "scroll": [],
+        "center": {
+          "x": 617.5719137218307,
+          "y": 396.102725074113
+        }
+      },
+      "version": 1,
+      "id": "59902bab-9095-41a5-8437-db45f2310d66",
+      "name": "02 • 付款細節",
+      "projectId": "named-views-final"
+    }
+  ],
+  "parked": [],
+  "sharedLibraries": {
+    "catalog": {
+      "entries": [
+        {
+          "id": "OrderSupport",
+          "category": "orders"
+        }
+      ]
+    }
+  }
+}

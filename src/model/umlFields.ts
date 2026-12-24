@@ -41,6 +41,21 @@ function choice<const T extends string>(value: unknown, options: readonly T[], f
 function transition(raw: RecordValue): Omit<InternalTransition, 'id'> {
   const out: Omit<InternalTransition, 'id'> = {};
   if (raw.triggers !== undefined) out.triggers = strings(raw.triggers, 'triggers');
+  if (raw.triggerEvents !== undefined) {
+    out.triggerEvents = list(raw.triggerEvents, 'triggerEvents').map((item) => {
+      const event = record(item, 'trigger event');
+      const kind = choice(event.kind, ['call', 'signal', 'after', 'at', 'when', 'completion'], 'trigger event kind');
+      const parsed: NonNullable<TransitionEdge['triggerEvents']>[number] = { kind };
+      for (const key of ['name', 'expression', 'unit', 'operationRefId', 'signalRefId'] as const) {
+        if (event[key] !== undefined) {
+          if (typeof event[key] !== 'string') throw Error(`Invalid triggerEvents.${key}`);
+          parsed[key] = event[key] as string;
+        }
+      }
+      if (event.arguments !== undefined) parsed.arguments = strings(event.arguments, 'trigger event arguments');
+      return parsed;
+    });
+  }
   for (const key of ['guard', 'effect', 'sourceText', 'sourceInteractionId'] as const) {
     const value = raw[key];
     if (value === undefined) continue;
@@ -51,7 +66,19 @@ function transition(raw: RecordValue): Omit<InternalTransition, 'id'> {
 }
 export function edgeFields(raw: RecordValue): Partial<TransitionEdge> {
   const out: Partial<TransitionEdge> = transition(raw);
+  if (raw.transitionKind !== undefined) out.transitionKind = choice(raw.transitionKind, ['external', 'local'], 'transitionKind');
   if (raw.labelOffset !== undefined) out.labelOffset = point(raw.labelOffset, 'labelOffset');
+  if (raw.protocolContract !== undefined) {
+    const contract = record(raw.protocolContract, 'protocolContract');
+    const fields: NonNullable<TransitionEdge['protocolContract']> = {};
+    for (const key of ['operationRefId', 'operation', 'precondition', 'postcondition'] as const) {
+      if (contract[key] !== undefined) {
+        if (typeof contract[key] !== 'string') throw Error(`Invalid protocolContract.${key}`);
+        fields[key] = contract[key] as string;
+      }
+    }
+    out.protocolContract = fields;
+  }
   Object.assign(out, transitionLabelFields(raw));
   return out;
 }
@@ -69,6 +96,12 @@ function common(raw: RecordValue) {
     if (b.invariant !== undefined) {
       if (typeof b.invariant !== 'string') throw Error('Invalid invariant');
       behaviors.invariant = b.invariant;
+    }
+    if (b.processReferences !== undefined) {
+      const refs = record(b.processReferences, 'behavior processReferences');
+      behaviors.processReferences = {};
+      for (const phase of ['entry', 'do', 'exit'] as const)
+        if (refs[phase] !== undefined) behaviors.processReferences[phase] = strings(refs[phase], phase + ' process references');
     }
     out.behaviors = behaviors;
   }
@@ -108,6 +141,21 @@ export function nodeFields(raw: RecordValue): Partial<StateNode> {
       if (typeof s.displayName !== 'string') throw Error('Invalid submachine.displayName');
       out.submachine.displayName = s.displayName;
     }
+    for (const key of ['entryPointBindings', 'exitPointBindings'] as const) {
+      if (s[key] === undefined) continue;
+      const bindings = record(s[key], `submachine.${key}`);
+      const parsed: Record<string, string> = {};
+      for (const [localId, targetId] of Object.entries(bindings)) {
+        id(localId, `submachine.${key} local ID`);
+        if (typeof targetId !== 'string' || !targetId.trim()) throw Error(`Invalid submachine.${key} target ID`);
+        parsed[localId] = targetId;
+      }
+      out.submachine[key] = parsed;
+    }
+  }
+  if (raw.showCompositeIndicator !== undefined) {
+    if (typeof raw.showCompositeIndicator !== 'boolean') throw Error('Invalid showCompositeIndicator');
+    out.showCompositeIndicator = raw.showCompositeIndicator;
   }
   if (raw.interaction !== undefined) {
     if (typeof raw.interaction !== 'string') throw Error('Invalid interaction');

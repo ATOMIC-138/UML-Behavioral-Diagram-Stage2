@@ -61,8 +61,9 @@ export function changeMode(nav, path, mode) {
   if (!MODES.includes(mode)) return nav;
   return { ...nav, frames: { ...nav.frames, [frameKey(path)]: mode } };
 }
-export function changeDepth(nav, depth) {
-  return [1, 2, 3].includes(depth) ? { ...nav, depth, frames: {} } : nav;
+// The original numeric shortcuts reset all frames. The toolbar changes only the default depth.
+export function changeDepth(nav, depth, preserveOverrides = false) {
+  return [null, 1, 2, 3].includes(depth) ? { ...nav, depth, frames: preserveOverrides ? nav.frames : {} } : nav;
 }
 export function displayBox(frame, mode) {
   // Keep x and width so the compact frame still spans its original lifelines.

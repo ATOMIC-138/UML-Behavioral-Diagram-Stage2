@@ -1,5 +1,5 @@
 /** Unified Sequence Diagram workspace (Groups J&K latest ce23186 + Zoom/Fit + Smart Open). */
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { makeWindowSpec, resolveWindowModel, restoreViewGeometry } from '../sequence/editor/windowView.js';
 import { makeViewFile, makeViewUrl, newViewToken, readViewFile } from '../sequence/editor/portableView.js';
 import { readProcessAlgebra } from '../conversion/source';
@@ -9,6 +9,11 @@ import { regenerate } from '../sequence/features/annotations/model.js';
 import { mountEditor } from '../sequence/editor/svgEditor.js';
 import { mountTimingPanel } from '../sequence/features/timing/panel.js';
 import { attachOrdering } from '../sequence/features/ordering/controls.js';
+import { captureCamera } from '../shared/namedViews/store';
+import { createCanvasFraming } from '../shared/namedViews/framing';
+import type { Camera, Occurrence, Working } from '../shared/namedViews/types';
+import { absolutePath, localPath, resolveOccurrence } from '../sequence/editor/occurrence';
+import { SequenceContext } from './SequenceContext';
 import { computeInitialLayout } from '../sequence/layout/layoutEngine.js';
 import { InteractionFrameEditor } from '../sequence/features/interaction/InteractionFrameEditor';
 import { installGroupF } from '../sequence/features/groupF.js';
@@ -41,16 +46,22 @@ import '../sequence/editor/editor.css';
 
 export interface SequenceWorkspaceProps {
   isActive?: boolean;
+  onNewDocument?: () => void;
 }
 
 export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWorkspaceProps>(
-  function SequenceWorkspace({ isActive = true }, ref) {
+  function SequenceWorkspace({ isActive = true, onNewDocument }, ref) {
     const [documentVersion, setDocumentVersion] = useState(0);
     const executionToolbar = useRef<HTMLDivElement>(null);
     const timingHost = useRef<HTMLDivElement>(null);
     const timingRefresh = useRef<(() => void) | null>(null);
     const canvasHostRef = useRef<HTMLDivElement>(null);
     const editorRef = useRef<SequenceEditorHandle | null>(null);
+    const [focusPath, setFocusPath] = useState<Occurrence>();
+    const [references, setReferences] = useState<Occurrence[]>([]);
+    const pendingCamera = useRef<Camera | null | undefined>(null);
+    const [frame] = useState(createCanvasFraming);
+    const [original, setOriginal] = useState(false);
     const currentRawRef = useRef<SequenceRawDiagram | null>(null);
     const openedModelRef = useRef<SequenceLayoutModel | null>(null);
     const isActiveRef = useRef(isActive);
@@ -69,6 +80,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     const ensureEditor = useCallback((model: SequenceLayoutModel) => {
       setFrameEditorOpen(false);
       setDocumentVersion(version => version + 1);
+      pendingCamera.current = null;
       if (editorRef.current) {
         interactions.close();
         editorRef.current.setModel(model);
@@ -76,6 +88,8 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
       } else if (canvasHostRef.current) {
         editorRef.current = mountEditor(canvasHostRef.current, model, {
           isActive: () => isActiveRef.current,
+          onFocusChange: setFocusPath,
+          onFramesChange: setReferences,
           onOpenFrame(handle, source) {
             try {
               const spec = makeWindowSpec(handle, source, source.navigationViewKey ?? '', {width: window.innerWidth, height: window.innerHeight});
@@ -123,6 +137,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
         setModelSummary(model);
         setIsDirty(false);
         ensureEditor(model);
+        onNewDocument?.();
 
         if (source === 'saved') {
           const savedTime = model.savedAt ? ` (${new Date(model.savedAt).toLocaleTimeString()})` : '';
@@ -136,7 +151,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           });
         }
       },
-      [ensureEditor],
+      [ensureEditor, onNewDocument],
     );
 
     const applyImportedModel = useCallback((model: SequenceLayoutModel, dirty: boolean) => {
@@ -155,9 +170,15 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           const model = view ? {
             ...restoreViewGeometry(resolveWindowModel(view.spec), view.model ?? loadWindowView(view.spec.key)),
             navigationContext: view.spec.context, navigationViewKey: view.spec.key,
+            ...(view.spec.path ? { navigationOrigin: { source: view.spec.source, path: view.spec.path } } : {}),
           } : imported!.model;
           const source = imported?.source ?? 'imported-layout';
+          const initialPath = view?.spec.path && view.spec.focus
+            ? localPath(model, absolutePath(view.spec.source, view.spec.path)) : null;
+          if (initialPath) resolveOccurrence(model, initialPath);
           applyImportedModel(model, true);
+          if (initialPath) editorRef.current?.restoreFocus(initialPath);
+          onNewDocument?.();
           const kindMsg =
             source === 'imported-layout'
               ? `已原樣匯入循序圖存檔「${model.diagramId}」（未重新排版）`
@@ -172,7 +193,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           });
         }
       },
-      [applyImportedModel],
+      [applyImportedModel, onNewDocument],
     );
 
     useEffect(() => {
@@ -223,23 +244,85 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     useEffect(() => { timingRefresh.current?.(); }, [modelSummary]);
 
 
+    const restoreCamera = useCallback(() => {
+      const svg = canvasHostRef.current?.querySelector<SVGSVGElement>('svg.dsd-svg-canvas');
+      if (!svg || !svg.clientWidth || !svg.clientHeight || !editorRef.current) return;
+      const current = editorRef.current.getModel().navigation?.viewport;
+      if (!current) return;
+      const v = frame(svg, { x: current.panX, y: current.panY, scale: current.zoom },
+        original ? 'original-extent' : 'keep-center', pendingCamera.current);
+      if (!v) return;
+      pendingCamera.current = undefined;
+      editorRef.current.restoreViewport({ zoom: v.scale, panX: v.x, panY: v.y });
+    }, [original, frame]);
+
+    useLayoutEffect(() => {
+      if (isActive && pendingCamera.current !== undefined) restoreCamera();
+    });
+    useLayoutEffect(() => {
+      if (!isActive || !canvasHostRef.current) return;
+      restoreCamera();
+      const observer = new ResizeObserver(restoreCamera);
+      observer.observe(canvasHostRef.current);
+      return () => observer.disconnect();
+    }, [isActive, restoreCamera]);
+
+    const applyView = useCallback((model: SequenceLayoutModel, work?: Working) => {
+      if (work?.kind !== 'sequence') return;
+      const path = localPath(model, work.display.focusPath);
+      resolveOccurrence(model, path);
+      editorRef.current?.setModel(model);
+      editorRef.current?.restoreFocus(path, work.display.returnViews);
+      pendingCamera.current = work.camera;
+      setModelSummary(model);
+    }, []);
+
     useImperativeHandle(
       ref,
       () => ({
         importJsonText,
+        captureEditorState() {
+          const raw = currentRawRef.current;
+          const original = openedModelRef.current;
+          return () => {
+            currentRawRef.current = raw;
+            openedModelRef.current = original;
+            setIsDirty(isDirty);
+          };
+        },
+        getLiveView() {
+          const editor = editorRef.current;
+          const v = editor?.getModel().navigation?.viewport;
+          if (!editor || !v) throw new Error('循序圖尚未載入。');
+          return {
+            camera: captureCamera(canvasHostRef.current?.querySelector('svg.dsd-svg-canvas') ?? null, v.panX, v.panY, v.zoom),
+            focusPath: editor.getFocusPath(),
+            returnViews: editor.getReturnViews(),
+          };
+        },
+        applyPresentation(snapshot, work) {
+          applyView(snapshot as unknown as SequenceLayoutModel, work);
+        },
         markProjectSaved() { setIsDirty(false); },
         exportProjectSnapshot() {
           if (!editorRef.current) throw new Error('No Sequence diagram is open.');
           return JSON.parse(serializeLayout(editorRef.current.getModel()));
         },
-        prepareProjectSnapshot(snapshot) {
+        prepareProjectSnapshot(snapshot, work) {
           if (snapshot.format !== 'sequence-diagram' || snapshot.version !== 1 || !isValidLayoutModel(snapshot)) {
             throw new Error('Invalid Sequence layout snapshot.');
           }
           const model = structuredClone(snapshot) as unknown as SequenceLayoutModel;
+          if (work?.kind === 'sequence') resolveOccurrence(model, localPath(model, work.display.focusPath));
           return () => {
             setSavedModalOpen(false);
-            applyImportedModel(model, false);
+            if (work && editorRef.current) {
+              interactions.close();
+              currentRawRef.current = null;
+              openedModelRef.current = structuredClone(model);
+              applyView(model, work);
+              setIsDirty(false);
+            } else applyImportedModel(model, false);
             setStatus({ text: 'Sequence diagram restored from project.', isError: false });
           };
         },
@@ -251,7 +334,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           editorRef.current?.fitToContainer();
         },
       }),
-      [applyImportedModel, importJsonText],
+      [applyImportedModel, applyView, importJsonText, isDirty, interactions.close],
     );
 
     const handleSaveBrowser = () => {
@@ -289,6 +372,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
       if (presetIdx >= 0) setSelectedPreset(presetIdx);
       openedModelRef.current = JSON.parse(JSON.stringify(loaded)) as SequenceLayoutModel;
       ensureEditor(loaded);
+      onNewDocument?.();
       setModelSummary(loaded);
       setIsDirty(false);
       setSavedModalOpen(false);
@@ -364,6 +448,22 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           }),
       );
     };
+
+    function returnToParent() {
+      if (focusPath && focusPath.length > 1) {
+        editorRef.current?.back();
+        return;
+      }
+      const origin = modelSummary?.navigationOrigin;
+      if (!origin) return;
+      // A detached child has its own document. Leave its saved views in the project.
+      if (isDirty && !window.confirm('返回來源圖會離開目前的子視窗排版。未另存的修改將會遺失，確定繼續？')) return;
+      const source = structuredClone(origin.source);
+      applyImportedModel(source, true);
+      editorRef.current?.locate(origin.path);
+      onNewDocument?.();
+      setStatus({ text: '已回到來源圖的引用位置。', isError: false });
+    }
 
     const handleZoomBy = (factor: number) => {
       if (!editorRef.current) return;
@@ -454,6 +554,25 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
               Fit to View
             </button>
           </div>
+          <div className="toolbar-group sd-scope">
+            <select aria-label="定位引用" value={references.some(p => JSON.stringify(p) === JSON.stringify(focusPath))
+              ? JSON.stringify(focusPath) : ''} disabled={!references.length}
+              onChange={e => editorRef.current?.locate(e.target.value ? JSON.parse(e.target.value) : [['diagram', modelSummary!.diagramId]])}>
+              <option value="">全圖</option>
+              {references.map(path => <option key={JSON.stringify(path)} value={JSON.stringify(path)}>
+                {path.slice(1).map(part => part[1]).join(' › ')}
+              </option>)}
+            </select>
+            <button type="button" disabled={(!focusPath || focusPath.length < 2) && !modelSummary?.navigationOrigin}
+              onClick={returnToParent}>↑ 上層</button>
+            <select aria-label="循序圖展開深度" value={modelSummary?.navigation?.depth ?? ''}
+              onChange={e => editorRef.current?.setDepth((Number(e.target.value) || null) as 1 | 2 | 3 | null)}>
+              <option value="">不限深度</option>
+              {[1, 2, 3].map(n => <option key={n} value={n}>深度 {n}</option>)}
+            </select>
+            <label><input type="checkbox" checked={modelSummary?.showFrame !== false}
+              onChange={e => editorRef.current?.setShowFrame(e.target.checked)} /> 外框</label>
+          </div>
         </nav>
 
         <main className="app-main">
@@ -477,8 +596,11 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
                 {modelSummary.navigationContext.bindings.map(([child, parent], index) => <p key={index}>{child} → {parent}</p>)}
               </>}
             </section>}
+            {modelSummary && focusPath && <SequenceContext model={modelSummary} path={focusPath} editor={editorRef.current} />}
             <section className="panel-card">
               <h2>循序圖資訊</h2>
+              <button type="button" aria-pressed={original} onClick={() => setOriginal(!original)}
+                title="依儲存時的比例完整顯示畫面，多餘空間留白">原始取景</button>
               {modelSummary ? (
                 <dl className="summary-list">
                   <div>
@@ -547,7 +669,8 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
                 <li>水平拖曳 <b>Lifeline</b> 可即時重排順序並自動調整 Fragment 寬度</li>
                 <li>垂直拖曳 <b>Message</b> 可調整時間順序；雙擊可編輯名稱與 8 種 UML 箭頭</li>
                 <li>拖曳 <b>Fragment</b> 五角形標籤移動位置、右下角縮放、拖曳虛線調整 Operand 位置</li>
-                <li>Right-click frame boundary: Interaction Display. Focus canvas and press 1–3 for hierarchy depth; Ctrl+Plus/Minus for zoom.</li>
+                <li>右鍵點框線選 <b>Locate in Hierarchy</b> 定位引用。按「上層」或 Backspace 返回父層。</li>
+                <li>右鍵設定各框的顯示模式。工具列調整深度會保留個別設定，按 1–3 則將所有框重設為指定深度。</li>
                 <li>畫布空白處按<b>右鍵</b>可快速建立各式 Combined Fragment 或 Ref</li>
                 <li>直接用<b>滑鼠滾輪</b>縮放（空白處拖曳可平移），或使用工具列按鈕與 <b>Fit to View</b></li>
               </ul>

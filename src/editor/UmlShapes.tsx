@@ -42,6 +42,26 @@ export const UML_THEME = {
   font: "Inter, 'Segoe UI', 'Noto Sans TC', sans-serif",
 } as const;
 
+/** Outer UML state-machine frame, including the optional protocol designation. */
+export function MachineFrame({ graph, name, protocol = false }: { graph: VisibleGraph; name: string; protocol?: boolean }) {
+  const boxes = drawnBoxes(graph);
+  const left = boxes.length ? Math.min(...boxes.map((box) => box.x)) : 0;
+  const top = boxes.length ? Math.min(...boxes.map((box) => box.y)) : 0;
+  const right = boxes.length ? Math.max(...boxes.map((box) => box.x + box.width)) : 120;
+  const bottom = boxes.length ? Math.max(...boxes.map((box) => box.y + box.height)) : 80;
+  const x = left - 24;
+  const y = top - 32;
+  const width = Math.max(120, right - left + 48);
+  const height = Math.max(80, bottom - top + 56);
+  const heading = `stm ${name}${protocol ? ' {protocol}' : ''}`;
+  return (
+    <g data-machine-frame="true" aria-label={heading} pointerEvents="none">
+      <rect x={x} y={y} width={width} height={height} fill="none" stroke={UML_THEME.line} strokeWidth={1.5} />
+      <text x={x + 12} y={y + 19} fill={UML_THEME.ink} fontFamily={UML_THEME.font} fontSize={14} fontWeight={600}>{heading}</text>
+    </g>
+  );
+}
+
 export interface UmlInteraction {
   handlers: CanvasHandlers;
   selectedNodeId?: string;
@@ -228,7 +248,8 @@ function Separators({ graph }: UmlDiagramProps) {
 /** Hover text: which states the transition joins, and the label it is drawn with. */
 function edgeTitle(edge: VisibleEdge): string {
   const label = formatTransitionLabel(edge);
-  return `${edge.originalSource} → ${edge.originalTarget}${label ? `：${label}` : ''}`;
+  const kind = edge.transitionKind === 'local' ? ' [local]' : '';
+  return `${edge.originalSource} → ${edge.originalTarget}${kind}${label ? `：${label}` : ''}`;
 }
 
 function Edges({ edges, interaction }: UmlDiagramProps) {
@@ -240,6 +261,7 @@ function Edges({ edges, interaction }: UmlDiagramProps) {
         key={edge.id}
         className={classes('edge', selected && 'selected', edge.isRedirected && 'redirected')}
         data-edge-id={edge.id}
+        data-transition-kind={edge.transitionKind ?? 'external'}
         onPointerDown={interaction && ((event) => interaction.handlers.onEdgePointerDown(event, edge))}
         onDoubleClick={interaction && ((event) => interaction.handlers.onEdgeDoubleClick(event, edge))}
         onContextMenu={interaction && ((event) => interaction.handlers.onEdgeContextMenu?.(event, edge))}
@@ -365,8 +387,39 @@ function VertexSymbol({ node, hitArea }: { node: VisibleNode; hitArea: boolean }
           {hit}
         </>
       );
+    case 'submachine': {
+      const ix = x + width - 26;
+      const iy = y + height - 13;
+      return (
+        <>
+          <rect {...hollow} x={x} y={y} width={width} height={height} rx={cornerRadius(node)} />
+          <g data-submachine-icon="true" pointerEvents="none">
+            <rect x={ix} y={iy} width={8} height={6} rx={2} fill={UML_THEME.surface} stroke={UML_THEME.line} strokeWidth={1.1} />
+            <rect x={ix + 12} y={iy} width={8} height={6} rx={2} fill={UML_THEME.surface} stroke={UML_THEME.line} strokeWidth={1.1} />
+            <line x1={ix + 8} y1={iy + 3} x2={ix + 12} y2={iy + 3} stroke={UML_THEME.line} strokeWidth={1.1} />
+          </g>
+        </>
+      );
+    }
     default:
-      return <rect {...hollow} x={x} y={y} width={width} height={height} rx={cornerRadius(node)} />;
+      return (
+        <>
+          <rect {...hollow} x={x} y={y} width={width} height={height} rx={cornerRadius(node)} />
+          {node.showCompositeIndicator && (
+            <text
+              data-composite-indicator="true"
+              x={x + width - 10}
+              y={y + height - 6}
+              textAnchor="middle"
+              fontSize={12}
+              fill={UML_THEME.regionText}
+              pointerEvents="none"
+            >
+              ⊕
+            </text>
+          )}
+        </>
+      );
   }
 }
 

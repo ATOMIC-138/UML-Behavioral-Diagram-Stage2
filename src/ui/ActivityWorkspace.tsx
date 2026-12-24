@@ -2,16 +2,19 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { loadActivityEngine, type ActivityEditorInstance } from '../activity/loadActivityEngine';
 import { readProcessAlgebra } from '../conversion/source';
+import { captureCamera } from '../shared/namedViews/store';
+import { createCanvasFraming } from '../shared/namedViews/framing';
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
 import { useActivityInteractionEditor } from './useInteractionEditors';
 import './activity.css';
 
 export interface ActivityWorkspaceProps {
   isActive?: boolean;
+  onNewDocument?: () => void;
 }
 
 export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWorkspaceProps>(
-  function ActivityWorkspace({ isActive = true }, ref) {
+  function ActivityWorkspace({ isActive = true, onNewDocument }, ref) {
     const rootRef = useRef<HTMLDivElement>(null);
     const instanceRef = useRef<ActivityEditorInstance | null>(null);
     const pendingImportRef = useRef<{ text: string; filename: string } | null>(null);
@@ -31,6 +34,8 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
             throw new Error('Activity editor entry point was not registered.');
           }
           const instance = window.mountActivityEditor(rootRef.current, {
+            onNewDocument,
+            frame: createCanvasFraming(),
             isActive: () => isActiveRef.current,
             editInteraction: interactions.editInteraction,
           });
@@ -56,15 +61,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
       };
     }, []);
 
-    useEffect(() => {
-      if (isActive && ready && instanceRef.current) {
-        const raf = requestAnimationFrame(() => {
-          instanceRef.current?.render();
-          instanceRef.current?.fit();
-        });
-        return () => cancelAnimationFrame(raf);
-      }
-    }, [isActive, ready]);
+    const canvas = () => rootRef.current?.querySelector<SVGSVGElement>('svg#canvas') ?? null;
 
     useImperativeHandle(
       ref,
@@ -73,20 +70,34 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
           interactions.close();
           if (instanceRef.current) {
             instanceRef.current.importJsonText(text, filename);
-            requestAnimationFrame(() => instanceRef.current?.fit());
           } else {
             pendingImportRef.current = { text, filename };
           }
         },
         markProjectSaved() { instanceRef.current?.markProjectSaved?.(); },
+        captureEditorState() {
+          if (!instanceRef.current) throw new Error('活動圖尚未載入。');
+          return instanceRef.current.captureEditorState();
+        },
+        getLiveView() {
+          if (!instanceRef.current) throw new Error('活動圖尚未載入。');
+          const v = instanceRef.current.readView();
+          return { camera: captureCamera(canvas(), v.x, v.y, v.k), hierarchy: v.hierarchy };
+        },
+        applyPresentation(_snapshot, work) {
+          if (work.kind === 'activity') instanceRef.current?.restoreView(work);
+        },
         exportProjectSnapshot() {
           if (!instanceRef.current) throw new Error('The Activity editor is still loading or could not start.');
           return instanceRef.current.exportProjectSnapshot();
         },
-        prepareProjectSnapshot(snapshot) {
-          interactions.close();
+        prepareProjectSnapshot(snapshot, work) {
           if (!instanceRef.current) throw new Error('The Activity editor is still loading or could not start.');
-          return instanceRef.current.prepareProjectSnapshot(snapshot);
+          const restore = instanceRef.current.prepareProjectSnapshot(snapshot);
+          return () => {
+            interactions.close();
+            restore(work?.kind === 'activity' ? work : undefined);
+          };
         },
         fitToView() {
           instanceRef.current?.fit();
@@ -206,6 +217,11 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
             <button type="button" data-action="hierarchy-reset-view" disabled>
               Show All Subactivities
             </button>
+            <select id="activity-depth" aria-label="子活動展開深度" title="從目前範圍計算，個別分支設定優先">
+              <option value="">不限深度</option>
+              {[1, 2, 3, 4].map(n => <option value={n} key={n}>展開 {n} 層</option>)}
+            </select>
+            <span id="activity-root" className="act-check" aria-live="polite" />
           </div>
         </nav>
 
@@ -225,6 +241,8 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
           <aside id="sidebar">
             <section>
               <h2>活動圖文件</h2>
+              <button type="button" data-action="original-extent" aria-pressed="false"
+                title="依儲存時的比例完整顯示畫面，多餘空間留白">原始取景</button>
               <div className="row">
                 <label htmlFor="doc-name">名稱</label>
                 <input id="doc-name" type="text" spellCheck={false} />

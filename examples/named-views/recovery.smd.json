@@ -1,0 +1,349 @@
+{
+  "format": "state-machine-diagram",
+  "version": 2,
+  "schemaVersion": "1.1",
+  "layoutApplied": true,
+  "meta": {
+    "name": "Recovery controller"
+  },
+  "metadata": {
+    "modelId": "recovery-controller",
+    "referenceDefinitions": [
+      {
+        "name": "Audit",
+        "processAlgebra": "receive >> record >> finish"
+      }
+    ]
+  },
+  "regions": [
+    {
+      "id": "controller",
+      "label": "Controller",
+      "parentId": null,
+      "x": 138,
+      "y": 35,
+      "width": 1370,
+      "height": 730,
+      "role": "composite",
+      "collapsed": false,
+      "collapsedRadius": 43,
+      "anonymous": false
+    },
+    {
+      "id": "telemetry",
+      "label": "Telemetry",
+      "parentId": "controller",
+      "x": 170,
+      "y": 510,
+      "width": 225,
+      "height": 185,
+      "role": "composite",
+      "collapsed": true,
+      "collapsedRadius": 54,
+      "anonymous": false
+    },
+    {
+      "id": "recovery",
+      "label": "Recovery",
+      "parentId": "controller",
+      "x": 440,
+      "y": 113,
+      "width": 1018,
+      "height": 598,
+      "role": "composite",
+      "collapsed": false,
+      "collapsedRadius": 43,
+      "anonymous": false
+    },
+    {
+      "id": "retry",
+      "label": "Retry",
+      "parentId": "recovery",
+      "x": 485,
+      "y": 175,
+      "width": 928,
+      "height": 306,
+      "role": "composite",
+      "collapsed": false,
+      "collapsedRadius": 43,
+      "anonymous": false
+    },
+    {
+      "id": "attempt",
+      "label": "Attempt",
+      "parentId": "retry",
+      "x": 525,
+      "y": 235,
+      "width": 848,
+      "height": 202,
+      "role": "composite",
+      "collapsed": false,
+      "collapsedRadius": 43,
+      "anonymous": false
+    },
+    {
+      "id": "logging",
+      "label": "Logging",
+      "parentId": "recovery",
+      "x": 730,
+      "y": 512,
+      "width": 480,
+      "height": 165,
+      "role": "composite",
+      "collapsed": true,
+      "collapsedRadius": 53,
+      "anonymous": false
+    },
+    {
+      "id": "shutdown",
+      "label": "Shutdown",
+      "parentId": null,
+      "x": 1665,
+      "y": 207,
+      "width": 390,
+      "height": 294,
+      "role": "composite",
+      "collapsed": false,
+      "collapsedRadius": 43,
+      "anonymous": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "initial",
+      "label": "",
+      "regionId": null,
+      "x": 36,
+      "y": 328,
+      "width": 24,
+      "height": 24,
+      "umlKind": "pseudostate",
+      "anonymous": true,
+      "isUserCreated": true,
+      "pseudostateKind": "initial"
+    },
+    {
+      "id": "ready",
+      "label": "Ready",
+      "regionId": "controller",
+      "x": 185,
+      "y": 312,
+      "width": 122,
+      "height": 56,
+      "umlKind": "state",
+      "anonymous": false,
+      "isUserCreated": true
+    },
+    {
+      "id": "metric",
+      "label": "Report",
+      "regionId": "telemetry",
+      "x": 216,
+      "y": 580,
+      "width": 134,
+      "height": 56,
+      "umlKind": "state",
+      "anonymous": false,
+      "isUserCreated": true
+    },
+    {
+      "id": "send",
+      "label": "Send request",
+      "regionId": "attempt",
+      "x": 575,
+      "y": 312,
+      "width": 152,
+      "height": 56,
+      "umlKind": "state",
+      "anonymous": false,
+      "isUserCreated": true
+    },
+    {
+      "id": "stop",
+      "label": "Exhausted",
+      "regionId": "attempt",
+      "x": 1165,
+      "y": 312,
+      "width": 158,
+      "height": 56,
+      "umlKind": "state",
+      "anonymous": false,
+      "isUserCreated": true
+    },
+    {
+      "id": "append",
+      "label": "Append log",
+      "regionId": "logging",
+      "x": 768,
+      "y": 575,
+      "width": 134,
+      "height": 56,
+      "umlKind": "state",
+      "anonymous": false,
+      "isUserCreated": true
+    },
+    {
+      "id": "flush",
+      "label": "Flush",
+      "regionId": "logging",
+      "x": 1040,
+      "y": 575,
+      "width": 126,
+      "height": 56,
+      "umlKind": "state",
+      "anonymous": false,
+      "isUserCreated": true
+    },
+    {
+      "id": "drain",
+      "label": "Drain",
+      "regionId": "shutdown",
+      "x": 1700,
+      "y": 312,
+      "width": 128,
+      "height": 56,
+      "umlKind": "state",
+      "anonymous": false,
+      "isUserCreated": true
+    },
+    {
+      "id": "closed",
+      "label": "Closed",
+      "regionId": "shutdown",
+      "x": 1890,
+      "y": 312,
+      "width": 130,
+      "height": 56,
+      "umlKind": "state",
+      "anonymous": false,
+      "isUserCreated": true
+    },
+    {
+      "id": "end",
+      "label": "",
+      "regionId": null,
+      "x": 2165,
+      "y": 328,
+      "width": 24,
+      "height": 24,
+      "umlKind": "final",
+      "anonymous": true,
+      "isUserCreated": true
+    }
+  ],
+  "edges": [
+    {
+      "id": "start",
+      "source": "initial",
+      "target": "controller",
+      "isUserCreated": true,
+      "waypoints": []
+    },
+    {
+      "id": "fail",
+      "source": "ready",
+      "target": "recovery",
+      "isUserCreated": true,
+      "waypoints": [],
+      "triggers": [
+        "failure"
+      ],
+      "labelAnchor": {
+        "t": 0.5,
+        "normalOffset": -20
+      }
+    },
+    {
+      "id": "poll",
+      "source": "ready",
+      "target": "telemetry",
+      "isUserCreated": true,
+      "waypoints": [],
+      "triggers": [
+        "poll"
+      ]
+    },
+    {
+      "id": "last",
+      "source": "send",
+      "target": "stop",
+      "isUserCreated": true,
+      "waypoints": [
+        {
+          "x": 790,
+          "y": 340
+        },
+        {
+          "x": 790,
+          "y": 382
+        },
+        {
+          "x": 1100,
+          "y": 382
+        },
+        {
+          "x": 1100,
+          "y": 340
+        }
+      ],
+      "triggers": [
+        "timeout"
+      ],
+      "guard": "last attempt",
+      "effect": "stop()",
+      "labelAnchor": {
+        "t": 0.5,
+        "normalOffset": -38
+      }
+    },
+    {
+      "id": "log",
+      "source": "retry",
+      "target": "logging",
+      "isUserCreated": true,
+      "waypoints": []
+    },
+    {
+      "id": "persist",
+      "source": "append",
+      "target": "flush",
+      "isUserCreated": true,
+      "waypoints": [],
+      "triggers": [
+        "write"
+      ],
+      "labelAnchor": {
+        "t": 0.5,
+        "normalOffset": -20
+      }
+    },
+    {
+      "id": "shutdown-request",
+      "source": "controller",
+      "target": "shutdown",
+      "isUserCreated": true,
+      "waypoints": [],
+      "triggers": [
+        "shutdown"
+      ],
+      "labelAnchor": {
+        "t": 0.5,
+        "normalOffset": -21
+      }
+    },
+    {
+      "id": "done",
+      "source": "drain",
+      "target": "closed",
+      "isUserCreated": true,
+      "waypoints": []
+    },
+    {
+      "id": "finish",
+      "source": "shutdown",
+      "target": "end",
+      "isUserCreated": true,
+      "waypoints": []
+    }
+  ]
+}

@@ -1,4 +1,6 @@
 import type { ProcessAlgebraMeta } from '../shared/diagramContract';
+import type { Occurrence } from '../shared/namedViews/types';
+import type { ReturnView } from './editor/occurrence';
 
 export type SequenceTarget = { kind: string; id: string; end?: 'send' | 'receive' | 'start' | 'finish' };
 export interface SequenceExtensionRecord {
@@ -106,6 +108,7 @@ export interface SequenceLayoutModel {
   navigation?: SequenceNavigation;
   interactionDefinitions?: Record<string, SequenceRawDiagram | SequenceLayoutModel>;
   navigationContext?: SequenceNavigationContext;
+  navigationOrigin?: { source: SequenceLayoutModel; path: Occurrence };
   navigationViewKey?: string;
   format?: string;
   version?: number;
@@ -148,6 +151,15 @@ export interface SequenceDemoPreset {
 
 export interface SequenceEditorHandle {
   editFeature?: (change: (draft: SequenceLayoutModel) => void) => boolean;
+  getFocusPath: () => Occurrence;
+  getReturnViews: () => ReturnView[];
+  restoreFocus: (path: Occurrence, trail?: readonly ReturnView[]) => void;
+  locate: (path: Occurrence) => void;
+  back: () => void;
+  setDepth: (depth: SequenceNavigation['depth']) => void;
+  setShowFrame: (visible: boolean) => void;
+  setLocalX: (diagramId: string, lifeline: string, x: number) => void;
+  restoreViewport: (view: SequenceNavigation['viewport']) => void;
   setExternalContext: (visible: boolean) => void;
   getModel: () => SequenceLayoutModel;
   setModel: (nextModel: SequenceLayoutModel) => void;

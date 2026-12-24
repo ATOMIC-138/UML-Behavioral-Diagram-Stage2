@@ -65,6 +65,10 @@ function collectReferenceTargets(
         collectReferenceTargets(branch, targets);
       }
       return;
+    case "StateBehavior":
+      collectReferenceTargets(node.behavior, targets);
+      collectReferenceTargets(node.owner, targets);
+      return;
     case "InterruptRegion":
       collectReferenceTargets(node.body, targets);
       for (const handler of node.handlers) {
@@ -406,6 +410,19 @@ export function analyzeProgram(program: ProgramNode): SemanticProgram {
             branches: node.branches.map((branch) =>
               convertExpression(branch, equationName, continuationResolution),
             ),
+          },
+          span: node.span,
+        };
+      case "StateBehavior":
+        return {
+          kind: "extension",
+          construct: "state_behavior",
+          sourceForm: "SMD",
+          payload: {
+            construct: "state_behavior",
+            behaviorKind: node.behaviorKind,
+            behavior: convertExpression(node.behavior, equationName, continuationResolution),
+            owner: convertExpression(node.owner, equationName, continuationResolution),
           },
           span: node.span,
         };

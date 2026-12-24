@@ -96,7 +96,19 @@ export function projectIBD(lib,contextId){
  for(const p of parts){const role=byId(n.features,p.id);addPorts(p.id,role.localTypeId??role.typeId)}
  const endpoints=new Set([...parts,...ports].map(p=>p.id));
  const key=e=>e.portPath?.length?occurrenceId(e.roleId??null,e.portPath):e.roleId;
- const connectors=(context.connectors??[]).map(c=>{const source=key(c.source),target=key(c.target);check(endpoints.has(source)&&endpoints.has(target)&&source!==target,"Dangling IBD connector "+c.id);return {id:c.id,name:c.name??"",source,target}});
+ for(const c of context.connectors??[]){
+  const a=resolveIBDEndpoint(lib,n,subject.id,c.source),b=resolveIBDEndpoint(lib,n,subject.id,c.target);
+  check(a!==b,"Dangling IBD connector "+c.id);
+  const flowIds=new Set();
+  for(const f of c.itemFlows??[]){check(typeof f.id==="string"&&f.id&&!flowIds.has(f.id),"Duplicate item flow on "+c.id);flowIds.add(f.id);check(f.sourceEnd===0||f.sourceEnd===1,"Invalid item flow direction "+f.id);for(const t of f.conveyedIds??[])check(byId(lib.definitions,t),"Unknown conveyed type "+t)}
+ }
+ const noteIds=new Set();
+ for(const note of context.notes??[]){check(typeof note.id==="string"&&note.id&&!noteIds.has(note.id),"Duplicate IBD note");noteIds.add(note.id);check(typeof note.body==="string"&&Array.isArray(note.annotated)&&note.annotated.every(a=>typeof a==="string"),"Invalid IBD note "+note.id)}
+ const connectors=(context.connectors??[]).flatMap(c=>{
+  if((c.source.rolePath?.length??0)>1||(c.target.rolePath?.length??0)>1)return [];
+  const source=key(c.source),target=key(c.target);
+  return endpoints.has(source)&&endpoints.has(target)?[{id:c.id,name:c.name??"",source,target}]:[];
+ });
  return {format:"internal-block-diagram",version:1,blockName:subject.name,parts,ports,connectors};
 }
 export function validateIntegrated(lib){
@@ -167,12 +179,26 @@ export function read(text){return validateIntegrated(M.readLibrary(text))}
 export function write(lib){return M.writeLibrary(validateIntegrated(lib))}
 export function svg(lib,viewId){const p=projectS(lib,viewId);return engine.exportSvg(p.records,p.definitions,p.view,{sets:p.sets,frame:p.frame})}
 
+// Editable ibdContexts fields: connectors and view state (IBD task Q/T/L adds the view-state keys).
+const IBD_CONTEXT_KEYS=["partGeometry","portSides","connectors","portGeometry","name","hidden","expanded","compartments","bends","labels","notes"];
+/** Resolves a connector endpoint inside `subjectId` (nested role path, then port path); throws when dangling. */
+function resolveIBDEndpoint(lib,n,subjectId,e){
+ check(e&&typeof e==="object","Dangling IBD endpoint");
+ const roles=e.rolePath?.length?e.rolePath:e.roleId?[e.roleId]:[];
+ check(!e.rolePath?.length||e.rolePath[0]===e.roleId,"Endpoint roleId must start its rolePath");
+ let typeId=subjectId;
+ for(const r of roles){const f=N.effective(n,typeId).find(x=>x.id===r&&["part","reference","boundReference"].includes(x.kind)&&x.state!=="proposed");check(f,"Dangling IBD endpoint role "+r);typeId=f.localTypeId??f.typeId}
+ let ports=N.effective(n,typeId);
+ for(const id of e.portPath??[]){const p=ports.find(x=>x.id===id&&x.kind==="port"&&x.state!=="proposed");check(p,"Dangling IBD endpoint port "+id);ports=[...n.features.filter(f=>f.ownerId===p.id),...N.effective(n,p.typeId)]}
+ check(roles.length||(e.portPath??[]).length,"Empty IBD endpoint");
+ return [...roles,...(e.portPath??[])].join("/");
+}
 export function createIBDContext(lib,id,subjectId){
  const out=copy(lib);out.ibdContexts=[...(out.ibdContexts??[]),{id,subjectId,connectors:[],portSides:{},partGeometry:{}}];return validateIntegrated(out);
 }
 export function editIBDContext(lib,contextId,patch){
  const out=copy(lib),c=byId(out.ibdContexts??[],contextId);check(c,"Unknown context");
- check(Object.keys(patch).every(k=>["partGeometry","portSides","connectors"].includes(k)),"Immutable context identity");
+ check(Object.keys(patch).every(k=>IBD_CONTEXT_KEYS.includes(k)),"Immutable context identity");
  Object.assign(c,copy(patch));
  const p=projectIBD(out,contextId);
  for(const a of Object.values(c.partGeometry??{}))check(Number.isFinite(a.x)&&Number.isFinite(a.y),"Invalid IBD geometry");

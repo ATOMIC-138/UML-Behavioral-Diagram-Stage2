@@ -7,6 +7,7 @@ import type {
   InterruptRegionNode,
   ProgramNode,
   PseudostateNode,
+  StateBehaviorNode,
   RegionAttribute,
   RegionNode,
 } from "./ast";
@@ -29,6 +30,26 @@ class ProgramParser extends ExpressionParser<ExpressionNode> {
 
   protected parseSpecialPrimary(): ExpressionNode | null | undefined {
     if (this.match(TOKEN_TYPES.pseudo)) return this.parsePseudostate(this.previous());
+    if (this.match(TOKEN_TYPES.entry)) return this.parseStateBehavior(this.previous(), "entry");
+    if (this.match(TOKEN_TYPES.do)) return this.parseStateBehavior(this.previous(), "do");
+    if (this.match(TOKEN_TYPES.exit)) return this.parseStateBehavior(this.previous(), "exit");
+  }
+
+  private parseStateBehavior(token: Token, behaviorKind: StateBehaviorNode["behaviorKind"]): StateBehaviorNode | null {
+    if (!this.match(TOKEN_TYPES.leftParen)) {
+      this.report("PARSE_STATE_BEHAVIOR_LEFT_PAREN", `Expected '(' after '${behaviorKind}'.`, this.peek());
+      return null;
+    }
+    const behavior = this.parseExpression();
+    if (!behavior) return null;
+    if (!this.match(TOKEN_TYPES.colon)) {
+      this.report("PARSE_STATE_BEHAVIOR_COLON", `Expected ':' after the ${behaviorKind} expression.`, this.peek());
+      return null;
+    }
+    const owner = this.parseExpression();
+    if (!owner) return null;
+    const end = this.closeParen(`Expected ')' after the ${behaviorKind} state behavior.`, owner.span);
+    return { kind: "StateBehavior", behaviorKind, behavior, owner, span: mergeSpans(token.span, end) };
   }
 
   protected parseSpecialGroup(open: Token): ExpressionNode | null | undefined {
@@ -396,6 +417,15 @@ class ProgramParser extends ExpressionParser<ExpressionNode> {
     }
     const typeToken = this.previous();
     if (!this.match(TOKEN_TYPES.colon)) {
+      if (typeToken.lexeme === "terminate" && this.match(TOKEN_TYPES.rightParen)) {
+        const end = this.previous().span;
+        return {
+          kind: "Pseudostate",
+          pseudostateType: typeToken.lexeme,
+          branches: [],
+          span: mergeSpans(pseudoToken.span, end),
+        };
+      }
       this.report("PARSE_EXPECTED_COLON", "Expected ':' after the pseudostate type.", this.peek());
       return null;
     }

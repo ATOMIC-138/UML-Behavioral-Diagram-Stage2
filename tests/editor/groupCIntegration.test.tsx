@@ -32,6 +32,9 @@ it('opens nested references using paRef without a second interaction field', () 
   const edge = graph.edges[1];
   expect(edge.augmentedInteraction).toBeUndefined();
   expect(behaviorInspection({...edge, ...transitionLabelFields(edge)}).referencedProcess).toBe('Child');
+
+  const branched = JSON.parse(sequenceReferenceGraph({ name: 'Alt', processAlgebra: 'a alt b' }, 'm'));
+  expect(branched.edges.map((e: { label?: string }) => e.label).sort()).toEqual(['a', 'b']);
 });
 
 it('persists updates and isolates references by model', () => {

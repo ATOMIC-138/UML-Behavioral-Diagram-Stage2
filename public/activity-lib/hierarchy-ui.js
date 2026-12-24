@@ -48,7 +48,7 @@ window.ActivityHierarchyUI = {
       const result = viewService(state.doc, viewState, viewSelection(), action);
       if (!result.ok) throw Error(result.error.message);
       viewState = result.value.state;
-      if (action.kind === 'toggle') api.render();
+      if (action.kind === 'toggle' || action.kind === 'depth') api.render();
       else api.fit();
       api.renderProps();
     }
@@ -59,7 +59,7 @@ window.ActivityHierarchyUI = {
       if (!result.ok) { resetView(); return null; }
       projection = result.value;
       viewState = projection.state;
-      if (projection.currentId === null && !Object.values(viewState.expansion).includes(false)) {
+      if (projection.currentId === null && viewState.depth == null && !Object.keys(viewState.expansion).length) {
         const keepSelection = projection.selectionVisible;
         resetView();
         if (!keepSelection) api.select(null);
@@ -265,7 +265,20 @@ window.ActivityHierarchyUI = {
 
     return {
       frames, frameMarkup, hitMarkup, overlayMarkup, propsMarkup, pointerDown, keyDown, run, reset,
-      resetView, project,
+      resetView, project, changeView,
+      captureView() {
+        const native = key => key.slice('activity:hierarchy:'.length);
+        return {
+          rootId: viewState?.currentId ? native(viewState.currentId) : null, depth: viewState?.depth ?? null,
+          expansion: Object.fromEntries(Object.entries(viewState?.expansion || {}).map(([k,v]) => [native(k),v])),
+        };
+      },
+      restoreView({rootId, expansion, depth}) {
+        viewState = {
+          currentId: rootId ? 'activity:hierarchy:' + rootId : null, selectedId: null, depth,
+          expansion: Object.fromEntries(Object.entries(expansion).map(([k,v]) => ['activity:hierarchy:' + k,v])),
+        };
+      },
       active: () => !!draft,
       destroy() {
         reset();

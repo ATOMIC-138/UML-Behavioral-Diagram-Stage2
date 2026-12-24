@@ -13,6 +13,10 @@ export interface CheckOptions {
 export interface CompatibilityDiagnostic extends ProcessDiagnostic {
   source: string;
   origin?: string;
+  /** A warning does not affect `compatible`. An omitted severity is an error. */
+  severity?: 'warning';
+  /** The named equation that produced the diagnostic, when it is not the entry equation. */
+  equation?: string;
 }
 export interface ProcessCheck {
   source: string;
@@ -122,7 +126,7 @@ export function checkProcess(source: string, target: ProcessTarget, options: Che
 }
 
 export function formatProcessDiagnostic(d: CompatibilityDiagnostic): string {
-  return `Line ${d.span.start.line}, column ${d.span.start.column}${d.text ? ' — ' + d.text : ' (insertion point)'}. ${d.message}${d.path?.length ? ' Reference path: ' + d.path.join(' → ') + '.' : ''}`;
+  return `${d.severity === 'warning' ? 'Warning. ' : ''}Line ${d.span.start.line}, column ${d.span.start.column}${d.text ? ' — ' + d.text : ' (insertion point)'}. ${d.message}${d.path?.length ? ' Reference path: ' + d.path.join(' → ') + '.' : ''}`;
 }
 
 

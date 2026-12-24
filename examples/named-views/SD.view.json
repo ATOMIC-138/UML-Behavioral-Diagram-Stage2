@@ -1,0 +1,89 @@
+{
+  "format": "uml-named-view",
+  "version": 1,
+  "view": {
+    "version": 1,
+    "id": "q-second",
+    "name": "02 • Payment (second)",
+    "projectId": "presentation-08",
+    "kind": "sequence",
+    "diagramId": "d-orders",
+    "revisionId": "q1",
+    "display": {
+      "depth": 3,
+      "showFrame": true,
+      "externalContext": true,
+      "frames": [
+        {
+          "path": [
+            [
+              "diagram",
+              "hierarchy-order"
+            ],
+            [
+              "fragment",
+              "order-alt"
+            ],
+            [
+              "fragment",
+              "order-par"
+            ]
+          ],
+          "mode": "collapsed"
+        },
+        {
+          "path": [
+            [
+              "diagram",
+              "hierarchy-order"
+            ],
+            [
+              "ref",
+              "payment-ref"
+            ]
+          ],
+          "mode": "collapsed"
+        },
+        {
+          "path": [
+            [
+              "diagram",
+              "hierarchy-order"
+            ],
+            [
+              "ref",
+              "payment-ref-2"
+            ]
+          ],
+          "mode": "expanded"
+        }
+      ],
+      "focusPath": [
+        [
+          "diagram",
+          "hierarchy-order"
+        ],
+        [
+          "ref",
+          "payment-ref-2"
+        ]
+      ]
+    },
+    "camera": {
+      "scale": 1.1,
+      "pan": {
+        "x": 401,
+        "y": -1197.5
+      },
+      "canvas": {
+        "width": 1374,
+        "height": 784
+      },
+      "center": {
+        "x": 260,
+        "y": 1444.9999999999998
+      },
+      "scroll": []
+    }
+  }
+}

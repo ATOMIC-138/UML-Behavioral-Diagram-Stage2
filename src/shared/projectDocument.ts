@@ -1,4 +1,7 @@
 import type { DiagramWorkspaceHandle } from './diagramContract';
+import { buildProject, unpack } from './namedViews/project';
+import type { Session } from './namedViews/types';
+import { emptySession, materialize, supportsViews } from './namedViews/store';
 
 export const PROJECT_FORMAT = 'uml-behavioral-project';
 const OPTIONAL_KINDS = ['block-definition', 'interaction-overview', 'internal-block'] as const;
@@ -61,11 +64,11 @@ export function readProject(value: unknown): ProjectDocument {
   };
 }
 
-export function serializeProject(
+function snapshotProject(
   workspaces: ProjectWorkspaces,
   activeDiagram: ProjectKind,
   sharedLibraries?: Record<string, unknown> | null,
-): string {
+): ProjectDocument {
   const diagrams = Object.fromEntries(PROJECT_KINDS.map((kind) => {
     const workspace = workspaces[kind];
     if (!workspace.exportProjectSnapshot) throw new Error(`${kind}: workspace cannot save project data.`);
@@ -75,29 +78,65 @@ export function serializeProject(
   if (sharedLibraries && Object.keys(sharedLibraries).length) {
     payload.sharedLibraries = sharedLibraries;
   }
-  return JSON.stringify(readProject(payload), null, 2);
+  return readProject(payload);
+}
+
+export function serializeProject(...args: Parameters<typeof snapshotProject>): string {
+  return JSON.stringify(snapshotProject(...args), null, 2);
+}
+
+export function saveSession(session: Session, ...args: Parameters<typeof snapshotProject>) {
+  const native = snapshotProject(args[0], args[1], { ...session.sharedLibraries, ...args[2] });
+  if (!session.upgraded && !session.views.length && !session.parked.length && session.status !== 'dirty') {
+    return { text: JSON.stringify(native, null, 2), next: session };
+  }
+  const { project, next } = buildProject(native, args[0], session);
+  return { text: JSON.stringify(project, null, 2), next };
 }
 
 export function prepareProject(
   value: unknown,
   workspaces: ProjectWorkspaces,
-  prepareSharedLibraries?: (sharedLibraries: Record<string, unknown> | undefined) => () => void,
+  prepareSharedLibraries?: (sharedLibraries: Record<string, unknown> | undefined, diagrams: ProjectDocument['diagrams']) => () => void,
 ) {
-  const project = readProject(value);
-  const restoreShared = prepareSharedLibraries ? prepareSharedLibraries(project.sharedLibraries) : null;
+  if (isRecord(value) && value.version === 1 && ['views', 'revisions', 'parked'].some(k => Object.hasOwn(value, k))) {
+    throw new Error('舊版專案含有命名視圖資料。請選擇原始的 v2 專案，避免遺失視圖。');
+  }
+  const decoded = isRecord(value) && value.version === 2 ? unpack(value) : null;
+  const session = decoded?.session ?? emptySession();
+  const project = readProject(decoded ? decoded.native : value);
+  session.sharedLibraries = project.sharedLibraries as Session['sharedLibraries'];
+  const restoreShared = prepareSharedLibraries ? prepareSharedLibraries(project.sharedLibraries, project.diagrams) : null;
+  // Check historical drawings with the same native parsers. Discard their
+  // restore closures, so a bad archived drawing never replaces live work.
+  const checked = new Set(Object.values(session.heads).map(w => w.revisionId));
+  const targets = [...session.views, ...session.parked.map(slot => slot.work)];
+  for (const revision of session.revisions) {
+    if (checked.has(revision.revisionId)) continue;
+    const work = targets.find(w => w.revisionId === revision.revisionId);
+    if (!work) continue;
+    try {
+      const editor = workspaces[revision.kind];
+      if (!editor.prepareProjectSnapshot) throw new Error('Workspace unavailable.');
+      editor.prepareProjectSnapshot(materialize(revision, work), work);
+    } catch (error) {
+      throw new Error('無法準備歷史版本 ' + revision.revisionId + '。' + (error instanceof Error ? error.message : String(error)));
+    }
+  }
   const apply = PROJECT_KINDS.flatMap((kind) => {
     const snapshot = project.diagrams[kind];
     if (!snapshot) return [];
     try {
       const workspace = workspaces[kind];
       if (!workspace.prepareProjectSnapshot) throw new Error('Workspace cannot reopen project data.');
-      return [workspace.prepareProjectSnapshot(snapshot)];
+      return [workspace.prepareProjectSnapshot(snapshot, supportsViews(kind) ? session.heads[kind] : undefined)];
     } catch (error) {
       throw new Error(`${kind}: ${error instanceof Error ? error.message : String(error)}`);
     }
   });
   // State Machine applies its reference registry first, before any diagram is replaced.
   return {
+    session,
     activeDiagram: project.activeDiagram,
     restore: () => {
       restoreShared?.();

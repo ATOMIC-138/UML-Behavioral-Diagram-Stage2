@@ -1,0 +1,70 @@
+{
+  "kind": "SMD",
+  "browser": "159.0.8154.108",
+  "initial": {
+    "x": 284,
+    "wp": [],
+    "collapsed": []
+  },
+  "saved": {
+    "x": 309,
+    "label": {
+      "t": 0.6854795972443031,
+      "normalOffset": -14
+    },
+    "wp": [
+      {
+        "x": 238,
+        "y": 377.6875
+      }
+    ],
+    "collapsed": [
+      "control"
+    ]
+  },
+  "before": "translate(278.9826578887221 176.82429021157446) scale(1.242965429507731)",
+  "results": {
+    "standalone": {
+      "camera": "translate(206 159.21875) scale(1)",
+      "sameCamera": false,
+      "sameFields": true,
+      "returned": {
+        "x": 309,
+        "label": {
+          "t": 0.6854795972443031,
+          "normalOffset": -14
+        },
+        "wp": [
+          {
+            "x": 238,
+            "y": 377.6875
+          }
+        ],
+        "collapsed": [
+          "control"
+        ]
+      }
+    },
+    "project": {
+      "camera": "translate(206 175.5) scale(1)",
+      "sameCamera": false,
+      "sameFields": true,
+      "returned": {
+        "x": 309,
+        "label": {
+          "t": 0.6854795972443031,
+          "normalOffset": -14
+        },
+        "wp": [
+          {
+            "x": 238,
+            "y": 377.6875
+          }
+        ],
+        "collapsed": [
+          "control"
+        ]
+      }
+    }
+  }
+}

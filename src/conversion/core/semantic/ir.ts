@@ -32,6 +32,7 @@ export type SemanticExtensionPayload =
       pseudostateType: string;
       branches: SemanticExpr[];
     }
+  | { construct: "state_behavior"; behaviorKind: "entry" | "do" | "exit"; behavior: SemanticExpr; owner: SemanticExpr }
   | {
       construct: "combined_fragment";
       operator: string;

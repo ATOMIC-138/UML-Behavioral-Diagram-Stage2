@@ -4,6 +4,7 @@
  * and automatic JSON schema detection for the global Smart Open workflow.
  */
 
+import type { LiveView, Working } from './namedViews/types';
 export type DiagramKind = keyof typeof DIAGRAM_FORMATS;
 
 export const DIAGRAM_FORMATS = {
@@ -34,7 +35,11 @@ export interface DiagramWorkspaceHandle {
   importJsonText: (text: string, filename: string) => Promise<void> | void;
   markProjectSaved?: () => void;
   exportProjectSnapshot?: () => Record<string, unknown>;
-  prepareProjectSnapshot?: (snapshot: Record<string, unknown>) => () => void;
+  prepareProjectSnapshot?: (snapshot: Record<string, unknown>, work?: Working) => () => void;
+  getLiveView?: () => LiveView;
+  /** In-memory only. Restore dirty flags and editor history after returning to parked work. */
+  captureEditorState?: () => () => void;
+  applyPresentation?: (snapshot: Record<string, unknown>, work: Working) => void;
   fitToView: () => void;
   getProcessAlgebra?: () => DiagramProcessAlgebra | null;
 }

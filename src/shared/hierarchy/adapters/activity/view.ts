@@ -9,6 +9,7 @@ import { visibility } from '../../view/visibility';
 import { activitySnapshot, type ActivityDocument } from './model';
 
 export type ActivityViewAction =
+  | { readonly kind: 'depth'; readonly depth: number | null }
   | { readonly kind: 'locate' | 'toggle'; readonly id: string }
   | { readonly kind: 'back' | 'reset' };
 
@@ -22,7 +23,6 @@ export interface ActivityViewProjection {
 }
 
 const initial: HierarchyViewState = { currentId: null, selectedId: null, expansion: {} };
-const expandedByDefault = () => true;
 
 export function projectActivityView(
   document: ActivityDocument,
@@ -35,15 +35,24 @@ export function projectActivityView(
   const built = buildHierarchyQueries(snapshot.value);
   if (!built.ok) return built;
   const queries = built.value;
-  let state = previous ?? initial;
+  let state = navigation.reconcile(previous ?? initial, queries);
+  // The canvas is one level above the top-level subactivities.
+  const { depthsById } = queries.index;
+  const expandedByDefault = (id: HierarchyId) => {
+    const rootLevel = state.currentId === null ? -1 : depthsById.get(state.currentId)!;
+    return state.depth == null || depthsById.get(id)! - rootLevel <= state.depth;
+  };
   switch (action?.kind) {
     case 'reset':
       state = initial;
       break;
+    case 'depth':
+      state = { ...state, depth: action.depth };
+      break;
     case 'back': {
       const next = navigation.back(state, queries);
       if (!next.ok) return next;
-      state = next.value;
+      state = { ...next.value, expansion: state.expansion };
       break;
     }
     case 'locate':
@@ -53,7 +62,12 @@ export function projectActivityView(
         ? navigation.locate(state, id, queries)
         : hierarchyExpansion.toggle(state, id, queries, expandedByDefault);
       if (!next.ok) return next;
-      state = next.value;
+      if (action.kind === 'locate') {
+        // Enter the chosen frame without pinning all ancestors open.
+        const expansion = { ...state.expansion };
+        if (expansion[id] === false) delete expansion[id];
+        state = { ...next.value, expansion };
+      } else state = next.value;
       break;
     }
   }

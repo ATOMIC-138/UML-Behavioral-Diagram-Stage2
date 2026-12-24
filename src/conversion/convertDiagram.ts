@@ -1,11 +1,12 @@
 import { DIAGRAM_FORMATS, type DiagramKind, type DiagramProcessAlgebra } from '../shared/diagramContract';
-import { convertSource } from './core/application/workflow';
+import { analyzeSource, convertSource } from './core/application/workflow';
 import type { DiagramType } from './core/shared/types';
 import { readBehavior } from './behavior';
+import { projectSmdRecords } from './smdRecords';
 import { flowDocument } from './flowDocuments';
 import { sequenceDocument } from './sequenceDocument';
-import { validateConversionContext } from './source';
-import { checkProcessDocument, diagramCheckOptions } from './processDocument';
+import { record, validateConversionContext } from './source';
+import { checkProcessDocument, diagramCheckOptions, expandRecordedReferences } from './processDocument';
 import { formatProcessDiagnostic } from './processCompatibility';
 
 const types = { 'state-machine': 'SMD', sequence: 'SD', activity: 'AD' } as const satisfies Partial<Record<DiagramKind, DiagramType>>;
@@ -47,11 +48,25 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
       // grammar and its target rules before building any output.
       if (!checked.compatible) throw new Error(checked.diagnostics.map(formatProcessDiagnostic).join(' '));
     }
+    if (!(allowSame && from === 'state-machine' && to === 'state-machine') && record(project.context.smdRecords).mode === 'authoredPaths')
+      throw new Error('Editor-authored SMD paths describe a transition relation, not an executable process. Cross-diagram translation requires behavioral PA.');
     validateConversionContext(project);
     // The native Pretty editors allow one bare expression. The shared converter expects named equations.
     const source = project.source.trim();
     const equations = /^\p{L}[\p{L}\p{N}_]*\s*=|^_[\p{L}\p{N}_]*\s*=/u.test(source)
       ? source : `Process = ${source}`;
+    if (allowSame && from === 'state-machine' && to === 'state-machine') {
+      const analysis = analyzeSource(record(project.context.smdRecords).version === 1 ? expandRecordedReferences(equations, diagramCheckOptions(project)) : equations);
+      if (!analysis.ast) {
+        const messages = analysis.diagnostics.filter(({ severity }) => severity !== 'information')
+          .map(({ code, message }) => `${code}: ${message}`);
+        throw new Error(`Revised process algebra check passed, but the current preview converter does not support this syntax yet. ${messages.join(' ')}`);
+      }
+      const { name, body, definitions } = readBehavior(analysis.ast);
+      const converted = { ...project, name: project.name || name };
+      const document = projectSmdRecords(converted, body) ?? flowDocument(converted, body, definitions, 'state-machine', true);
+      return { kind: to, name: converted.name, file: JSON.stringify({ ...document, format: DIAGRAM_FORMATS[to] }) };
+    }
     const result = convertSource(equations, sourceType, targetType);
     if (result.status !== 'success' || !result.targetAst || result.output === null) {
       const errors = result.diagnostics.filter((diagnostic) => diagnostic.severity !== 'information');

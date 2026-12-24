@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseProcess } from '../../src/conversion/processLanguage';
+import { parseProcess, type ProcessNode } from '../../src/conversion/processLanguage';
 import { checkProcess, formatProcessDiagnostic } from '../../src/conversion/processCompatibility';
 import { checkProcessDocument } from '../../src/conversion/processDocument';
 import { generateProcessDiagram } from '../../src/conversion/convertDiagram';
@@ -93,12 +93,143 @@ describe('revised process language', () => {
   });
 
   it('locates document and generated source diagnostics without mutating input', () => {
-    const source = 'First = i1\nSystem = entry(i1 : pseudo(deepH))';
+    const source = 'First = i1\nSystem = entry(i1 : pseudo(deepH)) . ref First';
     const result = checkProcessDocument(source, 'SD', { sourceMap: [{ start: 20, end: source.length, elementId: 'state-1' }] });
     expect(result.diagnostics[0].span.start).toMatchObject({ line: 2, column: 10 });
     expect(result.diagnostics[0].origin).toBe('state-1');
     expect(formatProcessDiagnostic(result.diagnostics[0])).toContain('Line 2, column 10');
     expect(result.source).toBe(source);
+  });
+
+  it('selects the entry equation with the semantic analyzer rule', () => {
+    // System is referenced by nobody, so it is the entry even though it is not last.
+    const callerFirst = checkProcessDocument('System = ref Prepare\nPrepare = entry(i1 : i2)', 'SD');
+    expect(callerFirst.diagnostics).toMatchObject([{ code: 'PROCESS_UNSUPPORTED', text: 'entry', path: ['SD:Prepare'] }]);
+    // A definition placed above its caller is not the entry.
+    const callerLast = checkProcessDocument('Prepare = entry(i1 : i2)\nSystem = ref Prepare', 'SD');
+    expect(callerLast.diagnostics).toMatchObject([{ code: 'PROCESS_UNSUPPORTED', text: 'entry', path: ['SD:Prepare'] }]);
+    // behavior[ref X] also counts as a reference.
+    const augmented = checkProcessDocument('Prepare = entry(i1 : i2)\nSystem = (-, -, name[i1], behavior[ref Prepare])', 'SMD');
+    expect(augmented).toMatchObject({ compatible: true, diagnostics: [] });
+    expect(augmented.ast?.kind).toBe('interaction');
+    // When every equation is referenced, the first equation is used.
+    const cycle = checkProcessDocument('A = i1 . ref B\nB = entry(i2 : i3) . ref A', 'SD');
+    expect(cycle.ast?.span.start).toMatchObject({ line: 1, column: 5 });
+  });
+
+  it('collects references from the AST before falling back to lexer tokens', () => {
+    // `ref Main` inside an alt guard must not make Helper appear to reference Main.
+    const guardText = checkProcessDocument('Helper = i1 alt[ref Main, g2] i2\nMain = ref Helper', 'SD');
+    expect(guardText.compatible).toBe(true);
+    expect(guardText.ast?.span.start).toMatchObject({ line: 2, column: 8 });
+    // References inside region attribute bodies still count as references.
+    const inAttribute = checkProcessDocument('Handler = i2\nMain = ([interrupt[e: ref Handler]]: i1)', 'AD');
+    expect(inAttribute.compatible).toBe(true);
+    expect(inAttribute.ast?.span.start).toMatchObject({ line: 2, column: 8 });
+    // A syntactically broken caller falls back to token scanning so it remains the entry.
+    const brokenCaller = checkProcessDocument('Helper = i1\nMain = ref Helper . (', 'SD');
+    expect(brokenCaller.validSyntax).toBe(false);
+    expect(brokenCaller.diagnostics[0].span.start.line).toBe(2);
+  });
+
+  it('checks unreferenced support equations and reports their problems as warnings', () => {
+    // A valid unused support definition adds no diagnostics.
+    const valid = checkProcessDocument('System = i1 . C\nHelper = i2 par i3', 'SD');
+    expect(valid).toMatchObject({ validSyntax: true, compatible: true, diagnostics: [] });
+
+    // An incompatible unused equation is a located warning; the entry stays compatible.
+    const source = 'System = i1 . C\nHelper = entry(i2 : i3)';
+    const unsupported = checkProcessDocument(source, 'SD');
+    expect(unsupported).toMatchObject({ source, validSyntax: true, compatible: true });
+    expect(unsupported.diagnostics).toMatchObject([{
+      code: 'PROCESS_UNSUPPORTED', severity: 'warning', equation: 'Helper', text: 'entry',
+      span: { start: { line: 2, column: 10 } },
+    }]);
+    const [warning] = unsupported.diagnostics;
+    expect(source.slice(warning.span.start.offset, warning.span.end.offset)).toBe('entry');
+    expect(warning.message).toContain('Equation Helper is not referenced from the entry equation System');
+    expect(formatProcessDiagnostic(warning)).toMatch(/^Warning\. Line 2, column 10/);
+    // The same document is accepted without warnings by a diagram that supports entry.
+    expect(checkProcessDocument(source, 'SMD')).toMatchObject({ compatible: true, diagnostics: [] });
+
+    // A syntax error in an unused equation is a warning and does not hide the entry result.
+    const broken = checkProcessDocument('System = i1 . C\nHelper = i2 par', 'SD');
+    expect(broken).toMatchObject({ validSyntax: true, compatible: true });
+    expect(broken.diagnostics).toMatchObject([{ code: 'PROCESS_SYNTAX', severity: 'warning', equation: 'Helper' }]);
+
+    // Errors in the entry equation stay errors and come before the warnings.
+    const both = checkProcessDocument('System = pseudo(deepH)\nHelper = entry(i2 : i3)', 'SD');
+    expect(both.compatible).toBe(false);
+    expect(both.diagnostics.map(d => [d.text, d.severity])).toEqual([['pseudo', undefined], ['entry', 'warning']]);
+
+    // An equation reached through a reference is checked as a definition, not as an unused equation.
+    const referenced = checkProcessDocument('System = ref Helper\nHelper = entry(i2 : i3)', 'SD');
+    expect(referenced.compatible).toBe(false);
+    expect(referenced.diagnostics).toMatchObject([{ text: 'entry', path: ['SD:Helper'] }]);
+    expect(referenced.diagnostics[0].severity).toBeUndefined();
+  });
+
+  it('checks unreachable equations by reachability and uses SD rules for IOD helpers', () => {
+    // Disconnected dead cycle: both are unreachable from System, so DeadB still warns.
+    const deadCycle = checkProcessDocument('System = i1\nDeadA = ref DeadB\nDeadB = entry(i2 : i3) . ref DeadA', 'SD');
+    expect(deadCycle.compatible).toBe(true);
+    expect(deadCycle.diagnostics).toHaveLength(1);
+    expect(deadCycle.diagnostics[0]).toMatchObject({
+      severity: 'warning', equation: 'DeadB', text: 'entry',
+      span: { start: { line: 3, column: 9 } },
+    });
+
+    // Dead chain (DeadA -> DeadB): reported once at DeadB's own location.
+    const deadChain = checkProcessDocument('System = i1\nDeadA = ref DeadB\nDeadB = entry(i2 : i3)', 'SD');
+    expect(deadChain.compatible).toBe(true);
+    expect(deadChain.diagnostics).toHaveLength(1);
+    expect(deadChain.diagnostics[0]).toMatchObject({
+      severity: 'warning', equation: 'DeadB', text: 'entry',
+      span: { start: { line: 3, column: 9 } },
+    });
+
+    // Unreachable caller referencing a shared reachable definition does not duplicate its error.
+    const shared = checkProcessDocument('System = ref Shared\nShared = entry(i1 : i2)\nUnused = ref Shared', 'SD');
+    expect(shared.compatible).toBe(false);
+    expect(shared.diagnostics).toHaveLength(1);
+    expect(shared.diagnostics[0]).toMatchObject({ text: 'entry', path: ['SD:Shared'] });
+    expect(shared.diagnostics[0].severity).toBeUndefined();
+
+    // Under IOD, unreachable SD helper definitions are checked with SD rules.
+    const iodValidHelper = checkProcessDocument('Main = i1 alt i2\nSubSD = (neg: i3)', 'IOD');
+    expect(iodValidHelper).toMatchObject({ compatible: true, diagnostics: [] });
+    const iodInvalidHelper = checkProcessDocument('Main = i1 alt i2\nSubSD = entry(i2 : i3)', 'IOD');
+    expect(iodInvalidHelper.compatible).toBe(true);
+    expect(iodInvalidHelper.diagnostics).toHaveLength(1);
+    expect(iodInvalidHelper.diagnostics[0]).toMatchObject({
+      code: 'PROCESS_UNSUPPORTED', severity: 'warning', equation: 'SubSD', text: 'entry',
+    });
+  });
+
+  it('accepts the corrected expression after a syntax error', () => {
+    const broken = checkProcess('i1 seq (i2 par )', 'SD');
+    expect(broken).toMatchObject({ source: 'i1 seq (i2 par )', validSyntax: false, compatible: false, ast: null });
+    expect(broken.diagnostics).toMatchObject([{ code: 'PROCESS_SYNTAX', text: ')', span: { start: { line: 1, column: 16 } } }]);
+    const corrected = checkProcess('i1 seq (i2 par i3)', 'SD');
+    expect(corrected).toMatchObject({ source: 'i1 seq (i2 par i3)', validSyntax: true, compatible: true, diagnostics: [] });
+    expect(corrected.ast?.kind).toBe('seq');
+  });
+
+  it('does not silently discard any construct after a failed check', () => {
+    const source = 'entry(i1 : pseudo(deepH)) par ((neg: i2) seq ref Next)';
+    const definitions = { Next: { kind: 'SMD' as const, source: 'i3' } };
+    const kinds = (node: ProcessNode | null): string[] =>
+      node ? [node.kind, ...node.children.flatMap(kinds)] : [];
+    const constructs = ['par', 'entry', 'interaction', 'pseudo', 'group', 'seq', 'neg', 'ref'];
+    for (const [target, unsupported] of [['SMD', ['seq', 'neg']], ['SD', ['entry', 'pseudo']]] as const) {
+      const result = checkProcess(source, target, { definitions });
+      expect(result).toMatchObject({ source, validSyntax: true, compatible: false });
+      // The syntax tree still holds every construct of the input.
+      expect(kinds(result.ast)).toEqual(expect.arrayContaining(constructs));
+      // Every unsupported construct is reported once, at its own location in the unchanged source.
+      expect(result.diagnostics.map(d => d.text)).toEqual(unsupported);
+      for (const d of result.diagnostics) expect(source.slice(d.span.start.offset, d.span.end.offset)).toBe(d.text);
+    }
   });
 
   it('supports default preview expression and clearly reports unsupported revised syntax in legacy converter', () => {

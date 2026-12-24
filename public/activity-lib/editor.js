@@ -329,6 +329,19 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const resetView = $('[data-action=hierarchy-reset-view]');
     if (back) back.disabled = !view?.currentId;
     if (resetView) resetView.disabled = !view;
+    const depth = $('#activity-depth');
+    if (depth) {
+      const n = view?.state.depth;
+      if (n && !depth.querySelector('option[value="' + n + '"]')) depth.add(new Option('展開 ' + n + ' 層', String(n)));
+      depth.value = n ?? '';
+      depth.disabled = !doc.hierarchies?.length;
+    }
+    const scope = $('#activity-root');
+    if (scope) {
+      const h = view?.currentId && HL.get(doc, view.currentId);
+      scope.textContent = h ? '聚焦 · ' + (h.name || h.id) : '';
+      scope.title = scope.textContent;
+    }
     const src = doc.meta && doc.meta.source && doc.meta.source.processAlgebra;
     $('[data-action=structured-layout]').hidden = !src;
   }
@@ -361,6 +374,29 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const W = doc.lanes.reduce((s, l) => s + l.width, 0) || 400;
     const H = doc.lanes.length ? doc.lanes[0].height : 400;
     return { l: Math.min(0, b.l), t: Math.min(0, b.t), r: Math.max(W, b.r), b: Math.max(H, b.b) };
+  }
+  // An inactive tab has a zero-size SVG. Keep the request until it is visible.
+  // Later resizes use the live pan, including any edits since recall.
+  let pendingView = null;
+  let originalExtent = false;
+  function syncCanvas() {
+    const { width, height } = svg.parentElement.getBoundingClientRect();
+    if (destroyed || !state.doc || width < 40 || height < 40) return;
+    const request = pendingView;
+    pendingView = null;
+    const v = opts.frame?.(svg, { x: state.view.x, y: state.view.y, scale: state.view.k },
+      originalExtent ? 'original-extent' : 'keep-center', request?.camera);
+    if (request && !request.camera) return fit();
+    if (v) state.view = { x: v.x, y: v.y, k: v.scale };
+    if (request) render();
+    else if (v) applyView();
+  }
+  function restoreView(work) {
+    if (work) HU.restoreView(work.display);
+    state.sel = state.hover = state.connectFrom = null;
+    pendingView = { camera: work?.camera ?? null };
+    renderProps();
+    syncCanvas();
   }
   function fit() {
     const doc = state.doc;
@@ -1029,7 +1065,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     try {
       res = prepareInput(data);
     } catch (err) { toast('無法載入：' + err.message, 5000); return false; }
-    return applyInput(res, name, quiet, loadOpts);
+    const applied = applyInput(res, name, quiet, loadOpts);
+    if (applied) opts.onNewDocument?.();
+    return applied;
   }
 
   function applyInput(res, name, quiet, loadOpts) {
@@ -1040,10 +1078,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     state.undo = []; state.redo = []; state.sel = null; state.mode = 'select';
     state.dirty = loadOpts && loadOpts.clean ? false : res.mode !== 'restored';
     if (res.mode === 'auto') res.doc.meta.autoMetrics = AL.computeMetrics(res.doc);
-    renderProps(); afterChange();
+    afterChange();
     clearTimeout(metricsTimer);
     renderMetrics();
-    fit();
+    restoreView(loadOpts?.work);
     if (!quiet) {
       const msg = {
         restored: '已還原儲存的排版（未重新自動排版）',
@@ -1259,6 +1297,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       case 'fit': fit(); break;
     }
   });
+  $('#activity-depth')?.addEventListener('change', e => {
+    HU.changeView({ kind: 'depth', depth: Number(e.target.value) || null });
+  });
   const sampleSel = $('#sample-select');
   let lastSampleValue = 'order-fulfilment';
   sampleSel.innerHTML = '<option value="">—</option><optgroup label="圖資料（智慧初始排版）">' +
@@ -1282,8 +1323,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     else sampleSel.value = lastSampleValue;
   });
   $('#doc-name').addEventListener('change', e => { state.name = ST.safeName(e.target.value); state.dirty = true; updateStatus(); });
-  const onResize = () => { if (!destroyed) requestRender(); };
-  window.addEventListener('resize', onResize);
+  const extentButton = $('[data-action=original-extent]');
+  const toggleExtent = () => {
+    originalExtent = !originalExtent;
+    extentButton.setAttribute('aria-pressed', String(originalExtent));
+    syncCanvas();
+  };
+  extentButton?.addEventListener('click', toggleExtent);
+  const observer = new ResizeObserver(syncCanvas);
+  observer.observe(svg.parentElement);
 
   // ------------------------------------------------------------ startup --
   (async function start() {
@@ -1307,6 +1355,19 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     render,
     fit,
     importJsonText,
+    captureEditorState() {
+      const { undo, redo, dirty } = state;
+      return () => {
+        Object.assign(state, { undo, redo, dirty });
+        updateStatus();
+        render();
+      };
+    },
+    readView() {
+      if (state.drag) throw Error('請先完成拖曳。');
+      return { ...state.view, hierarchy: HU.captureView() };
+    },
+    restoreView,
     markProjectSaved() { state.dirty = false; updateStatus(); },
     exportProjectSnapshot() {
       if (HU.active()) throw new Error('Accept or reject the current Activity hierarchy edit before saving.');
@@ -1322,10 +1383,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         throw new Error('Invalid Activity layout snapshot.');
       }
       const prepared = prepareInput(snapshot, true);
-      return () => {
+      return work => {
         const openDlg = $('#open-dialog');
         if (openDlg && openDlg.open) openDlg.close();
-        applyInput(prepared, prepared.doc.meta.name, true, { clean: true });
+        applyInput(prepared, prepared.doc.meta.name, true, { clean: true, work });
         sampleSel.value = '';
         lastSampleValue = '';
       };
@@ -1344,7 +1405,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       clearTimeout(toastTimer);
       clearTimeout(metricsTimer);
       unregisterKeyboard();
-      window.removeEventListener('resize', onResize);
+      extentButton?.removeEventListener('click', toggleExtent);
+      observer.disconnect();
     },
   };
 };
