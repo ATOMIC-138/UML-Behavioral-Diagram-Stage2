@@ -10,7 +10,7 @@ export function projectSubmachine(doc: StateMachineDocument, regionId: string) {
   const regionIds = regionSubtreeIds(doc.regions, regionId);
   const regions = doc.regions
     .filter((region) => regionIds.has(region.id))
-    .map((region) => region.id === regionId ? { ...region, parentId: null, collapsed: false } : region);
+    .map((region) => region.id === regionId ? { ...region, parentId: null, collapsed: false, ...(region.displayMode ? { displayMode: 'expanded' as const } : {}) } : region);
   const nodes = doc.nodes.filter((node) => node.regionId !== null && regionIds.has(node.regionId));
   // Stage 2 transitions may connect either a vertex or a composite region.
   const endpoints = new Set([...regionIds, ...nodes.map((node) => node.id)]);

@@ -27,7 +27,7 @@ export function readViewFile(value: unknown): NamedView {
   fields(v.camera.pan, ['x','y']);
   fields(v.display, v.kind === 'sequence'
     ? ['depth','frames','focusPath','showFrame','externalContext','returnViews']
-    : ['rootId','depth','expansion']);
+    : v.kind === 'state-machine' ? ['rootId','depth','expansion','modes','depthConvention','showExternalConnections'] : ['rootId','depth','expansion']);
   return structuredClone(v);
 }
 

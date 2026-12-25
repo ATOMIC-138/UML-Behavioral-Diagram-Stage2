@@ -115,7 +115,7 @@ function semanticShape(doc: StateMachineDocument) {
   return [
     doc.nodes.map(({ x, y, width, height, ...node }) => node),
     doc.edges.map(({ waypoints, labelOffset, labelAnchor, labelStyle, labelLineBreaks, labelDisplayMode, ...edge }) => edge),
-    doc.regions.map(({ x, y, width, height, collapsed, collapsedPosition, collapsedRadius, separatorSegments, ...region }) => region),
+    doc.regions.map(({ x, y, width, height, collapsed, collapsedPosition, collapsedRadius, separatorSegments, displayMode, ...region }) => region),
   ];
 }
 
@@ -151,13 +151,14 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
     const [direction, setDirection] = useState<LayoutDirection>('LR');
     const [savedModalOpen, setSavedModalOpen] = useState(false);
     const [savedList, setSavedList] = useState<SavedStateMachineEntry[]>([]);
-    const [saved, setSaved] = useState<{ doc: StateMachineDocument; name: string; expansion: HierarchyViewState['expansion'] } | null>(null);
+    const [saved, setSaved] = useState<{ doc: StateMachineDocument; name: string; expansion: HierarchyViewState['expansion']; presentation?: string } | null>(null);
     const [fileDialog, setFileDialog] = useState<FileDialog | null>(null);
     const [outputBusy, setOutputBusy] = useState(false);
     const dirty = doc !== null && (doc !== saved?.doc || docName !== saved.name ||
       Object.keys(view.expansion).length !== Object.keys(saved.expansion).length ||
       Object.entries(view.expansion).some(([id, expanded]) =>
-        saved.expansion[id as keyof typeof saved.expansion] !== expanded));
+        saved.expansion[id as keyof typeof saved.expansion] !== expanded) ||
+      (saved.presentation !== undefined && saved.presentation !== JSON.stringify(readScope(doc, view))));
     const currentDirty = useRef(dirty);
     useLayoutEffect(() => { currentDirty.current = dirty; }, [dirty]);
 
@@ -173,10 +174,14 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
       const filename = `${safeName}.json`;
       downloadFile(filename, backend.exportDocument({
         ...smdViewAdapter.apply(candidate, view),
+        navigation: { rootId: view.visibleRoot ?? null, depth: view.depth ?? null,
+          ...(view.depthConvention ? { depthConvention: view.depthConvention } : {}),
+          ...(view.showExternalConnections !== undefined ? { showExternalConnections: view.showExternalConnections } : {}),
+          ...(editor.svgRef.current ? { camera: captureCamera(editor.svgRef.current, editor.viewport.x, editor.viewport.y, editor.viewport.scale) ?? undefined } : {}) },
         meta: { ...candidate.meta, name: safeName },
       }), 'application/json');
       setDocName(safeName);
-      setSaved({ doc: candidate, name: safeName, expansion: view.expansion });
+      setSaved({ doc: candidate, name: safeName, expansion: view.expansion, presentation: JSON.stringify(readScope(candidate, view)) });
       return filename;
     };
     const modification = useHierarchyModification(doc, membershipSessions, downloadDocument, setDoc, notify);
@@ -223,7 +228,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
       setComparison(opened.comparison);
       modification.clear();
       editor.reset();
-      restoreCamera({ camera: work?.camera ?? null });
+      restoreCamera({ camera: work?.camera ?? opened.doc.navigation?.camera ?? null });
       notify(opened.notice ?? message);
     }, [editor, modification, notify, restoreCamera]);
 
@@ -238,7 +243,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
             setReferenceDefinitions(new ReferenceRegistry(String(nextDoc.metadata?.modelId)).list());
             setDocName(name);
             const nextView = smdViewAdapter.read(nextDoc);
-            setSaved(isClean ? { doc: nextDoc, name, expansion: nextView.expansion } : null);
+            setSaved(isClean ? { doc: nextDoc, name, expansion: nextView.expansion, presentation: JSON.stringify(readScope(nextDoc, nextView)) } : null);
             showOpened({ ...opened, doc: nextDoc }, `${action}完成。`, nextView);
             onNewDocument?.();
             afterOpen?.();
@@ -287,7 +292,11 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
       didInit.current = true;
       if (isReferenceWindow()) {
         const text = loadReferenceWindow();
-        if (text) open('載入參照視窗', () => openSavedDocument(text), 'reference');
+        if (text) {
+          const parsed = JSON.parse(text) as StateMachineDocument;
+          const name = parsed.regions.find(r => r.id === parsed.navigation?.rootId)?.label ?? 'reference';
+          open('載入參照視窗', () => openSavedDocument(text), name);
+        }
         else fail('載入參照視窗', new Error('Reference data not found.'));
       } else loadPreset(DEFAULT_PRESET_INDEX);
     }, [loadPreset, open, fail]);
@@ -340,7 +349,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
         },
         reconcileHierarchyView: editor.reconcileHierarchyView,
         markProjectSaved() {
-          setSaved(doc ? { doc, name: docName, expansion: view.expansion } : null);
+          setSaved(doc ? { doc, name: docName, expansion: view.expansion, presentation: JSON.stringify(readScope(doc, view)) } : null);
         },
         exportProjectSnapshot() {
           if (isModifying) throw new Error('Accept or reject the current State Machine hierarchy edit before saving.');
@@ -404,7 +413,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
             setReferenceOpen(false);
             setReferenceDefinitions(nextDefinitions);
             setDocName(name);
-            setSaved({ doc: nextDoc, name, expansion: nextView.expansion });
+            setSaved({ doc: nextDoc, name, expansion: nextView.expansion, presentation: JSON.stringify(readScope(nextDoc, nextView)) });
             showOpened({ ...opened, doc: nextDoc }, 'State Machine diagram restored from project.', nextView, work);
           };
         },
@@ -430,9 +439,14 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
     const handleSaveBrowser = () => {
       if (!doc) return;
       try {
-        const entry = saveStateMachineLayout(docName, smdViewAdapter.apply(doc, view));
+        const entry = saveStateMachineLayout(docName, {
+          ...smdViewAdapter.apply(doc, view),
+          navigation: { rootId: view.visibleRoot ?? null, depth: view.depth ?? null,
+            depthConvention: view.depthConvention, showExternalConnections: view.showExternalConnections,
+            camera: captureCamera(editor.svgRef.current, editor.viewport.x, editor.viewport.y, editor.viewport.scale) ?? undefined },
+        });
         setDocName(entry.name);
-        setSaved({ doc, name: entry.name, expansion: view.expansion });
+        setSaved({ doc, name: entry.name, expansion: view.expansion, presentation: JSON.stringify(readScope(doc, view)) });
         notify(`已儲存「${entry.name}」至瀏覽器 (${new Date(entry.savedAt).toLocaleTimeString()})。`);
       } catch (error) {
         fail('瀏覽器儲存', error);
@@ -561,7 +575,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
     const openCurrentReference = () => {
       if (!doc) return;
       try {
-        if (!openReferenceWindow(doc)) throw new Error('Allow browser popups.');
+        if (!openReferenceWindow(doc, focus?.id)) throw new Error('Allow browser popups.');
       } catch (error) { fail('開啟參照視窗', error); }
     };
 
@@ -668,11 +682,15 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
             <button type="button" title="返回上層" disabled={!focus || isModifying}
               onClick={() => editor.changeScope(focus?.parentId ?? null)}>↑ 上層</button>
             <select aria-label="展開深度" title="從可見根節點計算，個別分支設定優先" disabled={!doc || isModifying}
-              value={view.depth ?? ''} onChange={event => editor.changeScope(focus?.id ?? null, Number(event.target.value) || null)}>
+              value={view.depth ?? ''} onChange={event => editor.changeDepth(Number(event.target.value) || null, true)}>
               <option value="">不限深度</option>
               {[...new Set([1, 2, 3, 4, ...(view.depth ? [view.depth] : [])])].map(n =>
                 <option key={n} value={n}>展開 {n} 層</option>)}
             </select>
+            {focus && <label title="Show external connections without creating model states">
+              <input type="checkbox" checked={view.showExternalConnections ?? false} disabled={isModifying}
+                onChange={editor.toggleExternalConnections} /> Show External Connections
+            </label>}
             <button type="button" disabled={!doc || isModifying} aria-pressed={framing === 'original-extent'}
               title="保留原本的可見範圍，比例不同時留白。關閉後保留倍率與中心。"
               onClick={() => setFraming(framing === 'original-extent' ? 'keep-center' : 'original-extent')}>原始取景</button>
@@ -710,6 +728,13 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
                 onHierarchyAction={editor.runMenuAction}
                 onOutput={(action) => void outputSubmachine(action)}
                 onDismiss={editor.dismissMenu}
+                onOpenWindow={regionId => {
+                  if (!doc) return;
+                  try {
+                    if (!openReferenceWindow(doc, regionId)) throw new Error('Allow browser popups.');
+                    editor.dismissMenu();
+                  } catch (error) { fail('開啟子狀態機視窗', error); }
+                }}
                 outputBusy={outputBusy}
               />
             )}
