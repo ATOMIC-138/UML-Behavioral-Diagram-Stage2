@@ -52,3 +52,22 @@ it.each(['smart','structured'])('keeps colored canvas headers and monochrome SVG
     .replace(/#e9eff8|#e6f4f1/g, '#fff'));
   for (const word of ['Customer','Warehouse','Planning','Delivery']) expect(exported).toContain(word);
 });
+
+it('wraps supplementary characters whole even below one em', () => {
+  const ideograph = '\u{20000}';
+  expect(ad.text.wrapText(ideograph + 'A', 8, 10)).toEqual([ideograph, 'A']);
+  expect(ad.text.wrapText('A' + ideograph + 'B', 10, 10)).toEqual(['A', ideograph, 'B']);
+});
+
+it('retains word boundaries, explicit lines and full-width characters', () => {
+  expect(ad.text.wrapText('hello world\n\u4e2d\u6587\u5b57', 25, 10))
+    .toEqual(['hello', 'world', '\u4e2d\u6587', '\u5b57']);
+});
+
+it('splits a long identifier without losing or duplicating characters', () => {
+  const label = 'W'.repeat(10001);
+  const lines = ad.text.wrapText(label, 100, 10);
+  expect(lines).toHaveLength(1001);
+  expect(lines.join('')).toBe(label);
+  expect(lines.every(s => ad.text.textWidth(s, 10) <= 100)).toBe(true);
+});
