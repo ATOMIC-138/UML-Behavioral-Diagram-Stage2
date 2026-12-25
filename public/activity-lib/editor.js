@@ -248,6 +248,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!list.some(o => o.id === s.id)) state.sel = null;
   }
   function afterChange() {
+    // A commit or history restore can reuse the same id at the same coordinates.
+    resetClickSequence();
     M.syncLanes(state.doc);
     requestRender();
     scheduleMetrics();
@@ -495,6 +497,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     else if (v) applyView();
   }
   function restoreView(work) {
+    resetClickSequence();
     if (work) HU.restoreView(work.display);
     state.sel = state.hover = state.connectFrom = null;
     pendingView = { camera: work?.camera ?? null };
@@ -852,10 +855,17 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     select('edge', id);
     toast('已新增連線');
   }
+  let focusTimer;
+  function resetClickSequence() {
+    state.lastDown = null;
+    clearTimeout(focusTimer);
+  }
   function focusField(name) {
-    setTimeout(() => {
+    clearTimeout(focusTimer);
+    const selection = state.sel;
+    focusTimer = setTimeout(() => {
       // A user may have focused an Inspector field since the double-click.
-      if (destroyed || propsBox.contains(document.activeElement)) return;
+      if (destroyed || state.sel !== selection || propsBox.contains(document.activeElement)) return;
       const f = $(`#props [data-field="${name}"]`);
       if (f) { f.focus(); if (f.select) f.select(); }
     }, 30);
@@ -863,6 +873,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   svg.addEventListener('pointerdown', e => {
     if (e.button !== 0 && e.button !== 1) return;
+    clearTimeout(focusTimer);
     svg.focus({ preventScroll: true });
     const t = infoAt(e);
     if (e.button === 0 && HU.pointerDown(t)) { state.lastDown = null; return; }
@@ -3173,6 +3184,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     },
     destroy() {
       destroyed = true;
+      resetClickSequence();
       HU.destroy();
       clearTimeout(toastTimer);
       clearTimeout(metricsTimer);
