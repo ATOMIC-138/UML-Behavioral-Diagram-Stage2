@@ -323,7 +323,7 @@
     for (const p of m.partitions) {
       const heading = ['row','group','dimension'].includes(p.kind);
       const title = p.fullLabel ? '<title>' + AD.text.escapeXml(p.fullLabel) + '</title>' : '';
-      const fill = p.kind === 'row' ? '#e6f4f1' : '#e9eff8';
+      const fill = options.interactiveHeaders ? (p.kind === 'row' ? '#e6f4f1' : '#e9eff8') : '#fff';
       const strip = heading ? `<rect ${attrs({x:p.x,y:p.y,width:p.w,height:p.headerH,fill})}/>` : '';
       parts.push(`<g ${attrs({ 'data-partition': p.id, 'data-allocation':p.target })}>${title}${strip}<rect ${attrs({ x: p.x, y: p.y, width: p.w, height: p.h, fill: 'none', stroke: STYLE.stroke, 'stroke-width': STYLE.strokeWidth })}/>` +
         `<path ${attrs({ d: `M${fmt(p.x)} ${fmt(p.y + p.headerH)}H${fmt(p.x + p.w)}`, ...line })}/>` +

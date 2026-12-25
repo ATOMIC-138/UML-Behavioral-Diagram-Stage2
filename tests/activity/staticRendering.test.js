@@ -34,3 +34,21 @@ it.each(['Loop with bounds and guard', 'Interrupt around a loop'])('clears autom
   ad.geometry.routeAll(m);
   expect(JSON.stringify(exit.points)).toBe(saved);
 });
+
+it.each(['smart','structured'])('keeps colored canvas headers and monochrome SVG in %s mode', layout => {
+  const sample = bridge.examples().find(e => e.name.startsWith('Partition dimensions ('));
+  const model = loadActivityLib('model.js');
+  const doc = model.prepare(bridge.fromProcessAlgebra(sample.pa, sample.context, layout)).doc;
+  const drawing = model.toDrawing(doc);
+  const canvas = bridge.drawingMarkup(drawing);
+  expect(canvas).toContain('#e9eff8');
+  expect(canvas).toContain('#e6f4f1');
+  const exported = bridge.exportSVG(drawing, 'A & B');
+  expect(exported).toContain('<title>A &amp; B</title>');
+  expect(exported).not.toMatch(/#e9eff8|#e6f4f1/);
+  // Each render allocates a fresh marker ID. Compare its references as well.
+  const marker = svg => svg.match(/<marker id="([^"]+)"/)[1];
+  expect(exported).toContain(canvas.replaceAll(marker(canvas), marker(exported))
+    .replace(/#e9eff8|#e6f4f1/g, '#fff'));
+  for (const word of ['Customer','Warehouse','Planning','Delivery']) expect(exported).toContain(word);
+});
