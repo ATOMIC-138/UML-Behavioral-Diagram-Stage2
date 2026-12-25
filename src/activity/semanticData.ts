@@ -195,7 +195,8 @@ export function editData(previous: DataProjection, input: ActivityEditorInput): 
   const edges = new Map(graph.edges.map(e => [e.id, e]));
   for (const edge of previous.graph.edges) {
     const current = edges.get(edge.id);
-    if (edge.decisionInput && current && !current.decisionInput && current.to!==edge.to)
+    if (edge.decisionInput && current && !current.decisionInput &&
+        (current.from !== edge.from || current.sourcePin !== edge.sourcePin || current.to !== edge.to))
       throw Error('Clear the decision input role before reconnecting');
     if (!current) continue;
     for (const [owner, key] of [['from', 'sourcePin'], ['to', 'targetPin']]) {
