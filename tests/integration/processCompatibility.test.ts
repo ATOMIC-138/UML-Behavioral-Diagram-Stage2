@@ -240,7 +240,6 @@ describe('revised process language', () => {
       ...project,
       context: { interactions: { i1: { from: 'A', to: 'B' }, i2: { from: 'B', to: 'A' } } },
     }, 'sequence').kind).toBe('sequence');
-
     const fourWay = 'i1 alt[g1,g2] i2 alt[g3] i3 alt[-] i4';
     const smdDoc = JSON.parse(generateProcessDiagram({ ...project, source: fourWay }, 'state-machine').file);
     const smdChoice = smdDoc.nodes.find((n: { pseudostateKind?: string }) => n.pseudostateKind === 'choice');

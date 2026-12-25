@@ -232,9 +232,11 @@ export function readRevisedBehavior(
   options?: CheckOptions,
 ): { name: string; body: Behavior; definitions: Map<string, Behavior> } {
   const localEquations = splitProcessEquations(source);
+  let defaultEntry = 'Process';
+  while (options?.definitions && Object.hasOwn(options.definitions, defaultEntry)) defaultEntry += '_';
   const equations = localEquations.length
     ? localEquations
-    : [{ name: 'Process', body: source.trim(), start: 0 }];
+    : [{ name: defaultEntry, body: source.trim(), start: 0 }];
 
   const equationSources = new Map<string, string>();
   const localNames = new Set<string>();

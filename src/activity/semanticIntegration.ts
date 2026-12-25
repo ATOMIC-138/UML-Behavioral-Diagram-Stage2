@@ -137,11 +137,14 @@ function activityError(code: string, path: string, message: string): never {
 function inspectContext(value: unknown) {
   const context = isRecord(value) ? libraryContext(value) : value ?? {};
   if (!isRecord(context)) activityError('INVALID_CONTEXT', '$.context', 'Interaction definitions must be a JSON object.');
+  // A shared process can carry SD lifelines alongside its Activity interactions.
+  const isContextField = (key: string) => nativeFields.has(key) || checkFields.has(key) ||
+    (key === 'participants' && Array.isArray(context.participants));
   const entries = context.interactions ?? Object.fromEntries(Object.entries(context)
-    .filter(([key]) => !nativeFields.has(key) && !checkFields.has(key)));
+    .filter(([key]) => !isContextField(key)));
   if (!isRecord(entries)) activityError('INVALID_CONTEXT', '$.context.interactions', 'interactions must be a JSON object.');
   if (context.interactions != null) {
-    const unknown = Object.keys(context).find(key => !nativeFields.has(key) && !checkFields.has(key));
+    const unknown = Object.keys(context).find(key => !isContextField(key));
     if (unknown) activityError('UNSUPPORTED_CONTEXT', '$.context', `Activity generation cannot represent context field "${unknown}".`);
   }
   let legacyReason = context.library === undefined ? undefined : 'Shared library';
