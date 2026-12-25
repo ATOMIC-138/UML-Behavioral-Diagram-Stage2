@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { checkProcessDocument, diagramCheckOptions } from '../conversion/processDocument';
+import { checkProcessDocument, diagramCheckOptions, processGenerationContext } from '../conversion/processDocument';
 import { formatProcessDiagnostic, type CheckOptions, type ProcessCheck, type ProcessTarget } from '../conversion/processCompatibility';
 import { generateProcessDiagram } from '../conversion/convertDiagram';
 import type { ConvertibleDiagramKind, DiagramConversion } from '../conversion/convertDiagram';
@@ -82,11 +82,14 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated, libr
     }
     return project ? diagramCheckOptions(project) : {};
   };
+  function libraryDefinitions() {
+    const defKind = target === 'IOD' ? 'SD' : target;
+    return Object.fromEntries(library.processes.flatMap(row => typeof row.expression === 'string' && row.name
+      ? [[row.name, { kind: defKind, source: row.expression, ...(row.context ? { context: row.context } : {}) } as const]] : []));
+  }
   function options(): CheckOptions {
     const local = localOptions();
-    const defKind = target === 'IOD' ? 'SD' : target;
-    const definitions = Object.fromEntries(library.processes.flatMap(row => typeof row.expression === 'string' && row.name
-      ? [[row.name, { kind: defKind, source: row.expression } as const]] : []));
+    const definitions = libraryDefinitions();
     return { ...local, allowRecordedPrecedence: project?.source === source, definitions: { ...definitions, ...local.definitions } };
   }
   function check() {
@@ -138,7 +141,9 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated, libr
           onGenerated(generateProcessDiagram(adModel, 'activity', syntax));
         }
       } else {
-        onGenerated(generateProcessDiagram({...model,context:{...model.context,...opts}}, kinds[target], syntax));
+        // Preserve full definition records for preview and later navigation.
+        const context = processGenerationContext(model.context, opts, libraryDefinitions());
+        onGenerated(generateProcessDiagram({ ...model, context }, kinds[target], syntax));
       }
     } catch (e) { setNotice(e instanceof Error ? e.message : String(e)); }
   }
