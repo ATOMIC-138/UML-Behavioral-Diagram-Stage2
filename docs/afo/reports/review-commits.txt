@@ -1,0 +1,33 @@
+﻿18f4646 feat(afo): integrate official IUT and native IOD inline sequence editing
+65dc1b5 merge: integrate teacher upstream libraries and named-view contracts
+b3f7353 test(sd-AFO): record real cross-group workspace verification
+3ee7cb3 merge(sd-AFO): integrate Group O and verify cross-group semantics
+953a15f merge(sd-AFO): integrate Group F while preserving Group A semantics
+cb485de Merge remote-tracking branch 'origin/group/a-sd' into integrate/afo-validation
+50b6190 feat(sd-A3): separate nested references and empty operands and preserve Foundation guards
+22bde82 test(sd-A3): verify Group A acceptance and correct self-message arrows and coregion endpoints
+16e70b7 fix(afo-a): preserve standalone parser and pan contracts and verify workspace
+6871d6d feat(afo-a): edit and export unordered lifeline events
+16d0773 feat(afo-a): link returns to individual call usages
+c3f7836 feat(afo-a): distinguish asynchronous calls and signals
+b6e64af feat(afo-a): bind object lifelines to instance and type identities
+9d840cd feat(afo-a): project compound sequencing and independent guards from revised PA
+b6286b9 docs(afo-f): record Group F integration checks and handoff
+2cdd2d3 feat(afo-f): integrate interaction references and execution editing
+68ffc89 Merge commit '9f6dcea' into group/f-sd
+f895525 Merge F2 ordered reference uses with F1 interaction projection
+1576608 Merge commit '780e497' into group/f-sd
+9f6dcea feat(sd-F3): bind editable nested executions to stable send and receive events
+9c35729 docs(afo-o): record Group O integration verification and handoff
+de4eb69 feat(afo-o): integrate advanced sequence diagram notations
+04c2921 Merge O3 annotations and retain ordering controls and shared hierarchy transforms
+5508dbc feat(sd-F2): preserve ordered interaction uses and per-call bindings across hierarchy views
+bc8e379 Merge commit '3f5a015' into group/o-sd
+d1ab69a Merge commit '3f3b12c' into group/o-sd
+1c31b8c feat(sd-O3): project and edit state invariants, continuations, constraints and attached notes
+b8917bf Merge pull request #1 from YiTongLin0721/feature/afo-phase1
+a1ef40a feat: integrate backward-compatible AFO sequence diagram phase 1
+3f5a015 feat(sd-O2): project, edit and persist time and duration observations and constraints
+780e497 feat(sd-f1): implement interaction definitions and scoped message editing
+3f3b12c feat(sd-O1): add editable GeneralOrdering and paired gates with stable event links
+edd4b70 chore(afo): establish shared sequence diagram development foundation
