@@ -245,6 +245,154 @@ async function advanced(p) {
   }
   console.log('PASS shared definition change, two call sites and navigation');
 }
+async function nestedReferences(p) {
+  p.setDefaultTimeout(8000);
+  const workspace = ad(p);
+  await p.getByRole('tab',{name:/^Activity Diagram/}).click();
+  await workspace.locator('#doc-status[data-projection-path]').waitFor({state:'attached'});
+  await clearDiagram(p);
+  const inspector = p.locator('.process-inspector:has(#process-target-select)');
+  const toggle = () => inspector.locator('summary').first().click();
+  const list = inspector.locator('label').filter({hasText:/^Process Library/}).locator('select');
+  async function save(id, name, expression) {
+    await list.selectOption(id);
+    await inspector.getByLabel('Process name', {exact:true}).fill(name);
+    await inspector.getByLabel('Process expression').fill(expression);
+    await inspector.getByText('Save to Process Library', {exact:true}).click();
+    await inspector.getByText('Saved '+name+' to the Process Library.', {exact:true}).waitFor();
+    return list.inputValue();
+  }
+  await toggle();
+  const prepare = await save('', 'Prepare', 'i1 . C');
+  await toggle();
+  assert.equal(await native(p,'ref Prepare >> ref Prepare',meta.context),'');
+  const calls = doc => doc.nodes.filter(n => n.ref);
+  const original = calls(await capture(p));
+  assert.ok(prepare);
+  assert.deepEqual(original.map(n=>n.targetProcessId), [prepare,prepare]);
+  const hit = id => '.node-hit[data-id="'+id+'"]';
+  await workspace.locator(hit(original[0].id)).click();
+  const label = workspace.locator('#props textarea[data-field=label]');
+  await label.fill('Prepare express order');
+  await label.press('Tab');
+  const edited = await capture(p);
+  assert.deepEqual(calls(edited).map(n=>n.label), ['Prepare express order','Prepare']);
+  await toggle();
+  const check = await save('', 'Check', 'i2 . C');
+  assert.ok(check && check!==prepare);
+  assert.equal(await save(prepare,'Prepare','ref Check'),prepare);
+  await toggle();
+
+  function verify(doc) {
+    assert.deepEqual(doc.activityData.graph, edited.activityData.graph);
+    assert.deepEqual(calls(doc).map(n=>[n.id,n.targetProcessId,n.label]),
+      calls(edited).map(n=>[n.id,prepare,n.label]));
+    const {definitions,library} = doc.meta.source.context;
+    assert.deepEqual(definitions, {
+      Prepare:{kind:'AD', origin:prepare, source:'ref Check'},
+      Check:{kind:'AD', origin:check, source:'i2 . C'},
+    });
+    assert.equal(library.processes.length,2);
+    const bindings = library.processes.find(row=>row.id===prepare).references;
+    assert.deepEqual(bindings.map(b=>[b.token,b.targetProcessId]),[['Check',check]]);
+  }
+  verify(await fresh(p));
+  const project = await saveProject(p);
+  console.log('PASS refreshed two calls with a new nested dependency and a local edit');
+  const browser = p.context().browser();
+  await p.close();
+  const page = await browser.newPage({viewport:{width:1580,height:1050}});
+  const errors = [];
+  page.context().on('weberror',e=>errors.push(e.error().message));
+  page.on('dialog',d=>d.accept());
+  try {
+    await page.goto(url);
+    await upload(page,projectFile(project));
+    await page.getByText(/Opened project "phase6.project.json"/).waitFor();
+    verify(await capture(page));
+    const reopened = await fresh(page);
+    verify(reopened);
+    if (process.env.GHIP_CAPTURE) {
+      const out = process.env.GHIP_CAPTURE_DIR || require('node:os').tmpdir();
+      fs.writeFileSync(require('node:path').join(out,'nested-calls.json'),JSON.stringify(reopened,null,2)+'\n');
+    }
+    await action(page,'fit');
+    const svg = await evidence(page,'nested-calls');
+    assert.match(svg,/Prepare express order/);
+    for (const call of original) {
+      await ad(page).locator(hit(call.id)).click();
+      await ad(page).locator('[data-cmd=open-process]').click();
+      const dialog = page.locator('dialog[open]:has(img)');
+      await dialog.locator('img[alt=Prepare]').waitFor();
+      assert.ok((await dialog.innerText()).includes(prepare));
+      const nested = dialog.getByRole('button',{name:'Check ('+check+')',exact:true});
+      assert.equal(await nested.count(),1);
+      await nested.click();
+      const child = dialog.locator('img[alt=Check]');
+      await child.waitFor();
+      assert.match(decodeURIComponent(await child.getAttribute('src')), /i2|Pack order/);
+      if (process.env.GHIP_CAPTURE && call===original[0]) {
+        await dialog.screenshot({path:require('node:path').join(process.env.GHIP_CAPTURE_DIR || require('node:os').tmpdir(),'nested-check.png')});
+      }
+      await dialog.getByRole('button',{name:'返回'}).click();
+      await dialog.locator('img[alt=Prepare]').waitFor();
+      await page.keyboard.press('Escape');
+    }
+    verify(await capture(page));
+    console.log('PASS new browser context, Smart Open, Fresh, both Prepare -> Check navigations, JSON and SVG');
+
+    // Simulate a project from an external producer. Only the shared record is
+    // invalid. The saved AD and its last validated snapshot are untouched.
+    for (const [expression, expected] of [['ref Missing',/Missing/], ['ref Check',/Recursive reference/]]) {
+      const broken = JSON.parse(project);
+      const row = broken.sharedLibraries.exchange.processes.find(r=>r.id===check);
+      row.expression = expression;
+      row.references = expression==='ref Check'
+        ? [{id:'self-site',token:'Check',start:4,end:9,targetProcessId:check}] : [];
+      await reopen(page,Buffer.from(JSON.stringify(broken)));
+      const before = await capture(page);
+      await action(page,'fresh-projection');
+      const toast = ad(page).locator('#toast').filter({hasText:expected});
+      await toast.waitFor();
+      console.log('Rejected',expression,await toast.textContent());
+      const after = await capture(page);
+      for (const key of ['nodes','edges','regions','notes','lanes','activityData']) assert.deepEqual(after[key],before[key]);
+      assert.deepEqual(after.meta.source,before.meta.source);
+      verify(after);
+    }
+    await reopen(page,project);
+    verify(await fresh(page));
+    assert.deepEqual(errors,[]);
+    console.log('PASS invalid dependencies preserved diagram and valid recovery');
+
+    // A local wrapper has no library id, but its child still has a formal target.
+    const local = { ...meta.context, definitions: { Wrapper: { kind:'AD', source:'ref Prepare' } } };
+    assert.equal(await native(page, 'ref Wrapper >> ref Prepare', local), '');
+    const [wrapper, direct] = calls(await capture(page));
+    assert.equal(wrapper.targetProcessId, undefined);
+    assert.equal(direct.targetProcessId, prepare);
+    await ad(page).locator(hit(direct.id)).click();
+    await ad(page).locator('[data-field=processRef]').selectOption('Wrapper');
+    const rebound = calls(await capture(page));
+    await ad(page).locator(hit(wrapper.id)).click();
+    await ad(page).locator('[data-cmd=open-process]').click();
+    const nestedDialog = page.locator('dialog[open]:has(img)');
+    await nestedDialog.locator('img[alt=Wrapper]').waitFor();
+    const prepareButton = nestedDialog.getByRole('button',{name:'Prepare ('+prepare+')',exact:true});
+    assert.deepEqual(rebound.map(n=>[n.ref,n.targetProcessId]), [['Wrapper',undefined],['Wrapper',undefined]]);
+    assert.equal(await prepareButton.count(),1);
+    await prepareButton.click();
+    await nestedDialog.getByRole('button',{name:'Check ('+check+')',exact:true}).click();
+    await nestedDialog.locator('img[alt=Check]').waitFor();
+    await page.keyboard.press('Escape');
+    assert.deepEqual(calls(await fresh(page)).map(n=>n.ref),['Wrapper','Wrapper']);
+    assert.deepEqual(errors,[]);
+    console.log('PASS local rebinding and Wrapper -> Prepare -> Check navigation');
+  } finally {
+    await page.context().close();
+  }
+}
+
 async function special(p) {
   await p.getByText('Activity Diagram',{exact:true}).first().click();
   await ad(p).locator('#doc-status[data-projection-path]').waitFor({state:'attached'});
@@ -365,7 +513,8 @@ async function startup(p) {
     if(process.argv.includes('--startup')) await startup(p);
     else {
       await p.goto(url);
-      if(process.argv.includes('--edit')) await editAndReject(p);
+      if(process.argv.includes('--references')) await nestedReferences(p);
+      else if(process.argv.includes('--edit')) await editAndReject(p);
       else if(process.argv.includes('--advanced')) await advanced(p);
       else if(process.argv.includes('--special')) await special(p);
       else if(process.argv.includes('--expansion')) await expansion(p);

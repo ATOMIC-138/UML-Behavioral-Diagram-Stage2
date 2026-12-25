@@ -2083,8 +2083,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         } else if (dataMode() && f==='processRef' && n.ref) {
           const ctx=JSON.parse(state.projection.contextKey);
           const scope=ctx.library?.processes.find(p=>p.id===ctx.processId)?.scope ?? '';
-          const target=ctx.library?.processes.find(p=>p.name===val && (p.scope ?? '')===scope);
-          M.updateNodeOnly(doc,n.id,{ref:val,label:val,...(target ? {targetProcessId:target.id} : {}),
+          // An explicit local definition can shadow an unscoped library process.
+          const target=ctx.library?.processes.find(p=>p.name===val && (p.scope ?? '')===scope &&
+            (ctx.processId || p.id===ctx.definitions?.[val]?.origin));
+          M.updateNodeOnly(doc,n.id,{ref:val,label:val,targetProcessId:target?.id,
             ...(n.invocation && {interaction:val,invocation:{...n.invocation,reference:val}})});
         } else if (dataMode() && f==='operationChoice' && val) {
           const op=JSON.parse(state.projection.contextKey).library.structure.find(o=>o.id===val);
@@ -2446,7 +2448,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         try {
           const process=context.library?.processes.find(p=>p.id===M.nodeById(doc,s.id)?.targetProcessId);
           const childProject = process ? opts.semantic.projectInput(context.library,process.id) :
-            {source:def.source,context:{interactions:context.interactions || {},definitions:context.definitions}};
+            {source:def.source,context:{interactions:context.interactions || {},definitions:context.definitions,
+              ...(context.library && !context.processId && {library:context.library})}};
           const child=M.prepare(opts.semantic.generate({...childProject,name:ref},'smart',UML).input).doc;
           const dialog=document.createElement('dialog');
           const history=[];
@@ -2469,7 +2472,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
             const next=context.library.processes.find(p=>p.id===call.targetProcessId);
             const button=document.createElement('button');
             button.textContent=call.ref+' ('+call.targetProcessId+')';
-            button.disabled=!next || current?.id===next.id || history.some(([p])=>p.id===next.id);
+            button.disabled=!next || current?.id===next.id || history.some(([p])=>p?.id===next.id);
             if(button.disabled) button.title='循環或不存在的流程參照';
             button.onclick=()=>{
               try {

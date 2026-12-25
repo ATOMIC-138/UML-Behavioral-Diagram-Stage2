@@ -1,8 +1,45 @@
 # Phase 6F　回歸報告
 
-## 最終整合與 Activity 鍵盤驗收（2026-12-25）
+## 共用程序巢狀參照刷新（2026-12-25）
 
-此節為最新結果。下方 `ab7fe7b` 與更早版本的失敗紀錄保留作歷史對照。
+受測基準為 GHIP `62e3d32` 與上游 `f748279`。本節更新下方前次的 1989 項紀錄，鍵盤及各組腳本的說明仍可供重跑。
+
+### 重現與修正
+
+1. 在同一個共用庫建立 P（Prepare，`i1 . C`），用 `ref Prepare >> ref Prepare` 生成並保存圖。
+2. 加入 Q（Check，`i2 . C`），把 P 改為 `ref Check`。在舊版從頭生成成功，刷新原投影卻在 `sharedSync.ts:94` 回報 `No process named Check was found.`。修改實作之前，單獨執行新增重現測試確認失敗。
+3. 先前只更新已存的名稱。現在從目前圖上的呼叫出發，按呼叫端作用域與穩定 ID 核對目標。透過既有檢查器發現未解析名稱，每個名稱只加入待處理清單一次。保留本機定義與呼叫位置，驗證正式綁定和圖上的參照後才回傳新投影。不會把全部程序轉成圖的定義。
+4. 若巢狀改名已由正式程序庫同步改寫，會沿用 ID。已開啟的直接呼叫名稱過期、同名換 ID、錯誤作用域或呼叫端已改寫時，拒絕套用並要求重新載入。檢查器目前不支援遞迴，會回報循環。失敗時既有圖與語意保持不變。
+
+### [25 組回歸測試](../../tests/activity/referenceRefresh.test.js)
+
+執行 `npm test -- tests/activity/referenceRefresh.test.js`。共用驗證會核對原投影和程序庫未被修改、節點和綁定保持一致，以及共用定義未重複。負例另查還原及重試。
+
+|範圍|通過的案例|
+|---|---|
+|相依解析|直接更新、新增 Check、三層 Validate、兩個獨立使用位置、兩路共用 Check、替換後移除舊依賴|
+|錯誤與身分|缺少定義、正式改名與過期直接呼叫、刪除與同名換 ID、跨作用域同名、直接與間接循環|
+|保存與再生|無關更新和不同程序庫、本機標籤與附註、刷新前後保存重開、兩種版面 Fresh、連續刷新且結果穩定|
+|額外檢查|本機覆寫及額外欄位、同作用域重名與呼叫端變更、錯誤目標 ID、改綁後的實際呼叫、同作用域無關更新、本機 origin、語法及相容性錯誤、失效的位置 ID、僅經由本機 Wrapper 可達的參照|
+
+### 實際 Chrome 驗收
+
+建置後指定 GHIP_ACTIVITY_URL、CHROME_PATH 及 PLAYWRIGHT_PATH，執行 `node tests/browser/activity-phase6.cjs --references`。要另存證據可設定 GHIP_CAPTURE=1 與 GHIP_CAPTURE_DIR。介面產生的 UUID 分別對應測試中的 P、Q。
+
+- 從空白圖建立 Prepare 並產生兩次呼叫。修改第一個標籤為 `Prepare express order`，再從 Process Library 加入 Check、更新 Prepare 並執行 Fresh。另存專案，關閉頁面並以全新瀏覽器工作階段透過 Smart Open 重開，再做 Fresh。
+- [匯出 JSON](phase6-evidence/nested-calls.json) 的 n1、n2 都指向相同 Prepare，兩個標籤與編輯後的語意圖保留。Prepare 只有一筆呼叫 Check 的正式綁定。見[編輯器畫面](phase6-evidence/nested-calls.png)與[匯出 SVG](phase6-evidence/nested-calls.svg)。分別從兩個位置進入 Prepare，再開啟 [Check 子圖](phase6-evidence/nested-check.png) 確認 i2。
+- 使用從該專案衍生的兩份負例，僅改動共用庫的 Check 記錄，分別引入 `ref Missing` 與 `ref Check` 自我參照。兩次 Fresh 均顯示原因，節點、邊、區域、附註、泳道、來源與語意記錄未改變。重新開啟有效專案後可正常刷新。
+- 延伸重現原本從共用呼叫改綁至本機 Wrapper 時殘留舊 ID，以及開啟 Wrapper 後無法導覽至 Prepare 的問題。修正後兩個 Wrapper 都沒有錯誤的共享 ID，實際點選 Wrapper → Prepare → Check 成功。整段測試無未捕捉的頁面錯誤。
+
+### 本輪完整回歸
+
+- `npm run typecheck`、`npm run build`、`git diff --check` 通過。Vite 仍有大型 chunk 提示。`npm test` 通過 165 檔 **2014/2014**，增加一檔 25 項。四個額外的 `tests/integration/*.test.mjs` 亦通過。
+- Phase 6 的矩陣、編輯與拒絕、啟動、進階中斷及參照、特殊動作、展開區域與本次新增的參照測試通過。Named Views、Portable Views、9 組鍵盤專測及原始 Task 5 連續三輪各 13/13 通過。
+- 評審 10 組正例、6 組拒絕保護、官方情境 A–E、60 組 Smart／Structured 版面及 JSON、SVG 匯出通過。Phase 3、3-extra、4、5 和下列 16 個跨組原始腳本也全部通過。
+
+## 前次整合與 Activity 鍵盤驗收（2026-12-25）
+
+此節記錄前次整合。下方 `ab7fe7b` 與更早版本的失敗紀錄保留作歷史對照。
 
 - 從 `554ffbf` 合併上游 `f7482794675e74b4a7e66f0075aa26c14a69910b`，合併提交為 `8891fe8`。唯一文字衝突在 `tests/browser/task5-keyboard.mjs`。檔案與上游一致，iframe 僅初始化一次，提供 UMLLayoutCore、AFIActivityHierarchy、UMLInteraction 及 PrettyAD 的 processAlgebraSyntax、importPartitions，保持獨立鍵盤處理。
 - 檢查 `convertDiagram.ts` 的自動合併。SD 預覽保留原始 PA，擴充資料走 revisedSequence，AD 仍以 checked AST 產生可編輯投影。`dSequence.test.ts` 14 項、`extensionReferences.test.js` 30 項及 `revisedPaGeneration.test.ts` 8 項通過。

@@ -1,10 +1,10 @@
 import { checkProcessDocument, diagramCheckOptions } from '../conversion/processDocument';
 import type { DataProjection } from './semanticData';
-import { checkProcess } from '../conversion/processCompatibility';
-import { libraryContext } from './libraryBindings';
+import { checkProcess, type ProcessDefinition } from '../conversion/processCompatibility';
+import { checkLibraryGraph, libraryContext, exportProcessBindings } from './libraryBindings';
 import { contextIdentity } from './semanticDocument';
-import { exportProcessBindings } from './libraryBindings';
-import { readLibrary, libraryIssues, type Library } from '../shared/libraries/model';
+import { bindProcess } from '../shared/libraries/process';
+import { readLibrary, libraryIssues, type Library, type RecordData } from '../shared/libraries/model';
 import type { ActivityEditorInput } from './semanticIntegration';
 
 export function projectInput(library:Library, id:string) {
@@ -30,8 +30,37 @@ export function proposeReferences(input:ActivityEditorInput, base:ReturnType<typ
 
 type Context = Record<string, unknown>;
 
-// A blank editor has no owner or IUT sites. Resolve only reached, unscoped
-// definitions and keep the IDs, without creating a synthetic process record.
+type Definitions = Record<string, ProcessDefinition>;
+
+// Ask the document checker for unresolved names, including refs in attributes and
+// reachable local equations. Each shared definition goes on the work list once.
+function resolveDependencies(sources: string[], local: Definitions, library: Library, scope: unknown,
+  saved = new Map<string, string>()) {
+  const definitions: Definitions = Object.assign(Object.create(null), local);
+  const reached = new Set<string>();
+  const pending = [...sources];
+  while (pending.length) {
+    const checked = checkProcessDocument(pending.pop()!, 'AD', { definitions: local });
+    for (const diagnostic of checked.diagnostics) {
+      if (diagnostic.severity || diagnostic.code !== 'PROCESS_UNDEFINED_REFERENCE') continue;
+      const name = diagnostic.text;
+      if (Object.hasOwn(definitions, name)) continue;
+      const matches = library.processes.filter(p => p.name === name && (p.scope ?? '') === scope);
+      if (matches.length > 1) throw Error('Ambiguous process reference: ' + name);
+      const [target] = matches;
+      if (saved.has(name) && target?.id !== saved.get(name))
+        throw Error('Reload renamed or deleted process: ' + name);
+      if (!target) continue; // The final checker supplies the source location and name.
+      const body = String(target.expression);
+      definitions[name] = { kind: 'AD', source: body, origin: target.id };
+      reached.add(target.id);
+      pending.push(body);
+    }
+  }
+  return { definitions, reached };
+}
+
+// A blank editor has no owner or IUT sites. Only unscoped library names are visible.
 export function resolveActivityReferences(source:string, context:Context, library?:Library, ownerId?:string): Context {
   if (context.library !== undefined) {
     if (context.processId !== undefined) return libraryContext(context);
@@ -42,57 +71,85 @@ export function resolveActivityReferences(source:string, context:Context, librar
   const owner = library.processes.find(p=>p.id===ownerId);
   if (owner?.expression === source) return libraryContext({...context,library,processId:owner.id});
   if (!source.includes('ref')) return context;
-  const options = diagramCheckOptions({source,context,name:'Activity'});
-  const definitions = Object.assign(Object.create(null), options.definitions);
-  let changed = false;
-  for (;;) {
-    const checked = checkProcessDocument(source,'AD',{definitions});
-    const missing = checked.diagnostics.filter(d=>!d.severity && d.code==='PROCESS_UNDEFINED_REFERENCE');
-    let added = false;
-    for (const {text} of missing) {
-      if (Object.hasOwn(definitions,text)) continue;
-      const matches = library.processes.filter(p=>p.name===text && (p.scope ?? '')==='');
-      if (matches.length>1) throw Error('Ambiguous process reference: '+text);
-      const [target] = matches;
-      if (!target) continue;
-      definitions[text] = {kind:'AD',source:target.expression,origin:target.id};
-      added = changed = true;
-    }
-    if (!added) break;
-  }
-  return changed ? {...context,definitions,library} : context;
+  const local = diagramCheckOptions({source,context,name:'Activity'}).definitions ?? {};
+  const { definitions, reached } = resolveDependencies([source], local, library, '');
+  // The checker projects only kind/source/origin. Keep richer document-local fields.
+  return reached.size ? {...context, definitions: {...definitions, ...context.definitions as Context}, library} : context;
 }
 
-// Resolve saved call sites by ID against the current project. Do not replace
-// locally edited nodes or publish anything back into the process library.
+// Refresh bindings without rebuilding the edited graph from the original PA.
 export function refreshActivityReferences(previous:DataProjection, current?:Library): DataProjection {
   const context = JSON.parse(previous.contextKey);
-  if (!current || !context.library || current.libraryId!==context.library.libraryId ||
-      !previous.graph.nodes.some(n=>n.targetProcessId) || contextIdentity(current)===contextIdentity(context.library))
+  if (!current || !context.library || current.libraryId !== context.library.libraryId ||
+      contextIdentity(current) === contextIdentity(context.library) ||
+      !previous.graph.nodes.some(n => n.targetProcessId || (typeof n.ref === 'string' &&
+        Object.hasOwn(context.definitions ?? {}, n.ref))))
     return previous;
   const library = readLibrary(current);
   const issues = libraryIssues(library);
   if (issues.length) throw Error(issues.join(', '));
-  const next = structuredClone(previous);
-  const owner = library.processes.find(p=>p.id===context.processId);
-  if (context.processId && owner?.expression !== previous.source)
+  const before = readLibrary(context.library);
+  const owner = library.processes.find(p => p.id === context.processId);
+  const oldOwner = before.processes.find(p => p.id === context.processId);
+  const scope = owner?.scope ?? '';
+  if (context.processId && (!oldOwner || owner?.expression !== previous.source || (oldOwner.scope ?? '') !== scope))
     throw Error('The calling process changed. Reload it from the Process Library.');
-  const definitions = context.definitions;
-  for (const [name,definition] of Object.entries(definitions) as [string,{origin?:string;source:unknown}][]) {
-    const id = definition.origin ?? (owner && context.library.processes.find((p:Library['processes'][number])=>
-      p.name===name && (p.scope ?? '')===(owner.scope ?? ''))?.id);
-    if (!id) continue;
-    const target = library.processes.find(p=>p.id===id);
-    if (!target || target.name!==name) throw Error('Reload renamed or deleted process: '+name);
-    definition.source = target.expression;
+
+  // Separate local overrides from cached library definitions. Older owner-backed
+  // diagrams stored same-scope definitions without an explicit origin.
+  const saved = new Map<string, string>();
+  const cache: Definitions = Object.create(null);
+  const local: Definitions = Object.create(null);
+  for (const [name, def] of Object.entries(context.definitions ?? {}) as [string, ProcessDefinition][]) {
+    const record = before.processes.find(p => p.name === name && (p.scope ?? '') === scope &&
+      (def.origin ? p.id === def.origin : owner && p.expression === def.source));
+    if (record) {
+      saved.set(name, record.id);
+      cache[name] = { ...def, origin: record.id };
+    } else {
+      // A local definition can have its own (non-library) origin and metadata.
+      local[name] = def;
+    }
   }
-  for (const node of next.graph.nodes) {
-    if (!node.targetProcessId) continue;
-    const target = library.processes.find(p=>p.id===node.targetProcessId);
-    if (!target || target.name!==node.ref) throw Error('Unresolved process target '+node.ref);
-    const check = checkProcessDocument('ref '+target.name, 'AD', {definitions});
-    if (!check.compatible) throw Error(check.diagnostics.map(d=>d.message).join(' '));
+
+  // Edited calls may have been rebound since import. Their ids, not the old
+  // expression's order, identify the roots that must resolve now.
+  const roots = new Set<string>();
+  for (const node of previous.graph.nodes) {
+    if (typeof node.ref !== 'string') continue;
+    if (node.targetProcessId) {
+      const target = library.processes.find(p => p.id === node.targetProcessId);
+      if (!target || target.name !== node.ref || (target.scope ?? '') !== scope ||
+          (saved.has(node.ref) && saved.get(node.ref) !== target.id))
+        throw Error('Reload renamed or deleted process: ' + node.ref);
+      if (node.referenceId && !(owner?.references as RecordData[] | undefined)?.some(site => site.id === node.referenceId))
+        throw Error('Reload changed process reference: ' + node.ref);
+      if (Object.hasOwn(local, node.ref)) throw Error('Conflicting process definition: ' + node.ref);
+      saved.set(node.ref, target.id);
+    }
+    roots.add('ref ' + node.ref);
   }
-  next.contextKey = contextIdentity({...context,library,definitions});
-  return next;
+  const { definitions, reached } = resolveDependencies([...roots], local, library, scope, saved);
+  for (const source of roots) {
+    const check = checkProcessDocument(source, 'AD', { definitions });
+    if (!check.compatible) throw Error(check.diagnostics.map(d => d.message).join(' '));
+  }
+  // Navigation opens each process by its formal record. Do not accept a
+  // name-only match if its stored occurrence points into another namespace.
+  for (const record of library.processes) {
+    if (!reached.has(record.id) && record !== owner) continue;
+    const refs = record.references as RecordData[];
+    const bound = bindProcess(library, record);
+    if (contextIdentity(bound.references) !== contextIdentity([...refs].sort((a,b) => Number(a.start) - Number(b.start))))
+      throw Error('Invalid process reference in ' + record.name);
+  }
+  const next = { ...context, library, definitions };
+  checkLibraryGraph(previous.graph, next);
+  // An edit to an unrelated library process must not dirty this diagram.
+  const relevant = (lib: Library) => lib.processes.filter(p => reached.has(p.id) || p.id === owner?.id);
+  if (contextIdentity(relevant(before)) === contextIdentity(relevant(library)) &&
+      Object.entries(definitions).every(([name, def]) => def === local[name] ||
+        contextIdentity(def) === contextIdentity(cache[name])))
+    return previous;
+  return { ...previous, graph: structuredClone(previous.graph), contextKey: contextIdentity(next) };
 }
