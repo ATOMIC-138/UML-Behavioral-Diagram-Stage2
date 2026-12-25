@@ -67,4 +67,22 @@ const base = {
 };
 const source = '([interrupt[iCancel: iRecover . C]]: ([accept[iEvent: iHandle . C]]: iReview . C))';
 const combined = {...base,options:{...base.options,regionConditions:{iCancel:'orderExpired'}}};
-module.exports = {base,source,combined};
+const plain = 'iReview . C';
+const {activityDeclaration, dataBindings} = base.options;
+const objects = {
+  nodes: dataBindings.nodes.map(({id})=>({id,type:'object',label:id,objectType:'Report'})),
+  edges: dataBindings.edges,
+};
+const handlers = {regionConditions:combined.options.regionConditions};
+const matrix = [
+  ['parameters',plain,{activityDeclaration}],
+  ['data',plain,{dataBindings:objects}],
+  ['events',source,handlers],
+  ['parameters-data',plain,base.options],
+  ['parameters-events',source,{activityDeclaration,...handlers}],
+  ['data-events',source,{dataBindings:objects,...handlers}],
+  ['all',source,combined.options],
+  ['catch','([catch["ReviewError": iRecover . C]]: iReview . C)',{...base.options,regionConditions:{}}],
+  ['interrupt','([interrupt[iCancel: iRecover . C]]: iReview . C)',{...base.options,regionConditions:{}}],
+];
+module.exports = {base,source,combined,matrix};
