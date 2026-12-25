@@ -26,7 +26,11 @@ type RegionState = {
   readonly expansion: Readonly<Record<string, boolean>>;
 };
 export interface Display {
-  'state-machine': RegionState;
+  'state-machine': RegionState & {
+    readonly modes?: Readonly<Record<string, Mode>>;
+    readonly depthConvention?: 'visible-levels';
+    readonly showExternalConnections?: boolean;
+  };
   activity: RegionState;
   sequence: {
     readonly focusPath: Occurrence;
@@ -134,7 +138,7 @@ export interface LiveView {
   camera: Camera | null;
   focusPath?: Occurrence;
   returnViews?: readonly import('../../sequence/editor/occurrence').ReturnView[];
-  hierarchy?: RegionState;
+  hierarchy?: Display['state-machine'];
 }
 export interface Snapshot {
   revision: Revision;

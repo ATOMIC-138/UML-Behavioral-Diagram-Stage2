@@ -1,4 +1,5 @@
 // Owner: F3.
+import { displayModeOf, projectNavigationGraph } from '../../../../model/navigationProjection';
 import { projectVisibleGraph } from '../../../../model/visibleProjection';
 import type { RegionNode, StateMachineDocument, VisibleGraph } from '../../../../types/graph';
 import type { EntityId, HierarchyId, MemberId } from '../../contracts/types';
@@ -7,7 +8,7 @@ import type { HierarchyQueries } from '../../core/queries';
 import { hierarchyExpansion, type ExpansionApi, type ExpansionDefault } from '../../view/expansion';
 import type { Visibility } from '../../view/visibility';
 import { smdHierarchyId, smdMemberId } from './model';
-import { scopeDefaults, visibleBranch } from './scope';
+import { restoreScope, scopeDefaults, visibleBranch } from './scope';
 
 export interface SmdViewAdapter {
   readonly expansion: ExpansionApi;
@@ -19,48 +20,65 @@ export interface SmdViewAdapter {
   clearHiddenFocus(state: HierarchyViewState, visible: Visibility, queries: HierarchyQueries): HierarchyViewState;
 }
 
-function mapCollapseFlags(document: StateMachineDocument, collapsed: (region: RegionNode) => boolean) {
-  let changed = false;
-  const regions = document.regions.map((region) => {
-    const next = collapsed(region);
-    if (next === region.collapsed) return region;
-    changed = true;
-    return { ...region, collapsed: next };
-  });
-  return changed ? { ...document, regions } : document;
-}
-
-/** Keep native defaults when applying an edit made against the current canvas view. */
+/** Keep native presentation defaults when applying a canvas edit. */
 export function restoreSmdCollapseDefaults(previous: StateMachineDocument, edited: StateMachineDocument) {
-  const defaults = new Map(previous.regions.map(({ id, collapsed }) => [id, collapsed]));
-  return mapCollapseFlags(edited, (region) => defaults.get(region.id) ?? region.collapsed);
+  const defaults = new Map(previous.regions.map(r => [r.id, r]));
+  const regions = edited.regions.map(region => {
+    const old = defaults.get(region.id);
+    if (!old) return region;
+    const next = { ...region, collapsed: old.collapsed };
+    if (old.displayMode === undefined) delete next.displayMode;
+    else next.displayMode = old.displayMode;
+    return next;
+  });
+  return { ...edited, regions };
 }
 
 export const smdViewAdapter: SmdViewAdapter = {
   expansion: hierarchyExpansion,
-  read() {
+  read(document) {
     // The loaded document supplies the defaults, including legacy collapsed proxies.
+    if (document.navigation) {
+      const nav = document.navigation;
+      return restoreScope(document, { rootId: nav.rootId, depth: nav.depth,
+        depthConvention: nav.depthConvention, showExternalConnections: nav.showExternalConnections,
+        expansion: Object.fromEntries(document.regions.filter(r => r.collapsed).map(r => [r.id, false])),
+        modes: Object.fromEntries(document.regions.filter(r => r.displayMode).map(r => [r.id, r.displayMode!])),
+      });
+    }
     return { currentId: null, selectedId: null, expansion: {} };
   },
   defaultFor(queries) {
     return (id) => !(queries.index.nodesById.get(id)?.metadata.region as RegionNode | undefined)?.collapsed;
   },
   apply(document, state) {
-    if (state.visibleRoot === undefined && Object.keys(state.expansion).length === 0) return document;
     const defaults = state.visibleRoot !== undefined ? scopeDefaults(document, state) : null;
-    return mapCollapseFlags(document, (region) => !hierarchyExpansion.isExpanded(
-      state, smdHierarchyId(region.id), defaults ?? (() => !region.collapsed),
-    ));
+    let changed = false;
+    const regions = document.regions.map(region => {
+      const id = smdHierarchyId(region.id);
+      const chosen = state.expansion[id];
+      const mode = state.displayModes?.[region.id] ??
+        (chosen !== undefined ? (chosen ? 'expanded' : 'collapsed') :
+          defaults ? (defaults(id) ? 'expanded' : 'collapsed') : displayModeOf(region));
+      const explicitMode = state.displayModes?.[region.id] !== undefined || region.displayMode !== undefined ||
+        state.depthConvention !== undefined;
+      if (region.collapsed === (mode === 'collapsed') && (!explicitMode || region.displayMode === mode)) return region;
+      changed = true;
+      return { ...region, collapsed: mode === 'collapsed', ...(explicitMode ? { displayMode: mode } : {}) };
+    });
+    return changed ? { ...document, regions } : document;
   },
   project(document, state) {
-    return projectVisibleGraph(visibleBranch(smdViewAdapter.apply(document, state), state.visibleRoot));
+    const drawing = smdViewAdapter.apply(document, state);
+    if (state.visibleRoot && state.showExternalConnections) return projectNavigationGraph(drawing, state.visibleRoot, true);
+    return projectVisibleGraph(visibleBranch(drawing, state.visibleRoot));
   },
   visibleHierarchy(document, graph) {
     const hierarchyIds: HierarchyId[] = graph.regions.map(({ id }) => smdHierarchyId(id));
     const memberIds: MemberId[] = [];
     for (const node of graph.nodes) {
       if (node.kind === 'collapsed-region') hierarchyIds.push(smdHierarchyId(node.sourceRegionId ?? node.id));
-      else memberIds.push(smdMemberId(node.id));
+      else if (!node.external) memberIds.push(smdMemberId(node.id));
     }
     const visible = new Set<EntityId>([...hierarchyIds, ...memberIds]);
     const hiddenIds = [

@@ -2,11 +2,11 @@ import type { StateMachineDocument } from "../types/graph";
 
 const REFERENCE_PREFIX = "state-machine-reference:";
 
-export function openReferenceWindow(doc: StateMachineDocument): boolean {
+export function openReferenceWindow(doc: StateMachineDocument, regionId?: string): boolean {
     const id = crypto.randomUUID();
     const key = REFERENCE_PREFIX + id;
 
-    sessionStorage.setItem(key, JSON.stringify(doc));
+    sessionStorage.setItem(key, JSON.stringify(regionId ? { ...doc, navigation: { rootId: regionId, depth: null, showExternalConnections: true } } : doc));
 
     const url = new URL(window.location.href);
     // A reference opened from a generated preview must not re-import the parent preview.

@@ -1,3 +1,4 @@
+import { isDisplayMode } from './navigationProjection';
 import { indexSmdHierarchy, smdNativeRegionId } from '../shared/hierarchy/adapters/smd/model';
 import type { HierarchyId } from '../shared/hierarchy/contracts/types';
 import { importSmd } from './smdAdapter';
@@ -123,7 +124,9 @@ export function importExternalGraph(rawJson: unknown): StateMachineDocument {
       y: 0,
       width: 0,
       height: 0,
-      collapsed: false,
+      collapsed: isDisplayMode(rec.displayMode) ? rec.displayMode === 'collapsed' : false,
+      ...(isDisplayMode(rec.displayMode) ? { displayMode: rec.displayMode } : {}),
+      ...(typeof rec.submachineId === 'string' ? { submachineId: rec.submachineId } : {}),
       collapsedRadius: DEFAULT_COLLAPSED_RADIUS,
     };
   });
@@ -289,7 +292,9 @@ export function loadSavedDocument(rawJson: string | unknown): StateMachineDocume
       y: r.y,
       width: r.width,
       height: r.height,
-      collapsed: r.collapsed,
+      collapsed: isDisplayMode(r.displayMode) ? r.displayMode === 'collapsed' : r.collapsed,
+      ...(isDisplayMode(r.displayMode) ? { displayMode: r.displayMode } : {}),
+      ...(typeof r.submachineId === 'string' ? { submachineId: r.submachineId } : {}),
       collapsedPosition: r.collapsedPosition
         ? parsePoint(r.collapsedPosition, `region ${r.id}.collapsedPosition`)
         : undefined,
@@ -388,6 +393,22 @@ export function loadSavedDocument(rawJson: string | unknown): StateMachineDocume
     metadata: isRecord(parsed.metadata) ? structuredClone(parsed.metadata) : undefined,
     ...(isRecord(parsed.meta) ? { meta: structuredClone(parsed.meta) as StateMachineDocument['meta'] } : {}),
   };
+  if (isRecord(parsed.navigation)) {
+    const n = parsed.navigation;
+    if ((n.rootId === null || (typeof n.rootId === 'string' && regionIds.has(n.rootId))) &&
+        (n.depth === null || (typeof n.depth === 'number' && Number.isSafeInteger(n.depth) && n.depth > 0))) {
+      const c = n.camera;
+      const validPoint = (p: unknown) => isRecord(p) && isFiniteNumber(p.x) && isFiniteNumber(p.y);
+      const camera = isRecord(c) && isFiniteNumber(c.scale) && c.scale > 0 && validPoint(c.pan) && validPoint(c.center) &&
+        isRecord(c.canvas) && isFiniteNumber(c.canvas.width) && c.canvas.width > 0 && isFiniteNumber(c.canvas.height) && c.canvas.height > 0 &&
+        Array.isArray(c.scroll) && c.scroll.every(item => isRecord(item) && typeof item.id === 'string' && validPoint(item.offset))
+        ? structuredClone(c) as unknown as NonNullable<NonNullable<StateMachineDocument['navigation']>['camera']> : undefined;
+      doc.navigation = { rootId: n.rootId, depth: n.depth,
+        ...(n.depthConvention === 'visible-levels' ? { depthConvention: n.depthConvention } : {}),
+        ...(typeof n.showExternalConnections === 'boolean' ? { showExternalConnections: n.showExternalConnections } : {}),
+        ...(camera ? { camera } : {}) };
+    }
+  }
   const hierarchy = readHierarchyMetadata(doc);
   if (hierarchy) {
     for (const region of doc.regions) {

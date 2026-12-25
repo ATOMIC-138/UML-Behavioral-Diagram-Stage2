@@ -88,13 +88,17 @@ export function capture(s: Session, kind: Kind, raw: Record<string, unknown>, li
     delete drawing.showFrame;
   } else {
     const expansion: Record<string, boolean> = Object.create(null);
+    const modes: Record<string, import("./types").Mode> = Object.create(null);
     if (kind === 'state-machine') {
-      for (const region of drawing.regions as { id: string; collapsed: boolean }[]) {
+      for (const region of drawing.regions as { id: string; collapsed: boolean; displayMode?: import("./types").Mode }[]) {
         if (region.collapsed) expansion[region.id] = false;
+        if (region.displayMode) modes[region.id] = region.displayMode;
+        delete region.displayMode;
         region.collapsed = false;
       }
     }
-    display = live.hierarchy ?? { rootId: null, depth: null, expansion };
+    if (kind === "state-machine") delete drawing.navigation;
+    display = live.hierarchy ?? { rootId: null, depth: null, expansion, ...(Object.keys(modes).length ? { modes } : {}) };
   }
   const resources = head ? resolveRevision(s, head).resources : [];
   const revision = { kind, diagramId, revisionId: newId(), drawing, process, resources,
@@ -112,7 +116,12 @@ export function materialize(r: Revision, work: Working): Record<string, unknown>
   if (Object.keys(r.process).length) d.meta = { ...(d.meta as Fields), ...structuredClone(r.process) };
   if (work.kind === 'state-machine') {
     const flags = work.display.expansion;
-    for (const region of d.regions as {id: string; collapsed: boolean}[]) region.collapsed = flags[region.id] === false;
+    for (const region of d.regions as {id: string; collapsed: boolean; displayMode?: import("./types").Mode}[]) {
+      const mode = work.display.modes?.[region.id];
+      region.collapsed = mode ? mode === 'collapsed' : flags[region.id] === false;
+      if (mode) region.displayMode = mode;
+      else delete region.displayMode;
+    }
   }
   if (work.kind === 'sequence') {
     const v = work.display;

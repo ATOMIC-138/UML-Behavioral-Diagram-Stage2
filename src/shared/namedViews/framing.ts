@@ -2,7 +2,7 @@ import type { Camera, Framing, Kind, Size } from './types';
 import type { Viewport } from '../../editor/geometry';
 
 export const SCALE_LIMITS: Record<Kind, readonly [number, number]> = {
-  'state-machine': [0.02, 4],
+  'state-machine': [0.02, 4096],
   sequence: [0.05, 64],
   activity: [0.15, 3],
 };

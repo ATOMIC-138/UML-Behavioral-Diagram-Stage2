@@ -8,6 +8,7 @@ import type {
   VisibleRegion,
 } from '../types/graph';
 
+import { projectNavigationGraph } from './navigationProjection';
 import { proxySize } from './regionGeometry';
 
 /**
@@ -47,6 +48,7 @@ function findOutermostCollapsedRegion(
  * - Does not mutate the input document.
  */
 export function projectVisibleGraph(doc: StateMachineDocument): VisibleGraph {
+  if (doc.regions.some(r => r.displayMode !== undefined || r.submachineId !== undefined)) return projectNavigationGraph(doc);
   const regionMap = new Map<string, RegionNode>(doc.regions.map((r) => [r.id, r]));
   const nodeMap = new Map(doc.nodes.map((n) => [n.id, n]));
 
