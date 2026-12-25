@@ -199,6 +199,28 @@ export function diagramCheckOptions(project: DiagramProcessAlgebra): CheckOption
 
 
 
+/**
+ * Checker definitions are deliberately minimal. Never use that projection as
+ * the authoritative model catalog: a child SMD can own its records, usages,
+ * interactions and nested definitions. Explicit document entries override the
+ * Process Library by name without inheriting stale data from a different entry.
+ */
+export function processGenerationContext(
+  modelContext: Record<string, unknown>,
+  options: CheckOptions,
+  libraryDefinitions: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const asObject = (value: unknown): Record<string, unknown> =>
+    value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  const local = asObject(modelContext.definitions);
+  const definitions = Object.fromEntries(Object.entries(options.definitions ?? {}).map(([name, checked]) => {
+    const full = Object.hasOwn(local, name) ? local[name] :
+      Object.hasOwn(libraryDefinitions, name) ? libraryDefinitions[name] : undefined;
+    return [name, { ...asObject(full), ...checked }];
+  }));
+  return { ...modelContext, ...options, definitions };
+}
+
 /** Give the legacy AST normalizer the real reachable process definitions already
  * validated by the revised checker. Keep the original root equation first and
  * don't pull unrelated library definitions (which may be incomplete). */

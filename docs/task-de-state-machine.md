@@ -76,3 +76,14 @@ The implementation has local evidence for all seven scenario families, including
   - Add optional declared operation/signal `<datalist>` suggestions, isolate `call` vs `signal` reference inputs, clean stale event fields on kind switch, and sync `ListField` on external edits in `src/ui/Inspector.tsx`.
   - Add `data-transition-kind` attribute, `[local]` hover label, and UML submachine icon (`data-submachine-icon`) in `src/editor/UmlShapes.tsx`.
 - No direct modification of upstream/main is part of this branch update. The professor's review/merge is a separate step.
+
+## 2026-12-25 final-review remediation (Group E)
+
+The reconstructed noon baseline is `6813f9f3bedee2b65034d8769270124b7161feddd` (first-parent main before 12:00 UTC+8); its 1,077 tests in 92 files match the review count, but the professor's actual ZIP was not supplied. The remediation is based on upstream `000bda0de7dcbb8a97ea7b907eedb4038a06282d`.
+
+- Keep compound state-content owners and their continuation in both projections, with occurrence-level record bindings (e.g. `root/owner/1`). Explicit recorded compartment content continues to take precedence.
+- Retain explicit revised-parser alternative guards when projecting record-backed SMDs, including pseudostate branches. Ordinary legacy-normalized interaction guards remain on their semantic transitions.
+- Preserve full child-definition contexts and records in the generation pipeline, including Process Library entries; checker summaries are not authoritative model data. Local definitions take precedence over library entries. The two independent usages and their bindings remain independent.
+- Correct the browser locator to select the inspector containing the target selector; keep strict definition ID assertions and add an actual Process Library update / fresh parent / child navigation regression. No weakening of acceptance conditions.
+
+Verification at the tested revision: **159 files, 1,885 tests passed**, including 24 SMD record projection tests; type checking and production build passed (existing bundle-size warning). Chrome acceptance: **5 record workflows and 9 full acceptance workflows passed**. Existing same-type edit/save/reopen/regenerate support remains distinct from cross-diagram executable PA conversion, which is not an Assignment 4 requirement. A saved parent with an explicit embedded definition is a snapshot; fresh generation against the library uses the saved library entry if no local definition overrides it. Broader cross-group IUT/Condition/Structure contracts and arbitrary behavioral execution are not certified by these tests.

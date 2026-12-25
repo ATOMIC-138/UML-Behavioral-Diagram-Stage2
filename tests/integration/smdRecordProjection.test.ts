@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { convertDiagram, generateProcessDiagram } from '../../src/conversion/convertDiagram';
 import { readProcessAlgebra } from '../../src/conversion/source';
+import { diagramCheckOptions, processGenerationContext } from '../../src/conversion/processDocument';
 import { openSmdDefinition } from '../../src/conversion/smdDefinitions';
 import { synchronizeSmdRecords } from '../../src/conversion/smdRecords';
 import { sequenceReferenceGraph } from '../../src/editor/sequenceReferenceGraph';
@@ -105,6 +106,97 @@ describe('SMD record-backed projection', () => {
     expect(state.behaviors?.processReferences?.do).toEqual(['Work']);
     const { fresh } = roundTrip(doc, updateNode(doc, state.id, { behaviors: { ...state.behaviors, do: ['Short label'] } }, 'LR'));
     expect(fresh.nodes.find(({ id }) => id === state.id)?.behaviors).toMatchObject({ do: ['Short label'], processReferences: { do: ['Work'] } });
+  });
+
+  it('projects compound entry with a sequence owner, preserving its continuation and edits', () => {
+    const p = structuredClone(project);
+    p.source = 'entry(i1 >> i2 : i3 . C)';
+    const doc = generate(p);
+    const owner = doc.nodes.find(n => n.id === 'state:review')!;
+    expect(owner.behaviors?.entry).toEqual(['i1 >> i2']);
+    expect(doc.edges.some(e => e.source === owner.id && e.target === 'final:root')).toBe(true);
+    expect(doc.nodes.some(n => n.id === 'state:a' || n.id === 'state:b')).toBe(false);
+    const { fresh } = roundTrip(doc, updateNode(doc, owner.id, { behaviors: { ...owner.behaviors, entry: ['edited entry'] } }, 'LR'));
+    expect(fresh.nodes.find(n => n.id === owner.id)?.behaviors?.entry).toEqual(['edited entry']);
+    expect(fresh.edges.some(e => e.source === owner.id && e.target === 'final:root')).toBe(true);
+  });
+
+  it('projects a compound owner tail using occurrence-specific bindings and retains behavior reference identity', () => {
+    const p = structuredClone(project);
+    p.source = 'System = do((ref Work >> i2) : (i1 >> i2 . C))';
+    p.context.definitions = { Work: { kind: 'SMD', source: 'i3 . C' } };
+    const records = p.context.smdRecords as any;
+    records.usages.root = { state: 'review' };
+    records.usages['root/owner/1'] = { state: 'b', interaction: 'i2' };
+    const doc = generate(p);
+    const owner = doc.nodes.find(n => n.id === 'state:review')!;
+    expect(owner.behaviors?.do).toEqual(['ref Work >> i2']);
+    expect(owner.behaviors?.processReferences?.do).toEqual(['Work']);
+    expect(doc.edges.some(e => e.source === owner.id && e.target === 'state:b')).toBe(true);
+    expect(doc.edges.some(e => e.source === 'state:b' && e.target === 'final:root' && e.sourceInteractionId === 'i2')).toBe(true);
+    expect(doc.nodes.some(n => n.id === 'state:a')).toBe(false);
+    const { fresh } = roundTrip(doc, updateNode(doc, owner.id, { behaviors: { ...owner.behaviors, do: ['edited do'] } }, 'LR'));
+    expect(fresh.nodes.find(n => n.id === owner.id)?.behaviors).toMatchObject({ do: ['edited do'], processReferences: { do: ['Work'] } });
+    expect(fresh.edges.some(e => e.source === owner.id && e.target === 'state:b')).toBe(true);
+  });
+
+  it('keeps a complete three-way guarded record-backed alternative through semantic edit and fresh projection', () => {
+    const p = structuredClone(project);
+    p.source = 'i1 alt[g1,g2] i2 alt[g3] i3';
+    const doc = generate(p);
+    const choice = doc.nodes.find(n => n.pseudostateKind === 'choice')!;
+    expect(doc.edges.filter(e => e.source === choice.id).map(e => e.target).sort()).toEqual(['state:a', 'state:b', 'state:review']);
+    const branches = doc.edges.filter(e => e.sourceInteractionId);
+    expect(branches.map(e => [e.sourceInteractionId, e.guard, e.target]).sort()).toEqual([
+      ['i1', 'g1', 'final:root'], ['i2', 'g2', 'final:root'], ['i3', 'g3', 'final:root'],
+    ]);
+    const third = branches.find(e => e.sourceInteractionId === 'i3')!;
+    const { fresh } = roundTrip(doc, updateEdge(doc, third.id, { guard: 'g3-edited' }));
+    expect(fresh.edges.filter(e => e.sourceInteractionId).map(e => [e.sourceInteractionId, e.guard]).sort()).toEqual([
+      ['i1', 'g1'], ['i2', 'g2'], ['i3', 'g3-edited'],
+    ]);
+    expect(fresh.edges.filter(e => e.source === choice.id)).toHaveLength(3);
+  });
+
+  it('preserves explicit revised guards when a branch starts with a history pseudostate', () => {
+    const p = structuredClone(project);
+    p.source = 'i1 alt[g1,g2] pseudo(deepH:i2 . C) alt[g3] i3';
+    const doc = generate(p);
+    const choice = doc.nodes.find(n => n.pseudostateKind === 'choice')!;
+    expect(doc.edges.filter(e => e.source === choice.id).map(e => e.guard)).toEqual(['g1', 'g2', 'g3']);
+    const history = doc.nodes.find(n => n.pseudostateKind === 'deepHistory')!;
+    expect(doc.edges.some(e => e.source === choice.id && e.target === history.id && e.guard === 'g2')).toBe(true);
+    expect(doc.edges.filter(e => e.source === choice.id)).toHaveLength(3);
+  });
+
+  it('preserves complete nested definitions at the Inspector generation boundary and through round trips', () => {
+    const p = structuredClone(project);
+    p.source = 'System = ref Shared >> ref Shared >> C';
+    const nested = { kind: 'SMD', source: 'i3 . C', context: {
+      smdRecords: { version: 1, states: { inner: { label: 'Inside' } }, usages: { i3: { state: 'inner' } } },
+    } };
+    p.context.definitions = { Shared: nested };
+    const records = p.context.smdRecords as any;
+    records.states.a = { label: 'First', umlKind: 'submachine', submachine: { id: 'Shared', entryPointBindings: { in: 'p1' } } };
+    records.states.b = { label: 'Second', umlKind: 'submachine', submachine: { id: 'Shared', entryPointBindings: { in: 'p2' } } };
+    records.usages = { 'root/0': { state: 'a', kind: 'state' }, 'root/1': { state: 'b', kind: 'state' } };
+    const options = diagramCheckOptions(p);
+    expect(options.definitions?.Shared).not.toHaveProperty('context');
+    const catalog = processGenerationContext(p.context, options);
+    expect(catalog.definitions).toEqual({ Shared: nested });
+    const doc = generate({ ...p, context: catalog });
+    const first = doc.nodes.find(n => n.id === 'state:a')!;
+    const { fresh } = roundTrip(doc, updateNode(doc, first.id, { submachine: { ...first.submachine!, entryPointBindings: { in: 'p5' } } }, 'LR'));
+    expect(fresh.nodes.find(n => n.id === 'state:a')?.submachine?.entryPointBindings).toEqual({ in: 'p5' });
+    expect(fresh.nodes.find(n => n.id === 'state:b')?.submachine?.entryPointBindings).toEqual({ in: 'p2' });
+    expect(openSmdDefinition(fresh.meta?.context, 'Shared')?.nodes.find(n => n.id === 'state:inner')?.label).toBe('Inside');
+    // Library-only definitions must also retain their records; document-local definitions have priority.
+    const libraryDefinition = { ...nested, context: { ...nested.context,
+      smdRecords: { ...nested.context.smdRecords, states: { inner: { label: 'Library edit' } } } } };
+    const libraryContext = { ...p.context }; delete libraryContext.definitions;
+    const nextContext = processGenerationContext(libraryContext, options, { Shared: libraryDefinition });
+    expect(openSmdDefinition(generate({ ...p, context: nextContext }).meta?.context, 'Shared')?.nodes.find(n => n.id === 'state:inner')?.label).toBe('Library edit');
+    expect(processGenerationContext(p.context, options, { Shared: libraryDefinition }).definitions).toEqual({ Shared: nested });
   });
 
   it('resolves shared condition and Structure Library references by identity', () => {

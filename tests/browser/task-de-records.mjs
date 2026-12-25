@@ -18,7 +18,7 @@ try {
   await page.getByRole('tab', { name: /^State Machine Diagram/ }).click();
   const example = JSON.parse(await readFile(new URL('../../fixtures/task-de/shared-destination.pa.json', import.meta.url)));
   const openInspector = async (p) => {
-    const inspector = p.locator('.process-inspector');
+    const inspector = p.locator('.process-inspector').filter({ has: p.locator('#process-target-select') });
     if (!(await inspector.getAttribute('open') !== null)) await inspector.locator('summary').first().click();
     return inspector;
   };
@@ -106,10 +106,42 @@ try {
   const subSaved = JSON.parse(await readFile(await subDownload.path(), 'utf8'));
   assert.equal(subSaved.nodes.find(node => node.id === 'state:first').submachine.entryPointBindings.in, 'p5');
   assert.equal(subSaved.nodes.find(node => node.id === 'state:second').submachine.entryPointBindings.in, 'p2');
+  assert.deepEqual(subSaved.meta.context.definitions.Shared.context, reference.context.definitions.Shared.context);
   const [definitionPage] = await Promise.all([submachines.context().waitForEvent('page'), submachines.getByRole('button', { name: 'Open submachine definition' }).click()]);
   await definitionPage.locator('[data-node-id="state:inner"]').waitFor();
   assert.equal(await definitionPage.locator('[data-node-id="state:second"]').count(), 0);
+  assert.equal(await definitionPage.locator('[data-node-label-id="state:inner"]').getByText('Inside shared definition', { exact: true }).count(), 1);
   console.log('PASS shared submachine UI: edit one usage, preserve sibling, definition navigation by ID');
+
+  // Save a full definition through the Process Library, not just a context literal.
+  const libraryName = 'SharedReview';
+  const childContext = { interactions: reference.context.interactions, ...reference.context.definitions.Shared.context };
+  const childInput = inspector.getByLabel('Optional model/check context (JSON)');
+  await inspector.getByLabel('Process expression').fill('i1 . C');
+  await childInput.fill(JSON.stringify(childContext));
+  await inspector.getByLabel('Process name').fill(libraryName);
+  await inspector.getByRole('button', { name: 'Save to Process Library' }).click();
+  const parentContext = structuredClone(reference.context);
+  delete parentContext.definitions;
+  for (const state of Object.values(parentContext.smdRecords.states)) state.submachine.id = libraryName;
+  async function generateLibraryParent() {
+    await inspector.getByLabel('Process expression').fill('System = ref SharedReview >> ref SharedReview >> C');
+    await childInput.fill(JSON.stringify(parentContext));
+    const [parent] = await Promise.all([page.context().waitForEvent('page'), inspector.getByRole('button', { name: 'Generate preview' }).click()]);
+    await parent.locator('[data-node-id="state:first"]').click();
+    const [child] = await Promise.all([parent.context().waitForEvent('page'), parent.getByRole('button', { name: 'Open submachine definition' }).click()]);
+    await child.locator('[data-node-id="state:inner"]').waitFor();
+    return child;
+  }
+  const libraryChild = await generateLibraryParent();
+  await libraryChild.locator('[data-node-label-id="state:inner"]').getByText('Inside shared definition', { exact: true }).waitFor();
+  childContext.smdRecords.states.inner.label = 'Updated library definition';
+  await inspector.getByLabel('Process expression').fill('i1 . C');
+  await childInput.fill(JSON.stringify(childContext));
+  await inspector.getByRole('button', { name: 'Save to Process Library' }).click();
+  const updatedLibraryChild = await generateLibraryParent();
+  await updatedLibraryChild.locator('[data-node-label-id="state:inner"]').getByText('Updated library definition', { exact: true }).waitFor();
+  console.log('PASS Process Library UI: rich definition, updated record, fresh parent generation and navigation');
 
   const protocol = structuredClone(example);
   protocol.source = 'System = i1 >> i3 . C';

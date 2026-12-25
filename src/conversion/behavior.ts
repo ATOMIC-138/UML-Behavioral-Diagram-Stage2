@@ -34,6 +34,20 @@ export type Behavior =
     }
   | { kind: 'continue' | 'terminate' };
 
+/** State content belongs to the leading atomic owner. Its remaining strict
+ * sequence is a continuation, not part of the compartment expression. */
+export function stateContentOwner(owner: Behavior): {
+  leading: Extract<Behavior, { kind: 'action' | 'reference' }>;
+  trailing: Behavior[];
+} {
+  const items = (node: Behavior): Behavior[] => node.kind === 'sequence' ? node.items.flatMap(items) : [node];
+  const [leading, ...trailing] = items(owner);
+  if (!leading || (leading.kind !== 'action' && leading.kind !== 'reference')) {
+    throw new Error('State behavior owner must resolve to an interaction or process reference.');
+  }
+  return { leading, trailing };
+}
+
 export function readBehavior(ast: ProgramNode) {
   const program = analyzeProgram(ast);
   if (program.recursion.cycles.length) {
