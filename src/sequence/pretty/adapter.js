@@ -18,6 +18,14 @@ const types = new Map(Object.entries({
 export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarchyInstalled && !!model?.references } = {}) {
   const official = prepareLibraryProjection(model, algebra);
   const officialUses = [];
+  const frameSites = new Map();
+  for (const site of model.frameSites ?? []) {
+    const key = JSON.stringify([site.start, site.end]);
+    if (!official || !site.id || frameSites.has(key) || !Number.isInteger(site.start) || !Number.isInteger(site.end) ||
+        site.start < 0 || site.end <= site.start || site.end > algebra.length || algebra.slice(site.start, site.end) !== site.token)
+      throw new Error("Invalid frame site.");
+    frameSites.set(key, site);
+  }
   const usageOverrides = [];
   const order = hierarchy || official ? collectUses() : null;
   if (!Array.isArray(model?.participants) || !model.participants.length) {
@@ -68,7 +76,7 @@ export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarc
         const overrides = { guard: m.guard ?? null, ...(linked.site.bindings?.arguments != null ? { arguments: linked.site.bindings.arguments } : {}), ...(linked.site.bindings?.returnValue != null ? { returnValue: linked.site.bindings.returnValue } : {}) };
         usageOverrides.push({ kind: "messageProperties", id, targets: [{kind:"message", id}], overrides });
       }
-      order?.child("message", messages.at(-1), parentId, parentOperandIndex, undefined, linked?.id);
+      order?.child("message", messages.at(-1), parentId, parentOperandIndex, undefined, linked?.id ?? model.messageUsages?.[messages.length - 1]?.siteId);
       return [{ kind: "message", id: messages.at(-1).id }];
     }
     if (node.kind === "ref") {
@@ -82,7 +90,10 @@ export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarc
         lifelineIds: ref.participants, afterMessageId: messages.at(-1)?.id,
         ...(parentId ? { parentFragmentId: parentId, parentOperandIndex } : {}),
         ...(typeof ref.targetDiagramId === 'string' ? { targetDiagramId: ref.targetDiagramId, height: Number.isFinite(ref.height) ? ref.height : 56 } : {}),
-        ...(ref.participantBindings ? { participantBindings: structuredClone(ref.participantBindings) } : {}) });
+        ...Object.fromEntries(["participantBindings", "arguments", "returns"].flatMap(key => {
+          const value = binding?.[key] ?? ref[key];
+          return value === undefined ? [] : [[key, structuredClone(value)]];
+        })) });
       order?.child("ref", references.at(-1), parentId, parentOperandIndex, binding?.targetProcessId ?? node.name, binding?.id);
       return [{ kind: "ref", id: references.at(-1).id }];
     }
@@ -91,11 +102,15 @@ export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarc
     if (frame.interactions.some(id => !Object.hasOwn(model.interactions ?? {}, id))) {
       throw new Error("Undefined interaction in " + node.op + " list.");
     }
+    if (node.headerNote) frame.headerNote = node.headerNote;
     if (node.loopBounds) {
       frame.loopBounds = { ...node.loopBounds };
       frame.headerNote = loopBoundsLabel(frame.loopBounds);
     }
-    order?.child("frame", frame, parentId, parentOperandIndex);
+    const anchor = JSON.stringify(node.span);
+    const site = frameSites.get(anchor);
+    if (site) frameSites.delete(anchor);
+    order?.child("frame", frame, parentId, parentOperandIndex, undefined, site?.id);
     fragments.push(frame);
     for (const [i, operand] of node.operands.entries()) {
       const start = messages.length;
@@ -109,6 +124,7 @@ export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarc
   }
   visit(parse(algebra, { revisedPA: true, officialProcess: Boolean(official) }));
   official?.finish();
+  if (frameSites.size) throw new Error("Unmatched frame site.");
   const sites = official ? officialUses : model.messageUsages;
   bindSites(messages, sites);
   for (const region of model.coregions ?? []) covered({messages},region);

@@ -1,0 +1,170 @@
+{
+  "format": "sequence-diagram",
+  "version": 1,
+  "diagramId": "Process",
+  "title": "Process",
+  "lifelines": [
+    {
+      "id": "Billing",
+      "label": "Billing",
+      "x": 100
+    },
+    {
+      "id": "OrderService",
+      "label": "Order service",
+      "x": 260
+    },
+    {
+      "id": "Warehouse",
+      "label": "Warehouse",
+      "x": 420
+    }
+  ],
+  "messages": [
+    {
+      "id": "message-1",
+      "interaction": "i1",
+      "sender": "OrderService",
+      "receiver": "Billing",
+      "y": 152,
+      "type": "synchronous",
+      "label": "Prepare invoice"
+    },
+    {
+      "id": "message-2",
+      "interaction": "i2",
+      "sender": "OrderService",
+      "receiver": "Warehouse",
+      "y": 230,
+      "type": "synchronous",
+      "label": "Pack order"
+    },
+    {
+      "id": "message-3",
+      "interaction": "i3",
+      "sender": "OrderService",
+      "receiver": "Warehouse",
+      "y": 308,
+      "type": "synchronous",
+      "label": "Dispatch order"
+    }
+  ],
+  "fragments": [
+    {
+      "id": "frame-1",
+      "parentId": null,
+      "type": "alt",
+      "origin": "generated",
+      "x": 60,
+      "y": 88,
+      "width": 400,
+      "height": 244,
+      "messageIds": [
+        "message-1",
+        "message-2",
+        "message-3"
+      ],
+      "interactions": [],
+      "operands": [
+        {
+          "guard": "g1",
+          "messageIds": [
+            "message-1"
+          ],
+          "members": [
+            {
+              "kind": "message",
+              "id": "message-1"
+            }
+          ]
+        },
+        {
+          "guard": "g2",
+          "messageIds": [
+            "message-2"
+          ],
+          "members": [
+            {
+              "kind": "message",
+              "id": "message-2"
+            }
+          ]
+        },
+        {
+          "guard": "retry",
+          "messageIds": [
+            "message-3"
+          ],
+          "members": [
+            {
+              "kind": "message",
+              "id": "message-3"
+            }
+          ]
+        }
+      ],
+      "dividers": [
+        171,
+        249
+      ]
+    }
+  ],
+  "layoutMeta": {
+    "orderingMethod": "exhaustive",
+    "cost": {
+      "total": 7,
+      "fragmentWidth": 2,
+      "messageLength": 3,
+      "unwantedLifelines": 0
+    }
+  },
+  "meta": {
+    "name": "Process",
+    "source": "i1 alt[g1,g2] i2 alt[retry] i3",
+    "context": {
+      "participants": [
+        {
+          "id": "OrderService",
+          "label": "Order service"
+        },
+        {
+          "id": "Billing",
+          "label": "Billing"
+        },
+        {
+          "id": "Warehouse",
+          "label": "Warehouse"
+        }
+      ],
+      "interactions": {
+        "i1": {
+          "label": "Prepare invoice",
+          "from": "OrderService",
+          "to": "Billing"
+        },
+        "i2": {
+          "label": "Pack order",
+          "from": "OrderService",
+          "to": "Warehouse"
+        },
+        "i3": {
+          "label": "Dispatch order",
+          "from": "OrderService",
+          "to": "Warehouse"
+        }
+      },
+      "definitions": {}
+    }
+  },
+  "navigation": {
+    "frames": {},
+    "depth": null,
+    "viewport": {
+      "zoom": 1,
+      "panX": 0,
+      "panY": 0
+    },
+    "externalContext": true,
+    "localLayouts": {}
+  }
+}

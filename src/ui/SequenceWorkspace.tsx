@@ -635,7 +635,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
               <div ref={executionToolbar} style={{ overflowWrap: 'anywhere' }} />
             </section>
             <div className="panel-card sequence-timing" hidden={Boolean(modelSummary?.navigationContext)} ref={timingHost} />
-            {modelSummary?.navigationContext && <section className="panel-card">
+            {modelSummary?.navigationContext && !focusPath && <section className="panel-card">
               <h2>Interaction context</h2>
               <label><input type="checkbox" checked={modelSummary.navigation?.externalContext !== false}
                 onChange={(event) => editorRef.current?.setExternalContext(event.target.checked)} /> Show External Context</label>

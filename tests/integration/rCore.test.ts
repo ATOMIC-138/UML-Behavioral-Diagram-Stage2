@@ -80,11 +80,18 @@ describe('Task 7 R shared conversion core', () => {
     }
   });
 
-  it('rejects a partial SD result when a referenced definition contains an unrenderable combined fragment', () => {
+  it('requires a complete SD result for a referenced combined fragment', () => {
     const source = 'Prepare = i1 . C\nWrap = ((ref Prepare) alt (i2 . C))\nSystem = ref Wrap >> (i3 . C)';
     const project = { ...orderPreparation, source };
     const original = structuredClone(project);
-    expect(() => convertDiagram(project, 'state-machine', 'sequence')).toThrow(/SMD → SD: .*Wrap/);
+    const model = JSON.parse(convertDiagram(project, 'state-machine', 'sequence').file);
+    expect(model.interactionDefinitions).toMatchObject({
+      Wrap: { references: [{ targetDiagramId: 'Prepare', parentOperandIndex: 0 }],
+        fragments: [{ type: 'alt', operands: [{ members: [{ kind: 'ref' }] }, { members: [{ kind: 'message' }] }] }] },
+      Prepare: { messages: [{ interaction: 'i1' }] },
+    });
+    const missing = { ...project, source: source.replace('i1', 'unknownInteraction') };
+    expect(() => convertDiagram(missing, 'state-machine', 'sequence')).toThrow();
     expect(project).toEqual(original);
   });
 

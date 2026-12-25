@@ -1,0 +1,324 @@
+{
+  "input": {
+    "name": "Site verification",
+    "source": "i1 seq (i1 par i2)",
+    "context": {
+      "processId": "p",
+      "participants": [
+        {
+          "id": "a",
+          "label": "A"
+        },
+        {
+          "id": "b",
+          "label": "B"
+        }
+      ],
+      "library": {
+        "format": "uml-sysml-libraries",
+        "version": 1,
+        "libraryId": "lib",
+        "processes": [
+          {
+            "id": "p",
+            "name": "Main",
+            "expression": "i1 seq (i1 par i2)",
+            "references": []
+          }
+        ],
+        "interactions": [
+          {
+            "id": "read",
+            "name": "Read",
+            "sd": {
+              "messageSort": "synchronous"
+            },
+            "operation": "read"
+          }
+        ],
+        "conditions": [
+          {
+            "id": "ready",
+            "guard": "ready",
+            "triggers": []
+          }
+        ],
+        "structure": [],
+        "usages": [
+          {
+            "id": "i1",
+            "interactionId": "read",
+            "conditionId": "ready",
+            "wrapper": null,
+            "sites": [
+              {
+                "id": "s1",
+                "processId": "p",
+                "start": 0,
+                "end": 2,
+                "token": "i1",
+                "bindings": {
+                  "caller": "a",
+                  "callee": "b",
+                  "arguments": [
+                    "x"
+                  ]
+                }
+              },
+              {
+                "id": "s2",
+                "processId": "p",
+                "start": 8,
+                "end": 10,
+                "token": "i1",
+                "bindings": {
+                  "caller": "a",
+                  "callee": "b",
+                  "arguments": [
+                    "y"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "i2",
+            "interactionId": "read",
+            "conditionId": null,
+            "wrapper": null,
+            "sites": [
+              {
+                "id": "s3",
+                "processId": "p",
+                "start": 15,
+                "end": 17,
+                "token": "i2",
+                "bindings": {
+                  "caller": "b",
+                  "callee": "a",
+                  "arguments": [
+                    "z"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "frameSites": [
+        {
+          "id": "parallel",
+          "start": 8,
+          "end": 17,
+          "token": "i1 par i2"
+        }
+      ],
+      "coregions": [
+        {
+          "id": "region",
+          "lifelineId": "a",
+          "events": [
+            {
+              "usageId": "s1",
+              "end": "send"
+            },
+            {
+              "usageId": "s2",
+              "end": "send"
+            }
+          ]
+        }
+      ],
+      "afo": {
+        "records": [
+          {
+            "kind": "ordering",
+            "id": "order",
+            "targets": [
+              {
+                "kind": "message",
+                "id": "s2",
+                "end": "send"
+              },
+              {
+                "kind": "message",
+                "id": "s3",
+                "end": "receive"
+              }
+            ]
+          },
+          {
+            "kind": "gate",
+            "id": "formal",
+            "role": "formal",
+            "name": "read",
+            "side": "left",
+            "targets": [
+              {
+                "kind": "message",
+                "id": "s2",
+                "end": "send"
+              }
+            ]
+          },
+          {
+            "kind": "gate",
+            "id": "actual",
+            "role": "actual",
+            "name": "read",
+            "side": "right",
+            "scope": {
+              "kind": "frame",
+              "id": "parallel"
+            },
+            "targets": [
+              {
+                "kind": "message",
+                "id": "s3",
+                "end": "receive"
+              },
+              {
+                "kind": "gate",
+                "id": "formal"
+              }
+            ]
+          },
+          {
+            "kind": "durationObservation",
+            "id": "interval",
+            "name": "elapsed",
+            "targets": [
+              {
+                "kind": "message",
+                "id": "s2",
+                "end": "send"
+              },
+              {
+                "kind": "message",
+                "id": "s3",
+                "end": "receive"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "results": [
+    {
+      "revision": "6813f9f3bedee2b65034d8769270124ba0afefc4",
+      "compatible": true,
+      "diagnostics": [],
+      "error": "SD → SD: Revised process algebra check passed, but the current preview converter does not support this syntax yet. PARSE_EXPECTED_WEAK_INTERACTION (Process): Weak sequencing 'seq' requires an interaction."
+    },
+    {
+      "revision": "bc359bad6b9e6ff005fac74900d75914d10d188e",
+      "compatible": true,
+      "diagnostics": [],
+      "error": "SD → SD: Revised process algebra check passed, but the current preview converter does not support this syntax yet. PARSE_EXPECTED_WEAK_INTERACTION (Process): Weak sequencing 'seq' requires an interaction."
+    },
+    {
+      "revision": "c224b35b66659a3293c0bdbee0c552753127e069",
+      "compatible": true,
+      "diagnostics": [],
+      "error": "SD → SD: Sequence Diagram requires sender and receiver information for interaction \"i1\"."
+    },
+    {
+      "revision": "response",
+      "compatible": true,
+      "diagnostics": [],
+      "messages": [
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "records": [
+        {
+          "kind": "ordering",
+          "id": "order",
+          "targets": [
+            {
+              "kind": "message",
+              "id": "s2",
+              "end": "send"
+            },
+            {
+              "kind": "message",
+              "id": "s3",
+              "end": "receive"
+            }
+          ]
+        },
+        {
+          "kind": "gate",
+          "id": "formal",
+          "role": "formal",
+          "name": "read",
+          "side": "left",
+          "targets": [
+            {
+              "kind": "message",
+              "id": "s2",
+              "end": "send"
+            }
+          ]
+        },
+        {
+          "kind": "gate",
+          "id": "actual",
+          "role": "actual",
+          "name": "read",
+          "side": "right",
+          "scope": {
+            "kind": "frame",
+            "id": "parallel"
+          },
+          "targets": [
+            {
+              "kind": "message",
+              "id": "s3",
+              "end": "receive"
+            },
+            {
+              "kind": "gate",
+              "id": "formal"
+            }
+          ]
+        },
+        {
+          "kind": "durationObservation",
+          "id": "interval",
+          "name": "elapsed",
+          "targets": [
+            {
+              "kind": "message",
+              "id": "s2",
+              "end": "send"
+            },
+            {
+              "kind": "message",
+              "id": "s3",
+              "end": "receive"
+            }
+          ]
+        }
+      ],
+      "coregions": [
+        {
+          "id": "region",
+          "lifelineId": "a",
+          "events": [
+            {
+              "usageId": "s1",
+              "end": "send"
+            },
+            {
+              "usageId": "s2",
+              "end": "send"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

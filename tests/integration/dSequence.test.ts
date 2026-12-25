@@ -58,19 +58,19 @@ describe.each(['state-machine', 'activity'] as const)('%s → sequence', (from) 
     expect(b.y).toBeLessThan(tail.y);
   });
 
-  it('identifies the affected alt operand', () => {
-    reject(definition + 'System = ' + alt, /Prepare.*alt.*operand 1/i);
+  it('preserves ref in the first alt operand', () => {
+    expect(reopen(definition + 'System = ' + alt).references).toMatchObject([{ parentOperandIndex: 0, targetDiagramId: 'Prepare' }]);
   });
 
   it('identifies the parallel branch without moving ref outside it', () => {
     const parallel = from === 'activity'
       ? 'fork(i2 . C, ref Prepare >> (i3 . C)) >> join'
       : '((i2 . C) par (ref Prepare >> (i3 . C)))';
-    reject(definition + 'System = ' + parallel, /Prepare.*par.*operand 2/i);
+    expect(reopen(definition + 'System = ' + parallel).references).toMatchObject([{ parentOperandIndex: 1, targetDiagramId: 'Prepare' }]);
   });
 
-  it('does not silently drop an unrenderable child definition', () => {
-    reject(definition + 'Wrap = ' + alt + '\nSystem = ref Wrap >> (i3 . C)', /Wrap.*Prepare.*alt.*operand 1/i);
+  it('retains nested operand references in child definitions', () => {
+    expect(reopen(definition + 'Wrap = ' + alt + '\nSystem = ref Wrap >> (i3 . C)').interactionDefinitions).toMatchObject({ Wrap: { references: [{ parentOperandIndex: 0, targetDiagramId: 'Prepare' }] } });
   });
 
   it('reports the interaction missing endpoints', () => {
