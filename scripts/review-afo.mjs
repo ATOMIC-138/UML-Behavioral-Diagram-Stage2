@@ -1,7 +1,7 @@
 ﻿import {createServer} from 'vite'
 import fs from 'node:fs'
 const [root='.',output='review.json']=process.argv.slice(2)
-const server=await createServer({root,configFile:false,server:{middlewareMode:true,watch:null},appType:'custom'})
+const server=await createServer({root,configFile:false,optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,watch:null},appType:'custom'})
 try {
 const load=name=>server.ssrLoadModule('/src/conversion/'+name+'.ts')
 const {generateProcessDiagram}=await load('convertDiagram')

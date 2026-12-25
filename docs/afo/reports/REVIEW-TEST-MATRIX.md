@@ -4,29 +4,29 @@
 
 [測試腳本](../../../scripts/review-afo.mjs) 在指定 checkout 的 Vite SSR 載入 source、processDocument、convertDiagram。只傳入 rs-order-conversion.smd.json 的 meta 資料及替換後 PA。#15、17 加入 definitions.Prepare = {kind: 'SD', source: 'i1 . C'}。每列先 checkProcessDocument，後 generateProcessDiagram，即使 checker 拒絕也呼叫 generator。無 saved geometry。
 
-[H 中午近似](../../../fixtures/afo/review/history.json) • [L 官方基準](../../../fixtures/afo/review/latest.json) • [F 修正後](../../../fixtures/afo/review/after.json)。檔案陣列索引為列號減一，含精確 PA、compatible、diagnostics、error 或完整 model。H/L 的 JSON 相同，不能據此推斷其他功能也相同。B 表示 built，F 表示 checker 接受但 generator 失敗，R 表示拒絕。C 欄在三版結果一致。P 為舊 converter 的 Revised process algebra check passed / preview converter does not support this syntax yet。U 為 SEMANTIC_UNDEFINED_REFERENCE。
+[H 中午近似](../../../fixtures/afo/review/history.json) • [L 開工時 bc359ba](../../../fixtures/afo/review/latest.json) • [N 最新官方 c224b35](../../../fixtures/afo/review/official-c224b35.json) • [F 修正後](../../../fixtures/afo/review/after.json)。檔案陣列索引為列號減一，含精確 PA、compatible、diagnostics、error 或完整 model。H/L 的 JSON 相同，不能據此推斷其他功能也相同。B 表示 built，F 表示 checker 接受但 generator 失敗，R 表示拒絕。C 欄在四版結果一致。P 為舊 converter 的 Revised process algebra check passed / preview converter does not support this syntax yet。U 為 SEMANTIC_UNDEFINED_REFERENCE。
 
-|#|PA|C|H|L|F|語意檢查／失敗診斷|程式位置|
-|---|---|---|---|---|---|---|---|
-|1|i1|Y|B|B|B|OrderService → Billing，單訊息|S100|
-|2|i1 >> i2 >> i3|Y|B|B|B|strict 三個 operand，依序 i1 i2 i3|S135|
-|3|i1 . i2 . C|Y|B|B|B|strict 兩個訊息，C 無額外箭頭|S135|
-|4|i1 alt[g1,g2] i2|Y|B|B|B|兩支 guard 分別為 g1、g2|S152|
-|5|i1 alt[g1,g2] i2 alt[g3] i3|Y|F|F|B|P → alt 三支，g1 g2 g3|C79、T17|
-|6|i1 seq (i2 par i3)|Y|F|F|B|P → seq 第二支指向 par，內有 i2、i3|C79、T17|
-|7|(loop(2,4)[ok]: i1 . C)|Y|F|F|B|P → loopBounds 2..4，guard ok|C79、T17|
-|8|(opt[ok]: i1 . C)|Y|F|F|B|P → opt 單支 i1，guard ok|C79、T17|
-|9|(ignore[i1]: i2 . C)|Y|F|F|B|P → interactions=[i1]，唯一訊息 i2|C79、T17|
-|10|(["Check"]: i1 . C)|Y|B|B|B|strict headerNote Check，i1|S149|
-|11|([expansion[parallel]]: i1 . C)|N|R|R|R|第 3 欄 expansion 不適用 SD|C49|
-|12|([interrupt[i2:i3 . C]]: i1 . C)|N|R|R|R|第 3 欄 interrupt 不適用 SD|C49|
-|13|entry(i1 >> i2 : i3 . C)|N|R|R|R|第 1 欄 state entry|C49|
-|14|pseudo(deepH:i1 . C)|N|R|R|R|第 1 欄 pseudo|C49|
-|15|ref Prepare|Y|F|F|B|U → root ref，子定義含 i1|C75、S19|
-|16|i1 alt i2 >> i3|N|R|R|R|第 11 欄 Mixed chain operators require parentheses|C49|
-|17 補測|(ref Prepare) alt (i2 . C)|Y|F|F|B|U → operand 0 的 ref 成員與子圖重開仍在|S113、T28|
+|#|PA|C|H|L|N|F|語意檢查／失敗診斷|程式位置|
+|---|---|---|---|---|---|---|---|---|
+|1|i1|Y|B|B|B|B|OrderService → Billing，單訊息|S102|
+|2|i1 >> i2 >> i3|Y|B|B|B|B|strict 三個 operand，依序 i1 i2 i3|S134|
+|3|i1 . i2 . C|Y|B|B|B|B|strict 兩個訊息，C 無額外箭頭|S134|
+|4|i1 alt[g1,g2] i2|Y|B|B|B|B|兩支 guard 分別為 g1、g2|S167|
+|5|i1 alt[g1,g2] i2 alt[g3] i3|Y|F|F|B|B|P → alt 三支，g1 g2 g3|C93、T17|
+|6|i1 seq (i2 par i3)|Y|F|F|B|B|P → seq 第二支指向 par，內有 i2、i3|C93、T17|
+|7|(loop(2,4)[ok]: i1 . C)|Y|F|F|B|B|P → loopBounds 2..4，guard ok|C93、T17|
+|8|(opt[ok]: i1 . C)|Y|F|F|B|B|P → opt 單支 i1，guard ok|C93、T17|
+|9|(ignore[i1]: i2 . C)|Y|F|F|B|B|P → interactions=[i1]，唯一訊息 i2|C93、T17|
+|10|(["Check"]: i1 . C)|Y|B|B|B|B|strict headerNote Check，i1|S165|
+|11|([expansion[parallel]]: i1 . C)|N|R|R|R|R|第 3 欄 expansion 不適用 SD|C50|
+|12|([interrupt[i2:i3 . C]]: i1 . C)|N|R|R|R|R|第 3 欄 interrupt 不適用 SD|C50|
+|13|entry(i1 >> i2 : i3 . C)|N|R|R|R|R|第 1 欄 state entry|C50|
+|14|pseudo(deepH:i1 . C)|N|R|R|R|R|第 1 欄 pseudo|C50|
+|15|ref Prepare|Y|F|F|B|B|U → root ref，子定義含 i1|C64、S19|
+|16|i1 alt i2 >> i3|N|R|R|R|R|第 11 欄 Mixed chain operators require parentheses|C50|
+|17 補測|(ref Prepare) alt (i2 . C)|Y|F|F|F|B|L 報 U，N 在 S120 拒絕 ref → operand 0 的 ref 成員與子圖重開仍在|S115、T28|
 
-S = src/conversion/sequenceDocument.ts，C = src/conversion/convertDiagram.ts，T = tests/afo/integration/commonReview.test.js。行號以修正版為準。H/L 原本拒絕 ref 的位置為 S117。T35 另用 officialLibrary.js 提供三個 site、四種時間記錄、兩個 gate、ordering 和 coregion，兩次從相同 context 獨立生成再重開，另測無效端點拒絕。T55 驗證只回寫第三個 guard，混入其他訊息修改則拒絕回寫。
+S = src/conversion/sequenceDocument.ts，C = src/conversion/convertDiagram.ts，T = tests/afo/integration/commonReview.test.js。行號以修正版為準。H/L 原本拒絕 ref 的位置為 S117，N 為 S120。N 已生成 #5–9、15，#6 的 par 有 parentId，但尚缺 parentOperandIndex 和直接成員。修正版新增這兩者。T35 另用 officialLibrary.js 提供三個 site、四種時間記錄、兩個 gate、ordering 和 coregion，兩次從相同 context 獨立生成再重開，另測無效端點拒絕。T55 驗證只回寫第三個 guard，混入其他訊息修改則拒絕回寫。
 
 ## 六案例
 

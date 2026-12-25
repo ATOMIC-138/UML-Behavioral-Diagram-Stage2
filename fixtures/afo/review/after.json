@@ -531,7 +531,126 @@
     "diagnostics": [],
     "model": {
       "diagramId": "Order preparation",
+      "title": "Order preparation",
+      "lifelines": [
+        {
+          "id": "Billing",
+          "label": "Billing",
+          "x": 100
+        },
+        {
+          "id": "OrderService",
+          "label": "Order service",
+          "x": 260
+        },
+        {
+          "id": "Warehouse",
+          "label": "Warehouse",
+          "x": 420
+        }
+      ],
+      "messages": [
+        {
+          "id": "message-1",
+          "interaction": "i1",
+          "sender": "OrderService",
+          "receiver": "Billing",
+          "y": 152,
+          "type": "synchronous",
+          "label": "Prepare invoice"
+        },
+        {
+          "id": "message-2",
+          "interaction": "i2",
+          "sender": "OrderService",
+          "receiver": "Warehouse",
+          "y": 230,
+          "type": "synchronous",
+          "label": "Pack order"
+        },
+        {
+          "id": "message-3",
+          "interaction": "i3",
+          "sender": "OrderService",
+          "receiver": "Warehouse",
+          "y": 308,
+          "type": "synchronous",
+          "label": "Dispatch order"
+        }
+      ],
+      "fragments": [
+        {
+          "id": "frame-1",
+          "parentId": null,
+          "type": "alt",
+          "origin": "generated",
+          "x": 60,
+          "y": 88,
+          "width": 400,
+          "height": 244,
+          "messageIds": [
+            "message-1",
+            "message-2",
+            "message-3"
+          ],
+          "interactions": [],
+          "operands": [
+            {
+              "guard": "g1",
+              "messageIds": [
+                "message-1"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-1"
+                }
+              ]
+            },
+            {
+              "guard": "g2",
+              "messageIds": [
+                "message-2"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-2"
+                }
+              ]
+            },
+            {
+              "guard": "g3",
+              "messageIds": [
+                "message-3"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-3"
+                }
+              ]
+            }
+          ],
+          "dividers": [
+            171,
+            249
+          ]
+        }
+      ],
+      "layoutMeta": {
+        "orderingMethod": "exhaustive",
+        "cost": {
+          "total": 7,
+          "fragmentWidth": 2,
+          "messageLength": 3,
+          "unwantedLifelines": 0
+        }
+      },
+      "format": "sequence-diagram",
+      "version": 1,
       "meta": {
+        "name": "Order preparation",
         "source": "i1 alt[g1,g2] i2 alt[g3] i3",
         "context": {
           "participants": [
@@ -565,60 +684,17 @@
               "to": "Warehouse"
             }
           }
-        },
-        "afo": {
-          "version": 1,
-          "records": [
-            {
-              "kind": "interactionOrder",
-              "id": "order-96096c61-59fb-4b11-8b45-91281e18e339",
-              "contents": [
-                {
-                  "kind": "frame",
-                  "id": "frame-0d0ce295-c702-40bf-a87b-44655655ad6f"
-                }
-              ]
-            },
-            {
-              "kind": "operand",
-              "id": "operand-a1b1a5d5-199b-4689-a7ee-32d87efdc6f3",
-              "frameId": "frame-0d0ce295-c702-40bf-a87b-44655655ad6f",
-              "guard": "g1",
-              "contents": [
-                {
-                  "kind": "message",
-                  "id": "message-8ccb03bb-3822-4818-84af-b1ec047121c0"
-                }
-              ]
-            },
-            {
-              "kind": "operand",
-              "id": "operand-093487b9-c58b-4c56-8f97-60ce6e9f9dfa",
-              "frameId": "frame-0d0ce295-c702-40bf-a87b-44655655ad6f",
-              "guard": "g2",
-              "contents": [
-                {
-                  "kind": "message",
-                  "id": "message-7a962b87-f6fc-4169-b6b7-0cd8b023d8b1"
-                }
-              ]
-            },
-            {
-              "kind": "operand",
-              "id": "operand-fd6325db-bbdc-48eb-aa2a-52bf84a9b0fd",
-              "frameId": "frame-0d0ce295-c702-40bf-a87b-44655655ad6f",
-              "guard": "g3",
-              "contents": [
-                {
-                  "kind": "message",
-                  "id": "message-c46e989b-57ca-4fdd-a9ed-f33e9d55b7c9"
-                }
-              ]
-            }
-          ]
-        },
-        "name": "Order preparation"
-      },
+        }
+      }
+    }
+  },
+  {
+    "source": "i1 seq (i2 par i3)",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
       "lifelines": [
         {
           "id": "Billing",
@@ -638,116 +714,135 @@
       ],
       "messages": [
         {
-          "id": "message-8ccb03bb-3822-4818-84af-b1ec047121c0",
+          "id": "message-1",
           "interaction": "i1",
           "sender": "OrderService",
           "receiver": "Billing",
-          "y": 152,
+          "y": 138,
           "type": "synchronous",
           "label": "Prepare invoice"
         },
         {
-          "id": "message-7a962b87-f6fc-4169-b6b7-0cd8b023d8b1",
+          "id": "message-2",
           "interaction": "i2",
           "sender": "OrderService",
           "receiver": "Warehouse",
-          "y": 230,
+          "y": 222,
           "type": "synchronous",
           "label": "Pack order"
         },
         {
-          "id": "message-c46e989b-57ca-4fdd-a9ed-f33e9d55b7c9",
+          "id": "message-3",
           "interaction": "i3",
           "sender": "OrderService",
           "receiver": "Warehouse",
-          "y": 308,
+          "y": 282,
           "type": "synchronous",
           "label": "Dispatch order"
         }
       ],
       "fragments": [
         {
-          "id": "frame-0d0ce295-c702-40bf-a87b-44655655ad6f",
+          "id": "frame-1",
           "parentId": null,
-          "type": "alt",
+          "type": "seq",
           "origin": "generated",
           "x": 60,
           "y": 88,
-          "width": 400,
-          "height": 244,
+          "width": 412,
+          "height": 230,
           "messageIds": [
-            "message-8ccb03bb-3822-4818-84af-b1ec047121c0",
-            "message-7a962b87-f6fc-4169-b6b7-0cd8b023d8b1",
-            "message-c46e989b-57ca-4fdd-a9ed-f33e9d55b7c9"
+            "message-1",
+            "message-2",
+            "message-3"
           ],
           "interactions": [],
           "operands": [
             {
-              "id": "operand-a1b1a5d5-199b-4689-a7ee-32d87efdc6f3",
-              "guard": "g1",
               "messageIds": [
-                "message-8ccb03bb-3822-4818-84af-b1ec047121c0"
+                "message-1"
               ],
               "members": [
                 {
                   "kind": "message",
-                  "id": "message-8ccb03bb-3822-4818-84af-b1ec047121c0"
+                  "id": "message-1"
                 }
               ]
             },
             {
-              "id": "operand-093487b9-c58b-4c56-8f97-60ce6e9f9dfa",
-              "guard": "g2",
               "messageIds": [
-                "message-7a962b87-f6fc-4169-b6b7-0cd8b023d8b1"
+                "message-2",
+                "message-3"
               ],
               "members": [
                 {
-                  "kind": "message",
-                  "id": "message-7a962b87-f6fc-4169-b6b7-0cd8b023d8b1"
-                }
-              ]
-            },
-            {
-              "id": "operand-fd6325db-bbdc-48eb-aa2a-52bf84a9b0fd",
-              "guard": "g3",
-              "messageIds": [
-                "message-c46e989b-57ca-4fdd-a9ed-f33e9d55b7c9"
-              ],
-              "members": [
-                {
-                  "kind": "message",
-                  "id": "message-c46e989b-57ca-4fdd-a9ed-f33e9d55b7c9"
+                  "kind": "fragment",
+                  "id": "frame-2"
                 }
               ]
             }
           ],
           "dividers": [
-            171,
-            249
+            155
+          ]
+        },
+        {
+          "id": "frame-2",
+          "parentId": "frame-1",
+          "parentOperandIndex": 1,
+          "type": "par",
+          "origin": "generated",
+          "x": 220,
+          "y": 172,
+          "width": 240,
+          "height": 134,
+          "messageIds": [
+            "message-2",
+            "message-3"
+          ],
+          "interactions": [],
+          "operands": [
+            {
+              "messageIds": [
+                "message-2"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-2"
+                }
+              ]
+            },
+            {
+              "messageIds": [
+                "message-3"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-3"
+                }
+              ]
+            }
+          ],
+          "dividers": [
+            241
           ]
         }
       ],
       "layoutMeta": {
         "orderingMethod": "exhaustive",
         "cost": {
-          "total": 7,
-          "fragmentWidth": 2,
+          "total": 9,
+          "fragmentWidth": 3,
           "messageLength": 3,
           "unwantedLifelines": 0
         }
       },
       "format": "sequence-diagram",
-      "version": 1
-    }
-  },
-  {
-    "source": "i1 seq (i2 par i3)",
-    "compatible": true,
-    "diagnostics": [],
-    "model": {
-      "diagramId": "Order preparation",
+      "version": 1,
       "meta": {
+        "name": "Order preparation",
         "source": "i1 seq (i2 par i3)",
         "context": {
           "participants": [
@@ -781,81 +876,26 @@
               "to": "Warehouse"
             }
           }
-        },
-        "afo": {
-          "version": 1,
-          "records": [
-            {
-              "kind": "interactionOrder",
-              "id": "order-34cdf903-be09-4625-a9d8-3e5cbf7615e2",
-              "contents": [
-                {
-                  "kind": "frame",
-                  "id": "frame-7154bd25-546a-4aa6-a8aa-fbc912401977"
-                }
-              ]
-            },
-            {
-              "kind": "operand",
-              "id": "operand-d6c4cf72-463f-4a54-a0f3-354ae42de76b",
-              "frameId": "frame-7154bd25-546a-4aa6-a8aa-fbc912401977",
-              "guard": "",
-              "contents": [
-                {
-                  "kind": "message",
-                  "id": "message-1e987f09-cca4-4c9c-b350-3bc5c7785c9f"
-                }
-              ]
-            },
-            {
-              "kind": "operand",
-              "id": "operand-c99fa1b7-cd93-4095-9046-25f919080615",
-              "frameId": "frame-7154bd25-546a-4aa6-a8aa-fbc912401977",
-              "guard": "",
-              "contents": [
-                {
-                  "kind": "frame",
-                  "id": "frame-0a6eee43-8c99-4a47-b9f8-3b8b50be9ef8"
-                }
-              ]
-            },
-            {
-              "kind": "operand",
-              "id": "operand-55119ace-dc40-4909-ae81-74490e9ac7f0",
-              "frameId": "frame-0a6eee43-8c99-4a47-b9f8-3b8b50be9ef8",
-              "guard": "",
-              "contents": [
-                {
-                  "kind": "message",
-                  "id": "message-1f648eee-d77c-4bc0-b1f7-2411648e08ce"
-                }
-              ]
-            },
-            {
-              "kind": "operand",
-              "id": "operand-7082185b-9f48-4000-ac01-bcd34c6affa7",
-              "frameId": "frame-0a6eee43-8c99-4a47-b9f8-3b8b50be9ef8",
-              "guard": "",
-              "contents": [
-                {
-                  "kind": "message",
-                  "id": "message-f87c28c2-a9f4-4263-829b-73a5758dfa71"
-                }
-              ]
-            }
-          ]
-        },
-        "name": "Order preparation"
-      },
+        }
+      }
+    }
+  },
+  {
+    "source": "(loop(2,4)[ok]: i1 . C)",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
       "lifelines": [
-        {
-          "id": "Billing",
-          "label": "Billing",
-          "x": 100
-        },
         {
           "id": "OrderService",
           "label": "Order service",
+          "x": 100
+        },
+        {
+          "id": "Billing",
+          "label": "Billing",
           "x": 260
         },
         {
@@ -866,151 +906,63 @@
       ],
       "messages": [
         {
-          "id": "message-1e987f09-cca4-4c9c-b350-3bc5c7785c9f",
+          "id": "message-1",
           "interaction": "i1",
           "sender": "OrderService",
           "receiver": "Billing",
-          "y": 138,
+          "y": 152,
           "type": "synchronous",
           "label": "Prepare invoice"
-        },
-        {
-          "id": "message-1f648eee-d77c-4bc0-b1f7-2411648e08ce",
-          "interaction": "i2",
-          "sender": "OrderService",
-          "receiver": "Warehouse",
-          "y": 222,
-          "type": "synchronous",
-          "label": "Pack order"
-        },
-        {
-          "id": "message-f87c28c2-a9f4-4263-829b-73a5758dfa71",
-          "interaction": "i3",
-          "sender": "OrderService",
-          "receiver": "Warehouse",
-          "y": 282,
-          "type": "synchronous",
-          "label": "Dispatch order"
         }
       ],
       "fragments": [
         {
-          "id": "frame-7154bd25-546a-4aa6-a8aa-fbc912401977",
+          "id": "frame-1",
           "parentId": null,
-          "type": "seq",
+          "type": "loop",
           "origin": "generated",
           "x": 60,
           "y": 88,
-          "width": 412,
-          "height": 230,
-          "messageIds": [
-            "message-1e987f09-cca4-4c9c-b350-3bc5c7785c9f",
-            "message-1f648eee-d77c-4bc0-b1f7-2411648e08ce",
-            "message-f87c28c2-a9f4-4263-829b-73a5758dfa71"
-          ],
-          "interactions": [],
-          "operands": [
-            {
-              "id": "operand-d6c4cf72-463f-4a54-a0f3-354ae42de76b",
-              "guard": "",
-              "messageIds": [
-                "message-1e987f09-cca4-4c9c-b350-3bc5c7785c9f"
-              ],
-              "members": [
-                {
-                  "kind": "message",
-                  "id": "message-1e987f09-cca4-4c9c-b350-3bc5c7785c9f"
-                }
-              ]
-            },
-            {
-              "id": "operand-c99fa1b7-cd93-4095-9046-25f919080615",
-              "guard": "",
-              "messageIds": [
-                "message-1f648eee-d77c-4bc0-b1f7-2411648e08ce",
-                "message-f87c28c2-a9f4-4263-829b-73a5758dfa71"
-              ],
-              "members": [
-                {
-                  "kind": "fragment",
-                  "id": "frame-0a6eee43-8c99-4a47-b9f8-3b8b50be9ef8"
-                }
-              ]
-            }
-          ],
-          "dividers": [
-            155
-          ]
-        },
-        {
-          "id": "frame-0a6eee43-8c99-4a47-b9f8-3b8b50be9ef8",
-          "parentId": "frame-7154bd25-546a-4aa6-a8aa-fbc912401977",
-          "parentFragmentId": "frame-7154bd25-546a-4aa6-a8aa-fbc912401977",
-          "parentOperandIndex": 1,
-          "type": "par",
-          "origin": "generated",
-          "x": 220,
-          "y": 172,
           "width": 240,
-          "height": 134,
+          "height": 88,
           "messageIds": [
-            "message-1f648eee-d77c-4bc0-b1f7-2411648e08ce",
-            "message-f87c28c2-a9f4-4263-829b-73a5758dfa71"
+            "message-1"
           ],
           "interactions": [],
+          "loopBounds": {
+            "min": "2",
+            "max": "4"
+          },
+          "headerNote": "(2,4)",
           "operands": [
             {
-              "id": "operand-55119ace-dc40-4909-ae81-74490e9ac7f0",
-              "guard": "",
+              "guard": "ok",
               "messageIds": [
-                "message-1f648eee-d77c-4bc0-b1f7-2411648e08ce"
+                "message-1"
               ],
               "members": [
                 {
                   "kind": "message",
-                  "id": "message-1f648eee-d77c-4bc0-b1f7-2411648e08ce"
-                }
-              ]
-            },
-            {
-              "id": "operand-7082185b-9f48-4000-ac01-bcd34c6affa7",
-              "guard": "",
-              "messageIds": [
-                "message-f87c28c2-a9f4-4263-829b-73a5758dfa71"
-              ],
-              "members": [
-                {
-                  "kind": "message",
-                  "id": "message-f87c28c2-a9f4-4263-829b-73a5758dfa71"
+                  "id": "message-1"
                 }
               ]
             }
-          ],
-          "dividers": [
-            241
           ]
         }
       ],
       "layoutMeta": {
         "orderingMethod": "exhaustive",
         "cost": {
-          "total": 9,
-          "fragmentWidth": 3,
-          "messageLength": 3,
+          "total": 3,
+          "fragmentWidth": 1,
+          "messageLength": 1,
           "unwantedLifelines": 0
         }
       },
       "format": "sequence-diagram",
-      "version": 1
-    }
-  },
-  {
-    "source": "(loop(2,4)[ok]: i1 . C)",
-    "compatible": true,
-    "diagnostics": [],
-    "model": {
-      "diagramId": "Order preparation",
+      "version": 1,
       "meta": {
+        "name": "Order preparation",
         "source": "(loop(2,4)[ok]: i1 . C)",
         "context": {
           "participants": [
@@ -1044,36 +996,17 @@
               "to": "Warehouse"
             }
           }
-        },
-        "afo": {
-          "version": 1,
-          "records": [
-            {
-              "kind": "interactionOrder",
-              "id": "order-3c15ab12-007a-4dc5-81c7-896e37be2cc3",
-              "contents": [
-                {
-                  "kind": "frame",
-                  "id": "frame-5d239cdf-f08f-44ff-a3ea-3bcec0c89299"
-                }
-              ]
-            },
-            {
-              "kind": "operand",
-              "id": "operand-ee51e921-827a-4d7f-9b26-24c6eb91a8f4",
-              "frameId": "frame-5d239cdf-f08f-44ff-a3ea-3bcec0c89299",
-              "guard": "ok",
-              "contents": [
-                {
-                  "kind": "message",
-                  "id": "message-a2536b20-dc0b-4712-806a-40a599f9a9ca"
-                }
-              ]
-            }
-          ]
-        },
-        "name": "Order preparation"
-      },
+        }
+      }
+    }
+  },
+  {
+    "source": "(opt[ok]: i1 . C)",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
       "lifelines": [
         {
           "id": "OrderService",
@@ -1093,7 +1026,7 @@
       ],
       "messages": [
         {
-          "id": "message-a2536b20-dc0b-4712-806a-40a599f9a9ca",
+          "id": "message-1",
           "interaction": "i1",
           "sender": "OrderService",
           "receiver": "Billing",
@@ -1104,34 +1037,28 @@
       ],
       "fragments": [
         {
-          "id": "frame-5d239cdf-f08f-44ff-a3ea-3bcec0c89299",
+          "id": "frame-1",
           "parentId": null,
-          "type": "loop",
+          "type": "opt",
           "origin": "generated",
           "x": 60,
           "y": 88,
           "width": 240,
           "height": 88,
           "messageIds": [
-            "message-a2536b20-dc0b-4712-806a-40a599f9a9ca"
+            "message-1"
           ],
           "interactions": [],
-          "loopBounds": {
-            "min": "2",
-            "max": "4"
-          },
-          "headerNote": "(2,4)",
           "operands": [
             {
-              "id": "operand-ee51e921-827a-4d7f-9b26-24c6eb91a8f4",
               "guard": "ok",
               "messageIds": [
-                "message-a2536b20-dc0b-4712-806a-40a599f9a9ca"
+                "message-1"
               ],
               "members": [
                 {
                   "kind": "message",
-                  "id": "message-a2536b20-dc0b-4712-806a-40a599f9a9ca"
+                  "id": "message-1"
                 }
               ]
             }
@@ -1148,16 +1075,9 @@
         }
       },
       "format": "sequence-diagram",
-      "version": 1
-    }
-  },
-  {
-    "source": "(opt[ok]: i1 . C)",
-    "compatible": true,
-    "diagnostics": [],
-    "model": {
-      "diagramId": "Order preparation",
+      "version": 1,
       "meta": {
+        "name": "Order preparation",
         "source": "(opt[ok]: i1 . C)",
         "context": {
           "participants": [
@@ -1191,45 +1111,26 @@
               "to": "Warehouse"
             }
           }
-        },
-        "afo": {
-          "version": 1,
-          "records": [
-            {
-              "kind": "interactionOrder",
-              "id": "order-ecae3617-df18-4256-ab4e-49cb9b625bbe",
-              "contents": [
-                {
-                  "kind": "frame",
-                  "id": "frame-fc64ff75-fd22-494c-8eb0-2d80f94875dc"
-                }
-              ]
-            },
-            {
-              "kind": "operand",
-              "id": "operand-8744d5dd-f4d8-485c-a31a-02a02700feb9",
-              "frameId": "frame-fc64ff75-fd22-494c-8eb0-2d80f94875dc",
-              "guard": "ok",
-              "contents": [
-                {
-                  "kind": "message",
-                  "id": "message-750c8697-7fbd-4bc3-b39b-064736c531b4"
-                }
-              ]
-            }
-          ]
-        },
-        "name": "Order preparation"
-      },
+        }
+      }
+    }
+  },
+  {
+    "source": "(ignore[i1]: i2 . C)",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
       "lifelines": [
-        {
-          "id": "OrderService",
-          "label": "Order service",
-          "x": 100
-        },
         {
           "id": "Billing",
           "label": "Billing",
+          "x": 100
+        },
+        {
+          "id": "OrderService",
+          "label": "Order service",
           "x": 260
         },
         {
@@ -1240,40 +1141,41 @@
       ],
       "messages": [
         {
-          "id": "message-750c8697-7fbd-4bc3-b39b-064736c531b4",
-          "interaction": "i1",
+          "id": "message-1",
+          "interaction": "i2",
           "sender": "OrderService",
-          "receiver": "Billing",
-          "y": 152,
+          "receiver": "Warehouse",
+          "y": 138,
           "type": "synchronous",
-          "label": "Prepare invoice"
+          "label": "Pack order"
         }
       ],
       "fragments": [
         {
-          "id": "frame-fc64ff75-fd22-494c-8eb0-2d80f94875dc",
+          "id": "frame-1",
           "parentId": null,
-          "type": "opt",
+          "type": "ignore",
           "origin": "generated",
-          "x": 60,
+          "x": 220,
           "y": 88,
           "width": 240,
-          "height": 88,
+          "height": 74,
           "messageIds": [
-            "message-750c8697-7fbd-4bc3-b39b-064736c531b4"
+            "message-1"
           ],
-          "interactions": [],
+          "interactions": [
+            "i1"
+          ],
+          "headerNote": "{i1}",
           "operands": [
             {
-              "id": "operand-8744d5dd-f4d8-485c-a31a-02a02700feb9",
-              "guard": "ok",
               "messageIds": [
-                "message-750c8697-7fbd-4bc3-b39b-064736c531b4"
+                "message-1"
               ],
               "members": [
                 {
                   "kind": "message",
-                  "id": "message-750c8697-7fbd-4bc3-b39b-064736c531b4"
+                  "id": "message-1"
                 }
               ]
             }
@@ -1290,16 +1192,9 @@
         }
       },
       "format": "sequence-diagram",
-      "version": 1
-    }
-  },
-  {
-    "source": "(ignore[i1]: i2 . C)",
-    "compatible": true,
-    "diagnostics": [],
-    "model": {
-      "diagramId": "Order preparation",
+      "version": 1,
       "meta": {
+        "name": "Order preparation",
         "source": "(ignore[i1]: i2 . C)",
         "context": {
           "participants": [
@@ -1333,108 +1228,8 @@
               "to": "Warehouse"
             }
           }
-        },
-        "afo": {
-          "version": 1,
-          "records": [
-            {
-              "kind": "interactionOrder",
-              "id": "order-ebe71234-4a14-4ba1-b736-d635eda89cb8",
-              "contents": [
-                {
-                  "kind": "frame",
-                  "id": "frame-bdaa2cad-967b-4354-b19c-4601455b6d18"
-                }
-              ]
-            },
-            {
-              "kind": "operand",
-              "id": "operand-1242f85b-b099-4b99-984d-5dce409ddf85",
-              "frameId": "frame-bdaa2cad-967b-4354-b19c-4601455b6d18",
-              "guard": "",
-              "contents": [
-                {
-                  "kind": "message",
-                  "id": "message-271acc7b-555b-4d13-a81d-e2b13aa61d44"
-                }
-              ]
-            }
-          ]
-        },
-        "name": "Order preparation"
-      },
-      "lifelines": [
-        {
-          "id": "Billing",
-          "label": "Billing",
-          "x": 100
-        },
-        {
-          "id": "OrderService",
-          "label": "Order service",
-          "x": 260
-        },
-        {
-          "id": "Warehouse",
-          "label": "Warehouse",
-          "x": 420
         }
-      ],
-      "messages": [
-        {
-          "id": "message-271acc7b-555b-4d13-a81d-e2b13aa61d44",
-          "interaction": "i2",
-          "sender": "OrderService",
-          "receiver": "Warehouse",
-          "y": 138,
-          "type": "synchronous",
-          "label": "Pack order"
-        }
-      ],
-      "fragments": [
-        {
-          "id": "frame-bdaa2cad-967b-4354-b19c-4601455b6d18",
-          "parentId": null,
-          "type": "ignore",
-          "origin": "generated",
-          "x": 220,
-          "y": 88,
-          "width": 240,
-          "height": 74,
-          "messageIds": [
-            "message-271acc7b-555b-4d13-a81d-e2b13aa61d44"
-          ],
-          "interactions": [
-            "i1"
-          ],
-          "operands": [
-            {
-              "id": "operand-1242f85b-b099-4b99-984d-5dce409ddf85",
-              "guard": "",
-              "messageIds": [
-                "message-271acc7b-555b-4d13-a81d-e2b13aa61d44"
-              ],
-              "members": [
-                {
-                  "kind": "message",
-                  "id": "message-271acc7b-555b-4d13-a81d-e2b13aa61d44"
-                }
-              ]
-            }
-          ]
-        }
-      ],
-      "layoutMeta": {
-        "orderingMethod": "exhaustive",
-        "cost": {
-          "total": 3,
-          "fragmentWidth": 1,
-          "messageLength": 1,
-          "unwantedLifelines": 0
-        }
-      },
-      "format": "sequence-diagram",
-      "version": 1
+      }
     }
   },
   {
