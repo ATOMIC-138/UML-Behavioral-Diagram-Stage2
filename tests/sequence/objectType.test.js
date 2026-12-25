@@ -39,3 +39,11 @@ it("rejects unresolved bindings without guessing from display labels", () => {
   expect(() => updateLifeline(diagram, "a", {...binding, typeId:"missing"})).toThrow(/Unknown structure/);
   expect(updateLifeline(diagram, "a", {label:"x : Y"}).lifelines[0].typeId).toBeUndefined();
 });
+
+it("allows manual typed lifelines when structure list is empty", () => {
+  const diagram = generate({...input, structure: []});
+  const {model} = addLifeline(diagram, {id:"c", ...binding, instanceName:"cart", typeName:"Basket"});
+  expect(model.lifelines.find(l => l.id === "c")).toMatchObject({...binding, label:"cart : Basket"});
+  const updated = updateLifeline(model, "c", {instanceName:"order", typeName:"Order"});
+  expect(updated.lifelines.find(l => l.id === "c")).toMatchObject({...binding, label:"order : Order"});
+});

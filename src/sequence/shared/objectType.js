@@ -8,7 +8,7 @@ export function objectType(input, structure) {
   if (!instanceId || !typeId) throw new Error("Provide both instance ID and type ID.");
   const resolve = (id, fallback) => {
     const record = structure?.find(row => row.id === id);
-    if (structure && !record) throw new Error("Unknown structure ID: " + id);
+    if (structure?.length && !record) throw new Error("Unknown structure ID: " + id);
     const name = (record?.name ?? fallback)?.trim();
     if (!name) throw new Error("Missing structure name for " + id);
     return name;

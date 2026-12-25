@@ -24,6 +24,16 @@ import {
   type Kind,
   type Drawing,
 } from '../shared/interactionOverview';
+
+const inlinePreviewCache = new WeakMap<SequenceLayoutModel, string>();
+function inlineSdPreviewHref(model: SequenceLayoutModel): string {
+  const cached = inlinePreviewCache.get(model);
+  if (cached) return cached;
+  const href = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderModelToSvgString(model))}`;
+  inlinePreviewCache.set(model, href);
+  return href;
+}
+
 function boundary(n: Node, other: Node) {
   const dx = other.x - n.x,
     dy = other.y - n.y;
@@ -176,6 +186,7 @@ export function InteractionOverviewWorkspace({
                 (f) => ![f.id, f.from, f.to].includes(selected),
               ),
             });
+            if (selected === editingInlineId) setEditingInlineId('');
             select('');
             setSource('');
           }}
@@ -376,7 +387,7 @@ export function InteractionOverviewWorkspace({
             ) : n.kind === 'Inline SD' ? (
               <>
                 <rect x="-150" y="-100" width="300" height="200" />
-                {n.inlineSd && <image x="-145" y="-79" width="290" height="175" href={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderModelToSvgString(n.inlineSd))}`} pointerEvents="none" />}
+                {n.inlineSd && <image x="-145" y="-79" width="290" height="175" href={inlineSdPreviewHref(n.inlineSd)} pointerEvents="none" />}
                 <text x="-144" y="-85" stroke="none" fill="#222">sd</text>
               </>
             ) : (

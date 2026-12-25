@@ -35,14 +35,33 @@ export function prepareLibraryProjection(model, algebra) {
       const condition = library.conditions.find(row => row.id === usage.conditionId);
       if (usage.conditionId && !condition) throw new Error('Missing Condition Library record: ' + usage.conditionId);
       const bindings = site.bindings ?? {};
-      const def = { ...behavior, ...bindings, id: behavior.id, guard: condition?.guard ?? undefined,
+      const cleanBindings = Object.fromEntries(
+        Object.entries(bindings).map(([k, v]) => [
+          k,
+          v === null && k !== 'caller' && k !== 'callee' ? undefined : v,
+        ]),
+      );
+      const def = { ...behavior, ...cleanBindings, id: behavior.id, guard: condition?.guard ?? undefined,
         pre: usage.wrapper?.pre, post: usage.wrapper?.post };
       // Store the definition independently of the usage's bindings and condition.
       interactions[behavior.id] = { ...interactions[behavior.id], ...writeDefinition(behavior, 'sd') };
       const message = writeDefinition(def, 'sd');
       // Actual arguments/results belong to the site, not the shared signature.
-      if (bindings.arguments !== undefined) message.arguments = structuredClone(bindings.arguments);
-      if (bindings.returnValue !== undefined) message.returnValue = bindings.returnValue;
+      if (message.type === 'signal') {
+        if (bindings.arguments === null) {
+          delete message.payload;
+          delete message.arguments;
+        } else if (bindings.arguments !== undefined) {
+          message.payload = structuredClone(bindings.arguments);
+          delete message.arguments;
+        }
+      } else if (bindings.arguments === null) {
+        delete message.arguments;
+      } else if (bindings.arguments !== undefined) {
+        message.arguments = structuredClone(bindings.arguments);
+      }
+      if (bindings.returnValue === null) delete message.returnValue;
+      else if (bindings.returnValue !== undefined) message.returnValue = bindings.returnValue;
       used.add(site.id);
       return { id: site.id, interaction: behavior.id, message, site, usage };
     },

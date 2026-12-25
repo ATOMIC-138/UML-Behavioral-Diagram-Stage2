@@ -5,6 +5,7 @@ import { owned, put, remove } from "./index.js";
 export function attachOrdering(host, editor) {
   const doc = host.ownerDocument;
   const bar = doc.createElement("div");
+  bar.dataset.afoOrderingBar = "true";
   bar.style.cssText = "position:absolute;right:12px;top:12px;z-index:4;background:white;color:#172538;padding:5px;border:1px solid #acb7c4;border-radius:6px";
   const dialog = doc.createElement("dialog");
   dialog.style.cssText = "border:1px solid #acb7c4;border-radius:10px;min-width:300px;color:#172538;background:white";

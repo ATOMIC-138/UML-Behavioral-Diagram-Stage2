@@ -4,6 +4,7 @@ import { project, registerFeature, edit, point, resolve, newId } from "../../../
 import { computeInitialLayout as layout } from "../../../src/sequence/layout/layoutEngine.js";
 import { saveLayout, loadLayout, parseImportedJson, serializeLayout } from "../../../src/sequence/persistence/storage.js";
 import { renderModelToSvgString } from "../../../src/sequence/renderer/sequenceSvgRenderer.js";
+import { validateSequenceDocument } from "../../../src/shared/hierarchy/adapters/sequence/rules";
 import { prettyToRaw } from "../../../src/sequence/pretty/adapter.js";
 import fragments from "../../../src/sequence/pretty/fragments.json";
 import workflow from "../../../src/sequence/pretty/workflow.json";
@@ -60,4 +61,20 @@ it("round trips legacy Pretty presets and checks the current operator inventory"
   expect(new Set(models.flatMap(m => m.fragments.map(f => f.type))).size).toBe(12);
   expect(models.map(m => m.activations?.length ?? 0).slice(1)).toEqual([4, 3]);
   expect(models[2].notes).toHaveLength(2);
+});
+it("keeps operand.members synchronized with operand.contents on edit", () => {
+  const model = layout(uses());
+  const refOp = model.fragments[0].operands[1];
+  expect(Array.isArray(refOp.members)).toBe(true);
+  const edited = edit(model, m => {
+    const opRecord = m.meta.afo.records.find(r => r.kind === "operand" && r.id === refOp.id);
+    const refChild = opRecord.contents.find(c => c.kind === "ref");
+    opRecord.contents = opRecord.contents.filter(c => c !== refChild);
+    const ref = m.references.find(r => r.id === refChild.id);
+    delete ref.parentFragmentId;
+    delete ref.parentOperandIndex;
+  });
+  const updatedOp = edited.fragments[0].operands[1];
+  expect(updatedOp.members).toEqual([]);
+  expect(validateSequenceDocument(edited).ok).toBe(true);
 });

@@ -65,7 +65,7 @@ export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarc
         message.siteId = linked.id;
         message.usageId = linked.id;
         officialUses.push({ siteId: linked.id, usageId: linked.id, interaction: linked.interaction });
-        const overrides = { guard: m.guard ?? null, ...(linked.site.bindings?.arguments !== undefined ? { arguments: linked.site.bindings.arguments } : {}), ...(linked.site.bindings?.returnValue !== undefined ? {returnValue: linked.site.bindings.returnValue} : {}) };
+        const overrides = { guard: m.guard ?? null, ...(linked.site.bindings?.arguments != null ? { arguments: linked.site.bindings.arguments } : {}), ...(linked.site.bindings?.returnValue != null ? { returnValue: linked.site.bindings.returnValue } : {}) };
         usageOverrides.push({ kind: "messageProperties", id, targets: [{kind:"message", id}], overrides });
       }
       order?.child("message", messages.at(-1), parentId, parentOperandIndex, undefined, linked?.id);

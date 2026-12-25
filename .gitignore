@@ -1,10 +1,6 @@
 # Dependencies
 node_modules/
 
-# Local assignment source and Word owner file
-/TaskSequenceDiagram--AFO.docx
-/~$skSequenceDiagram--AFO.docx
-
 # Build outputs
 dist/
 dist-ssr/

@@ -41,12 +41,22 @@ function withEntries(
     const existing = interactions[id];
     const definition = library[id];
     const entry = writeDefinition(definition, dialect);
-    // Saving SD fields preserves a source kind such as signal when its UML arrow sort is unchanged.
+    // Saving SD fields preserves a source spelling such as sync/async when the async kind is unchanged.
+    const isSignalDef = definition.sd?.messageSort === 'asynchronous' && definition.sd.asyncKind === 'signal';
     if (dialect === 'sd' && isRecord(existing) && isRecord(entry) && typeof existing.type === 'string' &&
         Object.hasOwn(MESSAGE_SORT_ALIASES, existing.type) &&
-        MESSAGE_SORT_ALIASES[existing.type] === definition.sd?.messageSort) entry.type = existing.type;
+        MESSAGE_SORT_ALIASES[existing.type] === definition.sd?.messageSort &&
+        (definition.sd?.messageSort !== 'asynchronous' || (existing.type === 'signal') === isSignalDef)) {
+      entry.type = existing.type;
+    }
     if (explicitBindings && isRecord(entry)) {
-      if (definition.arguments !== undefined) entry.arguments = definition.arguments;
+      if (isSignalDef) {
+        delete entry.arguments;
+        if (definition.arguments !== undefined) entry.payload = [...definition.arguments];
+      } else {
+        delete entry.payload;
+        if (definition.arguments !== undefined) entry.arguments = [...definition.arguments];
+      }
       if (definition.returnValue !== undefined) entry.returnValue = definition.returnValue;
     }
     Object.defineProperty(interactions, id, { value: entry, enumerable: true, writable: true, configurable: true });

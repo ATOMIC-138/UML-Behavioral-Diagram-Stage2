@@ -69,4 +69,22 @@ describe('official Group C IUT projection and inline SD', () => {
     doc.nodes[0].inlineSd.messages[0].y='invalid';
     expect(()=>parseDrawing(JSON.stringify(doc))).toThrow('Invalid inline SD layout');
   });
+  it('clears optional site bindings written as null without breaking fresh projection', () => {
+    const doc=input();
+    const model=computeInitialLayout(prettyToRaw(doc));
+    const definition=interactionEditorDefinition(model,model.messages[0],'use');
+    const next=updateLibraryFromSequence(doc.model.library,model,'s1',{...definition,name:undefined,arguments:undefined,returnValue:undefined},'use');
+    const site=next.usages.flatMap(u=>u.sites).find(s=>s.id==='s1');
+    expect(site.bindings.name).toBeNull();
+    expect(site.bindings.arguments).toBeNull();
+    const rebuilt=prettyToRaw({...doc,algebra:next.processes[0].expression,model:{...doc.model,library:next}});
+    const m1=rebuilt.messages.find(m=>m.id==='s1');
+    const s1Overrides=rebuilt.meta.afo.records.find(r=>r.id==='s1').overrides;
+    expect(m1).toBeTruthy();
+    expect(m1.label).toBe('Read');
+    expect(m1.arguments).toBeUndefined();
+    expect(m1.returnValue).toBeUndefined();
+    expect(s1Overrides.arguments).toBeUndefined();
+    expect(s1Overrides.returnValue).toBeUndefined();
+  });
 });

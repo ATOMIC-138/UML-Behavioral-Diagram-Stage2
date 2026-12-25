@@ -142,7 +142,16 @@ export function syncOperands(model) {
         return [];
       });
       const previous = frame.operands?.find(op => op.id === id);
-      return { ...previous, id, guard: guard ?? "", messageIds };
+      const members = contents
+        .filter(c => ["message", "ref", "frame"].includes(c.kind))
+        .map(({ kind, id: childId }) => ({ kind: kind === "frame" ? "fragment" : kind, id: childId }));
+      return {
+        ...previous,
+        id,
+        guard: guard ?? "",
+        messageIds,
+        ...(previous?.members !== undefined ? { members } : {}),
+      };
     });
     frame.messageIds = frame.operands.flatMap(op => op.messageIds);
     return frame.messageIds;

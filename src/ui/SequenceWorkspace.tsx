@@ -271,6 +271,11 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
 
     useEffect(() => { timingRefresh.current?.(); }, [modelSummary]);
 
+    useEffect(() => {
+      const bar = canvasHostRef.current?.querySelector<HTMLElement>('[data-afo-ordering-bar]');
+      if (bar) bar.hidden = Boolean(modelSummary?.navigationContext);
+    }, [modelSummary?.navigationContext, documentVersion]);
+
 
     const restoreCamera = useCallback(() => {
       const svg = canvasHostRef.current?.querySelector<SVGSVGElement>('svg.dsd-svg-canvas');
