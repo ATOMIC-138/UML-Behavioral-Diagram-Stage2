@@ -26,6 +26,27 @@ function chain(doc) {
 }
 
 describe('Activity production semantic adapter', () => {
+  it('previews three revised guarded branches through the Activity Inspector path', () => {
+    const source = 'i1 alt[g1,g2] i2 alt[g3] i3';
+    const context = {
+      participants: [{ id: 'Client' }, { id: 'Worker' }],
+      interactions: {
+        i1: { label: 'i1', from: 'Client', to: 'Worker' },
+        i2: { label: 'i2', from: 'Client', to: 'Worker' },
+        i3: { label: 'i3', from: 'Worker', to: 'Client' },
+      },
+    };
+    const checked = checkProcessDocument(source, 'AD', { interactions: context.interactions });
+    expect(checked.compatible).toBe(true);
+    const { input } = build(source, context, 'smart', { checked });
+    const doc = prepare(input);
+    const decision = doc.nodes.find(node => node.type === 'decision');
+    const edges = doc.edges.filter(edge => edge.from === decision?.id);
+    expect(edges.map(edge => [edge.label, doc.nodes.find(node => node.id === edge.to)?.label]))
+      .toEqual([['[g1]', 'i1'], ['[g2]', 'i2'], ['[g3]', 'i3']]);
+    expect(doc.meta.source.context.participants).toEqual(context.participants);
+  });
+
   it('A: uses the accepted AST from the Inspector and produces exactly the linear editor graph', () => {
     const source = 'iStart . iWork . iFinish . C';
     const checked = checkProcessDocument(source, 'AD');

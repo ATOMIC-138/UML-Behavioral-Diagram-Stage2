@@ -233,11 +233,13 @@ describe('Shared syntax and diagram-specific rules', () => {
     });
   });
 
-  it('requires parentheses before chaining a third branch after alt[g1, g2] across all dialects', () => {
+  it('supports revised guard chains in equations and preserves grouping in the native prefix parsers', () => {
     const ungrouped = 'i1 . C alt [g1, g2] i2 . C alt i3 . C';
-    expect(parseProgram(`A = ${ungrouped}`).diagnostics[0]).toMatchObject({
-      code: 'PARSE_GUARDED_ALTERNATIVE_ARITY',
-    });
+    const program = parseProgram(`A = ${ungrouped}`);
+    expect(program.diagnostics).toEqual([]);
+    expect(program.ast.equations[0].expression).toMatchObject({ kind: 'Alternative', guards: ['g1', 'g2', ''] });
+    expect(parseProgram('A = i1 alt[g1,g2] i2 alt[g3,g4] i3').diagnostics[0])
+      .toMatchObject({ code: 'PARSE_GUARDED_ALTERNATIVE_ARITY' });
     expect(() => parseActivity(ungrouped)).toThrow(/parentheses/);
     expect(() => parseSequence(ungrouped)).toThrow(/parentheses/);
 

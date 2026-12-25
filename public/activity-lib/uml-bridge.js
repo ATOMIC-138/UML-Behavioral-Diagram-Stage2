@@ -551,7 +551,7 @@
     try { ast = AD.parseProcessAlgebra(source, context); }
     catch (error) {
       if (!(error instanceof AD.ParseError)) throw error;
-      ast = AD.processAlgebraSyntax.revisedStrict(source);
+      ast = AD.processAlgebraSyntax.revisedChain(source);
       if (!ast) throw error;
     }
     const sem = AD.buildActivityDiagram(ast, context);

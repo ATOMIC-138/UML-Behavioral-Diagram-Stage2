@@ -44,8 +44,9 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
   const targetType = types[to];
   try {
     if (from === to && !allowSame) throw new Error('Choose a different target diagram type.');
-    if (allowSame) {
-      const checked = checkProcessDocument(project.source, targetType, diagramCheckOptions(project));
+    const checkOptions = allowSame ? diagramCheckOptions(project) : undefined;
+    if (checkOptions) {
+      const checked = checkProcessDocument(project.source, targetType, checkOptions);
       // Recorded documents may use the earlier program grammar, whose operator
       // precedence predates the revised language. Its converter validates that
       // grammar and its target rules before building any output.
@@ -56,10 +57,15 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
     validateConversionContext(project);
     // The native Pretty editors allow one bare expression. The shared converter expects named equations.
     const source = project.source.trim();
-    const equations = /^\p{L}[\p{L}\p{N}_]*\s*=|^_[\p{L}\p{N}_]*\s*=/u.test(source)
-      ? source : `Process = ${source}`;
+    let equations = source;
+    if (!/^\p{L}[\p{L}\p{N}_]*\s*=|^_[\p{L}\p{N}_]*\s*=/u.test(source)) {
+      let entry = 'Process';
+      while (checkOptions?.definitions && Object.hasOwn(checkOptions.definitions, entry)) entry += '_';
+      equations = `${entry} = ${source}`;
+    }
+    if (checkOptions) equations = expandRecordedReferences(equations, checkOptions);
     if (allowSame && from === 'state-machine' && to === 'state-machine') {
-      const analysis = analyzeSource(record(project.context.smdRecords).version === 1 ? expandRecordedReferences(equations, diagramCheckOptions(project)) : equations);
+      const analysis = analyzeSource(equations);
       if (!analysis.ast) {
         const messages = analysis.diagnostics.filter(({ severity }) => severity !== 'information')
           .map(({ code, message }) => `${code}: ${message}`);

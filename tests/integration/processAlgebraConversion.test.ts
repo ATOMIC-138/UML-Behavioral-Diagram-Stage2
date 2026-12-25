@@ -47,6 +47,76 @@ function reopenSource(conversion: DiagramConversion) {
 }
 
 describe('Process Algebra in the unified workspace', () => {
+  it.each(kinds)('previews all three guarded alternatives in %s', (kind) => {
+    const source = 'i1 alt[g1,g2] i2 alt[g3] i3';
+    const output = reopenDocument(generateProcessDiagram({ ...project, source }, kind));
+    expect(interactions(output, kind)).toEqual(['i1', 'i2', 'i3']);
+    if (kind === 'sequence') {
+      expect(output.fragments.find((fragment: { type: string }) => fragment.type === 'alt')?.operands)
+        .toEqual(output.messages.map(({ id }: { id: string }, i: number) => expect.objectContaining({
+          guard: `g${i + 1}`, messageIds: [id],
+        })));
+    } else {
+      const decision = output.nodes.find((node: { pseudostateKind?: string; type?: string }) =>
+        node.pseudostateKind === 'choice' || node.type === 'decision');
+      const edges = output.edges.filter((edge: { source?: string; from?: string }) =>
+        (edge.source ?? edge.from) === decision.id);
+      expect(edges.map((edge: { guard?: string; label?: string; target?: string; to?: string }) => [
+        edge.guard ?? edge.label,
+        output.nodes.find((node: { id: string }) => node.id === (edge.target ?? edge.to))?.interaction,
+      ])).toEqual([['g1', 'i1'], ['g2', 'i2'], ['g3', 'i3']]);
+    }
+  });
+
+  it.each(kinds)('resolves a context definition in the %s preview', (kind) => {
+    const definitionKind = { 'state-machine': 'SMD', sequence: 'SD', activity: 'AD' }[kind];
+    const input = {
+      ...project, source: 'ref Prepare',
+      context: { ...project.context, definitions: { Prepare: { kind: definitionKind, source: 'i1 . C' } } },
+    };
+    const before = structuredClone(input);
+    const output = reopenDocument(generateProcessDiagram(input, kind));
+    if (kind === 'sequence') {
+      expect(output.references).toEqual([expect.objectContaining({ targetDiagramId: 'Prepare' })]);
+      expect(output.interactionDefinitions.Prepare.messages).toEqual([expect.objectContaining({ interaction: 'i1' })]);
+    } else if (kind === 'state-machine') {
+      expect(output.nodes).toContainEqual(expect.objectContaining({ submachine: expect.objectContaining({ id: 'Prepare' }) }));
+    } else {
+      expect(output.nodes).toContainEqual(expect.objectContaining({ type: 'call', ref: 'Prepare' }));
+    }
+    expect(input).toEqual(before);
+  });
+
+  it('keeps only the explicit guard when other alternatives omit theirs or use a dash', () => {
+    const source = 'i1 alt i2 alt[g3] i3 alt[-] i1';
+    const output = reopenDocument(generateProcessDiagram({ ...project, source }, 'sequence'));
+    const operands = output.fragments.find((fragment: { type: string }) => fragment.type === 'alt').operands;
+    expect(operands.map((operand: { guard?: string }) => operand.guard || undefined))
+      .toEqual([undefined, undefined, 'g3', undefined]);
+  });
+
+  it('keeps the preview entry separate from nested context definitions named Process', () => {
+    const input = {
+      ...project, source: 'ref Process >> (i3 . C)',
+      context: {
+        ...project.context,
+        definitions: {
+          Process: { kind: 'SD', source: 'ref Prepare >> (i2 . C)' },
+          Prepare: { kind: 'SD', source: 'i1 . C' },
+          Unused: { kind: 'SD', source: 'ref Missing' },
+        },
+      },
+    };
+    const output = reopenDocument(generateProcessDiagram(input, 'sequence'));
+    expect(output.references).toEqual([expect.objectContaining({ targetDiagramId: 'Process' })]);
+    expect(output.messages).toEqual([expect.objectContaining({ interaction: 'i3' })]);
+    expect(output.interactionDefinitions).toMatchObject({
+      Process: { references: [{ targetDiagramId: 'Prepare' }], messages: [{ interaction: 'i2' }] },
+      Prepare: { messages: [{ interaction: 'i1' }] },
+    });
+    expect(Object.keys(output.interactionDefinitions).sort()).toEqual(['Prepare', 'Process']);
+  });
+
   it('projects explicit SMD pseudostate expressions without inferring replacement initial or choice vertices', () => {
     const source = 'System = pseudo(initial: i1 . C) . pseudo(choice: i2 . C, i3 . C) . pseudo(junction: i1 . C, i2 . C) . pseudo(fork: i2 . C, i3 . C) . pseudo(join: i3 . C) . pseudo(shallowH: i1 . C) . pseudo(deepH: i2 . C) . pseudo(entryP: i3 . C) . pseudo(exitP: i1 . C) . pseudo(terminate)';
     const converted = generateProcessDiagram({ ...project, source }, 'state-machine');

@@ -240,7 +240,7 @@ describe('revised process language', () => {
       ...project,
       context: { interactions: { i1: { from: 'A', to: 'B' }, i2: { from: 'B', to: 'A' } } },
     }, 'sequence').kind).toBe('sequence');
-    expect(() => generateProcessDiagram({ ...project, source: 'i1 alt[g1,g2] i2 alt[g3] i3 alt[-] i4' }, 'state-machine'))
+    expect(() => generateProcessDiagram({ ...project, source: 'i1 seq (i2 par i3)' }, 'sequence'))
       .toThrow(/preview converter does not support this syntax yet/i);
   });
 

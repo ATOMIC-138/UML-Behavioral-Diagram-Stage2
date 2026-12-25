@@ -69,12 +69,11 @@ function toActivityAst(node: StandaloneExpression): ActivityAst {
   }
 }
 
-// The shared AD checker also accepts bare actions and compound left operands.
-// Adapt only compatible strict chains when the standalone prefix grammar fails.
-function revisedStrict(source: string): ActivityAst | null {
+// Adapt compatible revised chains when the standalone prefix grammar fails.
+function revisedChain(source: string): ActivityAst | null {
   const checked = checkProcessDocument(source, 'AD');
   if (!checked.compatible || !checked.ast) return null;
-  let ordered = false;
+  let supportedChain = false;
   function lower(node: ProcessNode): ActivityAst | null {
     const children = node.children.map(lower);
     if (children.some(child => !child)) return null;
@@ -87,11 +86,16 @@ function revisedStrict(source: string): ActivityAst | null {
       case 'strict': {
         const operators = node.operators?.map(op=>({operator:op.text, offset:op.span.start.offset}));
         if (!operators || operators.length !== branches.length-1) return null;
-        ordered = true;
+        supportedChain = true;
         return Object.defineProperty({type:'sequence' as const, branches, guards:[]}, 'strictSource',
           {value:{...operators[0], operators}});
       }
-      case 'alt': case 'par': return {type:node.kind,branches,guards:node.guards?.map(g=>g.text) ?? []};
+      case 'alt': {
+        const guards = node.guards?.map(g => g.text === '-' ? '' : g.text) ?? [];
+        if (branches.length > 2 && node.guards?.some(guard => guard.text)) supportedChain = true;
+        return { type: 'alt', branches, guards };
+      }
+      case 'par': return { type: 'par', branches, guards: [] };
       case 'fork': return {type:'fork',branches};
       case 'join': return {type:'join',cond:node.details?.[0]?.text ?? ''};
       case 'region': return node.attributes?.length === 1 && node.attributes[0].text === 'activityFinal' ?
@@ -100,11 +104,11 @@ function revisedStrict(source: string): ActivityAst | null {
     }
   }
   const result = lower(checked.ast);
-  return ordered ? result : null;
+  return supportedChain ? result : null;
 }
 
 const processAlgebraSyntax = {
-  revisedStrict,
+  revisedChain,
   parse(source: string) {
     const { ast, diagnostics } = parseExpression(source, "activity");
     return { ast: ast && toActivityAst(ast), diagnostics };

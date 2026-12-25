@@ -86,16 +86,31 @@ export abstract class ExpressionParser<Node extends { kind: string; span: Source
       guards = parts;
     }
 
-    do {
-      if (!this.canStartPrimary()) return this.reportMissingOperand(operator);
+    let branchOperator = operator;
+    for (;;) {
+      if (!this.canStartPrimary()) return this.reportMissingOperand(branchOperator);
       const branch = this.parseChain(precedence, level + 1);
       if (!branch) return null;
       branches.push(branch);
-      if (operator.type === T.alt && this.check(T.alt) &&
-          (this.peek(1).type === T.leftBracket || guards)) {
-        return this.report("PARSE_GUARDED_ALTERNATIVE_ARITY", "Group a guarded alternative with parentheses before adding another 'alt' branch.");
+      if (!this.match(operator.type)) break;
+      branchOperator = this.previous();
+      if (operator.type !== T.alt) continue;
+      if (this.dialect !== "program") {
+        if (guards || this.check(T.leftBracket)) {
+          return this.report("PARSE_GUARDED_ALTERNATIVE_ARITY", "Group a guarded alternative with parentheses before adding another 'alt' branch.", branchOperator);
+        }
+      } else if (this.check(T.leftBracket)) {
+        const parts = this.readConditions("alt", "list");
+        if (!parts) return null;
+        if (parts.length !== 1) {
+          return this.report("PARSE_GUARDED_ALTERNATIVE_ARITY", "Each subsequent 'alt' accepts one guard.", branchOperator);
+        }
+        guards ??= Array<string>(branches.length).fill("");
+        guards.push(parts[0]);
+      } else {
+        guards?.push("");
       }
-    } while (this.match(operator.type));
+    }
 
     if (operators.includes(this.peek().type)) {
       return this.report("PARSE_MIXED_CHAIN_OPERATORS", "Mixed chain operators require parentheses.");

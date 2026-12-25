@@ -62,12 +62,16 @@ class ProgramParser extends ExpressionParser<ExpressionNode> {
 
   protected guardBranches(branches: ExpressionNode[], guards: string[], operator: Token): ExpressionNode[] | null {
     // Conversion consumes entry guards as augmented interactions.
-    const left = this.withEntryGuard(branches[0], guards[0]);
-    const right = this.withEntryGuard(branches[1], guards[1]);
-    if (!left || !right) {
-      return this.report("PARSE_UNSUPPORTED_GUARDED_BRANCH", "Each guarded branch must start with an interaction.", operator);
+    const guarded: ExpressionNode[] = [];
+    for (const [index, branch] of branches.entries()) {
+      const guard = guards[index];
+      const entry = guard && guard !== "-" ? this.withEntryGuard(branch, guard) : branch;
+      if (!entry) {
+        return this.report("PARSE_UNSUPPORTED_GUARDED_BRANCH", "Each guarded branch must start with an interaction.", operator);
+      }
+      guarded.push(entry);
     }
-    return [left, right];
+    return guarded;
   }
 
   parse(): ParseResult {
