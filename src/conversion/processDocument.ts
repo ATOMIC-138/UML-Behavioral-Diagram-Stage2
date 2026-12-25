@@ -86,6 +86,16 @@ function referencedNames(body: string): Set<string> {
  * Equations not reachable from the entry equation are checked too. Their problems
  * are warnings, so an unused support definition never makes the document incompatible.
  */
+/** Split a process algebra document into named equations, respecting quotes and nested delimiters. */
+export function splitProcessEquations(source: string): Array<{ name: string; body: string; start: number }> {
+  const headers = findEquationHeaders(source);
+  return headers.map((header, i) => {
+    const start = header.end;
+    const end = headers[i + 1]?.index ?? source.length;
+    return { name: header.name, body: source.slice(start, end).trimEnd(), start };
+  });
+}
+
 export function checkProcessDocument(source: string, target: ProcessTarget, options: CheckOptions = {}): ProcessCheck {
   const headers = findEquationHeaders(source);
   if (!headers.length) return checkProcess(source, target, options);

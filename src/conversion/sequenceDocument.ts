@@ -76,9 +76,12 @@ function buildSequenceDocument(project: DiagramProcessAlgebra, body: Behavior, d
         case 'reference':
           return referenceLifelines(node.target);
         case 'sequence':
+        case 'weakSequence':
         case 'alternative':
         case 'parallel':
           return node.items.flatMap(collect);
+        case 'fragment':
+          return collect(node.body);
         case 'region':
           return collect(node.body);
         default:
@@ -95,7 +98,6 @@ function buildSequenceDocument(project: DiagramProcessAlgebra, body: Behavior, d
   const pendingRefs: Record<string, unknown>[] = [];
   type Operand = { frameId: string; index: number; members: { kind: string; id: string }[] };
   function visit(node: Behavior, operand?: Operand): void {
-
     switch (node.kind) {
       case 'action': {
         const { data, type, sender, receiver } = endpoints(node.name);
@@ -146,34 +148,76 @@ function buildSequenceDocument(project: DiagramProcessAlgebra, body: Behavior, d
         else if (visited[0]) visit(visited[0], operand);
         return;
       }
+      case 'weakSequence':
+        frame('seq', node.items, operand);
+        return;
+      case 'fragment':
+        frame(
+          node.operator,
+          [node.body],
+          operand,
+          undefined,
+          node.guard ? [node.guard] : undefined,
+          { loopBounds: node.loopBounds, interactions: node.filter },
+        );
+        return;
       case 'region':
         frame('strict', [node.body], operand, node.name ?? 'Region');
         return;
       case 'alternative': {
         const body = node.items.filter((item) => item.kind !== 'continue');
-        if (body.length === 1 && body.length + 1 === node.items.length) frame('opt', body, operand);
-        else frame('alt', node.items, operand);
+        if (!node.guards?.some(Boolean) && body.length === 1 && body.length + 1 === node.items.length) {
+          frame('opt', body, operand);
+        } else {
+          frame('alt', node.items, operand, undefined, node.guards);
+        }
         return;
       }
       case 'parallel':
         frame('par', node.items, operand);
     }
   }
-  function frame(type: string, items: Behavior[], parent?: Operand, headerNote?: string) {
+  function frame(
+    type: string,
+    items: Behavior[],
+    parent?: Operand,
+    headerNote?: string,
+    explicitGuards?: (string | undefined)[],
+    extra?: { loopBounds?: { min?: string; max?: string }; interactions?: string[] },
+  ) {
     const id = `frame-${frames.length + 1}`;
     parent?.members.push({ kind: 'fragment', id });
     const refStart = refs.length;
-    const frameData = { id, parentId: parent?.frameId ?? null, parentOperandIndex: parent?.index, type, headerNote, origin: 'generated', messageIds: [] as string[], operands: [] as { messageIds: string[]; guard?: string; members: Operand['members'] }[] };
+    const isFilter = type === 'ignore' || type === 'consider';
+    const filterNote = isFilter && extra?.interactions?.length ? `{${extra.interactions.join(', ')}}` : undefined;
+    const frameData: Record<string, unknown> = {
+      id,
+      parentId: parent?.frameId ?? null,
+      parentOperandIndex: parent?.index,
+      type,
+      headerNote: filterNote ?? headerNote,
+      origin: 'generated',
+      messageIds: [] as string[],
+      operands: [] as { messageIds: string[]; guard?: string; members: Operand['members'] }[],
+      ...(extra?.loopBounds ? { loopBounds: { ...extra.loopBounds } } : {}),
+      ...(extra?.interactions?.length ? { interactions: [...extra.interactions] } : {}),
+    };
+    const messageIds = frameData.messageIds as string[];
+    const operands = frameData.operands as { messageIds: string[]; guard?: string; members: Operand['members'] }[];
     frames.push(frameData);
     for (const [index, item] of items.entries()) {
       const start = raw.messages.length;
       const members: Operand['members'] = [];
       visit(item, { frameId: id, members, index });
-      const messageIds = raw.messages.slice(start).map((message) => String(message.id));
-      frameData.messageIds.push(...messageIds);
-      frameData.operands.push({ messageIds, members, ...(type === 'alt' || type === 'opt' ? { guard: leadingGuard(item) } : {}) });
+      const operandMessageIds = raw.messages.slice(start).map((message) => String(message.id));
+      messageIds.push(...operandMessageIds);
+      const guard = explicitGuards?.[index] ?? leadingGuard(item);
+      operands.push({
+        messageIds: operandMessageIds, members,
+        ...(type === 'alt' || type === 'opt' || type === 'loop' || type === 'break' || type === 'assert' ? { guard } : {}),
+      });
     }
-    if (!frameData.messageIds.length && refs.length === refStart) throw new Error(`A message-free ${type} frame cannot be displayed in the Sequence Diagram.`);
+    if (!messageIds.length && refs.length === refStart) throw new Error(`A message-free ${type} frame cannot be displayed in the Sequence Diagram.`);
   }
   visit(body);
   raw.lifelines = [...lifelines.values()];

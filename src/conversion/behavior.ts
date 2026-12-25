@@ -5,13 +5,33 @@ import { createParallelCompletionCheck } from './core/converters/parallel-comple
 import type { ProcessNode } from './core/converters/conversion-model';
 import type { AugmentedInteractionMetadata } from './core/shared/types';
 
+export type FragmentOperator = 'neg' | 'critical' | 'opt' | 'break' | 'assert' | 'ignore' | 'consider' | 'loop';
+
 export type Behavior =
   | { kind: 'action'; name: string; metadata?: AugmentedInteractionMetadata }
   | { kind: 'reference'; target: string; metadata?: AugmentedInteractionMetadata }
-  | { kind: 'sequence' | 'alternative' | 'parallel'; items: Behavior[] }
+  | { kind: 'sequence' | 'parallel' | 'weakSequence'; items: Behavior[] }
+  | { kind: 'alternative'; items: Behavior[]; guards?: (string | undefined)[] }
+  | {
+      kind: 'fragment';
+      operator: FragmentOperator;
+      guard?: string;
+      loopBounds?: { min?: string; max?: string };
+      filter?: string[];
+      body: Behavior;
+    }
   | { kind: 'pseudostate'; pseudostateKind: import('../types/graph').PseudostateKind; branches: Behavior[] }
   | { kind: 'stateContent'; phase: 'entry' | 'do' | 'exit'; owner: Behavior; expression: Behavior }
-  | { kind: 'region'; name?: string; defer?: string[]; invariant?: string; body: Behavior }
+  | {
+      kind: 'region';
+      name?: string;
+      defer?: string[];
+      invariant?: string;
+      regionKind?: 'composite' | 'structured' | 'expansion' | 'interruptible';
+      expansionMode?: 'iterative' | 'parallel' | 'stream';
+      interruptHandlers?: Array<{ trigger: string; body: Behavior }>;
+      body: Behavior;
+    }
   | { kind: 'continue' | 'terminate' };
 
 export function readBehavior(ast: ProgramNode) {
@@ -113,12 +133,16 @@ export function canContinue(behavior: Behavior, definitions: ReadonlyMap<string,
       return definition !== undefined && canContinue(definition, definitions);
     }
     case 'sequence':
+    case 'weakSequence':
     case 'parallel':
       return behavior.items.every((item) => canContinue(item, definitions));
+    case 'fragment':
+      return behavior.operator === 'opt' ? true : canContinue(behavior.body, definitions);
     case 'alternative':
       return behavior.items.some((item) => canContinue(item, definitions));
     case 'region':
-      return canContinue(behavior.body, definitions);
+      return canContinue(behavior.body, definitions) ||
+        Boolean(behavior.interruptHandlers?.some((handler) => canContinue(handler.body, definitions)));
     case 'pseudostate':
       if (behavior.pseudostateKind === 'terminate') return false;
       if (behavior.pseudostateKind === 'choice' || behavior.pseudostateKind === 'junction')
@@ -138,9 +162,29 @@ export function behaviorExpression(behavior: Behavior): string {
     case 'continue': return 'C';
     case 'terminate': return '0';
     case 'sequence': return behavior.items.map(behaviorExpression).join(' >> ');
+    case 'weakSequence': return behavior.items.map(behaviorExpression).join(' seq ');
     case 'alternative': return behavior.items.map(behaviorExpression).join(' alt ');
     case 'parallel': return behavior.items.map(behaviorExpression).join(' par ');
-    case 'region': return `([${behavior.name ?? ''}]: ${behaviorExpression(behavior.body)})`;
+    case 'fragment': {
+      const bounds = behavior.loopBounds
+        ? `(${behavior.loopBounds.min !== undefined ? `${behavior.loopBounds.min},${behavior.loopBounds.max ?? '*'}` : behavior.loopBounds.max ?? '*'})`
+        : '';
+      const bracket = behavior.filter?.length
+        ? `[${behavior.filter.join(', ')}]`
+        : behavior.guard ? `[${behavior.guard}]` : '';
+      return `(${behavior.operator}${bounds}${bracket}: ${behaviorExpression(behavior.body)})`;
+    }
+    case 'region': {
+      const attrs: string[] = [];
+      if (behavior.name) attrs.push(JSON.stringify(behavior.name));
+      if (behavior.regionKind === 'expansion' && behavior.expansionMode) attrs.push(`expansion[${behavior.expansionMode}]`);
+      if (behavior.interruptHandlers?.length) {
+        attrs.push(`interrupt[${behavior.interruptHandlers.map((h) => `${h.trigger}:${behaviorExpression(h.body)}`).join(', ')}]`);
+      }
+      if (behavior.defer?.length) attrs.push(`defer[${behavior.defer.join(', ')}]`);
+      if (behavior.invariant) attrs.push(`invariant[${behavior.invariant}]`);
+      return `([${attrs.join(', ')}]: ${behaviorExpression(behavior.body)})`;
+    }
     case 'pseudostate': return `pseudo(${behavior.pseudostateKind}: ${behavior.branches.map(behaviorExpression).join(', ')})`;
     case 'stateContent': return `${behavior.phase}(${behaviorExpression(behavior.expression)} : ${behaviorExpression(behavior.owner)})`;
   }
@@ -149,5 +193,6 @@ export function behaviorExpression(behavior: Behavior): string {
 export function leadingGuard(behavior: Behavior): string | undefined {
   if (behavior.kind === 'action' || behavior.kind === 'reference') return behavior.metadata?.condition?.guard;
   if (behavior.kind === 'region') return leadingGuard(behavior.body);
-  if (behavior.kind === 'sequence' && behavior.items.length) return leadingGuard(behavior.items[0]);
+  if (behavior.kind === 'fragment') return behavior.guard ?? leadingGuard(behavior.body);
+  if ((behavior.kind === 'sequence' || behavior.kind === 'weakSequence') && behavior.items.length) return leadingGuard(behavior.items[0]);
 }
