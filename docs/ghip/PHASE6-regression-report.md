@@ -1,5 +1,24 @@
 # Phase 6F　回歸報告
 
+## 獨立評審修正與最終回歸（2026-12-26）
+
+起點 `b99be82`。實作版本 `f4a9cbb`。以下為本輪結果，歷史數量與失敗紀錄留在下文。[重現、操作與五案明細](PHASE6-independent-review-fixes.md) · [稽核](PHASE6-remaining-limitations.md)
+
+|檢查|結果|
+|---|---|
+|隔離基準，只加入評審測試|Decision Input 2 過 2 敗，來源節點和來源 Pin 的角色遺失均未擋下。Nested Reference 25/25|
+|指定五套|decisionInputFlow 4、semanticDecisionInput 4、phase3Control 11、referenceRefresh 25、phase6 52，合計 96/96|
+|另加交易與範例|decisionInputTransactions 4、previouslyLegacy 7，七套合計 107/107|
+|全量|`npm test` 168 檔 **2029/2029**，含 2014 項舊測試和新增 15 項。`npm run typecheck`、`npm run build`、`git diff --check` 通過。仍有 Vite 大型 chunk 提示|
+|額外 integration|feature-edits、feature-matrix、integration、remaining 四份 .test.mjs 均通過|
+|原生、共用、Inspector|評審 10/10 正例，含三路 alt、bounded loop、parallel expansion、interrupt、ref Prepare。6/6 拒絕案例保留原圖。相容性矩陣與語意重開測試皆通過|
+|Chrome 159|`--decision`、`--references`、`--upgraded`、`--edit`、`--startup`、`--advanced`、`--special`、`--expansion` 與無旗標矩陣通過。Phase 3、3-extra、4、5 均通過|
+|官方情境與內建範例|A–E 5/5。開發與正式建置均通過 30 × 2 版面、Fresh、JSON、SVG。每種版面 semantic 3、branches 9、partitions 7、data 6、handlers 5、legacy 0。另以帶守衛附註驗證 legacy 拒絕與歷史復原|
+|鍵盤與跨組|activity-keyboard 9/9，原 Task 5 連續三輪各 13/13。下方 16 個原始跨組腳本全數通過，Task 5 只計一支|
+|視圖|Named Views 通過。Portable Views 兩次在首頁載入超過 4600 ms，尚未進到功能斷言。其他工作結束後原腳本單獨重跑通過，未調整逾時、fixture 或驗收斷言|
+
+重跑方式沿用文末環境設定。新增指令為 `node tests/browser/activity-phase6.cjs --decision`、`--upgraded`，共用程序為 `--references`。可選的 `GHIP_CAPTURE=1` 搭配 `GHIP_CAPTURE_DIR` 可保存決策輸出。舊檔相容性另用基準的應用程式存檔、修正版開啟。
+
 ## 共用程序巢狀參照刷新（2026-12-25）
 
 受測基準為 GHIP `62e3d32` 與上游 `f748279`。本節更新下方前次的 1989 項紀錄，鍵盤及各組腳本的說明仍可供重跑。

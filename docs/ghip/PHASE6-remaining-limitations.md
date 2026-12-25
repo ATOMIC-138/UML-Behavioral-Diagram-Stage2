@@ -4,7 +4,7 @@
 
 評審的十個 AD 正例沒有已知未通過項目。下列邊界仍需獨立驗收。
 
-- 30 組內建有效樣本每種佈局仍有 5 組 legacy。可保存版面，不能承諾只靠語意再生。例如沒有額外對應的多例外樣本與包住迴圈的中斷。`semanticIntegration.ts` 的 generateActivityProjection 遇到部分混合結構會拒絕或沿用相容路徑。`handlers`、`partitions` 與 `data` 尚非任意組合。沒有把全部 60 個版面算成 Fresh 通過。
+- 2026-12-26 已從可執行樣本逐一驗證原有五組 legacy，30 組各兩種版面均可 Fresh。詳見[五項範圍](PHASE6-independent-review-fixes.md)。外部符號只保留宣告，沒有子程序內容。仍有清單外的組合使用 legacy 或被拒絕，例如附註加守衛、未宣告事件的中斷迴圈、受保護主體內的複合分支。`handlers`、`partitions` 與 `data` 尚未支援任意混搭。舊版面檔並未自動補上語意。
 - 無綁定 expansion 的範圍為簡單 action 或 ref 主體。明示 collection 仍需足夠且無歧義的具型別 Pin。沒有宣稱可從名稱推導集合基數。動作面板用既有 typed Pin，八種都驗證匯入與重建，GUI 逐步驗了 createObject → readVariable，未遍歷所有種類與所有操作的笛卡兒積。
 - 同名跨作用域不自行推測。改名後資料庫內的呼叫依 ID 重新載入，已開的舊呼叫端若與權威來源衝突會停止並要求重新載入。無跨未開啟編輯器的全域 Undo。Fresh 無法補救原先只有版面的舊檔。未做全語法的 trace 等價證明、全像素或所有混合場景比較。
 
@@ -28,13 +28,15 @@ A/F/O 的 `Prepare = i1 . C` 換行 `System = ((ref Prepare) alt (i2 . C))` 已�
 
 ## 第 4–9 節逐項表
 
+2026-12-26 與 TaskActivityDiagram--GHIP 第 4–9 節的 68 個項目名稱及順序逐列核對，並檢查證據連結及本輪測試。4.3 和 9.8 均原列 V，本次補強依據，其他項目未變更分類。
+
 依[原稽核](PHASE5-requirement-audit.md)的題目編號、範圍及原始測試索引重查。V 為已整合且有範圍內證據，L 為可用但有上表限制，B 為條件未啟用。前後均為 **57 V、10 L、1 B**。本輪新增的本機能力未讓跨組限制自動升級。表中測試連結為原驗收入口，本輪追加項目另見 [Phase 6 測試](../../tests/activity/phase6.test.js)、[瀏覽器測試](../../tests/browser/activity-phase6.cjs)與[回歸報告](PHASE6-regression-report.md)。V 不代表此輪對每個細項另開獨立瀏覽器逐一執行。
 
 |ID|項目|Phase 5|Phase 6|重查範圍|既有依據|
 |---|---|---|---|---|---|
 |4.1|Ordinary action|V|V|局部改名與手動路徑分離，--edit|[semanticFoundation](../../tests/activity/semanticFoundation.test.js)|
 |4.2|Call Behavior Action|L|L|同程序兩次呼叫的獨立 argument、result 與 typed Pin|[phase3Contracts](../../tests/activity/phase3Contracts.test.js)|
-|4.3|Process reference|V|V|同組方程、context、空白專案、重複呼叫及更新後導覽，--advanced|[phase3Contracts](../../tests/activity/phase3Contracts.test.js)|
+|4.3|Process reference|V|V|25 項巢狀相依、穩定 ID、作用域與錯誤復原。--references 兩處導覽、保存重開及 Fresh|[referenceRefresh](../../tests/activity/referenceRefresh.test.js) · [Chrome](PHASE6-independent-review-fixes.md) · [JSON](phase6-evidence/nested-calls.json)|
 |4.4|Send Signal Action|V|V|沿用原範圍，回歸測試通過|[semanticActions](../../tests/activity/semanticActions.test.js)|
 |4.5|Accept Event Action|V|V|沿用原範圍，回歸測試通過|[acceptEvent](../../tests/activity/acceptEvent.test.js)|
 |4.6|Accept Time Event Action|V|V|沿用原範圍，回歸測試通過|[semanticActions](../../tests/activity/semanticActions.test.js)|
@@ -95,7 +97,7 @@ A/F/O 的 `Prepare = i1 . C` 換行 `System = ((ref Prepare) alt (i2 . C))` 已�
 |9.5|Selection behavior|V|V|First 與 Convert 共存，另跑 --selection|[semanticSelection](../../tests/activity/semanticSelection.test.js)|
 |9.6|Transformation behavior|V|V|Order → Item，另跑 --transformation|[semanticTransformation](../../tests/activity/semanticTransformation.test.js)|
 |9.7|Decision input behavior|V|V|沿用原範圍，回歸測試通過|[semanticDecisionInput](../../tests/activity/semanticDecisionInput.test.js)|
-|9.8|Decision input flow|V|V|沿用原範圍，回歸測試通過|[phase3Control](../../tests/activity/phase3Control.test.js)|
+|9.8|Decision input flow|V|V|來源、同動作換 Pin 與目的重接防止角色遺失。--decision 顯式清除再指定、復原、兩版面 Fresh|[decisionInputFlow](../../tests/activity/decisionInputFlow.test.js) · [交易](../../tests/activity/decisionInputTransactions.test.js) · [GUI](phase6-evidence/decision-structured.png)|
 |9.9|Streaming parameters and pins|V|V|沿用原範圍，回歸測試通過|[semanticFlowRates](../../tests/activity/semanticFlowRates.test.js)|
 |9.10|Continuous rate|V|V|continuous 12 Hz，驗產圖、再生及 SVG|[scenarioDataRate](../../tests/activity/scenarioDataRate.test.js)|
 |9.11|Discrete rate|V|V|discrete 12 Hz，另驗 dense 3 Hz|[scenarioDataRate](../../tests/activity/scenarioDataRate.test.js)|
