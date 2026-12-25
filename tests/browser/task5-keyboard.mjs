@@ -400,7 +400,16 @@ try {
         .map(script => '<script src="' + script.src + '"></script>').join('');
       const styles = [...document.querySelectorAll('link[rel="stylesheet"]')]
         .map(link => '<link rel="stylesheet" href="' + link.href + '">').join('');
-      frame.srcdoc = styles + document.querySelector('.activity-workspace').outerHTML + scripts
+      // Forward non-Task-5 ES-module bridges (Task 1 parser, Task 2 UMLLayoutCore,
+      // Task 3 hierarchy, Task 4 interaction) without copying `umlGraphicalEditing`,
+      // so the standalone AD keyboard fallback is still exercised in isolation.
+      const hostBridges = '<script>'
+        + 'window.UMLLayoutCore = window.parent.UMLLayoutCore;'
+        + 'window.AFIActivityHierarchy = window.parent.AFIActivityHierarchy;'
+        + 'window.UMLInteraction = window.parent.UMLInteraction;'
+        + 'window.PrettyAD = { processAlgebraSyntax: window.parent.PrettyAD?.processAlgebraSyntax, importPartitions: window.parent.PrettyAD?.importPartitions };'
+        + '</script>';
+      frame.srcdoc = styles + document.querySelector('.activity-workspace').outerHTML + hostBridges + scripts
         + '<script>window.editor = mountActivityEditor(document.querySelector(".activity-workspace"));</script>';
       document.body.append(frame);
     });
