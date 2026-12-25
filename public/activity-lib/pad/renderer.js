@@ -202,6 +202,60 @@
     return out;
   }
 
+  // Keep one guard on a shared exit. Move other guards beside a distinct
+  // segment, without changing the route (including hand-placed waypoints).
+  function placeGuards(model, labels) {
+    const occupied = new Set();
+    const guards = model.edges.filter(e => e.guard).sort((a, b) => a.points.length - b.points.length);
+    const boxes = [];
+    const box = l => {
+      const w = textWidth(l.text, STYLE.labelSize);
+      const x = l.x - (l.anchor === 'end' ? w : l.anchor === 'middle' ? w / 2 : 0);
+      return { l: x - 3, r: x + w + 3, t: l.y - 10, b: l.y + 10 };
+    };
+    for (const list of labels.values()) for (const label of list) boxes.push(box(label));
+    let bounds;
+    for (const edge of guards) {
+      const label = labels.get(edge).find(l => l.text === edge.guard);
+      if (!label) continue;
+      const key = JSON.stringify([edge.source, label.x, label.y]);
+      if (!occupied.has(key)) { occupied.add(key); continue; }
+      if (!bounds) {
+        bounds = G.bounds(model);
+        for (const node of model.nodes) boxes.push(G.boxOf(node, false));
+        for (const note of model.notes) boxes.push({ l: note.x-note.w/2, r: note.x+note.w/2, t: note.y-note.h/2, b: note.y+note.h/2 });
+        for (const e of model.edges) {
+          for (let i = 1; i < e.points.length; i++) {
+            const [x,y] = e.points[i-1], [u,v] = e.points[i];
+            boxes.push({ l: Math.min(x,u), r: Math.max(x,u), t: Math.min(y,v), b: Math.max(y,v) });
+          }
+          const [x,y] = e.points[e.points.length-1];
+          boxes.push({ l:x-10, r:x+10, t:y-10, b:y+10 });
+        }
+      }
+      const pts = edge.points;
+      // Prefer parallel legs beyond the first turn, then the turning segment.
+      const legs = pts.slice(1).map((_, i) => i).slice(1);
+      legs.sort((a,b) => a % 2 - b % 2);
+      search: for (const i of legs) {
+        const [x,y] = pts[i], [u,v] = pts[i+1];
+        const vertical = x === u;
+        const side = Math.sign(vertical ? x-pts[0][0] : y-pts[0][1]) || 1;
+        for (const dir of [side, -side]) {
+          const candidate = vertical
+            ? { ...label, x: x + dir*7, y: (y+v)/2, anchor: dir > 0 ? 'start' : 'end' }
+            : { ...label, x: (x+u)/2, y: y + dir*13, anchor: 'middle' };
+          const b = box(candidate);
+          if (b.l < bounds.l || b.r > bounds.r || b.t < bounds.t || b.b > bounds.b) continue;
+          if (boxes.some(a => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b)) continue;
+          Object.assign(label, candidate);
+          boxes.push(b);
+          break search;
+        }
+      }
+    }
+  }
+
   function longestSegment(points) {
     let best = -1, segment;
     for (let i = 1; i < points.length; i++) {
@@ -310,6 +364,8 @@
     parts.push('</g>');
 
     // edges
+    const labels = new Map(m.edges.map(e => [e, edgeLabels(e)]));
+    placeGuards(m, labels);
     const labelParts = [];
     parts.push('<g data-layer="edges">');
     for (const e of m.edges) {
@@ -321,7 +377,7 @@
         parts.push('<path '+attrs({d:'M'+start.x+' '+start.y+' L'+(end.x-6)+' '+(end.y+12),fill:'none',
           stroke:'#64748b','stroke-dasharray':'3 3','data-annotation-for':e.id})+'/>');
       }
-      for (const l of edgeLabels(e)) {
+      for (const l of labels.get(e)) {
         const label = text(l.x, l.y, l.text, { size: STYLE.labelSize, anchor: l.anchor, halo: true });
         if (l.selection) labelParts.push('<g '+attrs({'data-selection-edge':e.id})+'>'+label+'</g>');
         else labelParts.push(l.transformation ? `<g ${attrs({ 'data-transformation-edge': e.id })}>${label}</g>` : label);
