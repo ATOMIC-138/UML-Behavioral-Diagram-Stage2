@@ -1,3 +1,4 @@
+import { alternativeSource } from './alternativeSource.js';
 import { regions, setRegion } from "../shared/coregion.js";
 import { availableInteractionIds } from "../shared/fragmentProperties.js";
 import { validateExecutions } from "../features/occurrences/model.js";
@@ -157,7 +158,9 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     }
     report('');
     if (isBehaviorChange && nextState.meta?.source && !nextState.meta.sourceStale) {
-      nextState = { ...nextState, meta: { ...nextState.meta, sourceStale: true } };
+      const source = alternativeSource(state, nextState, sequenceBehavior);
+      const change = source ? { source } : { sourceStale: true };
+      nextState = { ...nextState, meta: { ...nextState.meta, ...change } };
     }
     if (isBehaviorChange) {
       // Prune only stale paths after a real structural edit. Hidden frames still have valid paths.

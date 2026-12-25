@@ -93,14 +93,15 @@ function buildSequenceDocument(project: DiagramProcessAlgebra, body: Behavior, d
   const frames = raw.fragments!;
   const refs = raw.references!;
   const pendingRefs: Record<string, unknown>[] = [];
-  type Operand = { frameId: string; type: string; index: number };
+  type Operand = { frameId: string; index: number; members: { kind: string; id: string }[] };
   function visit(node: Behavior, operand?: Operand): void {
-    const parentId = operand?.frameId ?? null;
+
     switch (node.kind) {
       case 'action': {
         const { data, type, sender, receiver } = endpoints(node.name);
         const id = `message-${raw.messages.length + 1}`;
         for (const ref of pendingRefs.splice(0)) ref.beforeMessageId = id;
+        operand?.members.push({ kind: 'message', id });
         raw.messages.push({
           id, interaction: node.name, sender, receiver, type,
           label: node.metadata?.behavior.name ?? data.label ?? node.metadata?.behavior.specification ?? node.name,
@@ -110,19 +111,16 @@ function buildSequenceDocument(project: DiagramProcessAlgebra, body: Behavior, d
         return;
       }
       case 'reference': {
-        // A parentFragmentId alone cannot establish operand membership or ordering.
-        if (operand) {
-          throw new Error(
-            `Cannot convert ref "${node.target}" to SD in ${operand.type} ${operand.frameId}, operand ${operand.index + 1}: ` +
-            'SD operands track message IDs only; reference membership and order cannot be preserved.',
-          );
-        }
         const supplied = record(record(project.context.references)[node.target]);
         const ref = { id: `ref-${refs.length + 1}`, label: node.target, lifelineIds: referenceLifelines(node.target),
           // Preserve the existing converter's reserved reference row and message order.
           height: 56, ...(definitions.has(node.target) ? { targetDiagramId: node.target } : {}),
           ...(supplied.participantBindings ? { participantBindings: supplied.participantBindings } : {}),
         };
+        if (operand) {
+          Object.assign(ref, { parentFragmentId: operand.frameId, parentOperandIndex: operand.index });
+          operand.members.push({ kind: 'ref', id: ref.id });
+        }
         refs.push(ref);
         pendingRefs.push(ref);
         return;
@@ -144,35 +142,38 @@ function buildSequenceDocument(project: DiagramProcessAlgebra, body: Behavior, d
           if (item.kind !== 'continue' && item.kind !== 'terminate') visited.push(item);
           if (!canContinue(item, definitions)) break;
         }
-        if (visited.length > 1) frame('strict', visited, parentId);
+        if (visited.length > 1) frame('strict', visited, operand);
         else if (visited[0]) visit(visited[0], operand);
         return;
       }
       case 'region':
-        frame('strict', [node.body], parentId, node.name ?? 'Region');
+        frame('strict', [node.body], operand, node.name ?? 'Region');
         return;
       case 'alternative': {
         const body = node.items.filter((item) => item.kind !== 'continue');
-        if (body.length === 1 && body.length + 1 === node.items.length) frame('opt', body, parentId);
-        else frame('alt', node.items, parentId);
+        if (body.length === 1 && body.length + 1 === node.items.length) frame('opt', body, operand);
+        else frame('alt', node.items, operand);
         return;
       }
       case 'parallel':
-        frame('par', node.items, parentId);
+        frame('par', node.items, operand);
     }
   }
-  function frame(type: string, items: Behavior[], parentId: string | null, headerNote?: string) {
+  function frame(type: string, items: Behavior[], parent?: Operand, headerNote?: string) {
     const id = `frame-${frames.length + 1}`;
-    const frameData = { id, parentId, type, headerNote, origin: 'generated', messageIds: [] as string[], operands: [] as { messageIds: string[]; guard?: string }[] };
+    parent?.members.push({ kind: 'fragment', id });
+    const refStart = refs.length;
+    const frameData = { id, parentId: parent?.frameId ?? null, parentOperandIndex: parent?.index, type, headerNote, origin: 'generated', messageIds: [] as string[], operands: [] as { messageIds: string[]; guard?: string; members: Operand['members'] }[] };
     frames.push(frameData);
     for (const [index, item] of items.entries()) {
       const start = raw.messages.length;
-      visit(item, { frameId: id, type, index });
+      const members: Operand['members'] = [];
+      visit(item, { frameId: id, members, index });
       const messageIds = raw.messages.slice(start).map((message) => String(message.id));
       frameData.messageIds.push(...messageIds);
-      frameData.operands.push({ messageIds, ...(type === 'alt' || type === 'opt' ? { guard: leadingGuard(item) } : {}) });
+      frameData.operands.push({ messageIds, members, ...(type === 'alt' || type === 'opt' ? { guard: leadingGuard(item) } : {}) });
     }
-    if (!frameData.messageIds.length) throw new Error(`A message-free ${type} frame cannot be displayed in the Sequence Diagram.`);
+    if (!frameData.messageIds.length && refs.length === refStart) throw new Error(`A message-free ${type} frame cannot be displayed in the Sequence Diagram.`);
   }
   visit(body);
   raw.lifelines = [...lifelines.values()];

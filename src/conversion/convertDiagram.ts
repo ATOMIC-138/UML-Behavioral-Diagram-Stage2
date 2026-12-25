@@ -4,6 +4,7 @@ import type { DiagramType } from './core/shared/types';
 import { readBehavior } from './behavior';
 import { projectSmdRecords } from './smdRecords';
 import { flowDocument } from './flowDocuments';
+import { revisedSequence } from './revisedSequence.js';
 import { sequenceDocument } from './sequenceDocument';
 import { record, validateConversionContext } from './source';
 import { checkProcessDocument, diagramCheckOptions, expandRecordedReferences } from './processDocument';
@@ -70,7 +71,14 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
       const document = projectSmdRecords(converted, body) ?? flowDocument(converted, body, definitions, 'state-machine', true);
       return { kind: to, name: converted.name, file: JSON.stringify({ ...document, format: DIAGRAM_FORMATS[to] }) };
     }
-    const result = convertSource(equations, sourceType, targetType);
+    const sdPreview = allowSame && to === 'sequence';
+    const input = sdPreview ? expandRecordedReferences(equations, diagramCheckOptions(project)) : equations;
+    const result = convertSource(input, sourceType, targetType);
+    if (sdPreview && (project.context.processId || project.context.afo || project.context.coregions ||
+        project.context.messageUsages || result.diagnostics.some(d => d.code.startsWith('PARSE_')))) {
+      const model = revisedSequence(project);
+      return { kind: to, name: project.name, file: JSON.stringify(model) };
+    }
     if (result.status !== 'success' || !result.targetAst || result.output === null) {
       const errors = result.diagnostics.filter((diagnostic) => diagnostic.severity !== 'information');
       const messages = errors
