@@ -200,6 +200,7 @@
         placed.push({left,right:left+width,y:label.y});
       }
     }
+    if (e.guardPlacement) out[0] = { ...e.guardPlacement, text:e.guard };
     return out;
   }
 
@@ -224,6 +225,179 @@
     return 'horizontal';
   }
 
+  // Measure in diagram units. Include the 4px text stroke, baseline descent
+  // and some room for font substitution. No DOM queries while dragging.
+  const lineStep = STYLE.labelSize + 5;
+  function metrics(lines) {
+    const width = Math.max(...lines.map(s => textWidth(s, STYLE.labelSize))) * 1.06;
+    return { lines, width, halfHeight: (lines.length - 1) * lineStep / 2 + STYLE.labelSize };
+  }
+  function labelBox({x,y,anchor}, {width,halfHeight}) {
+    const left = x - (anchor === 'end' ? width : anchor === 'middle' ? width / 2 : 0);
+    return { l:left-5, r:left+width+5, t:y-halfHeight, b:y+halfHeight };
+  }
+  function overlaps(a,b) {
+    return a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+  }
+  function obstacles(model) {
+    const boxes = model.nodes.map(n => G.boxOf(n,false));
+    for (const q of model.notes)
+      boxes.push({l:q.x-q.w/2, r:q.x+q.w/2, t:q.y-q.h/2, b:q.y+q.h/2});
+    for (const p of model.partitions)
+      boxes.push({l:p.x, r:p.x+p.w, t:p.y, b:p.y+p.headerH});
+    for (const r of model.regions) {
+      const header = r.clauseLines ? 24+36*r.clauseLines.length : r.loop ? 56 : r.label ? 25 : 0;
+      if (header) boxes.push({l:r.x, r:r.x+Math.max(r.w,24+textWidth(r.label||'',STYLE.keywordSize)), t:r.y, b:r.y+header});
+      const owner = {x:r.x+r.w/2, y:r.y+r.h/2, w:r.w, h:r.h};
+      for (const pin of r.pins || []) {
+        const {cx,cy} = pinGeometry(owner,pin);
+        boxes.push({l:cx-6,r:cx+6,t:cy-6,b:cy+6});
+      }
+    }
+    return boxes;
+  }
+
+  // Wrap only if a single line would cross neighbouring routes. Preserve
+  // every character, preferring word and camel-case boundaries.
+  function compactLines(lines, maxWidth) {
+    return lines.flatMap(line => {
+      const result = [];
+      let part = '', split = 0, width = 0;
+      for (const ch of line) {
+        if (/[A-Z\s]/.test(ch) && part) split = part.length;
+        const advance = textWidth(ch, STYLE.labelSize);
+        if (part && width+advance > maxWidth) {
+          const cut = split && split >= part.length/2 ? split : part.length;
+          result.push(part.slice(0,cut));
+          part = part.slice(cut);
+          width = textWidth(part,STYLE.labelSize);
+          split = 0;
+        }
+        part += ch;
+        width += advance;
+      }
+      result.push(part);
+      return result;
+    });
+  }
+
+  function placeGuards(model) {
+    if (!model.edges.some(e => e.guard)) return;
+    const occupied = obstacles(model);
+    const routes = [], siblings = new Map(), pending = [];
+    for (const e of model.edges) {
+      delete e.guardPlacement;
+      const segments = [];
+      if (!siblings.has(e.source)) siblings.set(e.source,[]);
+      for (let i=1; i<e.points.length; i++) {
+        const [x,y]=e.points[i-1], [u,v]=e.points[i];
+        if (x===u && y===v) continue;
+        const s = {edge:e,x,y,u,v,l:Math.min(x,u),r:Math.max(x,u),t:Math.min(y,v),b:Math.max(y,v)};
+        routes.push(s);
+        siblings.get(e.source).push(s);
+        segments.push(s);
+      }
+      const labels = edgeLabels(e);
+      // Existing explicit placements and dense annotation columns stay fixed.
+      if (e.guard && segments.length && !e.annotationColumn) {
+        const original = labels.shift();
+        if (e.guardPosition) {
+          const size = metrics(String(e.guard).split(/\r?\n/));
+          const box = labelBox(original,size);
+          e.guardPlacement = { ...original, box, lines:size.lines };
+          occupied.push(box);
+        } else pending.push({edge:e,segments,original});
+      }
+      for (const label of labels) occupied.push(labelBox(label,metrics([label.text])));
+    }
+    for (const {edge,segments,original} of pending) {
+      const outgoing = siblings.get(edge.source);
+      const full = metrics(String(edge.guard).split(/\r?\n/));
+      const variants = [full];
+      const approach = segments.at(-1);
+      let span = STYLE.wrapWidth;
+      // Reserve the gap between sibling approaches for the associated text.
+      for (const s of outgoing) {
+        if (s.edge === edge || s.l !== s.r ||
+            approach.l !== approach.r || Math.min(s.b,approach.b) <= Math.max(s.t,approach.t)) continue;
+        const gap = Math.abs(s.l-approach.l);
+        if (gap > 0) span = Math.min(span, gap);
+      }
+      const wrap = Math.max(STYLE.labelSize*6, (span-20)/1.06);
+      if (full.width > wrap) variants.push(metrics(compactLines(full.lines, wrap)));
+      let best, cost = Infinity;
+      function tryAt(pos, size, rank, leader) {
+        if (rank >= cost) return;
+        const box = labelBox(pos,size);
+        if (occupied.some(b=>overlaps(box,b))) return;
+        // Avoid obscuring crossings, but keep text legible even in dense graphs.
+        for (const route of routes) {
+          if (overlaps(box,route) && !(pos === original && route === segments[0])) rank += 80;
+          if (rank >= cost) return;
+        }
+        best = {...pos, box, lines:size.lines, leader};
+        cost = rank;
+      }
+      // A shared section can start at a bend or only cover part of a segment.
+      const shared = s => outgoing.some(a => a.edge !== edge &&
+        ((s.l===s.r && a.l===a.r && s.l===a.l && Math.min(s.b,a.b)>Math.max(s.t,a.t)) ||
+         (s.t===s.b && a.t===a.b && s.t===a.t && Math.min(s.r,a.r)>Math.max(s.l,a.l))));
+      if (!shared(segments[0])) {
+        // Preserve clear two-arm layouts, allowing the label's padding (but
+        // not its glyphs) to touch its own initial segment.
+        tryAt(original,full,0);
+      }
+      for (let i=segments.length-1; i>=0 && cost>0; i--) {
+        const s = segments[i];
+        const penalty = (shared(s) ? 140 : 0) + (segments.length-1-i)*3;
+        for (const size of variants) {
+          const vertical = s.b-s.t > s.r-s.l;
+          const length = vertical ? s.b-s.t : s.r-s.l;
+          const padding = vertical ? size.halfHeight+4 : size.width/2+6;
+          const rank = penalty + (size===full && variants.length>1 ? 10 : 1) + (length < 2*padding ? 12 : 0);
+          for (const fraction of [0.5,0.75,0.25]) {
+            const x = s.x+(s.u-s.x)*fraction, y = s.y+(s.v-s.y)*fraction;
+            for (const side of [1,-1]) {
+              const pos = vertical
+                ? {x:x+side*8,y,anchor:side>0?'start':'end'}
+                : {x,y:y-side*(size.halfHeight+2),anchor:'middle'};
+              tryAt(pos,size,rank+Math.abs(fraction-0.5)*8);
+            }
+          }
+        }
+      }
+      // With no clear local segment, keep a short leader to the approach.
+      // Each occupied rectangle excludes an interval of possible row centres.
+      if (!best || cost >= 140) {
+        const s = approach, x = (s.x+s.u)/2, y = (s.y+s.v)/2;
+        const size = variants.at(-1);
+        for (const side of [1,-1]) {
+          const pos = { x:x+side*10,y,anchor:side>0?'start':'end' };
+          const box = labelBox(pos,size);
+          const column = occupied.filter(b=>b.l<box.r && b.r>box.l);
+          for (const dir of [-1,1]) {
+            let row = y;
+            column.sort((a,b)=>dir>0 ? a.t-b.t : b.b-a.b);
+            for (const b of column) {
+              if (row+size.halfHeight>b.t && row-size.halfHeight<b.b)
+                row = dir>0 ? b.b+size.halfHeight+1 : b.t-size.halfHeight-1;
+            }
+            tryAt({...pos,y:row},size,30+Math.abs(row-y)/3,[x,y]);
+          }
+        }
+      }
+      // Last resort for a fully obstructed route: expand the drawing at the
+      // same target approach instead of clipping a label to the old canvas.
+      if (!best) {
+        const x = approach.u, size = variants.at(-1);
+        const y = occupied.reduce((max,b)=>Math.max(max,b.b),approach.v)+size.halfHeight+1;
+        tryAt({x,y,anchor:'middle'},size,0,[x,approach.v]);
+      }
+      edge.guardPlacement = best;
+      occupied.push(best.box);
+    }
+  }
+
   /** Make a model drawable: sizes, routes and canvas size where missing. */
   function complete(input) {
     const model = JSON.parse(JSON.stringify(input));
@@ -235,28 +409,6 @@
     for (const q of model.notes) { const m = measureNote(q); q.lines = q.lines || m.lines; q.w = q.w || m.w; q.h = q.h || m.h; }
     for (const p of model.partitions) if (p.headerH == null) p.headerH = 30;
     G.routeAll(model, null);
-    // A structured decision can route several guards down the same stem.
-    // Label the separate approaches to their targets when there is room.
-    const stems = new Map();
-    for (const edge of model.edges) {
-      if (!edge.guard || edge.kind !== 'control') continue;
-      const [a,b] = edge.points;
-      if (Math.abs(a[0]-b[0]) >= 0.5) continue;
-      const key = JSON.stringify([edge.source,a,Math.sign(b[1]-a[1])]);
-      if (!stems.has(key)) stems.set(key,[]);
-      stems.get(key).push(edge);
-    }
-    for (const group of stems.values()) {
-      if (group.length < 2) continue;
-      for (const edge of group) {
-        const pts = edge.points;
-        const [a,b] = pts.slice(-2);
-        if (Math.abs(a[0]-b[0]) >= 0.5 || Math.abs(b[1]-a[1]) < 30) continue;
-        const left = b[0] < pts[0][0];
-        edge.guardPosition = { x:b[0]+(left ? -7 : 7), y:b[1]-16*Math.sign(b[1]-a[1]),
-          anchor:left ? 'end' : 'start' };
-      }
-    }
     let bottom=-Infinity;
     for (const edge of model.edges) {
       if (edge.kind!=='object' || !edge.points?.length) continue;
@@ -267,6 +419,7 @@
       edge.annotationColumn={x,y};
       bottom=y+labels.length*(STYLE.labelSize+6)+14;
     }
+    placeGuards(model);
     if (!(model.width > 0) || !(model.height > 0)) {
       const b = G.bounds(model);
       model.width = Math.ceil(Math.max(b.r, 0) + 24);
@@ -278,14 +431,21 @@
   function renderSVG(input, options = {}) {
     const errors = AD.model.validateModel(input, { positioned: true });
     if (errors.length) throw new Error('Invalid diagram model:\n' + errors.join('\n'));
-    const m = complete(input);
+    const m = options.completed ? input : complete(input);
     const id = `pad-${++serial}`;
-    const W = m.width, H = m.height;
+    let W = m.width, H = m.height, x0 = 0, y0 = 0;
+    if (!options.fragment && m.edges.some(e => e.guardPlacement)) {
+      const bounds = G.bounds(m);
+      x0 = Math.min(0, Math.floor(bounds.l-4));
+      y0 = Math.min(0, Math.floor(bounds.t-4));
+      W = Math.max(W, Math.ceil(bounds.r+4))-x0;
+      H = Math.max(H, Math.ceil(bounds.b+4))-y0;
+    }
     const parts = [];
-    parts.push(`<svg xmlns="http://www.w3.org/2000/svg" ${attrs({ width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': options.title || 'UML activity diagram', 'font-family': STYLE.fontFamily, 'data-renderer': 'pretty-activity-diagrams' })}>`);
+    parts.push(`<svg xmlns="http://www.w3.org/2000/svg" ${attrs({ width: W, height: H, viewBox: `${x0} ${y0} ${W} ${H}`, role: 'img', 'aria-label': options.title || 'UML activity diagram', 'font-family': STYLE.fontFamily, 'data-renderer': 'pretty-activity-diagrams' })}>`);
     if (options.title) parts.push(`<title>${AD.text.escapeXml(options.title)}</title>`);
     parts.push(`<defs><marker ${attrs({ id: `${id}-arrow`, viewBox: '0 0 12 10', markerWidth: 12, markerHeight: 10, refX: 11, refY: 5, orient: 'auto', markerUnits: 'userSpaceOnUse' })}><path ${attrs({ d: 'M1 1L11 5L1 9', fill: 'none', stroke: STYLE.stroke, 'stroke-width': STYLE.strokeWidth, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })}/></marker></defs>`);
-    parts.push(`<rect ${attrs({ x: 0, y: 0, width: W, height: H, fill: '#fff' })}/>`);
+    parts.push(`<rect ${attrs({ x: x0, y: y0, width: W, height: H, fill: '#fff' })}/>`);
 
     // partitions (swimlanes)
     parts.push('<g data-layer="partitions">');
@@ -344,7 +504,17 @@
         parts.push('<path '+attrs({d:'M'+start.x+' '+start.y+' L'+(end.x-6)+' '+(end.y+12),fill:'none',
           stroke:'#64748b','stroke-dasharray':'3 3','data-annotation-for':e.id})+'/>');
       }
-      for (const l of edgeLabels(e)) {
+      const labels = edgeLabels(e);
+      if (e.guard) {
+        const l = labels.shift();
+        const rows = l.lines || [l.text];
+        if (l.leader) parts.push('<path '+attrs({d:pathData([l.leader,[l.x,l.y]]),fill:'none',
+          stroke:'#64748b','stroke-dasharray':'3 3','data-guard-leader':e.id})+'/>');
+        labelParts.push('<g '+attrs({'data-guard-edge':e.id,'aria-label':e.guard,'font-family':STYLE.fontFamily})+'>'+
+          rows.map((value,i)=>text(l.x,l.y+(i-(rows.length-1)/2)*lineStep,value,
+            {size:STYLE.labelSize,anchor:l.anchor,halo:true})).join('')+'</g>');
+      }
+      for (const l of labels) {
         const label = text(l.x, l.y, l.text, { size: STYLE.labelSize, anchor: l.anchor, halo: true });
         if (l.selection) labelParts.push('<g '+attrs({'data-selection-edge':e.id})+'>'+label+'</g>');
         else labelParts.push(l.transformation ? `<g ${attrs({ 'data-transformation-edge': e.id })}>${label}</g>` : label);
