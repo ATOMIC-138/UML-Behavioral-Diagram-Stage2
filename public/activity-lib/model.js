@@ -1404,7 +1404,11 @@
     if (index < 0 || index >= pts.length - 1) return null;
     const horizontal = Math.abs(pts[index].y - pts[index + 1].y) < 0.5;
     const axis = horizontal ? 'y' : 'x';
-    const STUB = 16;
+    // A terminal segment can be exactly the router's 16-unit margin.
+    // Reserving its entire length would collapse the dragged leg on simplify.
+    const length = Math.abs(horizontal ? pts[index + 1].x - pts[index].x : pts[index + 1].y - pts[index].y);
+    const ends = pts.length === 2 ? 2 : 1;
+    const STUB = length <= 16 * ends ? length / (ends + 1) : 16;
     const NRM = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
     let a = index, b = index + 1;
     if (b === pts.length - 1) {
