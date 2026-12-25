@@ -1,5 +1,21 @@
 # Phase 6F　回歸報告
 
+## 多分支守衛與 SVG 驗收（2026-12-26）
+
+基準 `c1c54ba`，上游 `f748279`。`574abd4` 先重現，`0351829` 和 `2525b47` 修正，`dd4424d` 加入量測。[重現步驟、畫面對照及限制](PHASE6-guard-placement-fix.md) · [逐案 CSV](phase6-evidence/guard-placement/collisions.csv)
+
+|檢查|本輪結果|
+|---|---|
+|守衛專測|130/130。兩版面 2–12 分支，短英文、長英文、中文、中英混合及同名或近似守衛，另測複合圖、手動折線、固定位置和引線。原始重現測試 22 項中 18 項失敗|
+|Chrome 159 正式建置|原本 220 筆中 180 筆重疊。修正後同一矩陣 220/220 及操作和複合圖 44/44。編輯器與獨立 SVG 各 132 筆，1,858 個文字框無重疊、裁切、節點或其他註記碰撞|
+|完整測試|`npm test` 169 檔 **2,159/2,159**，保留原 2,029 項。`npm run typecheck`、`npm run build`、`git diff --check` 通過。Vite 仍有大型 chunk 提示|
+|獨立評審七套|107/107。phase6 52、referenceRefresh 25、decisionInputFlow 4、decisionInputTransactions 4、semanticDecisionInput 4、phase3Control 11、previouslyLegacy 7|
+|Activity Diagram|Software Review 正例 10/10，拒絕並保留原圖 6/6。Decision Input、巢狀參照、原五組 legacy、啟動、進階、特殊動作、集合與 Phase 3、3-extra、4、5 通過。官方 A–E 5/5，30 個內建範例兩版面 60/60，涵蓋語意投影、JSON、SVG|
+|鍵盤及跨組|GHIP 9/9。16/16 支原始跨組腳本通過，Task 5 三輪各 13/13，僅計一支|
+|視圖及整合|Named Views 和 Portable Views 在並行負載下各遇到一次首頁載入超過 4,600 ms。其他瀏覽器工作結束後依序執行兩支原腳本均通過，未調整時限或斷言。feature-edits、feature-matrix、integration、remaining 均通過|
+
+以下保留先前各輪結果。68 項稽核維持 57 V、10 L、1 B。
+
 ## 獨立評審修正與最終回歸（2026-12-26）
 
 起點 `b99be82`。實作版本 `f4a9cbb`。以下為本輪結果，歷史數量與失敗紀錄留在下文。[重現、操作與五案明細](PHASE6-independent-review-fixes.md) · [稽核](PHASE6-remaining-limitations.md)
