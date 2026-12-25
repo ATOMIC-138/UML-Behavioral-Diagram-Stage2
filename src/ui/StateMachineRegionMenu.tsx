@@ -75,11 +75,15 @@ export function StateMachineRegionMenu({
           ) : null}
           {menu.collapse && menu.displayMode !== 'hidden' && (
             <>
-              <button type="button" role="menuitem" onClick={() => onHierarchyAction('fade')}>Fade Submachine</button>
+              {menu.displayMode !== 'faded' && (
+                <button type="button" role="menuitem" onClick={() => onHierarchyAction('fade')}>Fade Submachine</button>
+              )}
               <button type="button" role="menuitem" onClick={() => onHierarchyAction('hide')}>Hide Submachine Contents</button>
             </>
           )}
-          <button type="button" role="menuitem" onClick={() => onHierarchyAction('compact')}>Expand Compactly</button>
+          {menu.displayMode !== 'compact' && (
+            <button type="button" role="menuitem" onClick={() => onHierarchyAction('compact')}>Expand Compactly</button>
+          )}
           <button type="button" role="menuitem" onClick={() => onOpenWindow(menu.outputRegionId)}>Open in New Window</button>
           <button type="button" role="menuitem" onClick={() => onOutput('print')} disabled={outputBusy}>
             Print Submachine...

@@ -293,8 +293,15 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
       if (isReferenceWindow()) {
         const text = loadReferenceWindow();
         if (text) {
-          const parsed = JSON.parse(text) as StateMachineDocument;
-          const name = parsed.regions.find(r => r.id === parsed.navigation?.rootId)?.label ?? 'reference';
+          let name = 'reference';
+          try {
+            const parsed = JSON.parse(text) as Partial<StateMachineDocument>;
+            if (Array.isArray(parsed?.regions)) {
+              name = parsed.regions.find(r => r.id === parsed.navigation?.rootId)?.label ?? 'reference';
+            }
+          } catch {
+            name = 'reference';
+          }
           open('載入參照視窗', () => openSavedDocument(text), name);
         }
         else fail('載入參照視窗', new Error('Reference data not found.'));

@@ -237,6 +237,8 @@ export function useDiagramInteraction(
           const hiddenMode = native && (next.displayModes?.[native] ?? doc.regions.find(r=>r.id===native)?.displayMode);
           if (native && (hiddenMode === 'hidden' || hiddenMode === 'compact' || hiddenMode === 'collapsed')) {
             next = { ...next, expansion: {...next.expansion, [ancestor]: true}, displayModes: {...next.displayModes, [native]: 'expanded'} };
+            const region = queries.index.nodesById.get(ancestor);
+            if (region) opened.push(doc.regions.find(({ id: nativeId }) => nativeId === region.nativeId)?.label || region.nativeId);
             continue;
           }
           if (smdViewAdapter.expansion.isExpanded(next, ancestor, fallback)) continue;
