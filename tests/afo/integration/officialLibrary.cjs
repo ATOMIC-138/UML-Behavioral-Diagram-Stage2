@@ -1,0 +1,51 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const { chromium }=require('playwright-core');
+(async()=>{
+  const server=await (await import('vite')).createServer({server:{host:'127.0.0.1'},logLevel:'error'});
+  let browser;
+  try{
+    await server.listen();
+    browser=await chromium.launch(process.env.AFO_BROWSER_EXECUTABLE ? {executablePath:process.env.AFO_BROWSER_EXECUTABLE,headless:true}:{channel:'msedge',headless:true});
+    const page=await browser.newPage({viewport:{width:1680,height:1120}});
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000);
+    await page.goto(server.resolvedUrls.local[0],{timeout:120000});
+    await page.getByRole('tab',{name:/^Sequence Diagram/}).click();
+    const root=page.locator('.workspace-slot:not([hidden])');
+    const fixture=await page.evaluate(async ()=>(await import('/fixtures/afo/officialLibrary.js')).officialInput());
+    const library=fixture.model.library;
+    library.processes[0].context={participants:fixture.model.participants};
+    const save=async button=>{try { const [download]=await Promise.all([page.waitForEvent('download'),button.click()]);return JSON.parse(await fs.readFile(await download.path(),'utf8')); } catch(error) {console.error(await page.locator(".global-banner").allTextContents(),errors);throw error;} };
+    const saveProject=()=>save(page.getByRole('button',{name:'Save Project',exact:true}));
+    const open=async(name,obj)=>page.locator('input[aria-label="Open File (Smart)"]').setInputFiles({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(obj))});
+    await root.locator('input[aria-label="Open JSON"]').setInputFiles({name:'official-pretty.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+    const generate=root.getByLabel('Generate SD from Process Library');
+    await generate.selectOption('p');
+    await root.getByRole('button',{name:'Fit to View',exact:true}).click();
+    const labels=root.locator('.uml-message .dsd-message-label');
+    assert.equal(await labels.count(),3);
+    await labels.first().dblclick();
+    const dialog=page.getByRole('dialog',{name:/Edit Interaction/});
+    await dialog.getByLabel(/Guard/).fill('newReady');
+    await dialog.getByLabel(/Arguments, comma/).fill('newActual');
+    await dialog.getByRole('button',{name:/Save interaction/}).click();
+    await dialog.waitFor({state:'hidden'});
+    const saved=await saveProject();
+    const exchange=saved.sharedLibraries.exchange;
+    assert.notEqual(exchange.processes[0].expression,fixture.algebra);
+    const site=exchange.usages.flatMap(u=>u.sites).find(s=>s.id==='s1');
+    assert.equal(site.bindings.arguments[0],'newActual');
+    const firstUsage=exchange.usages.find(u=>u.sites.some(s=>s.id==='s1'));
+    assert.equal(exchange.conditions.find(c=>c.id===firstUsage.conditionId).guard,'newReady');
+    // Reopen the whole project and regenerate from the updated official process.
+    await open('iut-saved.json',saved);
+    await generate.selectOption('p');
+    const regenerated=await save(root.getByRole('button',{name:'Save JSON',exact:true}));
+    assert.deepEqual(regenerated.messages.map(m=>m.id),['s1','s2','s3']);
+    assert.deepEqual(regenerated.messages.map(m=>m.guard),['newReady','ready',undefined]);
+    assert.equal(regenerated.meta.afo.records.find(r=>r.id==='s1').overrides.arguments[0],'newActual');
+    assert.deepEqual(errors,[]);
+    await page.screenshot({path:(process.env.AFO_BROWSER_ARTIFACT_PREFIX||'fixtures/afo/official-library')+'.png'});
+    console.log(browser.version(),'PASS native Process Library generation, IUT guard/actual writeback, project reopen and regenerate');
+  }finally{await browser?.close();await server.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

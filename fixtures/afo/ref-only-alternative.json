@@ -1,0 +1,31 @@
+{
+  "diagramId": "afo-ref-only-alternative",
+  "algebra": "ref Pay alt ref Pay",
+  "model": {
+    "title": "AFO reference-only alternatives",
+    "participants": [
+      {"id": "buyer", "label": "Buyer", "role": "actor"},
+      {"id": "serviceA", "label": "Service A"},
+      {"id": "serviceB", "label": "Service B"}
+    ],
+    "interactions": {},
+    "references": {
+      "Pay": {
+        "label": "Pay",
+        "targetDiagramId": "Pay",
+        "participants": ["buyer", "serviceA", "serviceB"],
+        "participantBindings": {"formal": "serviceA"},
+        "height": 84
+      }
+    },
+    "interactionDefinitions": {
+      "Pay": {
+        "diagramId": "Pay",
+        "title": "Pay",
+        "lifelines": [{"id": "formal", "label": "Payment service"}],
+        "messages": [],
+        "fragments": []
+      }
+    }
+  }
+}

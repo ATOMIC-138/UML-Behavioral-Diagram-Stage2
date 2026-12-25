@@ -3,22 +3,24 @@
  * Each hook gives the option the editor engine takes (`editMessage` / `editInteraction`) and the
  * dialog to render, so the workspaces only add a few lines.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { SequenceMessageEditRequest } from '../sequence/editor/svgEditor.js';
+import { interactionEditorDefinition, saveInteractionDefinition, saveMessageUse } from '../sequence/features/interaction/editing';
+import { interactionEntry } from '../sequence/features/interaction/model';
 import {
   activityLibrary,
   activityNodeDefinition,
   countUsages,
   saveActivityNodeDefinition,
-  saveSequenceMessageDefinition,
   sequenceLibrary,
-  sequenceMessageDefinition,
   type ActivityDocLike,
   type ActivityNodeLike,
 } from '../shared/interaction/diagrams';
 import { InteractionEditor } from './InteractionEditor';
+import { SharedLibraryContext } from './sharedLibraryContext';
+import { sequenceLibraryLink, updateLibraryFromSequence } from '../sequence/features/interaction/libraryEditing';
 
 // ---------------------------------------------------------------------------------------------
 // Sequence Diagram
@@ -30,8 +32,13 @@ export function useSequenceInteractionEditor(active = true): {
   close: () => void;
   dialog: ReactNode;
 } {
+  const shared = useContext(SharedLibraryContext);
   const [request, setRequest] = useState<SequenceMessageEditRequest | null>(null);
-  const editMessage = useCallback((next: SequenceMessageEditRequest) => setRequest(next), []);
+  const [scope, setScope] = useState<'use' | 'definition'>('use');
+  const editMessage = useCallback((next: SequenceMessageEditRequest) => {
+    setScope(next.creating ? 'definition' : 'use');
+    setRequest(next);
+  }, []);
   const close = useCallback(() => setRequest(null), []);
   useEffect(() => {
     if (!active) setRequest(null);
@@ -42,28 +49,49 @@ export function useSequenceInteractionEditor(active = true): {
     const { model } = request;
     const message = model.messages.find((m) => m.id === request.messageId);
     if (!message) return null;
+    const library = Object.fromEntries(Object.entries(sequenceLibrary(model)).map(([id, definition]) => {
+      const entry = interactionEntry(model, id);
+      return [id, { ...definition,
+        arguments: Array.isArray(entry.arguments) ? entry.arguments as string[] : undefined,
+        returnValue: typeof entry.returnValue === 'string' ? entry.returnValue : undefined,
+      }];
+    }));
     return {
       message,
-      definition: sequenceMessageDefinition(model, message),
-      library: sequenceLibrary(model),
+      definition: interactionEditorDefinition(model, message, scope),
+      library,
       usages: countUsages(model.messages.map((m) => m.interaction)),
       participants: model.lifelines.map((l) => ({ id: l.id, label: l.label })),
     };
-  }, [request]);
+  }, [request, scope]);
 
   const dialog =
     request && view ? (
       <InteractionEditor
+        key={scope}
         diagram="sd"
         idRequired
-        elementLabel={`Message ${view.message.id}`}
+        sequenceScope={{ value: scope, change: request.creating ? undefined : setScope }}
+        elementLabel={request.creating ? 'New UML message' : `Message ${view.message.id}`}
         definition={view.definition}
         library={view.library}
         usages={view.usages}
         participants={view.participants}
         onClose={() => setRequest(null)}
+        managedSequenceSite={Boolean(view.message.siteId && sequenceLibraryLink(request.model))}
         onDelete={request.remove}
-        onSave={(definition) => request.commit(saveSequenceMessageDefinition(request.model, view.message.id, definition))}
+        onSave={(definition) => {
+          const save = scope === 'use' ? saveMessageUse : saveInteractionDefinition;
+          const next = save(request.model, view.message.id, definition);
+          const link = sequenceLibraryLink(request.model);
+          if (link && view.message.siteId && shared?.library.libraryId !== link.libraryId) throw new Error("Load the matching Process/Interaction Library before changing a linked use.");
+          const library = link && view.message.siteId && shared
+            ? updateLibraryFromSequence(shared.library, request.model, view.message.id, definition, scope) : null;
+          if (library && next.meta) {
+            next.meta.source = String(library.processes.find(row => row.id === link!.processId)!.expression);
+          }
+          if (request.commit(next) && library) shared!.onChange(library);
+        }}
       />
     ) : null;
 

@@ -1,8 +1,12 @@
+import { parseImportedJson, isValidLayoutModel } from '../sequence/persistence/storage.js';
+import { computeInitialLayout } from '../sequence/layout/layoutEngine.js';
+import type { SequenceLayoutModel } from '../sequence/types';
 import { DIAGRAM_FORMATS } from './diagramContract';
 export const sizes = {
   Initial: [12, 12],
   Final: [14, 14],
   'Interaction Use': [76, 32],
+  'Inline SD': [150, 100],
   'Decision / Merge': [26, 22],
   'Fork / Join': [48, 5],
 } as const;
@@ -13,6 +17,7 @@ export type Node = {
   x: number;
   y: number;
   label: string;
+  inlineSd?: SequenceLayoutModel;
 };
 export type Flow = { id: string; from: string; to: string; label: string };
 export type Drawing = { nodes: Node[]; flows: Flow[] };
@@ -32,7 +37,7 @@ export function parseDrawing(text: string): Drawing {
     ids.add(id);
     return true;
   }
-  for (const n of data.nodes)
+  for (const n of data.nodes) {
     if (
       !n ||
       !unique(n.id) ||
@@ -43,6 +48,11 @@ export function parseDrawing(text: string): Drawing {
       typeof n.label !== 'string'
     )
       throw Error('Invalid IOD node');
+    if (n.inlineSd !== undefined) {
+      if (n.kind !== 'Inline SD' || !isValidLayoutModel(n.inlineSd)) throw Error('Invalid inline SD layout');
+      n.inlineSd = parseInlineSequence(JSON.stringify(n.inlineSd));
+    }
+  }
   const endpoints = new Set(ids);
   for (const f of data.flows)
     if (
@@ -56,4 +66,9 @@ export function parseDrawing(text: string): Drawing {
       throw Error('Invalid control flow');
 
   return { nodes: data.nodes, flows: data.flows };
+}
+
+/** The IOD node owns the layout; imports use exactly the standalone SD pipeline. */
+export function parseInlineSequence(text: string): SequenceLayoutModel {
+  return parseImportedJson(text, computeInitialLayout).model as SequenceLayoutModel;
 }

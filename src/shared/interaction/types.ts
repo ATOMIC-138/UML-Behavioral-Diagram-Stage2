@@ -42,6 +42,7 @@ export interface SmdInteractionPart {
 /** Sequence-diagram–specific parts (messages). */
 export interface SdInteractionPart {
   messageSort?: MessageSort;
+  asyncKind?: 'call' | 'signal';
 }
 
 /**

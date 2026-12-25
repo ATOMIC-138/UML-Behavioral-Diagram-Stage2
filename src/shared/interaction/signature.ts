@@ -15,15 +15,18 @@ export interface ParsedSignature {
 const SIGNATURE = /^\s*(?:([\p{L}_][\p{L}\p{N}_.]*)\s*\.\s*)?([\p{L}_][\p{L}\p{N}_]*)\s*\((.*)\)\s*(?::\s*(.+?))?\s*$/su;
 
 /** Splits on top-level `,` or `;` (the process-algebra form `D.h(In: x; Out: y)`), ignoring nested brackets and quotes. */
-function splitArguments(text: string): string[] {
+export function splitArguments(text: string): string[] {
   const out: string[] = [];
   let depth = 0;
   let quote: string | null = null;
+  let escaped = false;
   let current = '';
   for (const ch of text) {
     if (quote) {
       current += ch;
-      if (ch === quote) quote = null;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = null;
       continue;
     }
     if (ch === '"' || ch === "'") quote = ch;

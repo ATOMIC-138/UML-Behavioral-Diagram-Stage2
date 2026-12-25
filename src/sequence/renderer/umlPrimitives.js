@@ -9,6 +9,7 @@ export const SVG_NS = "http://www.w3.org/2000/svg";
 export const INK = "#000000";
 export const PAPER = "#FFFFFF";
 export const FONT_FAMILY = "Arial, Helvetica, sans-serif";
+export const SELF_MESSAGE_LOOP_HEIGHT = 28;
 
 export const SUPPORTED_MESSAGE_TYPES = new Set([
   "synchronous",
@@ -482,8 +483,9 @@ export function drawSelfMessage(
     label = "",
     side = "right",
     loopWidth = 48,
-    loopHeight = 28,
+    loopHeight = SELF_MESSAGE_LOOP_HEIGHT,
     asynchronous = false,
+    reply = false,
     interactive = false,
   }
 ) {
@@ -506,6 +508,7 @@ export function drawSelfMessage(
       stroke: INK,
       "stroke-width": 1.5,
       class: "dsd-message-line",
+      ...(reply ? { "stroke-dasharray": "6 4" } : {}),
     })
   );
 
@@ -521,7 +524,7 @@ export function drawSelfMessage(
     );
   }
 
-  drawArrowhead(group, doc, x, returnY, -sign, !asynchronous);
+  drawArrowhead(group, doc, x, returnY, -sign, !asynchronous && !reply);
 
   if (label) {
     const lines = wrapTextLines(label, 34);
@@ -547,6 +550,7 @@ export function drawMessage(
   {
     id,
     type = "synchronous",
+    underlyingType = type,
     fromX,
     toX,
     y,
@@ -561,7 +565,8 @@ export function drawMessage(
     throw new Error(`Unsupported UML message type: ${type}`);
   }
   if (type === "self") {
-    return drawSelfMessage(svg, { id, x: fromX, y, label, side, interactive });
+    return drawSelfMessage(svg, { id, x: fromX, y, label, side, interactive,
+      asynchronous: underlyingType === "asynchronous", reply: underlyingType === "reply" });
   }
 
   const doc = docOf(svg);

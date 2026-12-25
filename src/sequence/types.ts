@@ -2,7 +2,24 @@ import type { ProcessAlgebraMeta } from '../shared/diagramContract';
 import type { Occurrence } from '../shared/namedViews/types';
 import type { ReturnView } from './editor/occurrence';
 
+export type SequenceTarget = { kind: string; id: string; end?: 'send' | 'receive' | 'start' | 'finish' };
+export interface SequenceExtensionRecord {
+  kind: string;
+  id: string;
+  scope?: SequenceTarget;
+  targets?: SequenceTarget[];
+  frameId?: string;
+  contents?: SequenceTarget[];
+  guard?: string;
+  [property: string]: unknown;
+}
+type SequenceMeta = ProcessAlgebraMeta & { afo?: { version: 1; revision?: string; records: SequenceExtensionRecord[] } };
+
 export interface SequenceLifeline {
+  instanceId?: string;
+  instanceName?: string;
+  typeId?: string;
+  typeName?: string;
   id: string;
   label?: string;
   role?: string;
@@ -10,6 +27,17 @@ export interface SequenceLifeline {
 }
 
 export interface SequenceMessage {
+  siteId?: string;
+  usageId?: string;
+  replyToUsageId?: string;
+  returnedValues?: string[];
+  resultBindings?: string[];
+  asyncKind?: 'call' | 'signal';
+  signalRefId?: string;
+  operationRefId?: string;
+  payload?: string[];
+  arguments?: string[];
+
   id: string;
   interaction: string;
   label?: string;
@@ -20,9 +48,17 @@ export interface SequenceMessage {
   y: number;
 }
 
+export interface SequenceOperandMember {
+  kind: 'message' | 'fragment' | 'ref';
+  id: string;
+}
+
 export interface SequenceFragmentOperand {
+  id?: string;
   guard?: string;
   messageIds?: string[];
+  /** Ordered direct contents; messageIds remains the recursive compatibility projection. */
+  members?: SequenceOperandMember[];
   dividerY?: number;
 }
 
@@ -36,6 +72,8 @@ export interface SequenceFragment {
   label?: string;
   guard?: string;
   headerNote?: string;
+  /** Omitted bounds are distinct from explicit zero and unlimited maximum (*). */
+  loopBounds?: { min?: string; max?: string };
   x: number;
   y: number;
   width: number;
@@ -79,7 +117,7 @@ export interface SequenceLayoutModel {
   showFrame?: boolean;
   savedAt?: string;
   imported?: boolean;
-  meta?: ProcessAlgebraMeta;
+  meta?: SequenceMeta;
   lifelines: SequenceLifeline[];
   messages: SequenceMessage[];
   fragments: SequenceFragment[];
@@ -96,7 +134,7 @@ export interface SequenceRawDiagram {
   interactionDefinitions?: Record<string, SequenceRawDiagram | SequenceLayoutModel>;
   diagramId: string;
   title?: string;
-  meta?: ProcessAlgebraMeta;
+  meta?: SequenceMeta;
   lifelines: Array<string | { id: string; label?: string; role?: string }>;
   messages: Array<Record<string, unknown>>;
   fragments?: Array<Record<string, unknown>>;
@@ -112,6 +150,7 @@ export interface SequenceDemoPreset {
 }
 
 export interface SequenceEditorHandle {
+  editFeature?: (change: (draft: SequenceLayoutModel) => void) => boolean;
   getFocusPath: () => Occurrence;
   getReturnViews: () => ReturnView[];
   restoreFocus: (path: Occurrence, trail?: readonly ReturnView[]) => void;

@@ -1,15 +1,25 @@
 /** Unified Sequence Diagram workspace (Groups J&K latest ce23186 + Zoom/Fit + Smart Open). */
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { makeWindowSpec, resolveWindowModel, restoreViewGeometry } from '../sequence/editor/windowView.js';
 import { makeViewFile, makeViewUrl, newViewToken, readViewFile } from '../sequence/editor/portableView.js';
 import { readProcessAlgebra } from '../conversion/source';
+import { installGroupO, hasGroupO } from '../sequence/features/groupO.js';
+import { attachAnnotations, openAnnotation } from '../sequence/features/annotations/editor.js';
+import { regenerate } from '../sequence/features/annotations/model.js';
 import { mountEditor } from '../sequence/editor/svgEditor.js';
+import { mountTimingPanel } from '../sequence/features/timing/panel.js';
+import { attachOrdering } from '../sequence/features/ordering/controls.js';
 import { captureCamera } from '../shared/namedViews/store';
 import { createCanvasFraming } from '../shared/namedViews/framing';
 import type { Camera, Occurrence, Working } from '../shared/namedViews/types';
 import { absolutePath, localPath, resolveOccurrence } from '../sequence/editor/occurrence';
 import { SequenceContext } from './SequenceContext';
 import { computeInitialLayout } from '../sequence/layout/layoutEngine.js';
+import { InteractionFrameEditor } from '../sequence/features/interaction/InteractionFrameEditor';
+import { installGroupF } from '../sequence/features/groupF.js';
+import { bindControls } from '../sequence/features/occurrences/index.js';
+import { regenerateInteractionLayout } from '../sequence/features/interaction/editing';
+import { hasInteractionDefinitionData, setInteractionDefinition } from '../sequence/features/interaction/model';
 import {
   deleteSavedLayout,
   isValidLayoutModel,
@@ -31,16 +41,33 @@ import type {
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
 import { downloadFile } from '../shared/download';
 import { FileButton } from './FileButton';
+import { SharedLibraryContext } from './sharedLibraryContext';
+import { prettyToRaw } from '../sequence/pretty/adapter.js';
+import { preserveLibraryLinks } from '../sequence/pretty/regenerateLibrary.js';
+import { collections, readLibrary } from '../shared/libraries/model';
 import { useSequenceInteractionEditor } from './useInteractionEditors';
 import '../sequence/editor/editor.css';
 
 export interface SequenceWorkspaceProps {
   isActive?: boolean;
   onNewDocument?: () => void;
+  /** IOD owns the snapshot; the editor is identical to standalone SD. */
+  inlineModel?: SequenceLayoutModel;
+  onInlineChange?: (model: SequenceLayoutModel) => void;
 }
 
 export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWorkspaceProps>(
-  function SequenceWorkspace({ isActive = true, onNewDocument }, ref) {
+  function SequenceWorkspace({ isActive = true, onNewDocument, inlineModel, onInlineChange }, ref) {
+    const sharedLibrary = useContext(SharedLibraryContext);
+    const sharedLibraryRef = useRef(sharedLibrary);
+    sharedLibraryRef.current = sharedLibrary;
+    const inlineInitial = useRef(inlineModel);
+    const inlineChange = useRef(onInlineChange);
+    inlineChange.current = onInlineChange;
+    const [documentVersion, setDocumentVersion] = useState(0);
+    const executionToolbar = useRef<HTMLDivElement>(null);
+    const timingHost = useRef<HTMLDivElement>(null);
+    const timingRefresh = useRef<(() => void) | null>(null);
     const canvasHostRef = useRef<HTMLDivElement>(null);
     const editorRef = useRef<SequenceEditorHandle | null>(null);
     const [focusPath, setFocusPath] = useState<Occurrence>();
@@ -58,11 +85,14 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     const [zoomPercent, setZoomPercent] = useState(100);
     const [isDirty, setIsDirty] = useState(false);
     const [status, setStatus] = useState({ text: '載入循序圖範例中…', isError: false });
+    const [frameEditorOpen, setFrameEditorOpen] = useState(false);
     const [savedModalOpen, setSavedModalOpen] = useState(false);
     const [savedIds, setSavedIds] = useState<string[]>([]);
     const interactions = useSequenceInteractionEditor(isActive);
 
     const ensureEditor = useCallback((model: SequenceLayoutModel) => {
+      setFrameEditorOpen(false);
+      setDocumentVersion(version => version + 1);
       pendingCamera.current = null;
       if (editorRef.current) {
         interactions.close();
@@ -90,21 +120,25 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
             } catch (error) { setStatus({text: String(error), isError: true}); }
           },
           editMessage: interactions.editMessage,
+          onEditInteraction: () => setFrameEditorOpen(true),
           onScaleChange(nextScale) {
             setZoomPercent(Math.round(nextScale * 100));
           },
           onViewChange() {
+            if (editorRef.current) inlineChange.current?.(editorRef.current.getModel());
             setIsDirty(true);
             setStatus({text: "Viewport modified — Save to Browser or Save JSON to keep this view.", isError: false});
           },
           onChange(nextModel) {
             setModelSummary(nextModel);
+            inlineChange.current?.(nextModel);
             setIsDirty(true);
             setStatus({ text: '有未儲存的修改（點擊 Save to Browser 儲存至瀏覽器，或 Ctrl+S 下載 JSON）', isError: false });
           },
         });
         setModelSummary(editorRef.current.getModel());
       }
+      if (editorRef.current) inlineChange.current?.(editorRef.current.getModel());
     }, [interactions.close]);
 
     const openPresetByIndex = useCallback(
@@ -147,8 +181,15 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     const importJsonText = useCallback(
       (text: string, filename: string) => {
         try {
-          const view = readViewFile(JSON.parse(text));
-          const imported = view ? null : parseImportedJson(text, computeInitialLayout);
+          const parsed = JSON.parse(text);
+          const view = readViewFile(parsed);
+          const shared = sharedLibraryRef.current;
+          let importedLibrary;
+          if (!view && parsed.model?.processId && shared) {
+            if (!parsed.model.library) parsed.model.library = shared.library;
+            else if (!collections.some(key => shared.library[key].length)) importedLibrary = readLibrary(parsed.model.library);
+          }
+          const imported = view ? null : parseImportedJson(JSON.stringify(parsed), computeInitialLayout);
           const model = view ? {
             ...restoreViewGeometry(resolveWindowModel(view.spec), view.model ?? loadWindowView(view.spec.key)),
             navigationContext: view.spec.context, navigationViewKey: view.spec.key,
@@ -159,6 +200,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
             ? localPath(model, absolutePath(view.spec.source, view.spec.path)) : null;
           if (initialPath) resolveOccurrence(model, initialPath);
           applyImportedModel(model, true);
+          if (importedLibrary) shared?.onChange(importedLibrary);
           if (initialPath) editorRef.current?.restoreFocus(initialPath);
           onNewDocument?.();
           const kindMsg =
@@ -179,14 +221,56 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     );
 
     useEffect(() => {
-      openPresetByIndex(0);
+      const release = installGroupF();
+      const uninstall = installGroupO();
+      if (inlineInitial.current) {
+        openedModelRef.current = structuredClone(inlineInitial.current);
+        ensureEditor(structuredClone(inlineInitial.current));
+        setStatus({ text: "Inline SD — edits saved in IOD", isError: false });
+      } else openPresetByIndex(0);
+      const host = canvasHostRef.current;
+      const editor = editorRef.current;
+      const detachOrdering = host && editor && attachOrdering(host, editor);
+      const detachAnnotations = host && editor && attachAnnotations(host, editor);
       return () => {
+        detachAnnotations?.();
+        detachOrdering?.();
         editorRef.current?.destroy();
         editorRef.current = null;
+        uninstall();
+        release();
       };
-    }, [openPresetByIndex]);
+    }, [openPresetByIndex, ensureEditor]);
 
-    useEffect(() => { if (!isActive) editorRef.current?.deactivate(); }, [isActive]);
+    useEffect(() => {
+      const host = canvasHostRef.current;
+      const editor = editorRef.current;
+      const toolbar = executionToolbar.current;
+      if (!host || !toolbar || !editor || modelSummary?.navigationContext) return;
+      return bindControls(host, toolbar, editor);
+    }, [openPresetByIndex, documentVersion, modelSummary?.navigationContext, isActive]);
+
+    useEffect(() => {
+      if (!isActive) {
+        editorRef.current?.deactivate();
+        setFrameEditorOpen(false);
+      }
+    }, [isActive]);
+
+    useEffect(() => {
+      const host = canvasHostRef.current;
+      const editor = editorRef.current;
+      if (!host || !editor || !timingHost.current || modelSummary?.navigationContext) return;
+      const panel = mountTimingPanel(timingHost.current, host, editor);
+      timingRefresh.current = panel.refresh;
+      return () => {
+        timingRefresh.current = null;
+        panel();
+      };
+    }, [openPresetByIndex, documentVersion, modelSummary?.navigationContext, isActive]);
+
+    useEffect(() => { timingRefresh.current?.(); }, [modelSummary]);
+
 
     const restoreCamera = useCallback(() => {
       const svg = canvasHostRef.current?.querySelector<SVGSVGElement>('svg.dsd-svg-canvas');
@@ -330,7 +414,26 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
 
     const handleResetLayout = () => {
       if (!editorRef.current) return;
-      if (currentRawRef.current) {
+      const current = editorRef.current.getModel();
+      if (!current.navigationContext && (hasGroupO(current) || hasGroupO(openedModelRef.current ?? {}))) {
+        try {
+          const fresh = { ...computeInitialLayout(regenerate(current)), navigation: structuredClone(current.navigation), showFrame: current.showFrame };
+          ensureEditor(fresh);
+          setIsDirty(true);
+          setStatus({ text: `已從目前模型重新排版「${fresh.diagramId}」`, isError: false });
+        } catch (error) { setStatus({text:String(error), isError:true}); }
+        return;
+      }
+      if (!current.navigationContext && (inlineInitial.current || hasInteractionDefinitionData(current) || current.meta?.afo || current.meta?.context?.coregions || current.meta?.context?.messageUsages)) {
+        try {
+          const fresh = regenerateInteractionLayout(current);
+          ensureEditor(fresh);
+          setIsDirty(true);
+          setStatus({ text: `已從目前的互動模型重新排版「${fresh.diagramId}」`, isError: false });
+        } catch (error) {
+          setStatus({ text: String(error), isError: true });
+        }
+      } else if (currentRawRef.current) {
         deleteSavedLayout(currentRawRef.current.diagramId);
         const fresh = computeInitialLayout(currentRawRef.current);
         editorRef.current.setModel(fresh);
@@ -400,7 +503,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
     return (
       <div className="workspace sequence-workspace">
         <nav className="toolbar" aria-label="循序圖工具列">
-          <div className="toolbar-group">
+          {!inlineInitial.current && <div className="toolbar-group">
             <select
               aria-label="循序圖範例"
               value={selectedPreset}
@@ -412,9 +515,24 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
                 </option>
               ))}
             </select>
-          </div>
+            {sharedLibrary?.library.processes.some(row => row.context && typeof row.context === "object" && Array.isArray((row.context as {participants?: unknown}).participants)) && <select aria-label="Generate SD from Process Library" value="" onChange={event => {
+              const row = sharedLibrary.library.processes.find(p => p.id === event.target.value);
+              if (!row) return;
+              try {
+                const context = row.context as Record<string, unknown>;
+                const raw = prettyToRaw({diagramId: row.id, algebra: String(row.expression), model: {...context, title: row.name, processId: row.id, library: sharedLibrary.library}});
+                applyImportedModel(computeInitialLayout(preserveLibraryLinks(editorRef.current?.getModel(), raw)), true);
+                onNewDocument?.();
+                setStatus({text: "Generated from Process Library", isError: false});
+              } catch (error) {setStatus({text: String(error), isError: true});}
+            }}>
+              <option value="">Generate from Process Library…</option>
+              {sharedLibrary.library.processes.filter(row => row.context && typeof row.context === "object" && Array.isArray((row.context as {participants?: unknown}).participants)).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+            </select>}
+          </div>}
 
           <div className="toolbar-group">
+            {!inlineInitial.current && <>
             <button
               type="button"
               className={isDirty ? 'btn-accent is-dirty' : 'btn-accent'}
@@ -431,6 +549,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
               onFile={handleImportFile}
               title="開啟 Sequence LayoutModel、RawDiagram 或 Pretty Sequence JSON"
             />
+            </>}
             <button type="button" data-save-json onClick={handleExportJson} title="下載循序圖 JSON 存檔 (Ctrl+S)">
               Save JSON
             </button>
@@ -446,6 +565,8 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           </div>
 
           <div className="toolbar-group">
+            <button type="button" disabled={!modelSummary || Boolean(modelSummary.navigationContext)}
+              onClick={() => setFrameEditorOpen(true)}>Edit SD Frame</button>
             <button type="button" disabled={Boolean(modelSummary?.navigationContext)} onClick={() => editorRef.current?.openAddLifeline()}>
               + Lifeline
             </button>
@@ -457,6 +578,9 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
             </button>
             <button type="button" disabled={Boolean(modelSummary?.navigationContext)} onClick={() => editorRef.current?.startDrawMode('ref')}>
               + Ref
+            </button>
+            <button type="button" disabled={Boolean(modelSummary?.navigationContext)} onClick={() => openAnnotation(editorRef.current)}>
+              + Annotation
             </button>
           </div>
 
@@ -501,6 +625,21 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           </section>
 
           <div className="side-panel">
+            <section className="panel-card" hidden={Boolean(modelSummary?.navigationContext)}>
+              <h2>Execution</h2>
+              <div ref={executionToolbar} style={{ overflowWrap: 'anywhere' }} />
+            </section>
+            <div className="panel-card sequence-timing" hidden={Boolean(modelSummary?.navigationContext)} ref={timingHost} />
+            {modelSummary?.navigationContext && <section className="panel-card">
+              <h2>Interaction context</h2>
+              <label><input type="checkbox" checked={modelSummary.navigation?.externalContext !== false}
+                onChange={(event) => editorRef.current?.setExternalContext(event.target.checked)} /> Show External Context</label>
+              {modelSummary.navigation?.externalContext !== false && <>
+                <p>Referenced from: {modelSummary.navigationContext.parentTitle}</p>
+                {modelSummary.navigationContext.fragment && <p>{modelSummary.navigationContext.fragment}</p>}
+                {modelSummary.navigationContext.bindings.map(([child, parent], index) => <p key={index}>{child} → {parent}</p>)}
+              </>}
+            </section>}
             {modelSummary && focusPath && <SequenceContext model={modelSummary} path={focusPath} editor={editorRef.current} />}
             <section className="panel-card">
               <h2>循序圖資訊</h2>
@@ -624,6 +763,12 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           </div>
         )}
         {interactions.dialog}
+        {frameEditorOpen && modelSummary && <InteractionFrameEditor model={modelSummary}
+          onClose={() => setFrameEditorOpen(false)}
+          onSave={(name, parameters) => editorRef.current?.editFeature?.(draft => {
+            setInteractionDefinition(draft, name, parameters);
+          }) ?? false}
+        />}
       </div>
     );
   },

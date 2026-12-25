@@ -34,6 +34,8 @@ export interface InteractionEditorProps {
   participants?: InteractionParticipant[];
   /** An element may stay unlinked (SMD transitions, AD nodes); SD messages always have an id. */
   idRequired?: boolean;
+  managedSequenceSite?: boolean;
+  sequenceScope?: { value: 'use' | 'definition'; change?(scope: 'use' | 'definition'): void };
   onSave(definition: InteractionDefinition): void;
   onClose(): void;
   onDelete?(): void;
@@ -44,6 +46,7 @@ const DIAGRAM_NAMES: Record<DiagramKind, string> = { smd: 'State Machine（狀�
 
 export function InteractionEditor(props: InteractionEditorProps) {
   const { diagram, elementLabel, definition, library, usages, participants, idRequired = false } = props;
+  const messageUse = props.sequenceScope?.value === 'use';
   const [base, setBase] = useState<InteractionDefinition | null>(definition);
   const [draft, setDraft] = useState<Draft | null>(definition ? draftFromDefinition(definition) : null);
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +84,8 @@ export function InteractionEditor(props: InteractionEditorProps) {
     cardRef.current?.focus({ preventScroll: true });
   };
 
-  const shared = useContext(SharedLibraryContext);
+  const sharedContext = useContext(SharedLibraryContext);
+  const shared = props.managedSequenceSite ? null : sharedContext;
   const exchange = shared?.library;
   const exchangeRef = useRef(exchange);
   exchangeRef.current = exchange;
@@ -130,7 +134,10 @@ export function InteractionEditor(props: InteractionEditorProps) {
     const sig = parseSignature(draft.signature);
     if (!sig) return setError('Unrecognized operation signature, e.g. Order.process(item, qty): bool（操作簽章格式無法辨識）');
     setError(null);
-    setDraft({ ...draft, operation: sig.operation, args: sig.arguments.join(', '), returnValue: sig.returnValue ?? '' });
+    setDraft({
+      ...draft, operation: sig.operation,
+      ...(!props.sequenceScope ? { args: sig.arguments.join(', '), returnValue: sig.returnValue ?? '' } : {}),
+    });
   };
 
   const signatureFromParts = () => {
@@ -248,7 +255,7 @@ export function InteractionEditor(props: InteractionEditorProps) {
     if (problem) return setError(problem);
     try {
       props.onSave(next);
-      syncStructureBinding(next);
+      if (!messageUse) syncStructureBinding(next);
       props.onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -345,6 +352,16 @@ export function InteractionEditor(props: InteractionEditorProps) {
     : draft.signalRefId
       ? `sig:${draft.signalRefId}`
       : '';
+  const actuals = (
+    <>
+      <Field label={sort === 'signal' ? 'Payload, comma-separated' : props.sequenceScope ? 'Actual arguments（實參） / Arguments, comma-separated' : 'Arguments, comma-separated（參數，逗號分隔）'}>
+        <input value={draft.args} onChange={(e) => set('args', e.target.value)} />
+      </Field>
+      <Field label={props.sequenceScope ? 'Result destination（結果目的地）' : 'Return value'}>
+        <input value={draft.returnValue} onChange={(e) => set('returnValue', e.target.value)} />
+      </Field>
+    </>
+  );
   const operation = (
     <>
       {(declaredOps.length > 0 || declaredSignals.length > 0) && (
@@ -364,7 +381,8 @@ export function InteractionEditor(props: InteractionEditorProps) {
           </select>
           {(draft.operationRefId || draft.signalRefId) && (
             <div className="ie-note">
-              已綁定 BDD 宣告 ID（{draft.operationRefId || draft.signalRefId}）；下方的實參與回傳值僅屬於此呼叫點，不會修改 BDD 宣告。
+              已綁定 BDD 宣告 ID（{draft.operationRefId || draft.signalRefId}）。
+              {props.sequenceScope ? '個別訊息可在「僅此訊息」設定實參與結果。' : '下方的實參與回傳值僅屬於此呼叫點。'}
             </div>
           )}
         </Field>
@@ -376,25 +394,27 @@ export function InteractionEditor(props: InteractionEditorProps) {
             onChange={(e) => set('signature', e.target.value)}
             placeholder="e.g. Order.process(In: order; Out: result): bool"
           />
-          <button type="button" onClick={fillFromSignature} title="Fill operation / arguments / return from the signature（由簽章填入）">
+          <button type="button" onClick={fillFromSignature} title={props.sequenceScope ? 'Read operation name from the signature' : 'Fill operation / arguments / return from the signature'}>
             Split ↓（拆解）
           </button>
         </div>
       </Field>
       <div className="ie-grid3">
-        <Field label="Operation">
+        {diagram === 'sd' && (sort === 'signal' || sort === 'asynchronous') && (
+          <Field label={sort === 'signal' ? 'Signal ID' : 'Operation ID'}>
+            {sort === 'signal'
+              ? <input value={draft.signalRefId} onChange={e => set('signalRefId', e.target.value)} />
+              : <input value={draft.operationRefId} onChange={e => set('operationRefId', e.target.value)} />}
+          </Field>
+        )}
+        <Field label={sort === 'signal' ? 'Signal' : 'Operation'}>
           <input value={draft.operation} onChange={(e) => set('operation', e.target.value)} />
         </Field>
-        <Field label="Arguments, comma-separated（參數，逗號分隔）">
-          <input value={draft.args} onChange={(e) => set('args', e.target.value)} />
-        </Field>
-        <Field label="Return value">
-          <input value={draft.returnValue} onChange={(e) => set('returnValue', e.target.value)} />
-        </Field>
+        {actuals}
       </div>
-      <button type="button" className="ie-link" onClick={signatureFromParts} disabled={!draft.operation.trim()}>
+      {!props.sequenceScope && <button type="button" className="ie-link" onClick={signatureFromParts} disabled={!draft.operation.trim()}>
         ↑ Build signature from operation / arguments / return（產生簽章）
-      </button>
+      </button>}
     </>
   );
   const behavior = (
@@ -457,7 +477,7 @@ export function InteractionEditor(props: InteractionEditorProps) {
     own = (
       <>
         <Field label="UML Message Sort（訊息種類）">
-          <select value={sort} onChange={(e) => set('messageSort', e.target.value as MessageSort)}>
+          <select value={sort} onChange={(e) => set('messageSort', e.target.value as MessageSort | 'signal')}>
             {MESSAGE_SORT_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}
@@ -469,11 +489,12 @@ export function InteractionEditor(props: InteractionEditorProps) {
         {calleeField}
         {nameField}
         {guardField}
+        {props.sequenceScope && (messageUse ? <div className="ie-grid3">{actuals}</div> : operation)}
       </>
     );
     common = (
       <>
-        {operation}
+        {!props.sequenceScope && operation}
         {prePost}
         {behavior}
         <Field label="State machine triggers（狀態機觸發事件）">
@@ -529,18 +550,27 @@ export function InteractionEditor(props: InteractionEditorProps) {
 
         <div className="ie-body">
           <fieldset>
-            <legend>Interaction definition（互動定義）</legend>
+            <legend>{messageUse ? 'Message use（單次使用）' : 'Interaction definition（互動定義）'}</legend>
+            {props.sequenceScope?.change && (
+              <Field label="Edit scope（編輯範圍）">
+                <select value={props.sequenceScope.value} onChange={event =>
+                  props.sequenceScope?.change?.(event.target.value === 'use' ? 'use' : 'definition')}>
+                  <option value="use">This message only（僅此訊息）</option>
+                  <option value="definition">Shared definition（共用定義）</option>
+                </select>
+              </Field>
+            )}
             <Field label={idRequired ? 'Interaction ID' : 'Interaction ID — leave empty to edit only this element（留空＝不共用，只改此元素）'}>
-              <input value={draft.id} onChange={(e) => set('id', e.target.value)} list={datalistId} />
-              <datalist id={datalistId}>
-                {libraryIds.map((libId) => (
-                  <option key={libId} value={libId}>
-                    {library[libId].name ?? ''}
-                  </option>
-                ))}
-              </datalist>
+              <input value={draft.id} disabled={messageUse} onChange={(e) => set('id', e.target.value)} list={datalistId} />
             </Field>
-            {otherExisting ? (
+            <datalist id={datalistId}>
+              {libraryIds.map((libId) => (
+                <option key={libId} value={libId}>
+                  {library[libId].name ?? ''}
+                </option>
+              ))}
+            </datalist>
+            {!messageUse && (otherExisting ? (
               <div className="ie-note">
                 "{id}" is an existing shared interaction used by {usages.get(id) ?? 0} element(s); saving overwrites its definition with this form.
                 （「{id}」已是共用互動，儲存會以此表單覆寫它的定義）
@@ -549,9 +579,11 @@ export function InteractionEditor(props: InteractionEditorProps) {
                 </button>
               </div>
             ) : (
-              id &&
-              sharedWith > 0 && <div className="ie-note">Shared with {sharedWith} other element(s); they are updated when you save.（另有 {sharedWith} 個元素共用，儲存後會一起更新）</div>
-            )}
+              id && sharedWith > 0 && <div className="ie-note">
+                {props.sequenceScope ? `另有 ${sharedWith} 個訊息使用此定義。各訊息的個別設定優先。`
+                  : `Shared with ${sharedWith} other element(s); they are updated when you save.`}
+              </div>
+            ))}
           </fieldset>
 
           <fieldset>
@@ -559,10 +591,10 @@ export function InteractionEditor(props: InteractionEditorProps) {
             {own}
           </fieldset>
 
-          <details className="ie-common">
+          {!messageUse && <details className="ie-common">
             <summary>Common fields used by other diagrams（其他圖使用的共用欄位）</summary>
             {common}
-          </details>
+          </details>}
         </div>
 
         {error && (

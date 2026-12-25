@@ -1,4 +1,7 @@
-import { rootPath } from "./hierarchyState.js";
+import { regions, setRegion } from "../shared/coregion.js";
+import { availableInteractionIds } from "../shared/fragmentProperties.js";
+import { validateExecutions } from "../features/occurrences/model.js";
+import { rootPath, framePath } from "./hierarchyState.js";
 import { resolveOccurrence, samePath, validateTrail } from './occurrence.ts';
 import { validateSequenceEdit } from '../../shared/hierarchy/adapters/sequence/rules.ts';
 import { indexSequenceHierarchy, sequenceFragmentId, sequenceReferenceId } from '../../shared/hierarchy/adapters/sequence/model.ts';
@@ -58,6 +61,9 @@ import { boundaryDistance, translateByPointer, viewportTransform, zoomAt } from 
  * @param {(request: object) => void} [options.editMessage] - when given, editing a message opens the
  *   host's shared interaction editor (Task 4) instead of the built-in message dialog.
  */
+import { validateAnnotations } from "../features/annotations/model.js";
+import { edit, newId, validate } from "../contracts/foundation.js";
+
 export function mountEditor(containerEl, initialModel, options = {}) {
   const onChange = typeof options.onChange === "function" ? options.onChange : () => {};
   const onViewChange = options.onViewChange || (() => onChange(cloneModel(state)));
@@ -111,6 +117,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
 
   const contextMenu = createContextMenu(containerEl, {
     onSelectType(type) {
+      if (type === "coregion") return editRegion();
       startDrawMode(type);
     },
   });
@@ -139,6 +146,8 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function updateState(nextState, emit = true) {
+    try { validateExecutions(validateAnnotations(validate(nextState))); }
+    catch (error) { report(error.message); return false; }
     const isBehaviorChange = emit && ["behavior", "mixed"].includes(
       classifyEdit(state, nextState, sequenceBehavior, sequenceLayout),
     );
@@ -169,6 +178,9 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       .map(({ x, headerWidth, ...line }) => line)
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     return JSON.stringify([
+      model.title,
+      model.meta?.context?.interactions,
+      model.meta?.afo,
       lifelinesById,
       model.messages.map(({ y, ...message }) => message),
       model.fragments.map(({ x, y, width, height, dividers, operands, ...fragment }) => ({
@@ -193,11 +205,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function getAvailableInteractions() {
-    const set = new Set();
-    for (const msg of state.messages) {
-      if (msg.interaction) set.add(msg.interaction);
-    }
-    return [...set];
+    return availableInteractionIds(state);
   }
 
   function openFragmentEditor(fragmentId) {
@@ -231,6 +239,12 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     }
   }
 
+  function editRegion(region) {
+    if (navigationOnly()) return;
+    elementModal.openCoregion(state, region, (line, events) =>
+      commitFromDialog(setRegion(state,region?.id,line,events)));
+  }
+
   function openAddLifeline() {
     if (navigationOnly()) return;
     cancelDrawMode();
@@ -261,7 +275,23 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   function openAddMessage() {
     if (navigationOnly()) return;
     cancelDrawMode();
+    if (editMessage) {
+      const opened = state;
+      const [first, second] = state.lifelines;
+      const { model, message } = addMessage(state, {
+        interaction: newId('interaction'), sender: first?.id, receiver: second?.id,
+        type: first && !second ? 'self' : 'synchronous',
+      });
+      editMessage({
+        messageId: message.id, model, creating: true,
+        commit(nextModel) {
+          return state === opened ? commitFromDialog(cloneModel(nextModel)) : false;
+        },
+      });
+      return;
+    }
     elementModal.openMessageDialog({
+      messages: state.messages,
       message: null,
       lifelines: state.lifelines,
       onSave(spec) {
@@ -275,14 +305,14 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     if (navigationOnly()) return;
     const msg = state.messages.find((m) => m.id === messageId);
     if (!msg) return;
-    if (editMessage) {
+    if (editMessage && msg.type !== "reply") {
       // The dialog edits the model it was opened on: if another model was loaded meanwhile, do nothing.
       const opened = state;
       editMessage({
         messageId: msg.id,
         model: cloneModel(state),
         commit(nextModel) {
-          if (state === opened) commitFromDialog(cloneModel(nextModel));
+          return state === opened ? commitFromDialog(cloneModel(nextModel)) : false;
         },
         remove() {
           if (state === opened) commitFromDialog(deleteMessage(state, msg.id));
@@ -291,6 +321,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       return;
     }
     elementModal.openMessageDialog({
+      messages: state.messages,
       message: msg,
       lifelines: state.lifelines,
       onSave(patch) {
@@ -308,6 +339,10 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     if (!ref) return;
     elementModal.openReferenceDialog({
       reference: ref,
+      definitions: state.interactionDefinitions || {},
+      lifelines: state.lifelines,
+      operands: state.meta?.afo?.records.filter(r => r.kind === "operand") ?? [],
+      contract: state.meta?.afo?.records.some(r => r.kind === "interactionOrder" || r.kind === "operand"),
       onSave(patch) {
         commitFromDialog(updateReference(state, ref.id, patch));
       },
@@ -355,6 +390,14 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     svg.setAttribute('width', '100%');
     svg.setAttribute('height', '100%');
     applyViewport();
+
+    if (options.onEditInteraction && !navigationOnly()) {
+      rendered.frameTitle?.addEventListener('dblclick', event => {
+        if (drawModeType || !isActive()) return;
+        event.stopPropagation();
+        options.onEditInteraction();
+      });
+    }
 
     // 1. Wire Lifeline interactions (horizontal drag + double-click to edit role/label)
     for (const ll of state.lifelines) {
@@ -444,6 +487,15 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     // 3. Wire Interaction Reference (`ref`) interactions (move, resize, double-click edit)
     for (const ref of state.references || []) {
       const entry = rendered.references.get(ref.id);
+      // Unresolved targets default to collapsed but must remain reconnectable.
+      const handle = visibleFrames.find(h => h.model === state && h.kind === "ref" && h.frame.id === ref.id);
+      const body = entry?.bodyGroup ?? handle?.border.parentNode;
+      body?.addEventListener("dblclick", (e) => {
+        if (drawModeType) return;
+        e.stopPropagation();
+        dragAction = null;
+        openEditReference(ref.id);
+      });
       if (!entry) continue;
 
       entry.bodyGroup.addEventListener("mousedown", (e) => {
@@ -456,13 +508,6 @@ export function mountEditor(containerEl, initialModel, options = {}) {
           lastX: pt.x,
           lastY: pt.y,
         };
-      });
-
-      entry.bodyGroup.addEventListener("dblclick", (e) => {
-        if (drawModeType) return;
-        e.stopPropagation();
-        dragAction = null;
-        openEditReference(ref.id);
       });
 
       if (entry.resizeHandle) {
@@ -480,6 +525,13 @@ export function mountEditor(containerEl, initialModel, options = {}) {
           };
         });
       }
+    }
+
+    for (const path of regions(state).length ? svg.querySelectorAll("[data-coregion]") : []) {
+      const region = regions(state).find(r => r.id === path.getAttribute("data-coregion"));
+      if (!region) continue;
+      path.addEventListener("mousedown", e => e.stopPropagation());
+      path.addEventListener("click", e => { e.stopPropagation(); editRegion(region); });
     }
 
     // 4. Wire Message interactions (vertical drag + double-click to edit UML type/label/guard)
@@ -772,6 +824,13 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   render();
 
   return {
+    editFeature(change) {
+      if (navigationOnly()) return false;
+      let next;
+      try { next = edit(state, change); }
+      catch (error) { report(error.message); return false; }
+      return updateState(next);
+    },
     getFocusPath() {
       if (dragAction) throw Error('請先完成拖曳。');
       resolveOccurrence(state, occurrence);

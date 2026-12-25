@@ -1,4 +1,10 @@
+import { validateExecutions } from "../features/occurrences/model.js";
 import { prettyToRaw } from "../pretty/adapter.js";
+import { hasInteractionDefinitionData, projectInteractionDiagram } from "../features/interaction/model";
+import { validate as validateContract } from "../contracts/foundation.js";
+import { validateAnnotations } from "../features/annotations/model.js";
+
+const validate = model => validateAnnotations(validateContract(model));
 
 /**
  * Persistence manager for saving, restoring, exporting, and importing
@@ -78,6 +84,7 @@ export function isRawDiagram(data) {
  * @returns {object}
  */
 export function saveLayout(model, storage) {
+  validateExecutions(validate(model));
   if (!isValidLayoutModel(model)) {
     throw new Error("Cannot save invalid LayoutModel.");
   }
@@ -103,7 +110,7 @@ export function loadLayout(diagramId, storage) {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
-    return isValidLayoutModel(parsed) ? parsed : null;
+    return isValidLayoutModel(parsed) ? validateExecutions(validate(parsed)) : null;
   } catch {
     return null;
   }
@@ -148,7 +155,8 @@ export function listSavedDiagramIds(storage) {
  */
 export function loadOrComputeLayout(rawDiagram, computeFn, storage) {
   const saved = loadLayout(rawDiagram?.diagramId, storage);
-  if (saved) {
+  const revision = rawDiagram?.meta?.afo?.revision;
+  if (saved && (revision === undefined || revision === saved.meta?.afo?.revision)) {
     return { model: saved, source: "saved" };
   }
   const computed = computeFn(rawDiagram);
@@ -161,6 +169,7 @@ export function loadOrComputeLayout(rawDiagram, computeFn, storage) {
  * @returns {string}
  */
 export function serializeLayout(model) {
+  validateExecutions(validate(model));
   return JSON.stringify(
     {
       format: "sequence-diagram",
@@ -189,7 +198,7 @@ export function parseImportedJson(jsonText, computeFn) {
   }
 
   if (isValidLayoutModel(parsed)) {
-    return { model: parsed, source: "imported-layout" };
+    return { model: validateExecutions(validate(parsed)), source: "imported-layout" };
   }
 
   if (typeof parsed?.algebra === "string" && parsed.model) {
@@ -197,7 +206,8 @@ export function parseImportedJson(jsonText, computeFn) {
   }
 
   if (isRawDiagram(parsed)) {
-    return { model: computeFn(parsed), source: "imported-raw" };
+    const raw = hasInteractionDefinitionData(parsed) ? projectInteractionDiagram(parsed) : parsed;
+    return { model: computeFn(raw), source: "imported-raw" };
   }
 
   throw new Error("Imported JSON does not match LayoutModel or RawDiagram schema.");

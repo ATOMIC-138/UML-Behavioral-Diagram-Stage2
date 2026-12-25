@@ -4,6 +4,7 @@ export interface MountSequenceEditorOptions {
   onFocusChange?: (path: import('../../shared/namedViews/types').Occurrence) => void;
   onFramesChange?: (paths: import('../../shared/namedViews/types').Occurrence[]) => void;
   onOpenFrame?: (handle: import("./windowView.js").FrameHandle, model: SequenceLayoutModel) => void;
+  onEditInteraction?: () => void;
   onViewChange?: () => void;
   onChange?: (model: SequenceLayoutModel) => void;
   isActive?: () => boolean;
@@ -14,12 +15,13 @@ export interface MountSequenceEditorOptions {
 
 export interface SequenceMessageEditRequest {
   messageId: string;
+  creating?: boolean;
   /** A copy of the current model. */
   model: SequenceLayoutModel;
   /** Replace the editor's model (reported through onChange like any other edit); ignored if another model was loaded since. */
-  commit(nextModel: SequenceLayoutModel): void;
+  commit(nextModel: SequenceLayoutModel): boolean;
   /** Delete the message. */
-  remove(): void;
+  remove?(): void;
 }
 
 export declare function mountEditor(
