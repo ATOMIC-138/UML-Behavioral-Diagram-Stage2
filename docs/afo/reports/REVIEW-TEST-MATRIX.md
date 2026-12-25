@@ -41,55 +41,55 @@ S = src/conversion/sequenceDocument.ts，C = src/conversion/convertDiagram.ts，
 
 ## 45 列
 
-下列索引對應本輪通過的 suite，標記代表執行範圍。沒有將 suite 成功推算為每列所有操作通過。G/E/R 分別是從 PA 生成、直接編輯、重開再生。部分表示有相關自動化覆蓋、完整逐列 UI 對照仍 PENDING。舊證據另見 AFO-Final-Acceptance.md。
+下列索引對應本輪通過的 suite，標記代表執行範圍。沒有將 suite 成功推算為每列所有操作通過。G/E/R 分別是從 PA 生成、直接編輯、重開再生。每列只列明實際核對範圍，未列出的 G/E/R 與手動對照均為 PENDING。舊證據另見 AFO-Final-Acceptance.md。
 
-- A = tests/sequence/groupAAcceptance、objectType、asyncKinds、replyUsage、coregion。P = tests/sequence/afoProcess、afoExistingContract、tests/afo/integration/baseline、commonReview。F1/F2/F3 = tests/afo/group-f 下 interaction、hierarchy、occurrences。O1/O2/O3 = tests/afo/group-o 下 ordering、timing、annotations。X = tests/afo/integration/crossGroup、libraryProjection。
+- A = tests/sequence/groupAAcceptance、objectType、asyncKinds、replyUsage、coregion。P = tests/sequence/afoProcess、afoExistingContract、tests/afo/integration/baseline、commonReview 及 scripts/review-afo-verify.mjs。F1/F2/F3 = tests/afo/group-f 下 interaction、hierarchy、occurrences。O1/O2/O3 = tests/afo/group-o 下 ordering、timing、annotations。X = tests/afo/integration/crossGroup、libraryProjection。
 - Edge A/F/O/X 分別對應 group-a、group-f、group-o、crossGroup 的 PNG 和 SVG。IUT、Inline 見 officialLibrary.png、inline.png。圖檔位於 fixtures/afo/review。Edge 欄只標示相關場景，不表示完整 CRUD。
 
-|列|Inventory|本輪測試|Edge 場景|G/E/R 全流程|
+|列|Inventory|本輪測試|Edge 場景|本輪核對內容與缺口|
 |---|---|---|---|---|
-|1|Participant lifeline|A|PENDING|部分|
-|2|Actor / boundary / control / entity / database|A|PENDING|部分|
-|3|object : Type|A|PENDING|部分|
-|4|Synchronous call|A|PENDING|部分|
-|5|Asynchronous call|A|A|部分|
-|6|Asynchronous signal|A|A|部分|
-|7|Reply / return|A|PENDING|部分|
-|8|Self-message|A|PENDING|部分|
-|9|Create / destroy|A|PENDING|部分|
-|10|Found / lost|A|PENDING|部分|
-|11|alt|P|PENDING|部分|
-|12|opt|P|PENDING|部分|
-|13|par|P|PENDING|部分|
-|14|loop|P|PENDING|部分|
-|15|Loop bounds|P|PENDING|部分|
-|16|break|P|PENDING|部分|
-|17|critical|P|PENDING|部分|
-|18|strict|P|PENDING|部分|
-|19|seq|P|PENDING|部分|
-|20|neg / assert|P|PENDING|部分|
-|21|ignore / consider|P|PENDING|部分|
-|22|Guards / dividers / nesting|P|PENDING|部分|
-|23|Coregion|A X|A|部分|
-|24|sd Name Frame|F1 X|F|部分|
-|25|Formal Parameters|F1 X|F|部分|
-|26|Message Labels / Guards|F1 X|F|部分|
-|27|Signatures / Arguments / Results|F1 X|F|部分|
-|28|Interaction Use|F2 P|F|部分|
-|29|Reference Inside Operand|F2 P|F|部分|
-|30|Mappings / Arguments / Returns|F2 P|F|部分|
-|31|Expand / Collapse / Navigate|F2 P|F|部分|
-|32|Send / Receive Occurrences|F3 X|X|部分|
-|33|Activation Bars|F3 X|F|部分|
-|34|Nested / Overlapping Activations|F3 X|F|部分|
-|35|Execution Start / Finish|F3 X|F|部分|
-|36|GeneralOrdering|O1 X|PENDING|部分|
-|37|StateInvariant|O3 X|X|部分|
-|38|Continuation|O3 X|PENDING|部分|
-|39|Formal / Actual Gates|O1 X|O|部分|
-|40|Time Observation|O2 X|O|部分|
-|41|Time Constraint|O2 X|O|部分|
-|42|Duration Observation|O2 X|O|部分|
-|43|Duration Constraint|O2 X|O|部分|
-|44|General Constraints|O3 X|X|部分|
-|45|Explanatory Notes|O3 X|X|部分|
+|1|Participant lifeline|A|PENDING|角色與參與者 ID 保存。改名後同步所有來源待驗|
+|2|Actor / boundary / control / entity / database|A|PENDING|五類角色與一般 lifeline 顯示，覆核 groupAAcceptance|
+|3|object : Type|A|PENDING|objectType 的結構 ID 和型別名，跨庫改名待驗|
+|4|Synchronous call|A|PENDING|同步箭頭與端點，任意換端後回寫待驗|
+|5|Asynchronous call|A|A|operationRefId 與 arguments，和 signal 分開|
+|6|Asynchronous signal|A|A|signalRefId 與 payload，和 call 分開|
+|7|Reply / return|A|PENDING|replyUsage 以 replyToUsageId 定位重複呼叫|
+|8|Self-message|A|PENDING|自呼叫 send／receive 位置不同，含 signal 和 return|
+|9|Create / destroy|A|PENDING|messages 範例 create／destroy 與壽命邊界|
+|10|Found / lost|A|PENDING|messages 範例外部端，手動畫等價圖待驗|
+|11|alt|P|PENDING|三個 guard 獨立。正式 UI 修改第三個後保存並由來源再生|
+|12|opt|P|PENDING|單一 operand 的 ok 與 i1，UI 改 guard 待驗|
+|13|par|P|PENDING|seq 第二支直接含 par，兩個 operand 各一訊息|
+|14|loop|P|PENDING|loop 保留 ok 與迴圈內 i1|
+|15|Loop bounds|P|PENDING|區分 max-only 與 min/max，拒絕最小值超過上限|
+|16|break|P|PENDING|native.json 的 break 經重開再生，手動編輯待驗|
+|17|critical|P|PENDING|native.json 的 critical 經重開再生，手動編輯待驗|
+|18|strict|P|PENDING|三種 strict 拼法與重複 i1 的獨立成員|
+|19|seq|P|PENDING|seq 與 par 邊界，orderedBands 檢查排列|
+|20|neg / assert|P|PENDING|native.json 的 neg、assert 重開再生，手動編輯待驗|
+|21|ignore / consider|P|PENDING|ignore 清單含未出現在 body 的 i1，consider 另由 fragments 測試|
+|22|Guards / dividers / nesting|P|PENDING|guard 含分隔字元、空值、divider 與巢狀成員|
+|23|Coregion|A X|A|同一 lifeline 兩個不同使用事件，UI 建立及重開|
+|24|sd Name Frame|F1 X|F|F1 frame 的名稱保存及投影，另見 group-f/combined|
+|25|Formal Parameters|F1 X|F|F1 型別與參數，跨 Process 定義變更待驗|
+|26|Message Labels / Guards|F1 X|F|officialLibrary 的個別 guard 更新，不污染其他使用|
+|27|Signatures / Arguments / Results|F1 X|F|官方 site 的 arguments 更新，所有回傳綁定待驗|
+|28|Interaction Use|F2 P|F|兩個 Pay 共用定義，個別 ref ID 與展開狀態|
+|29|Reference Inside Operand|F2 P|F|Prepare 在第一 operand，另測第二 par 分支與巢狀 Wrap|
+|30|Mappings / Arguments / Returns|F2 P|F|獨立 participantBindings、arguments、returns 及拒絕無效綁定|
+|31|Expand / Collapse / Navigate|F2 P|F|展開、收合、子視窗、外部上下文切換和重開|
+|32|Send / Receive Occurrences|F3 X|X|同一訊息有 send 與 receive，前插後保留事件身分|
+|33|Activation Bars|F3 X|F|執行區間在正式工作區建立和刪除|
+|34|Nested / Overlapping Activations|F3 X|F|重疊區間與層級由 group-f/combined 和 crossGroup 核對|
+|35|Execution Start / Finish|F3 X|F|開始與結束事件需解析，移除被引用事件應拒絕|
+|36|GeneralOrdering|O1 X|PENDING|穩定 s2.send → s3.receive，失效 ID 拒絕|
+|37|StateInvariant|O3 X|X|invariant 隨 lifeline 重排和事件移動重新定位|
+|38|Continuation|O3 X|PENDING|配對 continuation 所屬範圍、解配與刪除|
+|39|Formal / Actual Gates|O1 X|O|formal 和 actual 配對，檢查 frameSites 及重新附著|
+|40|Time Observation|O2 X|O|timeObservation 綁定 send，正式 UI 新增重接刪除|
+|41|Time Constraint|O2 X|O|timeConstraint 綁定 receive，保留 expression、unit|
+|42|Duration Observation|O2 X|O|durationObservation 保存兩個事件|
+|43|Duration Constraint|O2 X|O|durationConstraint 保存 lower、upper 和 ms|
+|44|General Constraints|O3 X|X|附著目標與巢狀範圍，通用 PA 約束語法待驗|
+|45|Explanatory Notes|O3 X|X|註解可指向時間與 gate，保護被引用目標|

@@ -33,8 +33,8 @@ H 是中午近似版，L 是修正前官方 main。分類針對完整生成路�
 
 ## 根因、採用方案與程式定位
 
-1. src/ui/ProcessInspector.tsx 的 options 會合併 Library 和 local definitions。generate 呼叫 src/conversion/convertDiagram.ts:43–81。checkProcessDocument 使用新版 processLanguage，後續 convertSource 仍依賴另一套文法。這解釋相同輸入的 compatible=true 和 generator error 為何可以並存。
-2. 保留 checker、跨圖限制與既有 converter。SD preview 透過 processDocument.ts:195 的 expandRecordedReferences 展開可達定義。當舊解析失敗或有 IUT/擴充記錄，revisedSequence.js 轉入 pretty/adapter.js、pretty/parser.js 和 computeInitialLayout。未改共用運算子優先序，未用畫好的圖替換來源。src/conversion/source.ts 的跨圖資料限制仍生效。
+1. src/ui/ProcessInspector.tsx 的 options 會合併 Library 和 local definitions。generate 呼叫 src/conversion/convertDiagram.ts:43–82。checkProcessDocument 使用新版 processLanguage，後續 convertSource 仍依賴另一套文法。這解釋相同輸入的 compatible=true 和 generator error 為何可以並存。
+2. 保留 checker、跨圖限制與既有 converter。SD preview 透過 processDocument.ts:195 的 expandRecordedReferences 展開可達定義。當舊解析失敗且有明確 participants，或有 IUT/擴充記錄，revisedSequence.js 轉入 pretty/adapter.js、pretty/parser.js 和 computeInitialLayout。未改共用運算子優先序，未用畫好的圖替換來源。src/conversion/source.ts 的跨圖資料限制仍生效。
 3. sequenceDocument.ts:97–178 走訪直接成員，將 frame、ref、message 的身分按順序放進各 operand，另保留供既有 layout 使用的遞迴 messageIds。原本只有訊息的檢查會誤拒只含 ref 的分支。dSequence.test.ts 和 rCore.test.ts 以前要求拒絕這些合法圖，現要求可重開、子圖完整、錯誤互動仍失敗。未改其他圖種的生成邏輯。
 4. 原生 SequenceWorkspace 載入 Group F/O。共用生成也在投影時安裝並在 finally 釋放同一組功能。context.afo.records 放額外語意記錄，context.coregions 放使用事件。正式 context.processId 與 library 必須對應同一 expression。siteId 來自 IUT。可選 frameSites 用 id、start、end 和精確 token 對應 parser span，結尾不含在內。錯位、重複和剩餘錨點報錯。詳見 tests/afo/integration/commonReview.test.js:35。這是本分支新增的輸入欄位，尚未成為全組 Library 自動維護的欄位。
 5. svgEditor.js:149–165 比較行為與版面。alternativeSource.js 僅對非 Library、無過期標記、單層 alt、每支一訊息的既有明示 guard 執行來源更新。先比對完整語意差異，再按 AST span 反向換字並重解析。其他變更沿用 stale。F1 的 libraryEditing.ts 仍以 splitUsage 處理正式 IUT，避免修改其他使用。SequenceWorkspace.tsx 移除焦點已存在時重複的上下文面板，避免子視窗有兩組相同控制項。
