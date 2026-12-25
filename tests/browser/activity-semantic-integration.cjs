@@ -1005,12 +1005,18 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
       assert.ok(svg.includes(text), text);
   }
   console.log('PASS 9.12 probability', artifacts);
-  // T8 now owns handler records. Exercise the legacy protection on the legacy notes example.
+  // Plain notes now have a data record. Keep the legacy refusal and history assertions on guarded notes.
   await evaluate(() => {
     const select = document.querySelector('.activity-workspace #sample-select');
     select.value = [...select.options].find(option => option.label === 'Notes attached to actions').value;
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
+  assert.equal((await state()).projectionPath, 'data');
+  assert.equal(await generate('i1 . i2 . C','structured',{
+    interactions:{i1:'Validate Input',i2:{label:'Save Record',guard:'valid'}},
+    notes:[{text:'Check status',attachTo:'i2'}],
+  }),null);
+  await tool('save');
   const legacy = await waitFor('clean legacy diagram', async () => {
     const doc = await state();
     return doc.projectionPath === 'legacy' && doc.dirty === 'false' ? doc : null;
@@ -1068,7 +1074,10 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
         assert.ok((await toastText()).endsWith(' ' + layout));
         assert.deepEqual((await exportData(key + '-rebuilt')).activityPartitions, data.activityPartitions);
       } else if (current.projectionPath === 'data') {
-        assert.ok(data.activityData.graph.nodes.some(n => ['object', 'dataStore', 'centralBuffer'].includes(n.type)));
+        const graph=data.activityData.graph;
+        if ([22,23].includes(i+1)) assert.ok(graph.nodes.some(n=>n.type==='call' && n.ref===sample.context.externalProcesses[0]));
+        else if (i+1===30) assert.equal(graph.notes.length,2);
+        else assert.ok(graph.nodes.some(n => ['object', 'dataStore', 'centralBuffer'].includes(n.type)));
         await evaluate(mode => { document.querySelector('#fresh-layout').value = mode; }, layout);
         await tool('fresh-projection');
         assert.ok((await toastText()).endsWith(' ' + layout));
@@ -1082,7 +1091,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
       } else assert.equal(data.activitySemantic, undefined);
       console.log('LAYOUT', key, current.projectionPath, sample.name);
     }
-    assert.deepEqual(routes, { semantic: 3, branches: 9, data: 3, partitions: 7, handlers: 3, legacy: 5 });
+    assert.deepEqual(routes, { semantic: 3, branches: 9, data: 6, partitions: 7, handlers: 5, legacy: 0 });
   }
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS 60 Chrome layouts with JSON and SVG downloads');

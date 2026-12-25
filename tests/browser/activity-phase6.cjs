@@ -479,6 +479,17 @@ async function expansion(p) {
   assert.deepEqual(ports(await fresh(p)),['in','out']);
   console.log('PASS unbound expansion mode editing, project, members, Fresh and SVG');
 }
+async function clickVisibleEdge(p,id) {
+  const pt=await ad(p).locator('.edge-hit[data-id="'+id+'"]').evaluate(path=>{
+    for(let i=1;i<99;i++) {
+      const {x,y}=path.getPointAtLength(path.getTotalLength()*i/100).matrixTransform(path.getScreenCTM());
+      if(document.elementFromPoint(x,y)===path) return [x,y];
+    }
+  });
+  assert.ok(pt,'visible edge '+id);
+  await p.mouse.click(...pt);
+}
+
 async function decisionFlow(p) {
   p.setDefaultTimeout(5000);
   await p.getByText('Activity Diagram',{exact:true}).first().click();
@@ -499,14 +510,7 @@ async function decisionFlow(p) {
   const [one,two]=owner.pins.map(pin=>pin.id);
   const field=name=>ad(p).locator('[data-field="'+name+'"]');
   const select=async id=>{
-    const pt=await ad(p).locator('.edge-hit[data-id="'+id+'"]').evaluate(path=>{
-      for(let i=1;i<99;i++) {
-        const {x,y}=path.getPointAtLength(path.getTotalLength()*i/100).matrixTransform(path.getScreenCTM());
-        if(document.elementFromPoint(x,y)===path) return [x,y];
-      }
-    });
-    assert.ok(pt,'visible edge '+id);
-    await p.mouse.click(...pt);
+    await clickVisibleEdge(p,id);
     await field('decisionInput').waitFor();
   };
   await ad(p).locator('.node-hit[data-id="'+second+'"]').click();
@@ -617,6 +621,64 @@ async function decisionFlow(p) {
   assert.deepEqual(errors,[]);
 }
 
+async function upgradedSamples(p) {
+  const browser=p.context().browser();
+  const errors=[];
+  for (const [name,record] of [
+    ['T11 Process reference','activityData'],
+    ['Accept, send, call, time event','activityData'],
+    ['Exception handlers (two exceptions)','activityHandlers'],
+    ['Interrupt around a loop','activityHandlers'],
+    ['Notes attached to actions','activityData'],
+  ]) {
+    await p.getByText('Activity Diagram',{exact:true}).first().click();
+    await ad(p).locator('#doc-status[data-projection-path]').waitFor({state:'attached'});
+    await ad(p).locator('#sample-select').selectOption({label:name});
+    const original=await capture(p);
+    assert.ok(original[record],name);
+    const loop=original.edges.find(e=>e.loopBounds);
+    const edge=loop || original.edges.find(e=>e.kind==='control');
+    await clickVisibleEdge(p,edge.id);
+    if(loop) {
+      await ad(p).locator('[data-bound=min]').fill('2');
+      await ad(p).locator('[data-bound=max]').fill('4');
+      await ad(p).locator('[data-cmd=apply-bounds]').click();
+    }
+    const weight=ad(p).locator('input[data-field=weight]');
+    await weight.fill('3');
+    await weight.press('Tab');
+    const edited=await capture(p);
+    assert.equal(edited.edges.find(e=>e.id===edge.id).weight,'3');
+    if(loop) assert.deepEqual(edited.edges.find(e=>e.id===edge.id).loopBounds,{min:2,max:4});
+    const saved=await saveProject(p);
+    await p.close();
+    p=await browser.newPage({viewport:{width:1580,height:1050}});
+    p.setDefaultTimeout(8000);
+    p.context().on('weberror',e=>errors.push(e.error().message));
+    p.on('dialog',d=>d.accept());
+    await p.goto(url);
+    await upload(p,projectFile(saved));
+    await p.getByText(/Opened project "phase6.project.json"/).waitFor();
+    assert.deepEqual((await capture(p))[record],edited[record]);
+    for(const layout of ['smart','structured']) {
+      await ad(p).locator('#fresh-layout').selectOption(layout);
+      const result=await fresh(p);
+      assert.deepEqual(result[record],edited[record]);
+      assert.equal(result.meta.layoutState,layout==='smart'?'auto':layout);
+      assert.equal(result.edges.find(e=>e.id===edge.id).weight,'3');
+      if(loop) assert.deepEqual(result.edges.find(e=>e.id===edge.id).loopBounds,{min:2,max:4});
+      const svg=await capture(p,'export-svg');
+      assert.match(svg,/weight = 3/);
+      assert.doesNotMatch(svg,/NaN|Infinity/);
+      if(loop) assert.match(svg,/max = 4/);
+    }
+    console.log('PASS',name,record,'edit, isolated reopen, Smart + Structured Fresh, SVG');
+    assert.deepEqual(errors,[]);
+    await p.goto(url);
+  }
+  assert.deepEqual(errors,[]);
+}
+
 async function startup(p) {
   let release;
   const hold=new Promise(resolve=>release=resolve);
@@ -651,7 +713,8 @@ async function startup(p) {
     if(process.argv.includes('--startup')) await startup(p);
     else {
       await p.goto(url);
-      if(process.argv.includes('--decision')) await decisionFlow(p);
+      if(process.argv.includes('--upgraded')) await upgradedSamples(p);
+      else if(process.argv.includes('--decision')) await decisionFlow(p);
       else if(process.argv.includes('--references')) await nestedReferences(p);
       else if(process.argv.includes('--edit')) await editAndReject(p);
       else if(process.argv.includes('--advanced')) await advanced(p);

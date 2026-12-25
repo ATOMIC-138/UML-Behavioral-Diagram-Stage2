@@ -37,6 +37,7 @@ export interface ActivityEditorInput extends RecordData {
 export interface ActivityProjectionEngine {
   PrettyAD: {
     buildActivityDiagram: Parameters<typeof materializeActivitySemantics>[2];
+    loopBoundLabel(bounds: unknown): string;
     layoutDiagram(model: ActivityPadInput): ActivityPadInput;
     parseInteractionPin(spec: unknown, direction: 'in' | 'out', owner: string): { name: string; type?: string };
   };
@@ -62,8 +63,8 @@ export function handlerGraph(input: ActivityEditorInput) {
       ({ id, type, interaction, label, libraryBinding, usageId, pins: pins(ports) })),
     regions: regions.map(({ id, kind, label, members, pins: ports }) =>
       ({ id, kind, label, members, pins: pins(ports) })),
-    edges: input.edges.map(({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, weight, probability, interruptRegionId }) =>
-      ({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, weight, probability, interruptRegionId })),
+    edges: input.edges.map(({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, weight, probability, interruptRegionId, loopBounds }) =>
+      ({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, weight, probability, interruptRegionId, loopBounds })),
   };
 }
 
@@ -341,12 +342,22 @@ export function generateActivityProjection(
     if (local.length) context = { ...context, definitions: { ...checkOptions.definitions, ...Object.fromEntries(local) } };
   }
   const attribute = root?.kind === 'region' && root.attributes?.length === 1 ? root.attributes[0] : undefined;
-  // Handler records do not model loop/branch ownership. Keep compound native
-  // examples on their existing layout route unless explicitly annotated.
+  // Leave arbitrary mixtures of branch ownership and handler scopes on the native route.
   const hasBranch = (n: ProcessNode): boolean => ['alt','loop','par','fork'].includes(n.kind) ||
     n.children.some(hasBranch) || !!n.attributes?.some(a => a.bodies.some(hasBranch));
-  if (root && attribute && ['interrupt','catch','accept'].includes(attribute.text) && !context.options &&
-      !context.notes && !context.objectFlows && !hasBranch(root)) {
+  // A protected sequence can have an ordinary continuation after its catches.
+  const first = root?.kind === 'strict' ? root.children[0] : undefined;
+  const followedCatch = root && first?.kind === 'region' && first.attributes?.length === 1 &&
+    first.attributes[0].text === 'catch' && root.children.slice(1).every(n => semanticUses(n, []));
+  // The PA owns the protected body, back edge and exit. Only promote a
+  // linear interrupt with one simple loop and a declared event occurrence.
+  const parts = root?.children[0]?.kind === 'strict' ? root.children[0].children : root?.children ?? [];
+  const protectedLoop = attribute?.text === 'interrupt' && attribute.values.length === 1 &&
+    Object.hasOwn(entries, attribute.values[0].text) && attribute.bodies.every(n => semanticUses(n, [])) &&
+    parts.filter(n => n.kind === 'loop').length === 1 &&
+    parts.every(n => n.kind === 'loop' ? n.children.every(c => semanticUses(c, [])) : semanticUses(n, []));
+  if (root && (followedCatch || attribute && ['interrupt','catch','accept'].includes(attribute.text)) && !context.options &&
+      !context.notes && !context.objectFlows && (!hasBranch(root) || protectedLoop)) {
     context = { ...context, options: { regionConditions: {} } };
   }
   const uses: ProcessNode[] = [];
@@ -405,7 +416,7 @@ export function generateActivityProjection(
       }
       assignInterruptExits(input, context.options.interruptExits);
       if (previous?.path === 'handlers' && previous.source === source && previous.contextKey === contextKey) {
-        applyHandlerAnnotations(input.edges, previous.graph.edges);
+        applyHandlerAnnotations(input.edges, previous.graph.edges, engine);
       }
       const projection: HandlerProjection = {
         path: 'handlers', source, contextKey, graph: structuredClone(handlerGraph(input)), collapsed: [],
@@ -454,7 +465,18 @@ export function generateActivityProjection(
         throw Error('Missing expansion process definition');
       expandBody(input, expansion, overlay);
     }
-    if ((structured || context.library || processCalls.length || expansion || overlay || basicData || requiresData) &&
+    // External symbols have no library id or body. A linear drawing can retain
+    // the reference itself and note attachments without inventing a definition.
+    const external = context.externalProcesses;
+    const calls = input.nodes.filter(n => n.type === 'call');
+    const externalCalls = Array.isArray(external) && calls.length > 0 &&
+      calls.every(n => n.ref && external.includes(n.ref));
+    const annotated = Array.isArray(input.notes) && input.notes.length > 0;
+    const linear = (externalCalls || annotated) && !context.objectFlows && !input.branchGroups &&
+      input.edges.every(e => e.kind === 'control' && !e.label && !e.loopBounds) &&
+      input.nodes.every(n => ['initial','action','flowFinal','activityFinal','connector','send','accept','acceptTime','call'].includes(String(n.type))) &&
+      (!calls.length || externalCalls);
+    if ((linear || structured || context.library || processCalls.length || expansion || overlay || basicData || requiresData) &&
         (structured || expansion || !(input.regions as unknown[])?.length) && input.edges.every(e => ['control', 'object'].includes(String(e.kind)))) {
       if (overlay) bindData(input, overlay);
       const projection: DataProjection = previous?.path === 'data' && previous.source === source &&
@@ -547,10 +569,16 @@ export function generateActivityProjection(
 }
 
 // Copy only editable annotations. Keep every PA-derived handler binding intact.
-export function applyHandlerAnnotations(edges: ActivityEditorInput['edges'], saved: ActivityEditorInput['edges']) {
+export function applyHandlerAnnotations(edges: ActivityEditorInput['edges'], saved: ActivityEditorInput['edges'], engine: ActivityProjectionEngine) {
   const byId = new Map(saved.map(e => [e.id, e]));
   for (const edge of edges) {
     const prior = byId.get(edge.id);
+    if (edge.loopBounds !== undefined && prior?.loopBounds !== undefined) {
+      const original = engine.PrettyAD.loopBoundLabel(edge.loopBounds);
+      engine.PrettyAD.loopBoundLabel(prior.loopBounds);
+      if (original && edge.constraint === original && prior.constraint === undefined) delete edge.constraint;
+      edge.loopBounds = structuredClone(prior.loopBounds);
+    }
     for (const key of ['weight', 'probability']) {
       if (prior?.[key] !== undefined) edge[key] = prior[key];
       else delete edge[key];

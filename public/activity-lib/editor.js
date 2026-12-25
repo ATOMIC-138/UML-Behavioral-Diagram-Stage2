@@ -191,7 +191,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const byId = new Map(doc.edges.map(e => [e.id, e]));
     const edges = projection.graph.edges.map(e => {
       const current = byId.get(e.id);
-      return { ...e, weight: current?.weight, probability: current?.probability };
+      const next = { ...e, weight: current?.weight, probability: current?.probability };
+      if (e.loopBounds && current?.loopBounds) {
+        if (e.constraint === UML.PrettyAD.loopBoundLabel(e.loopBounds) && !current.constraint) delete next.constraint;
+        next.loopBounds = { ...current.loopBounds };
+      }
+      return next;
     });
     return { ...projection, graph: { ...projection.graph, edges } };
   }
