@@ -252,6 +252,18 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         setPendingLibrary(readLibrary(parsed));
         return;
       }
+      // prepareProject synchronously validates all revisions, including AD
+      // history, before it can atomically restore the project. Await the mount,
+      // not just script download. A newer Smart Open supersedes this request.
+      if (isProjectFile(parsed) || detectDiagramKind(parsed) === 'activity') {
+        const editor = actRef.current;
+        if (!editor) throw Error('Activity workspace unavailable.');
+        if (!editor.isReady()) {
+          showNotice('Waiting for Activity editor — ' + file.name);
+          await editor.whenReady();
+          if (request !== openFileSequence.current) return;
+        }
+      }
       if (isProjectFile(parsed)) {
         const prepared = prepare(parsed);
         if (!window.confirm(session.status === 'dirty'

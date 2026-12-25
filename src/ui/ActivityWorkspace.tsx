@@ -32,12 +32,17 @@ export interface ActivityWorkspaceProps {
 }
 
 export interface ActivityWorkspaceHandle extends DiagramWorkspaceHandle {
+  isReady(): boolean;
+  whenReady(): Promise<void>;
   importGeneratedPreview(text: string, filename: string, projection: ActivityProjection): void;
 }
 
 export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWorkspaceProps>(
   function ActivityWorkspace({ isActive = true, onNewDocument }, ref) {
     const rootRef = useRef<HTMLDivElement>(null);
+    const [attempt, retry] = useState(0);
+    const startup = useRef<Promise<void> | null>(null);
+    const failure = useRef<Error | null>(null);
     const instanceRef = useRef<ActivityEditorInstance | null>(null);
     const pendingImportRef = useRef<{ text: string; filename: string; projection?: ActivityProjection } | null>(null);
     const isActiveRef = useRef(isActive);
@@ -57,7 +62,9 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
 
     useEffect(() => {
       let cancelled = false;
-      loadActivityEngine()
+      failure.current = null;
+      setLoadError(null);
+      startup.current = loadActivityEngine()
         .then(() => {
           if (cancelled || !rootRef.current) return;
           if (typeof window.mountActivityEditor !== 'function') {
@@ -91,13 +98,18 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
 
           if (pendingImportRef.current) {
             const { text, filename, projection } = pendingImportRef.current;
+            if (!instance.importJsonText(text, filename, projection))
+              throw Error('Could not import the pending Activity diagram.');
             pendingImportRef.current = null;
-            instance.importJsonText(text, filename, projection);
           }
         })
         .catch((err: unknown) => {
           if (!cancelled) {
-            setLoadError(err instanceof Error ? err.message : String(err));
+            failure.current = err instanceof Error ? err : new Error(String(err));
+            setLoadError(failure.current.message);
+            setReady(false);
+            instanceRef.current?.destroy();
+            instanceRef.current = null;
           }
         });
 
@@ -106,7 +118,7 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
         instanceRef.current?.destroy();
         instanceRef.current = null;
       };
-    }, []);
+    }, [attempt]);
 
     const canvas = () => rootRef.current?.querySelector<SVGSVGElement>('svg#canvas') ?? null;
     function importDocument(text: string, filename: string, projection?: ActivityProjection) {
@@ -121,6 +133,11 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
     useImperativeHandle(
       ref,
       () => ({
+        isReady: () => !!instanceRef.current,
+        async whenReady() {
+          await startup.current;
+          if (!instanceRef.current) throw failure.current ?? Error('Activity workspace was closed.');
+        },
         importJsonText: importDocument,
         importGeneratedPreview: importDocument,
         markProjectSaved() { instanceRef.current?.markProjectSaved?.(); },
@@ -298,7 +315,9 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
             />
             <div id="mode-hint" hidden />
             <div id="toast" role="status" aria-live="polite" />
-            {loadError && <div className="act-load-error">活動圖引擎載入失敗：{loadError}</div>}
+            {loadError && <div className="act-load-error">活動圖引擎載入失敗：{loadError}
+              <button type="button" onClick={() => retry(n => n + 1)}>Retry Activity</button>
+            </div>}
           </div>
 
           <aside id="sidebar">

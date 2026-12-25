@@ -71,6 +71,16 @@ async function startup(p) {
   console.log('startup',await notice.textContent());
   release();
   await p.getByText(/Opened project "Orders.project.json"/).waitFor({timeout:12000});
+  await p.unroute('**/activity-lib/editor.js');
+  await p.route('**/activity-lib/editor.js',route=>route.abort(),{times:1});
+  await p.reload({waitUntil:'domcontentloaded'});
+  await upload(p,'examples/named-views/Presentation.project.json');
+  await p.getByText(/Failed to load Activity script/).filter({visible:true}).first().waitFor();
+  await p.getByText('Activity Diagram',{exact:true}).first().click();
+  await p.getByRole('button',{name:'Retry Activity'}).click();
+  await ad(p).locator('#doc-status[data-projection-path]').waitFor({state:'attached'});
+  await upload(p,'examples/named-views/Presentation.project.json');
+  await p.getByText(/Opened project "Presentation.project.json"/).waitFor();
 }
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true});

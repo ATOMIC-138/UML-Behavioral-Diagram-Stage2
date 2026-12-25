@@ -118,7 +118,10 @@ function appendScript(src: string): Promise<void> {
       script.dataset.loaded = '1';
       resolve();
     };
-    script.onerror = () => reject(new Error(`Failed to load Activity script: ${src}`));
+    script.onerror = () => {
+      script.remove();
+      reject(new Error('Failed to load Activity script: ' + src));
+    };
     document.head.appendChild(script);
   });
 }
@@ -137,7 +140,12 @@ export function loadActivityEngine(): Promise<void> {
     loadPromise = SCRIPT_ORDER.reduce<Promise<void>>(
       (chain, relPath) => chain.then(() => appendScript(`${base}${relPath}`)),
       Promise.resolve(),
-    ).catch((err) => {
+    ).then(() => {
+      if (typeof window.mountActivityEditor !== 'function') {
+        document.querySelector('script[data-activity-src$="activity-lib/editor.js"]')?.remove();
+        throw Error('Activity editor entry point was not registered.');
+      }
+    }).catch((err) => {
       loadPromise = null;
       throw err;
     });
