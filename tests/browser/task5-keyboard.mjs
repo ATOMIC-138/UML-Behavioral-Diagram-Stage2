@@ -400,7 +400,11 @@ try {
         .map(script => '<script src="' + script.src + '"></script>').join('');
       const styles = [...document.querySelectorAll('link[rel="stylesheet"]')]
         .map(link => '<link rel="stylesheet" href="' + link.href + '">').join('');
-      frame.srcdoc = styles + document.querySelector('.activity-workspace').outerHTML + scripts
+      frame.srcdoc = styles + document.querySelector('.activity-workspace').outerHTML
+        // The standalone classic scripts also need the host modules installed by loadActivityEngine.
+        + '<script>window.UMLLayoutCore = parent.UMLLayoutCore; window.AFIActivityHierarchy = parent.AFIActivityHierarchy;'
+        + 'window.PrettyAD = {processAlgebraSyntax: parent.PrettyAD.processAlgebraSyntax, importPartitions: parent.PrettyAD.importPartitions};</script>'
+        + scripts
         + '<script>window.editor = mountActivityEditor(document.querySelector(".activity-workspace"));</script>';
       document.body.append(frame);
     });
