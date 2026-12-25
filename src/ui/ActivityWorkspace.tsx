@@ -29,6 +29,7 @@ import './activity.css';
 export interface ActivityWorkspaceProps {
   isActive?: boolean;
   onNewDocument?: () => void;
+  onInitialized?: (error: string | null) => void;
 }
 
 export interface ActivityWorkspaceHandle extends DiagramWorkspaceHandle {
@@ -36,7 +37,7 @@ export interface ActivityWorkspaceHandle extends DiagramWorkspaceHandle {
 }
 
 export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWorkspaceProps>(
-  function ActivityWorkspace({ isActive = true, onNewDocument }, ref) {
+  function ActivityWorkspace({ isActive = true, onNewDocument, onInitialized }, ref) {
     const rootRef = useRef<HTMLDivElement>(null);
     const instanceRef = useRef<ActivityEditorInstance | null>(null);
     const pendingImportRef = useRef<{ text: string; filename: string; projection?: ActivityProjection } | null>(null);
@@ -57,7 +58,8 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
 
     useEffect(() => {
       let cancelled = false;
-      loadActivityEngine()
+      Promise.resolve()
+        .then(loadActivityEngine)
         .then(() => {
           if (cancelled || !rootRef.current) return;
           if (typeof window.mountActivityEditor !== 'function') {
@@ -94,10 +96,13 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
             pendingImportRef.current = null;
             instance.importJsonText(text, filename, projection);
           }
+          onInitialized?.(null);
         })
         .catch((err: unknown) => {
           if (!cancelled) {
-            setLoadError(err instanceof Error ? err.message : String(err));
+            const message = err instanceof Error ? err.message : String(err);
+            setLoadError(message);
+            onInitialized?.(message);
           }
         });
 

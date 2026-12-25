@@ -9,7 +9,7 @@ import {
   type DiagramWorkspaceHandle,
 } from './shared/diagramContract';
 import { downloadFile } from './shared/download';
-import { isProjectFile, isProjectKind, prepareProject, saveSession } from './shared/projectDocument';
+import { decodeProjectFile, isProjectFile, isProjectKind, prepareDecodedProject, saveSession } from './shared/projectDocument';
 import { capture, emptySession, newDrawing, supportsViews } from './shared/namedViews/store';
 import { isViewFile, needsProject, readViewFile, stageLocatedProject } from './shared/namedViews/portable';
 import type { NamedView, ProjectV2, Session } from './shared/namedViews/types';
@@ -34,6 +34,8 @@ const hasLibraryData = (lib: Library) => collections.some(k => lib[k].length > 0
 import { FileButton } from './ui/FileButton';
 import { SequenceWorkspace } from './ui/SequenceWorkspace';
 import { StateMachineWorkspace, type StateMachineWorkspaceHandle } from './ui/StateMachineWorkspace';
+
+const PROJECT_OPEN_TIMEOUT_MS = 15_000;
 
 const processTargets: Partial<Record<DiagramKind, ProcessTarget>> = { 'state-machine': 'SMD', sequence: 'SD', activity: 'AD', 'interaction-overview': 'IOD' };
 
@@ -89,6 +91,13 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     return () => window.removeEventListener('beforeunload', warn);
   }, [session.status]);
   const openFileSequence = useRef(0);
+  // Activity mounts asynchronously. All other project editors expose their handles on the initial render.
+  const [activityInitialization, setActivityInitialization] = useState<string | null>();
+  const [pendingProject, setPendingProject] = useState<{
+    request: number;
+    filename: string;
+    decoded: ReturnType<typeof decodeProjectFile>;
+  } | null>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const smRef = useRef<StateMachineWorkspaceHandle>(null);
   const seqRef = useRef<DiagramWorkspaceHandle>(null);
@@ -191,7 +200,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     }
   };
 
-  const prepare = (value: unknown) => prepareProject(value, getProjectWorkspaces(),
+  const prepare = (decoded: ReturnType<typeof decodeProjectFile>) => prepareDecodedProject(decoded, getProjectWorkspaces(),
     (shared,diagrams) => {
       const restoreStructure = structureRef.current?.prepareStructureSnapshot?.(shared?.structure);
       const hadExchange = shared?.exchange !== undefined;
@@ -205,10 +214,47 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       };
     });
 
+  useEffect(() => {
+    if (!pendingProject || pendingProject.request !== openFileSequence.current) return;
+    const { request, filename, decoded } = pendingProject;
+    if (activityInitialization === undefined) {
+      showNotice(`等待活動圖工作區就緒後開啟「${filename}」。`);
+      const timer = window.setTimeout(() => {
+        if (request !== openFileSequence.current) return;
+        setPendingProject(null);
+        showNotice(`讀取「${filename}」逾時：活動圖工作區尚未就緒。`, true);
+      }, PROJECT_OPEN_TIMEOUT_MS);
+      return () => window.clearTimeout(timer);
+    }
+
+    setPendingProject(null);
+    try {
+      if (activityInitialization !== null) throw new Error(`activity: ${activityInitialization}`);
+      const prepared = prepare(decoded);
+      if (!window.confirm(session.status === 'dirty'
+        ? '視圖或暫存工作尚未儲存。開啟其他專案會取代目前內容。確定繼續？'
+        : 'Open this project and replace the current diagrams included in the project?')) {
+        window.clearTimeout(noticeTimer.current);
+        setGlobalNotice(null);
+        return;
+      }
+      prepared.restore();
+      setSession(prepared.session);
+      setActiveTab(prepared.activeDiagram);
+      setProjectFilename(filename);
+      setConversionTarget('');
+      setConversionError(null);
+      setPreviewLink(null);
+      showNotice(`Opened project "${filename}".`);
+    } catch (error) {
+      showNotice(`讀取檔案失敗：${error instanceof Error ? error.message : String(error)}`, true);
+    }
+  }, [pendingProject, activityInitialization]);
+
   function importView(base: Session, target: NamedView, located?: { project: ProjectV2; filename: string }) {
     if (located) {
       const staged = stageLocatedProject(located.project, base, target);
-      const ready = prepare(staged);
+      const ready = prepare(decodeProjectFile(staged));
       ready.restore();
       setProjectFilename(located.filename);
       setSession({ ...ready.session, status: 'dirty', selected: { ...ready.session.selected, [target.kind]: target.id } });
@@ -231,6 +277,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
 
   const handleSmartOpen = async (file: File, viewOnly = false) => {
     const request = ++openFileSequence.current;
+    setPendingProject(null);
     try {
       const text = (await file.text()).replace(/^\uFEFF/, '');
       if (request !== openFileSequence.current) return;
@@ -253,18 +300,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         return;
       }
       if (isProjectFile(parsed)) {
-        const prepared = prepare(parsed);
-        if (!window.confirm(session.status === 'dirty'
-          ? '視圖或暫存工作尚未儲存。開啟其他專案會取代目前內容。確定繼續？'
-          : 'Open this project and replace the current diagrams included in the project?')) return;
-        prepared.restore();
-        setSession(prepared.session);
-        setActiveTab(prepared.activeDiagram);
-        setProjectFilename(file.name);
-        setConversionTarget('');
-        setConversionError(null);
-        setPreviewLink(null);
-        showNotice(`Opened project "${file.name}".`);
+        setPendingProject({ request, filename: file.name, decoded: decodeProjectFile(parsed) });
         return;
       }
       const kind = detectDiagramKind(parsed);
@@ -432,7 +468,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
           <SequenceWorkspace ref={seqRef} onNewDocument={newSequence} isActive={activeTab === 'sequence'} />
         </div>
         <div className="workspace-slot" hidden={activeTab !== 'activity'}>
-          <ActivityWorkspace ref={actRef} onNewDocument={newActivity} isActive={activeTab === 'activity'} />
+          <ActivityWorkspace ref={actRef} onNewDocument={newActivity} onInitialized={setActivityInitialization} isActive={activeTab === 'activity'} />
         </div>
         <div className="workspace-slot" hidden={activeTab !== 'interaction-overview'}><InteractionOverviewWorkspace ref={iodRef} isActive={activeTab === 'interaction-overview'} /></div>
         <div className="workspace-slot" hidden={activeTab !== 'block-definition'}>
