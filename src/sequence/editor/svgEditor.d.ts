@@ -29,3 +29,5 @@ export declare function mountEditor(
   initialModel: SequenceLayoutModel,
   options?: MountSequenceEditorOptions,
 ): SequenceEditorHandle;
+
+export declare function sequenceBehavior(model: SequenceLayoutModel): string;

@@ -15,7 +15,7 @@ import { isViewFile, needsProject, readViewFile, stageLocatedProject } from './s
 import type { NamedView, ProjectV2, Session } from './shared/namedViews/types';
 import { applyWorking, NamedViews } from './ui/NamedViews';
 import { ImportView } from './ui/ImportView';
-import { InteractionOverviewWorkspace } from './ui/InteractionOverviewWorkspace';
+import { InteractionOverviewWorkspace, type IodHandle } from './ui/InteractionOverviewWorkspace';
 import { ActivityWorkspace, type ActivityWorkspaceHandle } from './ui/ActivityWorkspace';
 import { StructureProvider, SharedBlockDefinitionWorkspace, SharedInternalBlockWorkspace } from './ui/mns/SharedWorkspaces.jsx';
 import type { StructureHandle } from './ui/mns/structureContext';
@@ -93,7 +93,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const smRef = useRef<StateMachineWorkspaceHandle>(null);
   const seqRef = useRef<DiagramWorkspaceHandle>(null);
   const actRef = useRef<ActivityWorkspaceHandle>(null);
-  const iodRef = useRef<DiagramWorkspaceHandle>(null);
+  const iodRef = useRef<IodHandle>(null);
   const bddRef = useRef<DiagramWorkspaceHandle>(null);
   const ibdRef = useRef<DiagramWorkspaceHandle>(null);
   const structureRef = useRef<StructureHandle | null>(null);
@@ -416,6 +416,12 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
             library={library} onLibraryChange={changeLibrary}
             initialTarget={processTargets[activeTab]!}
             loadCurrent={() => workspaces[activeTab].current?.getProcessAlgebra?.()}
+            onIOD={async drawing => {
+              if (!iodRef.current) throw Error('IOD workspace unavailable');
+              iodRef.current.preview(drawing);
+              switchTab('interaction-overview');
+
+            }}
             onGenerated={result => {
               const fallback = openConversionPreview(result);
               setPreviewLink(fallback);
@@ -434,7 +440,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         <div className="workspace-slot" hidden={activeTab !== 'activity'}>
           <ActivityWorkspace ref={actRef} onNewDocument={newActivity} isActive={activeTab === 'activity'} />
         </div>
-        <div className="workspace-slot" hidden={activeTab !== 'interaction-overview'}><InteractionOverviewWorkspace ref={iodRef} isActive={activeTab === 'interaction-overview'} /></div>
+        <div className="workspace-slot" hidden={activeTab !== 'interaction-overview'}><InteractionOverviewWorkspace currentSequence={()=>seqRef.current?.exportProjectSnapshot?.()} ref={iodRef} isActive={activeTab === 'interaction-overview'} /></div>
         <div className="workspace-slot" hidden={activeTab !== 'block-definition'}>
           <SharedBlockDefinitionWorkspace ref={bddRef} isActive={activeTab === 'block-definition'} />
         </div>
