@@ -24,7 +24,9 @@ import { collectBehaviorEvidence } from './ui/mns/behaviorEvidence';
 import { migrateProcessRegistry } from './shared/libraries/process';
 import { SharedLibraryContext } from './ui/sharedLibraryContext';
 import { ProjectLibraryManager } from './ui/ProjectLibraryManager';
-import { emptyLibrary, isLibrary, readLibrary, type Library } from './shared/libraries/model';
+import { collections, emptyLibrary, isLibrary, readLibrary, type Library } from './shared/libraries/model';
+
+const hasLibraryData = (lib: Library) => collections.some(k => lib[k].length > 0);
 
 
 
@@ -66,9 +68,10 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const [session, setSession] = useState(emptySession);
   const [library, setLibrary] = useState(emptyLibrary);
   const [pendingLibrary, setPendingLibrary] = useState<Library | null>(null);
-  const hasPersistedExchange = useRef(false);
+  const hadExchangeRef = useRef(false);
+  const libraryEditedRef = useRef(false);
   function changeLibrary(next: Library) {
-    hasPersistedExchange.current = true;
+    libraryEditedRef.current = true;
     setLibrary(next);
     setSession(current => ({ ...current, status: 'dirty' }));
   }
@@ -175,7 +178,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       const sharedStructure = structureRef.current?.exportStructureSnapshot?.();
       const sharedLibraries: Record<string, unknown> = {
         ...(sharedStructure ? { structure: sharedStructure } : {}),
-        ...(hasPersistedExchange.current ? { exchange: library } : {}),
+        ...(hadExchangeRef.current || (libraryEditedRef.current && hasLibraryData(library)) ? { exchange: library } : {}),
       };
       const { text, next } = saveSession(session, editors, activeDiagram, Object.keys(sharedLibraries).length ? sharedLibraries : undefined);
       downloadFile(projectFilename, text, 'application/json');
@@ -194,7 +197,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       const nextLibrary = hadExchange ? readLibrary(shared.exchange) : migrateProcessRegistry(emptyLibrary(),diagrams['state-machine']);
       return () => {
         restoreStructure?.();
-        hasPersistedExchange.current = hadExchange;
+        hadExchangeRef.current = hadExchange;
+        libraryEditedRef.current = false;
         setLibrary(nextLibrary);
         setPendingLibrary(null);
       };

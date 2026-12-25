@@ -372,5 +372,15 @@ describe('D: production regression across all existing PrettyAD examples', () =>
       expect(notation(svg)).toEqual(notation(svgOf(baseline)));
     },
   );
+  it('accepts Process Library definitions when generating AD with ref Sub', () => {
+    const source = 'start . C >> ref Sub';
+    const context = { definitions: { Sub: { kind: 'AD', source: 'subStep . C' } } };
+    const checked = checkProcessDocument(source, 'AD', { definitions: context.definitions });
+    expect(checked.compatible).toBe(true);
+    const { input, projection } = generateActivityProjection(project(source, context), 'smart', uml, { checked });
+    expect(['data', 'legacy', 'branches']).toContain(projection.path);
+    const doc = prepare(input);
+    expect(doc.nodes.some(node => node.ref === 'Sub' || node.label === 'Sub')).toBe(true);
+  });
   afterAll(() => console.info('Activity production example routes', JSON.stringify(routes)));
 });

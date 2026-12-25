@@ -116,19 +116,22 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated, libr
       const model = {
         name: project?.name ?? 'Process', source, context: contextText.trim() ? JSON.parse(contextText) as Record<string, unknown> : project?.context ?? {},
       };
+      const opts = options();
       if (target === 'AD') {
         if (!window.ActivityUML) await loadActivityEngine();
         if (!window.ActivityUML) throw new Error('Activity diagram engine is unavailable.');
-        const { input: diagram, projection } = generateActivityProjection(model, 'smart', window.ActivityUML, {
+        const adDefinitions = opts.definitions && Object.keys(opts.definitions).length ? opts.definitions : undefined;
+        const adModel = adDefinitions ? { ...model, context: { ...model.context, definitions: adDefinitions } } : model;
+        const { input: diagram, projection } = generateActivityProjection(adModel, 'smart', window.ActivityUML, {
           checked,
-          sharedNamedPreview: () => JSON.parse(generateProcessDiagram(model, 'activity').file) as ActivityEditorInput,
+          sharedNamedPreview: () => JSON.parse(generateProcessDiagram(adModel, 'activity').file) as ActivityEditorInput,
         });
         onGenerated({
           kind: 'activity', name: model.name, activityProjection: projection,
           file: JSON.stringify({ ...diagram, format: DIAGRAM_FORMATS.activity, version: 2 }),
         });
       } else {
-        onGenerated(generateProcessDiagram({...model,context:{...model.context,...options()}}, kinds[target]));
+        onGenerated(generateProcessDiagram({...model,context:{...model.context,...opts}}, kinds[target]));
       }
     } catch (e) { setNotice(e instanceof Error ? e.message : String(e)); }
   }
