@@ -5,6 +5,7 @@ import { readBehavior, type Behavior } from './behavior';
 import { readRevisedBehavior } from './revisedBehavior';
 import { projectSmdRecords } from './smdRecords';
 import { flowDocument } from './flowDocuments';
+import { hasSequenceExtensions, revisedSequence } from './revisedSequence.js';
 import { sequenceDocument } from './sequenceDocument';
 import { record, validateConversionContext } from './source';
 import { checkProcessDocument, diagramCheckOptions, expandRecordedReferences } from './processDocument';
@@ -84,6 +85,11 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
       const document = projectSmdRecords(converted, body) ?? flowDocument(converted, body, definitions, 'state-machine', true);
       return { kind: to, name: converted.name, file: JSON.stringify({ ...document, format: DIAGRAM_FORMATS[to] }) };
     }
+    const sdPreview = allowSame && to === 'sequence';
+    if (sdPreview && hasSequenceExtensions(project.context)) {
+      const model = requireSequenceReferenceDefinitions(revisedSequence(project, expanded, checkOptions));
+      return { kind: to, name: project.name, file: JSON.stringify(model) };
+    }
     const result = convertSource(expanded, sourceType, targetType);
     let parsed: { name: string; body: Behavior; definitions: Map<string, Behavior> };
     let outputSource: string;
@@ -108,7 +114,7 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
       }
     }
     const { name, body, definitions } = parsed;
-    const converted = { ...project, name: project.name || name, source: outputSource };
+    const converted = { ...project, name: project.name || name, source: sdPreview ? project.source : outputSource };
     const document = to === 'sequence'
       ? requireSequenceReferenceDefinitions(sequenceDocument(converted, body, definitions))
       : flowDocument(converted, body, definitions, to);

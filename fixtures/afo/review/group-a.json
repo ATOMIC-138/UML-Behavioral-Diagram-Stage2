@@ -1,0 +1,40 @@
+{
+  "diagramId": "AFO-Case5",
+  "algebra": "call >> event",
+  "model": {
+    "participants": [
+      {
+        "id": "a",
+        "instanceId": "obj",
+        "typeId": "class",
+        "instanceName": "cart",
+        "typeName": "Basket"
+      },
+      {
+        "id": "b"
+      }
+    ],
+    "interactions": {
+      "call": {
+        "type": "async",
+        "from": "a",
+        "to": "b",
+        "label": "notify",
+        "operationRefId": "op",
+        "arguments": [
+          "arg"
+        ]
+      },
+      "event": {
+        "type": "signal",
+        "from": "a",
+        "to": "b",
+        "label": "notify",
+        "signalRefId": "sig",
+        "payload": [
+          "data"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,1899 @@
+[
+  {
+    "source": "i1",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
+      "lifelines": [
+        {
+          "id": "OrderService",
+          "label": "Order service",
+          "x": 100
+        },
+        {
+          "id": "Billing",
+          "label": "Billing",
+          "x": 260
+        },
+        {
+          "id": "Warehouse",
+          "label": "Warehouse",
+          "x": 420
+        }
+      ],
+      "messages": [
+        {
+          "id": "message-1",
+          "interaction": "i1",
+          "sender": "OrderService",
+          "receiver": "Billing",
+          "y": 120,
+          "type": "synchronous",
+          "label": "Prepare invoice"
+        }
+      ],
+      "fragments": [],
+      "layoutMeta": {
+        "orderingMethod": "exhaustive",
+        "cost": {
+          "total": 1,
+          "fragmentWidth": 0,
+          "messageLength": 1,
+          "unwantedLifelines": 0
+        }
+      },
+      "format": "sequence-diagram",
+      "version": 1,
+      "meta": {
+        "name": "Order preparation",
+        "source": "i1",
+        "context": {
+          "participants": [
+            {
+              "id": "OrderService",
+              "label": "Order service"
+            },
+            {
+              "id": "Billing",
+              "label": "Billing"
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse"
+            }
+          ],
+          "interactions": {
+            "i1": {
+              "label": "Prepare invoice",
+              "from": "OrderService",
+              "to": "Billing"
+            },
+            "i2": {
+              "label": "Pack order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            },
+            "i3": {
+              "label": "Dispatch order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "source": "i1 >> i2 >> i3",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
+      "lifelines": [
+        {
+          "id": "Billing",
+          "label": "Billing",
+          "x": 100
+        },
+        {
+          "id": "OrderService",
+          "label": "Order service",
+          "x": 260
+        },
+        {
+          "id": "Warehouse",
+          "label": "Warehouse",
+          "x": 420
+        }
+      ],
+      "messages": [
+        {
+          "id": "message-1",
+          "interaction": "i1",
+          "sender": "OrderService",
+          "receiver": "Billing",
+          "y": 138,
+          "type": "synchronous",
+          "label": "Prepare invoice"
+        },
+        {
+          "id": "message-2",
+          "interaction": "i2",
+          "sender": "OrderService",
+          "receiver": "Warehouse",
+          "y": 198,
+          "type": "synchronous",
+          "label": "Pack order"
+        },
+        {
+          "id": "message-3",
+          "interaction": "i3",
+          "sender": "OrderService",
+          "receiver": "Warehouse",
+          "y": 258,
+          "type": "synchronous",
+          "label": "Dispatch order"
+        }
+      ],
+      "fragments": [
+        {
+          "id": "frame-1",
+          "parentId": null,
+          "type": "strict",
+          "origin": "generated",
+          "x": 60,
+          "y": 88,
+          "width": 400,
+          "height": 194,
+          "messageIds": [
+            "message-1",
+            "message-2",
+            "message-3"
+          ],
+          "interactions": [],
+          "operands": [
+            {
+              "messageIds": [
+                "message-1"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-1"
+                }
+              ]
+            },
+            {
+              "messageIds": [
+                "message-2"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-2"
+                }
+              ]
+            },
+            {
+              "messageIds": [
+                "message-3"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-3"
+                }
+              ]
+            }
+          ],
+          "dividers": [
+            157,
+            217
+          ]
+        }
+      ],
+      "layoutMeta": {
+        "orderingMethod": "exhaustive",
+        "cost": {
+          "total": 7,
+          "fragmentWidth": 2,
+          "messageLength": 3,
+          "unwantedLifelines": 0
+        }
+      },
+      "format": "sequence-diagram",
+      "version": 1,
+      "meta": {
+        "name": "Order preparation",
+        "source": "i1 >> i2 >> i3",
+        "context": {
+          "participants": [
+            {
+              "id": "OrderService",
+              "label": "Order service"
+            },
+            {
+              "id": "Billing",
+              "label": "Billing"
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse"
+            }
+          ],
+          "interactions": {
+            "i1": {
+              "label": "Prepare invoice",
+              "from": "OrderService",
+              "to": "Billing"
+            },
+            "i2": {
+              "label": "Pack order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            },
+            "i3": {
+              "label": "Dispatch order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "source": "i1 . i2 . C",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
+      "lifelines": [
+        {
+          "id": "Billing",
+          "label": "Billing",
+          "x": 100
+        },
+        {
+          "id": "OrderService",
+          "label": "Order service",
+          "x": 260
+        },
+        {
+          "id": "Warehouse",
+          "label": "Warehouse",
+          "x": 420
+        }
+      ],
+      "messages": [
+        {
+          "id": "message-1",
+          "interaction": "i1",
+          "sender": "OrderService",
+          "receiver": "Billing",
+          "y": 138,
+          "type": "synchronous",
+          "label": "Prepare invoice"
+        },
+        {
+          "id": "message-2",
+          "interaction": "i2",
+          "sender": "OrderService",
+          "receiver": "Warehouse",
+          "y": 198,
+          "type": "synchronous",
+          "label": "Pack order"
+        }
+      ],
+      "fragments": [
+        {
+          "id": "frame-1",
+          "parentId": null,
+          "type": "strict",
+          "origin": "generated",
+          "x": 60,
+          "y": 88,
+          "width": 400,
+          "height": 134,
+          "messageIds": [
+            "message-1",
+            "message-2"
+          ],
+          "interactions": [],
+          "operands": [
+            {
+              "messageIds": [
+                "message-1"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-1"
+                }
+              ]
+            },
+            {
+              "messageIds": [
+                "message-2"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-2"
+                }
+              ]
+            }
+          ],
+          "dividers": [
+            157
+          ]
+        }
+      ],
+      "layoutMeta": {
+        "orderingMethod": "exhaustive",
+        "cost": {
+          "total": 6,
+          "fragmentWidth": 2,
+          "messageLength": 2,
+          "unwantedLifelines": 0
+        }
+      },
+      "format": "sequence-diagram",
+      "version": 1,
+      "meta": {
+        "name": "Order preparation",
+        "source": "i1 . i2 . C",
+        "context": {
+          "participants": [
+            {
+              "id": "OrderService",
+              "label": "Order service"
+            },
+            {
+              "id": "Billing",
+              "label": "Billing"
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse"
+            }
+          ],
+          "interactions": {
+            "i1": {
+              "label": "Prepare invoice",
+              "from": "OrderService",
+              "to": "Billing"
+            },
+            "i2": {
+              "label": "Pack order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            },
+            "i3": {
+              "label": "Dispatch order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "source": "i1 alt[g1,g2] i2",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
+      "lifelines": [
+        {
+          "id": "Billing",
+          "label": "Billing",
+          "x": 100
+        },
+        {
+          "id": "OrderService",
+          "label": "Order service",
+          "x": 260
+        },
+        {
+          "id": "Warehouse",
+          "label": "Warehouse",
+          "x": 420
+        }
+      ],
+      "messages": [
+        {
+          "id": "message-1",
+          "interaction": "i1",
+          "sender": "OrderService",
+          "receiver": "Billing",
+          "y": 152,
+          "type": "synchronous",
+          "label": "Prepare invoice",
+          "guard": "g1"
+        },
+        {
+          "id": "message-2",
+          "interaction": "i2",
+          "sender": "OrderService",
+          "receiver": "Warehouse",
+          "y": 230,
+          "type": "synchronous",
+          "label": "Pack order",
+          "guard": "g2"
+        }
+      ],
+      "fragments": [
+        {
+          "id": "frame-1",
+          "parentId": null,
+          "type": "alt",
+          "origin": "generated",
+          "x": 60,
+          "y": 88,
+          "width": 400,
+          "height": 166,
+          "messageIds": [
+            "message-1",
+            "message-2"
+          ],
+          "interactions": [],
+          "operands": [
+            {
+              "guard": "g1",
+              "messageIds": [
+                "message-1"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-1"
+                }
+              ]
+            },
+            {
+              "guard": "g2",
+              "messageIds": [
+                "message-2"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-2"
+                }
+              ]
+            }
+          ],
+          "dividers": [
+            171
+          ]
+        }
+      ],
+      "layoutMeta": {
+        "orderingMethod": "exhaustive",
+        "cost": {
+          "total": 6,
+          "fragmentWidth": 2,
+          "messageLength": 2,
+          "unwantedLifelines": 0
+        }
+      },
+      "format": "sequence-diagram",
+      "version": 1,
+      "meta": {
+        "name": "Order preparation",
+        "source": "i1 alt[g1,g2] i2",
+        "context": {
+          "participants": [
+            {
+              "id": "OrderService",
+              "label": "Order service"
+            },
+            {
+              "id": "Billing",
+              "label": "Billing"
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse"
+            }
+          ],
+          "interactions": {
+            "i1": {
+              "label": "Prepare invoice",
+              "from": "OrderService",
+              "to": "Billing"
+            },
+            "i2": {
+              "label": "Pack order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            },
+            "i3": {
+              "label": "Dispatch order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "source": "i1 alt[g1,g2] i2 alt[g3] i3",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
+      "lifelines": [
+        {
+          "id": "Billing",
+          "label": "Billing",
+          "x": 100
+        },
+        {
+          "id": "OrderService",
+          "label": "Order service",
+          "x": 260
+        },
+        {
+          "id": "Warehouse",
+          "label": "Warehouse",
+          "x": 420
+        }
+      ],
+      "messages": [
+        {
+          "id": "message-1",
+          "interaction": "i1",
+          "sender": "OrderService",
+          "receiver": "Billing",
+          "y": 152,
+          "type": "synchronous",
+          "label": "Prepare invoice"
+        },
+        {
+          "id": "message-2",
+          "interaction": "i2",
+          "sender": "OrderService",
+          "receiver": "Warehouse",
+          "y": 230,
+          "type": "synchronous",
+          "label": "Pack order"
+        },
+        {
+          "id": "message-3",
+          "interaction": "i3",
+          "sender": "OrderService",
+          "receiver": "Warehouse",
+          "y": 308,
+          "type": "synchronous",
+          "label": "Dispatch order"
+        }
+      ],
+      "fragments": [
+        {
+          "id": "frame-1",
+          "parentId": null,
+          "type": "alt",
+          "origin": "generated",
+          "x": 60,
+          "y": 88,
+          "width": 400,
+          "height": 244,
+          "messageIds": [
+            "message-1",
+            "message-2",
+            "message-3"
+          ],
+          "interactions": [],
+          "operands": [
+            {
+              "guard": "g1",
+              "messageIds": [
+                "message-1"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-1"
+                }
+              ]
+            },
+            {
+              "guard": "g2",
+              "messageIds": [
+                "message-2"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-2"
+                }
+              ]
+            },
+            {
+              "guard": "g3",
+              "messageIds": [
+                "message-3"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-3"
+                }
+              ]
+            }
+          ],
+          "dividers": [
+            171,
+            249
+          ]
+        }
+      ],
+      "layoutMeta": {
+        "orderingMethod": "exhaustive",
+        "cost": {
+          "total": 7,
+          "fragmentWidth": 2,
+          "messageLength": 3,
+          "unwantedLifelines": 0
+        }
+      },
+      "format": "sequence-diagram",
+      "version": 1,
+      "meta": {
+        "name": "Order preparation",
+        "source": "i1 alt[g1,g2] i2 alt[g3] i3",
+        "context": {
+          "participants": [
+            {
+              "id": "OrderService",
+              "label": "Order service"
+            },
+            {
+              "id": "Billing",
+              "label": "Billing"
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse"
+            }
+          ],
+          "interactions": {
+            "i1": {
+              "label": "Prepare invoice",
+              "from": "OrderService",
+              "to": "Billing"
+            },
+            "i2": {
+              "label": "Pack order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            },
+            "i3": {
+              "label": "Dispatch order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "source": "i1 seq (i2 par i3)",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
+      "lifelines": [
+        {
+          "id": "Billing",
+          "label": "Billing",
+          "x": 100
+        },
+        {
+          "id": "OrderService",
+          "label": "Order service",
+          "x": 260
+        },
+        {
+          "id": "Warehouse",
+          "label": "Warehouse",
+          "x": 420
+        }
+      ],
+      "messages": [
+        {
+          "id": "message-1",
+          "interaction": "i1",
+          "sender": "OrderService",
+          "receiver": "Billing",
+          "y": 138,
+          "type": "synchronous",
+          "label": "Prepare invoice"
+        },
+        {
+          "id": "message-2",
+          "interaction": "i2",
+          "sender": "OrderService",
+          "receiver": "Warehouse",
+          "y": 222,
+          "type": "synchronous",
+          "label": "Pack order"
+        },
+        {
+          "id": "message-3",
+          "interaction": "i3",
+          "sender": "OrderService",
+          "receiver": "Warehouse",
+          "y": 282,
+          "type": "synchronous",
+          "label": "Dispatch order"
+        }
+      ],
+      "fragments": [
+        {
+          "id": "frame-1",
+          "parentId": null,
+          "type": "seq",
+          "origin": "generated",
+          "x": 60,
+          "y": 88,
+          "width": 412,
+          "height": 230,
+          "messageIds": [
+            "message-1",
+            "message-2",
+            "message-3"
+          ],
+          "interactions": [],
+          "operands": [
+            {
+              "messageIds": [
+                "message-1"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-1"
+                }
+              ]
+            },
+            {
+              "messageIds": [
+                "message-2",
+                "message-3"
+              ],
+              "members": [
+                {
+                  "kind": "fragment",
+                  "id": "frame-2"
+                }
+              ]
+            }
+          ],
+          "dividers": [
+            155
+          ]
+        },
+        {
+          "id": "frame-2",
+          "parentId": "frame-1",
+          "parentOperandIndex": 1,
+          "type": "par",
+          "origin": "generated",
+          "x": 220,
+          "y": 172,
+          "width": 240,
+          "height": 134,
+          "messageIds": [
+            "message-2",
+            "message-3"
+          ],
+          "interactions": [],
+          "operands": [
+            {
+              "messageIds": [
+                "message-2"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-2"
+                }
+              ]
+            },
+            {
+              "messageIds": [
+                "message-3"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-3"
+                }
+              ]
+            }
+          ],
+          "dividers": [
+            241
+          ]
+        }
+      ],
+      "layoutMeta": {
+        "orderingMethod": "exhaustive",
+        "cost": {
+          "total": 9,
+          "fragmentWidth": 3,
+          "messageLength": 3,
+          "unwantedLifelines": 0
+        }
+      },
+      "format": "sequence-diagram",
+      "version": 1,
+      "meta": {
+        "name": "Order preparation",
+        "source": "i1 seq (i2 par i3)",
+        "context": {
+          "participants": [
+            {
+              "id": "OrderService",
+              "label": "Order service"
+            },
+            {
+              "id": "Billing",
+              "label": "Billing"
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse"
+            }
+          ],
+          "interactions": {
+            "i1": {
+              "label": "Prepare invoice",
+              "from": "OrderService",
+              "to": "Billing"
+            },
+            "i2": {
+              "label": "Pack order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            },
+            "i3": {
+              "label": "Dispatch order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "source": "(loop(2,4)[ok]: i1 . C)",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
+      "lifelines": [
+        {
+          "id": "OrderService",
+          "label": "Order service",
+          "x": 100
+        },
+        {
+          "id": "Billing",
+          "label": "Billing",
+          "x": 260
+        },
+        {
+          "id": "Warehouse",
+          "label": "Warehouse",
+          "x": 420
+        }
+      ],
+      "messages": [
+        {
+          "id": "message-1",
+          "interaction": "i1",
+          "sender": "OrderService",
+          "receiver": "Billing",
+          "y": 152,
+          "type": "synchronous",
+          "label": "Prepare invoice"
+        }
+      ],
+      "fragments": [
+        {
+          "id": "frame-1",
+          "parentId": null,
+          "type": "loop",
+          "origin": "generated",
+          "x": 60,
+          "y": 88,
+          "width": 240,
+          "height": 88,
+          "messageIds": [
+            "message-1"
+          ],
+          "interactions": [],
+          "loopBounds": {
+            "min": "2",
+            "max": "4"
+          },
+          "headerNote": "(2,4)",
+          "operands": [
+            {
+              "guard": "ok",
+              "messageIds": [
+                "message-1"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-1"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "layoutMeta": {
+        "orderingMethod": "exhaustive",
+        "cost": {
+          "total": 3,
+          "fragmentWidth": 1,
+          "messageLength": 1,
+          "unwantedLifelines": 0
+        }
+      },
+      "format": "sequence-diagram",
+      "version": 1,
+      "meta": {
+        "name": "Order preparation",
+        "source": "(loop(2,4)[ok]: i1 . C)",
+        "context": {
+          "participants": [
+            {
+              "id": "OrderService",
+              "label": "Order service"
+            },
+            {
+              "id": "Billing",
+              "label": "Billing"
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse"
+            }
+          ],
+          "interactions": {
+            "i1": {
+              "label": "Prepare invoice",
+              "from": "OrderService",
+              "to": "Billing"
+            },
+            "i2": {
+              "label": "Pack order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            },
+            "i3": {
+              "label": "Dispatch order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "source": "(opt[ok]: i1 . C)",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
+      "lifelines": [
+        {
+          "id": "OrderService",
+          "label": "Order service",
+          "x": 100
+        },
+        {
+          "id": "Billing",
+          "label": "Billing",
+          "x": 260
+        },
+        {
+          "id": "Warehouse",
+          "label": "Warehouse",
+          "x": 420
+        }
+      ],
+      "messages": [
+        {
+          "id": "message-1",
+          "interaction": "i1",
+          "sender": "OrderService",
+          "receiver": "Billing",
+          "y": 152,
+          "type": "synchronous",
+          "label": "Prepare invoice"
+        }
+      ],
+      "fragments": [
+        {
+          "id": "frame-1",
+          "parentId": null,
+          "type": "opt",
+          "origin": "generated",
+          "x": 60,
+          "y": 88,
+          "width": 240,
+          "height": 88,
+          "messageIds": [
+            "message-1"
+          ],
+          "interactions": [],
+          "operands": [
+            {
+              "guard": "ok",
+              "messageIds": [
+                "message-1"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-1"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "layoutMeta": {
+        "orderingMethod": "exhaustive",
+        "cost": {
+          "total": 3,
+          "fragmentWidth": 1,
+          "messageLength": 1,
+          "unwantedLifelines": 0
+        }
+      },
+      "format": "sequence-diagram",
+      "version": 1,
+      "meta": {
+        "name": "Order preparation",
+        "source": "(opt[ok]: i1 . C)",
+        "context": {
+          "participants": [
+            {
+              "id": "OrderService",
+              "label": "Order service"
+            },
+            {
+              "id": "Billing",
+              "label": "Billing"
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse"
+            }
+          ],
+          "interactions": {
+            "i1": {
+              "label": "Prepare invoice",
+              "from": "OrderService",
+              "to": "Billing"
+            },
+            "i2": {
+              "label": "Pack order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            },
+            "i3": {
+              "label": "Dispatch order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "source": "(ignore[i1]: i2 . C)",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
+      "lifelines": [
+        {
+          "id": "Billing",
+          "label": "Billing",
+          "x": 100
+        },
+        {
+          "id": "OrderService",
+          "label": "Order service",
+          "x": 260
+        },
+        {
+          "id": "Warehouse",
+          "label": "Warehouse",
+          "x": 420
+        }
+      ],
+      "messages": [
+        {
+          "id": "message-1",
+          "interaction": "i2",
+          "sender": "OrderService",
+          "receiver": "Warehouse",
+          "y": 138,
+          "type": "synchronous",
+          "label": "Pack order"
+        }
+      ],
+      "fragments": [
+        {
+          "id": "frame-1",
+          "parentId": null,
+          "type": "ignore",
+          "origin": "generated",
+          "x": 220,
+          "y": 88,
+          "width": 240,
+          "height": 74,
+          "messageIds": [
+            "message-1"
+          ],
+          "interactions": [
+            "i1"
+          ],
+          "headerNote": "{i1}",
+          "operands": [
+            {
+              "messageIds": [
+                "message-1"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-1"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "layoutMeta": {
+        "orderingMethod": "exhaustive",
+        "cost": {
+          "total": 3,
+          "fragmentWidth": 1,
+          "messageLength": 1,
+          "unwantedLifelines": 0
+        }
+      },
+      "format": "sequence-diagram",
+      "version": 1,
+      "meta": {
+        "name": "Order preparation",
+        "source": "(ignore[i1]: i2 . C)",
+        "context": {
+          "participants": [
+            {
+              "id": "OrderService",
+              "label": "Order service"
+            },
+            {
+              "id": "Billing",
+              "label": "Billing"
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse"
+            }
+          ],
+          "interactions": {
+            "i1": {
+              "label": "Prepare invoice",
+              "from": "OrderService",
+              "to": "Billing"
+            },
+            "i2": {
+              "label": "Pack order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            },
+            "i3": {
+              "label": "Dispatch order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "source": "([\"Check\"]: i1 . C)",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
+      "lifelines": [
+        {
+          "id": "OrderService",
+          "label": "Order service",
+          "x": 100
+        },
+        {
+          "id": "Billing",
+          "label": "Billing",
+          "x": 260
+        },
+        {
+          "id": "Warehouse",
+          "label": "Warehouse",
+          "x": 420
+        }
+      ],
+      "messages": [
+        {
+          "id": "message-1",
+          "interaction": "i1",
+          "sender": "OrderService",
+          "receiver": "Billing",
+          "y": 138,
+          "type": "synchronous",
+          "label": "Prepare invoice"
+        }
+      ],
+      "fragments": [
+        {
+          "id": "frame-1",
+          "parentId": null,
+          "type": "strict",
+          "origin": "generated",
+          "x": 60,
+          "y": 88,
+          "width": 240,
+          "height": 74,
+          "messageIds": [
+            "message-1"
+          ],
+          "interactions": [],
+          "headerNote": "Check",
+          "operands": [
+            {
+              "messageIds": [
+                "message-1"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-1"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "layoutMeta": {
+        "orderingMethod": "exhaustive",
+        "cost": {
+          "total": 3,
+          "fragmentWidth": 1,
+          "messageLength": 1,
+          "unwantedLifelines": 0
+        }
+      },
+      "format": "sequence-diagram",
+      "version": 1,
+      "meta": {
+        "name": "Order preparation",
+        "source": "([\"Check\"]: i1 . C)",
+        "context": {
+          "participants": [
+            {
+              "id": "OrderService",
+              "label": "Order service"
+            },
+            {
+              "id": "Billing",
+              "label": "Billing"
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse"
+            }
+          ],
+          "interactions": {
+            "i1": {
+              "label": "Prepare invoice",
+              "from": "OrderService",
+              "to": "Billing"
+            },
+            "i2": {
+              "label": "Pack order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            },
+            "i3": {
+              "label": "Dispatch order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "source": "([expansion[parallel]]: i1 . C)",
+    "compatible": false,
+    "diagnostics": [
+      {
+        "code": "PROCESS_UNSUPPORTED_ATTRIBUTE",
+        "message": "expansion cannot be displayed as a Sequence Diagram.",
+        "span": {
+          "start": {
+            "offset": 2,
+            "line": 1,
+            "column": 3
+          },
+          "end": {
+            "offset": 21,
+            "line": 1,
+            "column": 22
+          }
+        },
+        "text": "expansion[parallel]",
+        "source": "([expansion[parallel]]: i1 . C)"
+      }
+    ],
+    "error": "SD → SD: Line 1, column 3 — expansion[parallel]. expansion cannot be displayed as a Sequence Diagram."
+  },
+  {
+    "source": "([interrupt[i2:i3 . C]]: i1 . C)",
+    "compatible": false,
+    "diagnostics": [
+      {
+        "code": "PROCESS_UNSUPPORTED_ATTRIBUTE",
+        "message": "interrupt cannot be displayed as a Sequence Diagram.",
+        "span": {
+          "start": {
+            "offset": 2,
+            "line": 1,
+            "column": 3
+          },
+          "end": {
+            "offset": 22,
+            "line": 1,
+            "column": 23
+          }
+        },
+        "text": "interrupt[i2:i3 . C]",
+        "source": "([interrupt[i2:i3 . C]]: i1 . C)"
+      }
+    ],
+    "error": "SD → SD: Line 1, column 3 — interrupt[i2:i3 . C]. interrupt cannot be displayed as a Sequence Diagram."
+  },
+  {
+    "source": "entry(i1 >> i2 : i3 . C)",
+    "compatible": false,
+    "diagnostics": [
+      {
+        "code": "PROCESS_UNSUPPORTED",
+        "message": "entry is a state entry behavior. Conversion to a Sequence Diagram is not implemented. Try displaying this expression as a State Machine Diagram.",
+        "span": {
+          "start": {
+            "offset": 0,
+            "line": 1,
+            "column": 1
+          },
+          "end": {
+            "offset": 5,
+            "line": 1,
+            "column": 6
+          }
+        },
+        "text": "entry",
+        "source": "entry(i1 >> i2 : i3 . C)"
+      }
+    ],
+    "error": "SD → SD: Line 1, column 1 — entry. entry is a state entry behavior. Conversion to a Sequence Diagram is not implemented. Try displaying this expression as a State Machine Diagram."
+  },
+  {
+    "source": "pseudo(deepH:i1 . C)",
+    "compatible": false,
+    "diagnostics": [
+      {
+        "code": "PROCESS_UNSUPPORTED",
+        "message": "pseudo is a pseudo construct. Conversion to a Sequence Diagram is not implemented. Try displaying this expression as a State Machine Diagram.",
+        "span": {
+          "start": {
+            "offset": 0,
+            "line": 1,
+            "column": 1
+          },
+          "end": {
+            "offset": 6,
+            "line": 1,
+            "column": 7
+          }
+        },
+        "text": "pseudo",
+        "source": "pseudo(deepH:i1 . C)"
+      }
+    ],
+    "error": "SD → SD: Line 1, column 1 — pseudo. pseudo is a pseudo construct. Conversion to a Sequence Diagram is not implemented. Try displaying this expression as a State Machine Diagram."
+  },
+  {
+    "source": "ref Prepare",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
+      "lifelines": [
+        {
+          "id": "OrderService",
+          "label": "Order service",
+          "x": 100
+        },
+        {
+          "id": "Billing",
+          "label": "Billing",
+          "x": 260
+        },
+        {
+          "id": "Warehouse",
+          "label": "Warehouse",
+          "x": 420
+        }
+      ],
+      "messages": [],
+      "fragments": [],
+      "references": [
+        {
+          "id": "ref-1",
+          "label": "Prepare",
+          "targetDiagramId": "Prepare",
+          "x": 60,
+          "y": 154,
+          "width": 240,
+          "height": 56,
+          "lifelineIds": [
+            "OrderService",
+            "Billing"
+          ]
+        }
+      ],
+      "layoutMeta": {
+        "orderingMethod": "exhaustive",
+        "cost": {
+          "total": 0,
+          "fragmentWidth": 0,
+          "messageLength": 0,
+          "unwantedLifelines": 0
+        }
+      },
+      "format": "sequence-diagram",
+      "version": 1,
+      "meta": {
+        "name": "Order preparation",
+        "source": "ref Prepare",
+        "context": {
+          "participants": [
+            {
+              "id": "OrderService",
+              "label": "Order service"
+            },
+            {
+              "id": "Billing",
+              "label": "Billing"
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse"
+            }
+          ],
+          "interactions": {
+            "i1": {
+              "label": "Prepare invoice",
+              "from": "OrderService",
+              "to": "Billing"
+            },
+            "i2": {
+              "label": "Pack order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            },
+            "i3": {
+              "label": "Dispatch order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            }
+          },
+          "definitions": {
+            "Prepare": {
+              "kind": "SD",
+              "source": "i1 . C"
+            }
+          }
+        }
+      },
+      "interactionDefinitions": {
+        "Prepare": {
+          "diagramId": "Prepare",
+          "title": "Prepare",
+          "lifelines": [
+            {
+              "id": "OrderService",
+              "label": "Order service",
+              "x": 100
+            },
+            {
+              "id": "Billing",
+              "label": "Billing",
+              "x": 260
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse",
+              "x": 420
+            }
+          ],
+          "messages": [
+            {
+              "id": "message-1",
+              "interaction": "i1",
+              "sender": "OrderService",
+              "receiver": "Billing",
+              "y": 120,
+              "type": "synchronous",
+              "label": "Prepare invoice"
+            }
+          ],
+          "fragments": [],
+          "layoutMeta": {
+            "orderingMethod": "exhaustive",
+            "cost": {
+              "total": 1,
+              "fragmentWidth": 0,
+              "messageLength": 1,
+              "unwantedLifelines": 0
+            }
+          },
+          "format": "sequence-diagram",
+          "version": 1,
+          "meta": {
+            "name": "Prepare",
+            "source": "ref Prepare",
+            "context": {
+              "participants": [
+                {
+                  "id": "OrderService",
+                  "label": "Order service"
+                },
+                {
+                  "id": "Billing",
+                  "label": "Billing"
+                },
+                {
+                  "id": "Warehouse",
+                  "label": "Warehouse"
+                }
+              ],
+              "interactions": {
+                "i1": {
+                  "label": "Prepare invoice",
+                  "from": "OrderService",
+                  "to": "Billing"
+                },
+                "i2": {
+                  "label": "Pack order",
+                  "from": "OrderService",
+                  "to": "Warehouse"
+                },
+                "i3": {
+                  "label": "Dispatch order",
+                  "from": "OrderService",
+                  "to": "Warehouse"
+                }
+              },
+              "definitions": {
+                "Prepare": {
+                  "kind": "SD",
+                  "source": "i1 . C"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "source": "i1 alt i2 >> i3",
+    "compatible": false,
+    "diagnostics": [
+      {
+        "code": "PROCESS_SYNTAX",
+        "message": "Mixed chain operators require parentheses. Write (i1 alt i2) >> … or i1 alt (i2 >> …).",
+        "span": {
+          "start": {
+            "offset": 10,
+            "line": 1,
+            "column": 11
+          },
+          "end": {
+            "offset": 12,
+            "line": 1,
+            "column": 13
+          }
+        },
+        "text": ">>",
+        "source": "i1 alt i2 >> i3"
+      }
+    ],
+    "error": "SD → SD: Line 1, column 11 — >>. Mixed chain operators require parentheses. Write (i1 alt i2) >> … or i1 alt (i2 >> …)."
+  },
+  {
+    "source": "(ref Prepare) alt (i2 . C)",
+    "compatible": true,
+    "diagnostics": [],
+    "model": {
+      "diagramId": "Order preparation",
+      "title": "Order preparation",
+      "lifelines": [
+        {
+          "id": "Billing",
+          "label": "Billing",
+          "x": 100
+        },
+        {
+          "id": "OrderService",
+          "label": "Order service",
+          "x": 260
+        },
+        {
+          "id": "Warehouse",
+          "label": "Warehouse",
+          "x": 420
+        }
+      ],
+      "messages": [
+        {
+          "id": "message-1",
+          "interaction": "i2",
+          "sender": "OrderService",
+          "receiver": "Warehouse",
+          "y": 292,
+          "type": "synchronous",
+          "label": "Pack order"
+        }
+      ],
+      "fragments": [
+        {
+          "id": "frame-1",
+          "parentId": null,
+          "type": "alt",
+          "origin": "generated",
+          "x": 48,
+          "y": 120,
+          "width": 412,
+          "height": 218,
+          "messageIds": [
+            "message-1"
+          ],
+          "interactions": [],
+          "operands": [
+            {
+              "messageIds": [],
+              "members": [
+                {
+                  "kind": "ref",
+                  "id": "ref-1"
+                }
+              ]
+            },
+            {
+              "messageIds": [
+                "message-1"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "message-1"
+                }
+              ]
+            }
+          ],
+          "dividers": [
+            254
+          ]
+        }
+      ],
+      "references": [
+        {
+          "id": "ref-1",
+          "label": "Prepare",
+          "targetDiagramId": "Prepare",
+          "parentFragmentId": "frame-1",
+          "parentOperandIndex": 0,
+          "x": 60,
+          "y": 172,
+          "width": 240,
+          "height": 56,
+          "lifelineIds": [
+            "OrderService",
+            "Billing"
+          ]
+        }
+      ],
+      "layoutMeta": {
+        "orderingMethod": "exhaustive",
+        "cost": {
+          "total": 3,
+          "fragmentWidth": 1,
+          "messageLength": 1,
+          "unwantedLifelines": 0
+        }
+      },
+      "format": "sequence-diagram",
+      "version": 1,
+      "meta": {
+        "name": "Order preparation",
+        "source": "(ref Prepare) alt (i2 . C)",
+        "context": {
+          "participants": [
+            {
+              "id": "OrderService",
+              "label": "Order service"
+            },
+            {
+              "id": "Billing",
+              "label": "Billing"
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse"
+            }
+          ],
+          "interactions": {
+            "i1": {
+              "label": "Prepare invoice",
+              "from": "OrderService",
+              "to": "Billing"
+            },
+            "i2": {
+              "label": "Pack order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            },
+            "i3": {
+              "label": "Dispatch order",
+              "from": "OrderService",
+              "to": "Warehouse"
+            }
+          },
+          "definitions": {
+            "Prepare": {
+              "kind": "SD",
+              "source": "i1 . C"
+            }
+          }
+        }
+      },
+      "interactionDefinitions": {
+        "Prepare": {
+          "diagramId": "Prepare",
+          "title": "Prepare",
+          "lifelines": [
+            {
+              "id": "OrderService",
+              "label": "Order service",
+              "x": 100
+            },
+            {
+              "id": "Billing",
+              "label": "Billing",
+              "x": 260
+            },
+            {
+              "id": "Warehouse",
+              "label": "Warehouse",
+              "x": 420
+            }
+          ],
+          "messages": [
+            {
+              "id": "message-1",
+              "interaction": "i1",
+              "sender": "OrderService",
+              "receiver": "Billing",
+              "y": 120,
+              "type": "synchronous",
+              "label": "Prepare invoice"
+            }
+          ],
+          "fragments": [],
+          "layoutMeta": {
+            "orderingMethod": "exhaustive",
+            "cost": {
+              "total": 1,
+              "fragmentWidth": 0,
+              "messageLength": 1,
+              "unwantedLifelines": 0
+            }
+          },
+          "format": "sequence-diagram",
+          "version": 1,
+          "meta": {
+            "name": "Prepare",
+            "source": "(ref Prepare) alt (i2 . C)",
+            "context": {
+              "participants": [
+                {
+                  "id": "OrderService",
+                  "label": "Order service"
+                },
+                {
+                  "id": "Billing",
+                  "label": "Billing"
+                },
+                {
+                  "id": "Warehouse",
+                  "label": "Warehouse"
+                }
+              ],
+              "interactions": {
+                "i1": {
+                  "label": "Prepare invoice",
+                  "from": "OrderService",
+                  "to": "Billing"
+                },
+                "i2": {
+                  "label": "Pack order",
+                  "from": "OrderService",
+                  "to": "Warehouse"
+                },
+                "i3": {
+                  "label": "Dispatch order",
+                  "from": "OrderService",
+                  "to": "Warehouse"
+                }
+              },
+              "definitions": {
+                "Prepare": {
+                  "kind": "SD",
+                  "source": "i1 . C"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+]

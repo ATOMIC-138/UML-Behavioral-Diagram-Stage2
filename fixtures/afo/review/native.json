@@ -1,0 +1,176 @@
+{
+  "fragments": {
+    "operators": [
+      "strict",
+      "par",
+      "seq",
+      "opt",
+      "break",
+      "assert",
+      "neg",
+      "critical",
+      "ignore",
+      "consider",
+      "loop"
+    ],
+    "messages": [
+      [
+        "i1",
+        "synchronous"
+      ],
+      [
+        "i2",
+        "asynchronous"
+      ],
+      [
+        "i3",
+        "asynchronous"
+      ],
+      [
+        "i1",
+        "synchronous"
+      ],
+      [
+        "i2",
+        "asynchronous"
+      ],
+      [
+        "i3",
+        "asynchronous"
+      ],
+      [
+        "i1",
+        "synchronous"
+      ],
+      [
+        "i2",
+        "asynchronous"
+      ],
+      [
+        "i3",
+        "asynchronous"
+      ],
+      [
+        "i3",
+        "asynchronous"
+      ],
+      [
+        "i2",
+        "asynchronous"
+      ]
+    ],
+    "activations": 0,
+    "notes": 0
+  },
+  "workflow": {
+    "operators": [
+      "alt",
+      "strict",
+      "loop",
+      "alt"
+    ],
+    "messages": [
+      [
+        "i1",
+        "synchronous"
+      ],
+      [
+        "i2",
+        "synchronous"
+      ],
+      [
+        "i3",
+        "reply"
+      ],
+      [
+        "i4",
+        "synchronous"
+      ],
+      [
+        "i5",
+        "synchronous"
+      ],
+      [
+        "i6",
+        "synchronous"
+      ],
+      [
+        "i7",
+        "reply"
+      ],
+      [
+        "i8",
+        "synchronous"
+      ],
+      [
+        "i9",
+        "reply"
+      ],
+      [
+        "i10",
+        "reply"
+      ],
+      [
+        "i11",
+        "reply"
+      ],
+      [
+        "i12",
+        "reply"
+      ],
+      [
+        "i13",
+        "reply"
+      ]
+    ],
+    "activations": 4,
+    "notes": 0
+  },
+  "messages": {
+    "operators": [],
+    "messages": [
+      [
+        "i1",
+        "found"
+      ],
+      [
+        "i2",
+        "synchronous"
+      ],
+      [
+        "i3",
+        "synchronous"
+      ],
+      [
+        "i4",
+        "create"
+      ],
+      [
+        "i5",
+        "asynchronous"
+      ],
+      [
+        "i6",
+        "asynchronous"
+      ],
+      [
+        "i7",
+        "destroy"
+      ],
+      [
+        "i8",
+        "reply"
+      ],
+      [
+        "i9",
+        "lost"
+      ],
+      [
+        "i10",
+        "asynchronous"
+      ]
+    ],
+    "activations": 3,
+    "notes": 2
+  }
+}

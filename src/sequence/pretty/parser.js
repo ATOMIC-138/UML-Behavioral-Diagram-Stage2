@@ -42,6 +42,14 @@ function toSequenceAst(node) {
 // Project revised PA expressions that the legacy standalone dialect cannot read.
 // Keep parentheses as subtree boundaries and never flatten a nested operand.
 function projectProcess(node, source) {
+  const result = projectNode(node, source);
+  if (result.kind === "fragment" && node.kind !== "group") {
+    result.span = [node.span.start.offset, node.span.end.offset];
+  }
+  return result;
+}
+
+function projectNode(node, source) {
   const children = node.children.map(child => projectProcess(child, source));
   const details = (node.details ?? []).map(item => item.text);
   const guard = value => value === "-" ? "" : value;
@@ -52,6 +60,12 @@ function projectProcess(node, source) {
     case "interaction":
       if (details.length) break;
       return { ...message(node.operator.text), span: [node.operator.span.start.offset, node.operator.span.end.offset] };
+    case "region": {
+      const attrs = node.attributes ?? [];
+      if (attrs.length === 1 && attrs[0].text.startsWith('"'))
+        return fragment("strict", children, { headerNote: JSON.parse(attrs[0].text) });
+      break;
+    }
     case "seq": case "par": case "strict": case "alt":
       return fragment(node.kind, children, { guards: (node.guards ?? []).map(g => guard(g.text)) });
     case "ignore": case "consider":
