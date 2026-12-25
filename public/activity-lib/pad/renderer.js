@@ -229,7 +229,7 @@
   // and some room for font substitution. No DOM queries while dragging.
   const lineStep = STYLE.labelSize + 5;
   function metrics(lines) {
-    const width = Math.max(...lines.map(s => textWidth(s, STYLE.labelSize))) * 1.06;
+    const width = Math.max(...lines.map(s => textWidth(s, STYLE.labelSize))) * 1.05;
     return { lines, width, halfHeight: (lines.length - 1) * lineStep / 2 + STYLE.labelSize };
   }
   function labelBox({x,y,anchor}, {width,halfHeight}) {
@@ -315,15 +315,18 @@
       const full = metrics(String(edge.guard).split(/\r?\n/));
       const variants = [full];
       const approach = segments.at(-1);
+      // Grow away from the decision so a short inner elbow still has space.
+      const outward = Math.sign(approach.u-segments[0].x) || 1;
       let span = STYLE.wrapWidth;
       // Reserve the gap between sibling approaches for the associated text.
       for (const s of outgoing) {
         if (s.edge === edge || s.l !== s.r ||
             approach.l !== approach.r || Math.min(s.b,approach.b) <= Math.max(s.t,approach.t)) continue;
-        const gap = Math.abs(s.l-approach.l);
+        const gap = (s.l-approach.l)*outward;
         if (gap > 0) span = Math.min(span, gap);
       }
-      const wrap = Math.max(STYLE.labelSize*6, (span-20)/1.06);
+      // Keep 8 units beside the route and 5 for the outer halo and margin.
+      const wrap = Math.max(STYLE.labelSize*6, (span-13)/1.05);
       if (full.width > wrap) variants.push(metrics(compactLines(full.lines, wrap)));
       let best, cost = Infinity;
       function tryAt(pos, size, rank, leader) {
@@ -355,9 +358,12 @@
           const length = vertical ? s.b-s.t : s.r-s.l;
           const padding = vertical ? size.halfHeight+4 : size.width/2+6;
           const rank = penalty + (size===full && variants.length>1 ? 10 : 1) + (length < 2*padding ? 12 : 0);
-          for (const fraction of [0.5,0.75,0.25]) {
+          // A centred multiline label may just graze a diamond. Also try
+          // aligning the padded box with either end of the usable segment.
+          const inset = Math.min(0.5,padding/length);
+          for (const fraction of [0.5,1-inset,inset,0.75,0.25]) {
             const x = s.x+(s.u-s.x)*fraction, y = s.y+(s.v-s.y)*fraction;
-            for (const side of [1,-1]) {
+            for (const side of [outward,-outward]) {
               const pos = vertical
                 ? {x:x+side*8,y,anchor:side>0?'start':'end'}
                 : {x,y:y-side*(size.halfHeight+2),anchor:'middle'};
