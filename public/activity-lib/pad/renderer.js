@@ -105,7 +105,14 @@
       if (e.lightning) {
         const seg = segmentAt(pts, e.lightning);
         if (seg === 'vertical') out.push({ x: e.lightning[0] + 12, y: e.lightning[1], text: e.label, anchor: 'start' });
-        else out.push({ x: e.lightning[0], y: e.lightning[1] - 16, text: e.label, anchor: 'middle' });
+        else {
+          // Typed exception pins put their type immediately above the incoming
+          // edge. Keep the handler name on a separate row on the same track.
+          const typedTrack = e.kind === 'exception' && e.targetPin &&
+            Math.abs(pts.at(-1)[1] - e.lightning[1]) < STYLE.labelSize;
+          const offset = 16 + (typedTrack ? STYLE.pinLabelSize + 5 : 0);
+          out.push({ x: e.lightning[0], y: e.lightning[1] - offset, text: e.label, anchor: 'middle' });
+        }
       } else {
         // middle of the longest segment
         let best = 0, at = null, vert = false;

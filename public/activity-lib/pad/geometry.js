@@ -343,7 +343,8 @@
       const guard = e.guardPlacement?.box;
       if (guard) add(guard.l, guard.t, guard.r, guard.b);
       const labels = [!guard && e.guard, e.constraint, e.label].filter(Boolean);
-      const edgeAnnotations = e.selectionBehavior || e.weight || e.probability !== undefined;
+      const edgeAnnotations = e.selectionBehavior || e.weight || e.probability !== undefined ||
+        (e.kind === 'exception' && e.targetPin && e.label);
       if ((edgeAnnotations || e.rateKind || e.transformationBehavior) && e.points?.length >= 2 && AD.renderer) {
         for (const label of AD.renderer.edgeLabels(e).filter(item => edgeAnnotations || item.rate || item.transformation)) {
           const width = textWidth(label.text, AD.STYLE.labelSize);

@@ -248,3 +248,11 @@ main 首次 named 導航逾時，原樣重跑與 portable 皆通過。未重現�
 - 以 node 執行上表的 tests/browser/*.mjs、tests/integration/*.test.mjs 及 scripts/check-名稱.cjs。階層腳本需要 Python Playwright，依序傳入預覽 URL 和暫存輸出目錄。
 
 本輪先跑共享、階層及視圖套件，最後加入本機特殊動作與集合操作後，重跑完整 run_checks、19 組 AD Chrome、6 組 Phase 6 Chrome、task5、task6、named、portable 及 camera-precision。所有測試紀錄依獨立命令列示，沒有將重疊情境相加。
+
+## 最終例外文字回歸（2026-12-26）
+
+修正前的 0abb44a 在 Structured 內建範例 26（T10 Exception handling）把水平閃電線上的 PaymentError 與例外輸入 Pin 型別畫在同一列。Chrome 的編輯器與下載 SVG 各有一對文字框重疊，Smart 各為零。保留兩份文字、Pin 和事件身分，修後兩種版面均為零。另以長中英多行文字、中文與 🧭、𠀀 驗證處理器，Smart 及 Structured 各三組。Fresh 前後處理器資料及事件端點相同。
+
+- npm test 實跑 171 檔、2,193 項通過。原有 2,191 項，加上 [兩項例外回歸](../../tests/activity/typedPayment.test.js)。型別檢查及建置通過，有既有的 chunk 大小提示。
+- Chrome 159 的 A–E、60 份內建版面、共用庫草稿、18 組混合投影、巢狀參照、Decision Input、儲存重開與 16 支跨組腳本通過。Guard Placement 130 項，畫布與 SVG 的 264 筆量測未發現 Guard 碰撞或裁切。以上數量含獨立子集，不另加總。
+- 分支編輯腳本曾在點選邊後等待欄位逾時，同版同腳本依原時限連續兩次通過。保留初次紀錄，未據此更改產品選取邏輯或降低標準。

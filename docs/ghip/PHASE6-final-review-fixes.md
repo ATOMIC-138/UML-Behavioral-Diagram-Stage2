@@ -77,3 +77,9 @@ node tests/browser/activity-library-drafts.cjs
 node tests/browser/activity-phase6.cjs --mixed
 node tests/browser/activity-phase6.cjs --guards
 ```
+
+## 最終補修 · 例外 Pin 及處理器名稱
+
+沿用具型別例外輸入。原來將水平處理器名稱固定上移 16 單位，仍可能與 Pin 型別相撞。改以是否共用水平軌道決定額外行距，並將處理器名稱納入匯出邊界。沒有隱藏文字、刪除型別或移動手動折點。
+
+補測長中英處理器時，縮放後的編輯器字框高約 16.43 單位，超過 16 單位行距。僅具型別例外 Pin 的多行節點啟用 SVG geometricPrecision，避免全圖改字型或改節點尺寸。[最終驗收與環境限制](PHASE6-regression-report.md) · [回歸測試](../../tests/activity/typedPayment.test.js)。

@@ -54,3 +54,9 @@ Mixed generation supports explicit handler scopes with a single implicit lane. N
 
 ## Evidence
 See [the Phase 6.1 review](PHASE6-final-review-fixes.md), [the regression report](PHASE6-regression-report.md) and [the requirement audit](PHASE6-remaining-limitations.md).
+
+## Final exception-handler verification
+
+In Structured sample 26, the exception edge name and the type of its input pin occupied overlapping text boxes. Removing either label would hide model information. The renderer reserves an additional row on a shared horizontal track and includes that row in the exported bounds. A scaled multiline handler also needs fractional text metrics. Geometric precision is limited to multiline nodes with a typed exception pin. No handler identity, event, scope or manual waypoint is rewritten.
+
+Chrome measured the editor and the downloaded SVG independently. Each had one overlap in the original Structured example and zero after the fix. Smart remained clear. English and Chinese multiline labels and supplementary characters survived Fresh projection. The branch passed 2,193 tests in 171 files, including two focused regression cases. The result is specific to this branch and does not certify other browser font stacks.
