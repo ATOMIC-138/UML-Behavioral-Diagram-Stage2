@@ -3,12 +3,14 @@
  * through `backend` or ./editorActions; nothing here ever runs a layout.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import type { LayoutDirection, Point, StateMachineDocument, VisibleGraph } from '../types/graph';
+import type { LayoutDirection, Point, StateMachineDocument, SubmachineDisplayMode, VisibleGraph } from '../types/graph';
 import { indexSmdHierarchy, smdHierarchyId, smdMemberId } from '../shared/hierarchy/adapters/smd/model';
 import { restoreSmdCollapseDefaults, smdViewAdapter } from '../shared/hierarchy/adapters/smd/view';
-import { readScope, restoreScope, scopeDefaults, visibleBranch } from '../shared/hierarchy/adapters/smd/scope';
+import { readScope, restoreScope, scopeDefaults } from '../shared/hierarchy/adapters/smd/scope';
 import type { HierarchyViewState } from '../shared/hierarchy/contracts/view';
 import type { CreateHierarchyRequest } from '../types/hierarchy';
+import { proxySize } from '../model/regionGeometry';
+import { displayModeOf, nearestRegionBoundary } from '../model/navigationProjection';
 import { createHierarchyModel, regionValidation } from '../model';
 import { createHierarchyFromMenu } from './hierarchyCreation';
 import type { useHierarchyModification } from './useHierarchyModification';
@@ -41,9 +43,9 @@ export type Selection =
 export type ContextMenu =
   | { x: number; y: number; target: 'edge'; edgeId: string }
   | { x: number; y: number; target: 'state'; stateId: string }
-  | { x: number; y: number; target: 'region'; regionId: string; outputRegionId: string; collapse: boolean };
+  | { x: number; y: number; target: 'region'; regionId: string; outputRegionId: string; collapse: boolean; displayMode?: SubmachineDisplayMode };
 
-export type MenuAction = 'rooted' | 'enclosing' | 'nested' | 'modify' | 'accept' | 'reject' | 'collapse' | 'expand' | 'focus';
+export type MenuAction = 'rooted' | 'enclosing' | 'nested' | 'modify' | 'accept' | 'reject' | 'collapse' | 'expand' | 'focus' | 'fade' | 'hide' | 'compact';
 
 export const hierarchyModel = createHierarchyModel(regionValidation);
 
@@ -111,12 +113,10 @@ export function useDiagramInteraction(
     if (!queries || !isModifying) return view;
     // A draft can change eligibility anywhere. Keep every candidate reachable until it ends.
     const expansion = Object.fromEntries([...queries.index.nodesById.keys()].map((id) => [id, true]));
-    return { ...view, visibleRoot: null, expansion };
+    return { ...view, visibleRoot: null, expansion, displayModes: {}, showExternalConnections: false };
   }, [queries, isModifying, view]);
   const viewDocument = useMemo(() => doc ? smdViewAdapter.apply(doc, displayView) : null, [doc, displayView]);
-  const graph = useMemo(() => viewDocument
-    ? backend.projectVisibleGraph(visibleBranch(viewDocument, displayView.visibleRoot)) : EMPTY_GRAPH,
-  [viewDocument, displayView.visibleRoot]);
+  const graph = useMemo(() => doc ? smdViewAdapter.project(doc, displayView) : EMPTY_GRAPH, [doc, displayView]);
   const visibleHierarchy = useMemo(() => doc ? smdViewAdapter.visibleHierarchy(doc, graph) : null, [doc, graph]);
   const reconcileHierarchyView = useCallback((state: HierarchyViewState) => {
     if (!doc) {
@@ -127,7 +127,10 @@ export function useDiagramInteraction(
     if (!queries || !visibleHierarchy) return state;
     const validRoot = state.visibleRoot == null || queries.index.nodesById.has(smdHierarchyId(state.visibleRoot));
     const reconciled = smdViewAdapter.expansion.reconcile(validRoot ? state : { ...state, visibleRoot: null }, queries);
-    return smdViewAdapter.clearHiddenFocus(reconciled, visibleHierarchy, queries);
+    const modes = Object.entries(reconciled.displayModes ?? {});
+    const validModes = modes.filter(([id]) => queries.index.nodesById.has(smdHierarchyId(id)));
+    return smdViewAdapter.clearHiddenFocus(modes.length === validModes.length ? reconciled :
+      { ...reconciled, displayModes: Object.fromEntries(validModes) }, visibleHierarchy, queries);
   }, [doc, queries, visibleHierarchy]);
 
   useEffect(() => {
@@ -185,13 +188,13 @@ export function useDiagramInteraction(
     const rect = svgRef.current?.getBoundingClientRect();
     const anchor = rect ? { x: rect.width / 2, y: rect.height / 2 } : { x: 400, y: 300 };
     setMenu(null);
-    setViewport((view) => zoomAt(view, anchor, factor));
+    setViewport((view) => zoomAt(view, anchor, factor, 4096));
   }, []);
 
   const deleteWaypoint = useCallback(
     (edgeId: string, index: number) => {
       const drawn = drawEdges(graph).find((item) => item.edge.id === edgeId);
-      if (isModifying || !doc || !drawn || drawn.edge.isRedirected) return;
+      if (isModifying || !doc || !drawn || drawn.edge.isRedirected || drawn.edge.coordinateScale && drawn.edge.coordinateScale !== 1) return;
       setDoc(backend.updateEdgeWaypoints(doc, edgeId, removeAt(drawn.waypoints, index)));
       setSelection({ type: 'edge', id: edgeId, waypoint: null });
     },
@@ -230,10 +233,18 @@ export function useDiagramInteraction(
         const ancestors = queries.ancestors(queries.index.nodesById.has(hierarchyId) ? hierarchyId : smdMemberId(id));
         if (!ancestors.ok) continue;
         for (const ancestor of ancestors.value) {
+          const native = queries.index.nodesById.get(ancestor)?.nativeId;
+          const hiddenMode = native && (next.displayModes?.[native] ?? doc.regions.find(r=>r.id===native)?.displayMode);
+          if (native && (hiddenMode === 'hidden' || hiddenMode === 'compact' || hiddenMode === 'collapsed')) {
+            next = { ...next, expansion: {...next.expansion, [ancestor]: true}, displayModes: {...next.displayModes, [native]: 'expanded'} };
+            const region = queries.index.nodesById.get(ancestor);
+            if (region) opened.push(doc.regions.find(({ id: nativeId }) => nativeId === region.nativeId)?.label || region.nativeId);
+            continue;
+          }
           if (smdViewAdapter.expansion.isExpanded(next, ancestor, fallback)) continue;
           const toggled = smdViewAdapter.expansion.toggle(next, ancestor, queries, fallback);
           if (!toggled.ok) continue;
-          next = toggled.value;
+          next = native ? { ...toggled.value, displayModes: { ...toggled.value.displayModes, [native]: 'expanded' } } : toggled.value;
           const region = queries.index.nodesById.get(ancestor);
           if (region) opened.push(doc.regions.find(({ id: nativeId }) => nativeId === region.nativeId)?.label || region.nativeId);
         }
@@ -312,9 +323,28 @@ export function useDiagramInteraction(
     };
   }, [setDoc]);
 
+  const changeDepth = useCallback((depth: number | null, legacyDropdown = false) => {
+    if (isModifying || !doc) return;
+    setView(previous => {
+      // Older *focused* Named Views used inclusive depth and retained branch
+      // exceptions. Keep their dropdown contract; the assignment's 1/2/3
+      // shortcuts always select the new visible-level convention.
+      const legacyScope = legacyDropdown && previous.visibleRoot != null && !previous.depthConvention &&
+        !doc.regions.some(r => r.displayMode !== undefined || r.submachineId !== undefined);
+      return legacyScope ? { ...previous, depth } :
+        { ...previous, visibleRoot: previous.visibleRoot ?? null, depth,
+          depthConvention: 'visible-levels', expansion: {}, displayModes: {} };
+    });
+    reset(); // no fit: hierarchy depth and magnification are independent.
+  }, [doc, isModifying, setView, reset]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (!isModifying && !event.ctrlKey && !event.metaKey && !event.altKey && /^[123]$/.test(event.key)) {
+        event.preventDefault(); changeDepth(Number(event.key));
+      } else if ((event.ctrlKey || event.metaKey) && ['+', '=', '-', 'Add', 'Subtract'].includes(event.key)) {
+        event.preventDefault(); zoomBy(['-', 'Subtract'].includes(event.key) ? 1 / 1.2 : 1.2);
+      } else if (event.key === 'Escape') {
         if (isModifying && !menu) modification?.reject();
         reset();
       } else if ((event.key === 'Delete' || event.key === 'Backspace') && mode === 'select' && selection) {
@@ -329,7 +359,7 @@ export function useDiagramInteraction(
       }
     };
     return registerEditorKeyboard({ isActive: () => isActive, handler: onKeyDown });
-  }, [doc, mode, selection, deleteWaypoint, remove, reset, isActive, isModifying, menu, modification]);
+  }, [doc, mode, selection, deleteWaypoint, remove, reset, isActive, isModifying, menu, modification, changeDepth, zoomBy]);
 
   // React registers wheel listeners as passive, which cannot stop page scroll/zoom.
   useEffect(() => {
@@ -340,7 +370,7 @@ export function useDiagramInteraction(
       const rect = svg.getBoundingClientRect();
       const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
       setMenu(null);
-      setViewport((view) => zoomAt(view, anchor, Math.exp(-event.deltaY * 0.0015)));
+      setViewport((view) => zoomAt(view, anchor, Math.exp(-event.deltaY * 0.0015), 4096));
     };
     svg.addEventListener('wheel', onWheel, { passive: false });
     return () => svg.removeEventListener('wheel', onWheel);
@@ -370,6 +400,19 @@ export function useDiagramInteraction(
     setMode('select');
   };
 
+  const openRegionMenu = (event: { clientX: number; clientY: number }, regionId: string) => {
+    const region = viewDocument?.regions.find(item => item.id === regionId);
+    const target = region?.role === 'orthogonal-region' ? (region.parentId ?? regionId) : regionId;
+    const displayMode = region ? displayModeOf(region) : 'expanded';
+    setMenu(isModifying && target !== activeRegionId ? null : {
+      ...canvasPoint(event), target: 'region', regionId: target, outputRegionId: regionId,
+      collapse: displayMode !== 'collapsed', displayMode,
+    });
+  };
+
+  const nearestBoundary = (event: { clientX: number; clientY: number }) =>
+    nearestRegionBoundary(graph.regions, screenToWorld(viewport, canvasPoint(event)), 5 / viewport.scale);
+
   const handlers: CanvasHandlers = {
     onBackgroundPointerDown(event) {
       if (event.button !== 0) return;
@@ -377,6 +420,8 @@ export function useDiagramInteraction(
       if (!isModifying && mode === 'add-state' && doc) {
         const at = screenToWorld(viewport, canvasPoint(event));
         try {
+          if (graph.regions.some(r => r.displayMode === 'compact' && at.x >= r.x && at.x <= r.x+r.width && at.y >= r.y && at.y <= r.y+r.height))
+            throw new Error('請先正常展開緊湊區域，再新增狀態。');
           const target = viewDocument ?? doc;
           const created = element === 'composite' ? createComposite(target, at) : createVertex(target, at, element, direction);
           applyViewEdit(created.doc);
@@ -394,18 +439,14 @@ export function useDiagramInteraction(
 
     onBackgroundContextMenu(event) {
       event.preventDefault();
-      setMenu(null);
+      const nearest = nearestBoundary(event);
+      if (nearest) openRegionMenu(event, nearest); else setMenu(null);
     },
 
     onRegionContextMenu(event, regionId) {
       event.preventDefault();
       event.stopPropagation();
-      // Structural editing still targets the composite. Visibility belongs to the clicked lane.
-      const region = doc?.regions.find((item) => item.id === regionId);
-      const target = region?.role === 'orthogonal-region' ? (region.parentId ?? regionId) : regionId;
-      setMenu(isModifying && target !== activeRegionId ? null : {
-        ...canvasPoint(event), target: 'region', regionId: target, outputRegionId: regionId, collapse: true,
-      });
+      openRegionMenu(event, nearestBoundary(event) ?? regionId);
     },
 
     onRegionPointerDown(event, regionId) {
@@ -428,7 +469,7 @@ export function useDiagramInteraction(
       if (event.button !== 0 || !doc || !viewDocument) return;
       event.stopPropagation();
       setMenu(null);
-      if (isModifying || mode === 'add-state') return;
+      if (node.external || isModifying || mode === 'add-state') return;
       if (mode === 'add-transition') {
         if (node.kind === 'collapsed-region') {
           notify('請先展開收合的區域，再建立連線。');
@@ -438,17 +479,23 @@ export function useDiagramInteraction(
         return;
       }
       setSelection({ type: 'node', id: node.id });
-      drag.current =
-        node.kind === 'state'
-          ? { kind: 'node', id: node.id, origin: { x: node.x, y: node.y }, doc: viewDocument, nativeDoc: doc, ...dragStart(event) }
-          : {
-              kind: 'region-circle',
-              id: node.sourceRegionId ?? node.id,
-              origin: { x: node.x, y: node.y },
-              doc: viewDocument,
-              nativeDoc: doc,
-              ...dragStart(event),
-            };
+      const scale = node.coordinateScale ?? 1;
+      const start = dragStart(event);
+      // Undo the miniature's uniform coordinate transform for geometry edits.
+      start.view = { ...start.view, scale: start.view.scale * scale };
+      if (node.kind === 'state') {
+        const native = viewDocument.nodes.find(n=>n.id===node.id);
+        if (native) drag.current = { kind: 'node', id: node.id, origin: { x: native.x, y: native.y },
+          doc: viewDocument, nativeDoc: doc, ...start };
+      } else {
+        const native = viewDocument.regions.find(r=>r.id===(node.sourceRegionId ?? node.id));
+        if (!native) return;
+        const size = proxySize(native);
+        const center = native.collapsedPosition ?? { x: native.x+native.width/2, y: native.y+native.height/2 };
+        drag.current = { kind: 'region-circle', id: native.id,
+          origin: { x: center.x-size.width/2, y: center.y-size.height/2 },
+          doc: viewDocument, nativeDoc: doc, ...start };
+      }
     },
 
     onStateClick(event, stateId) {
@@ -460,19 +507,20 @@ export function useDiagramInteraction(
     onNodeContextMenu(event, node) {
       event.preventDefault();
       event.stopPropagation();
-      if (isModifying) {
+      if (node.external || isModifying) {
         setMenu(null);
         return;
       }
       const regionId = node.sourceRegionId ?? node.id;
       setMenu(node.kind === 'collapsed-region'
-        ? { ...canvasPoint(event), target: 'region', regionId, outputRegionId: regionId, collapse: false }
+        ? { ...canvasPoint(event), target: 'region', regionId, outputRegionId: regionId, collapse: false, displayMode: 'collapsed' }
         : { ...canvasPoint(event), target: 'state', stateId: node.id });
     },
 
     onEdgePointerDown(event, edge) {
       // In the "add" modes the click falls through to the canvas.
       if (isModifying || event.button !== 0 || mode !== 'select') return;
+      if (edge.isPeripheral) { event.stopPropagation(); return; }
       event.stopPropagation();
       setMenu(null);
       setSelection({ type: 'edge', id: edge.id, waypoint: null });
@@ -482,7 +530,7 @@ export function useDiagramInteraction(
     onEdgeContextMenu(event, edge) {
       event.preventDefault();
       event.stopPropagation();
-      if (isModifying || !doc || mode !== 'select') return;
+      if (edge.isPeripheral || isModifying || !doc || mode !== 'select') return;
       setSelection({ type: 'edge', id: edge.id, waypoint: null });
       setMenu({ ...canvasPoint(event), target: 'edge', edgeId: edge.id });
     },
@@ -491,7 +539,7 @@ export function useDiagramInteraction(
       event.stopPropagation();
       const drawn = drawEdges(graph).find((item) => item.edge.id === edge.id);
       // Editing a redirected edge would overwrite the path Expand has to restore.
-      if (isModifying || !doc || !drawn || mode !== 'select' || edge.isRedirected) return;
+      if (isModifying || !doc || !drawn || mode !== 'select' || edge.isRedirected || (edge.coordinateScale !== undefined && edge.coordinateScale !== 1)) return;
       const point = screenToWorld(viewport, canvasPoint(event));
       const index = nearestSegmentIndex(drawn.points, point);
       setDoc(backend.updateEdgeWaypoints(doc, edge.id, insertAt(drawn.waypoints, index, point)));
@@ -499,7 +547,7 @@ export function useDiagramInteraction(
     },
 
     onWaypointPointerDown(event, edge, waypoints, index) {
-      if (isModifying || event.button !== 0 || !doc) return;
+      if (edge.isPeripheral || (edge.coordinateScale !== undefined && edge.coordinateScale !== 1) || isModifying || event.button !== 0 || !doc) return;
       event.stopPropagation();
       setMenu(null);
       setSelection({ type: 'edge', id: edge.id, waypoint: index });
@@ -521,27 +569,23 @@ export function useDiagramInteraction(
     fitToView(doc, next);
   };
 
-  const toggleCollapse = (regionId: string, collapsed: boolean) => {
+  const setRegionMode = (regionId: string, displayMode: SubmachineDisplayMode) => {
     if (isModifying || !queries || !doc) return;
-    const id = smdHierarchyId(regionId);
-    const fallback = view.visibleRoot === undefined ? smdViewAdapter.defaultFor(queries) : scopeDefaults(doc, view);
-    if (view.visibleRoot === regionId && collapsed) {
-      const parent = doc.regions.find(r => r.id === regionId)?.parentId ?? null;
-      const scope = readScope(doc, view);
-      const next = restoreScope(doc, { ...scope, rootId: parent, expansion: { ...scope.expansion, [regionId]: false } });
-      setView(next);
-      fitToView(doc, next);
-      return;
-    }
-    if (smdViewAdapter.expansion.isExpanded(view, id, fallback) === !collapsed) return;
-    const result = smdViewAdapter.expansion.toggle(view, id, queries, fallback);
-    if (!result.ok) {
-      notify(result.error.message);
-      return;
-    }
-    setView(result.value);
+    const region = doc.regions.find(r => r.id === regionId);
+    if (!region) return;
+    const next: HierarchyViewState = { ...view,
+      expansion: { ...view.expansion, [smdHierarchyId(regionId)]: displayMode !== 'collapsed' },
+      displayModes: { ...view.displayModes, [regionId]: displayMode } };
+    if (view.visibleRoot === regionId && (displayMode === 'collapsed' || displayMode === 'hidden' || displayMode === 'compact')) {
+      const parent = region.parentId;
+      const moved = { ...next, visibleRoot: parent };
+      setView(moved);
+      fitToView(doc, moved);
+    } else setView(next);
     setMode('select');
   };
+  const toggleCollapse = (regionId: string, collapsed: boolean) =>
+    setRegionMode(regionId, collapsed ? 'collapsed' : 'expanded');
 
   const runMenuAction = (action: MenuAction) => {
     if (!doc || !menu || menu.target === 'edge') return;
@@ -559,6 +603,10 @@ export function useDiagramInteraction(
       }
       if (action === 'collapse' || action === 'expand') {
         toggleCollapse(menu.outputRegionId, action === 'collapse');
+        return;
+      }
+      if (action === 'fade' || action === 'hide' || action === 'compact') {
+        setRegionMode(menu.outputRegionId, action === 'fade' ? 'faded' : action === 'hide' ? 'hidden' : 'compact');
         return;
       }
       if (action === 'modify' && menu.collapse) {
@@ -608,6 +656,8 @@ export function useDiagramInteraction(
     closeMenu: () => setMenu(null),
     toggleCollapse,
     changeScope,
+    changeDepth,
+    toggleExternalConnections: () => { setView(previous => ({ ...previous, showExternalConnections: !previous.showExternalConnections })); },
     runMenuAction,
     remove,
     reveal,

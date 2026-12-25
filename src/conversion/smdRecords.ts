@@ -2,7 +2,7 @@ import { openExternalGraph } from '../editor/session';
 import type { DiagramProcessAlgebra } from '../shared/diagramContract';
 import { readInteractionLibrary } from '../shared/interaction/library';
 import type { ExternalEdgeInput, ExternalNodeInput, ExternalRegionInput, StateMachineDocument, TransitionEdge } from '../types/graph';
-import { behaviorExpression, readBehavior, type Behavior } from './behavior';
+import { behaviorExpression, readBehavior, stateContentOwner, type Behavior } from './behavior';
 import { analyzeSource } from './core/application/workflow';
 import { checkProcessDocument, diagramCheckOptions } from './processDocument';
 import { record } from './source';
@@ -242,7 +242,22 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
       case 'fragment':
         throw new Error(`Construct "${node.kind}" is not supported in SMD record projection.`);
       case 'sequence': return node.items.reduceRight((tail, item, i) => build(item, path + '/' + i, scope, tail), next);
-      case 'alternative': return unique(node.items.flatMap((item, i) => build(item, path + '/' + i, scope, next)));
+      case 'alternative': {
+        // The legacy parser attaches a branch guard to its leading interaction.
+        // The revised parser instead exposes explicit per-branch guards, including
+        // branches beginning with a pseudostate or continuation. Do not drop them.
+        if (!authored && node.guards?.some(guard => guard !== undefined)) {
+          const choice = pseudo(path + '/guarded-choice', scope, 'choice');
+          node.items.forEach((item, i) => {
+            const branchPath = path + '/' + i;
+            const targets = build(item, branchPath, scope, next);
+            connect(choice, entry(targets, branchPath + '/entry', scope),
+              'link:' + path + '/guarded/' + i, { guard: node.guards?.[i] });
+          });
+          return [choice];
+        }
+        return unique(node.items.flatMap((item, i) => build(item, path + '/' + i, scope, next)));
+      }
       case 'action':
       case 'reference': return use(node, path, scope, next);
       case 'pseudostate': {
@@ -304,9 +319,14 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
         return [fork];
       }
       case 'stateContent': {
-        const ownerKey = node.owner.kind === 'action' ? node.owner.name : node.owner.kind === 'reference' ? node.owner.target : undefined;
-        const usage = ownerKey ? own(records!.usages, ownerKey) : undefined;
+        const { leading, trailing } = stateContentOwner(node.owner);
+        const ownerKey = leading.kind === 'action' ? leading.name : leading.target;
+        const usage = own(records!.usages, path) ?? own(records!.usages, ownerKey);
         if (!usage) throw new Error(`Missing state-content owner usage at ${path}.`);
+        // The tail is still PA, so project it towards the original continuation.
+        // Bind tail occurrences at /owner/1, /owner/2, ... (name fallback supported).
+        const successors = trailing.reduceRight(
+          (tail, item, i) => build(item, path + '/owner/' + (i + 1), scope, tail), next);
         const id = state(usage.state, scope);
         const owner = nodes.get(id) ?? regions.find((item) => item.id === id)!;
         // Explicit state record content takes precedence over the original source text,
@@ -323,7 +343,7 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
           const existing = owner.behaviors?.processReferences?.[node.phase] ?? [];
           owner.behaviors = { ...owner.behaviors, processReferences: { ...owner.behaviors?.processReferences, [node.phase]: unique([...existing, ...refs]) } };
         }
-        if (next.length && !next.includes(id)) connect(id, entry(next, path, scope), 'link:' + path);
+        if (successors.length && !successors.includes(id)) connect(id, entry(successors, path, scope), 'link:' + path);
         return [id];
       }
     }

@@ -59,9 +59,9 @@ export function screenToWorld(view: Viewport, point: Point): Point {
 }
 
 /** Zoom while the world point under `anchor` (screen coordinates) stays put. */
-export function zoomAt(view: Viewport, anchor: Point, factor: number): Viewport {
+export function zoomAt(view: Viewport, anchor: Point, factor: number, maxScale = MAX_SCALE): Viewport {
   const minScale = Math.min(MIN_FIT_SCALE, view.scale);
-  return zoomViewportAt(view, anchor, factor, { min: minScale, max: MAX_SCALE });
+  return zoomViewportAt(view, anchor, factor, { min: minScale, max: maxScale });
 }
 
 /** Center the boxes in a width × height canvas, shrinking (never enlarging) to fit. */
@@ -120,7 +120,7 @@ export function clipToOutline(target: VisibleNode | VisibleRegion, toward: Point
 }
 
 export function selfLoopWaypoints(node: Box): Point[] {
-  const y = node.y - SELF_LOOP_HEIGHT;
+  const y = node.y - SELF_LOOP_HEIGHT * ((node as Partial<VisibleNode>).coordinateScale ?? 1);
   return [
     { x: node.x + node.width * 0.2, y },
     { x: node.x + node.width * 0.8, y },
@@ -155,7 +155,7 @@ function fanOutRedirected(edges: VisibleEdge[], endpoints: Map<string, EndpointT
     const [a, b] = (JSON.parse(key) as string[]).map((id) => endpoints.get(id));
     if (group.length < 2 || !a || !b) continue;
     group.forEach((edge, i) => {
-      const offset = (i - (group.length - 1) / 2) * LANE_SPACING;
+      const offset = (i - (group.length - 1) / 2) * LANE_SPACING * (edge.coordinateScale ?? 1);
       bends.set(edge.id, bentMidpoint(boxCenter(a), boxCenter(b), offset));
     });
   }
@@ -184,12 +184,16 @@ export function drawEdges(graph: VisibleGraph): DrawnEdge[] {
         ? clampPointToBarOutline(target, path[path.length - 1])
         : clipToOutline(target, path[path.length - 1] ?? boxCenter(source));
     const points = [start, ...path, end];
-    const augmented = augmentedLabelFields(edge, points);
-    if (augmented) return [{ edge, waypoints, points, ...augmented }];
+    const scale = edge.coordinateScale ?? 1;
+    const localPoints = scale === 1 ? points : points.map(p => ({ x:p.x/scale, y:p.y/scale }));
+    const localEdge = scale === 1 ? edge : { ...edge, labelOffset: edge.labelOffset && {x:edge.labelOffset.x/scale,y:edge.labelOffset.y/scale} };
+    const toWorld = (b: Box): Box => ({x:b.x*scale,y:b.y*scale,width:b.width*scale,height:b.height*scale});
+    const augmented = augmentedLabelFields(localEdge, localPoints);
+    if (augmented) return [{ edge, waypoints, points, ...augmented, labelBox: augmented.labelBox ? toWorld(augmented.labelBox) : undefined }];
     const labelText = formatTransitionLabel(edge);
-    const labelLayout = labelText ? computeEdgeLabelBox(points, labelText, edge.labelOffset) : null;
+    const labelLayout = labelText ? computeEdgeLabelBox(localPoints, labelText, localEdge.labelOffset) : null;
     if (labelLayout) {
-      return [{ edge, waypoints, points, labelLines: labelLayout.lines, labelBox: labelLayout.box }];
+      return [{ edge, waypoints, points, labelLines: labelLayout.lines, labelBox: toWorld(labelLayout.box) }];
     }
     return [{ edge, waypoints, points }];
   });

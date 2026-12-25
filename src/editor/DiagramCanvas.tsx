@@ -55,7 +55,7 @@ export function DiagramCanvas({
 }: DiagramCanvasProps) {
   const edges = drawEdges(graph);
   const selectedEdge = selection?.type === 'edge' ? edges.find((item) => item.edge.id === selection.id) : undefined;
-  const showHandles = mode === 'select' && selectedEdge && !selectedEdge.edge.isRedirected;
+  const showHandles = mode === 'select' && selectedEdge && !selectedEdge.edge.isRedirected && (selectedEdge.edge.coordinateScale ?? 1) === 1;
 
   return (
     <svg

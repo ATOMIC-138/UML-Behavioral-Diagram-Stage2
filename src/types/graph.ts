@@ -121,6 +121,8 @@ export interface ProtocolTransitionContract {
   postcondition?: string;
 }
 
+export type SubmachineDisplayMode = 'expanded' | 'collapsed' | 'faded' | 'hidden' | 'compact';
+
 export interface RegionNode {
   id: string;
   label?: string;
@@ -130,6 +132,9 @@ export interface RegionNode {
   width: number;
   height: number;
   collapsed: boolean;
+  /** Presentation only; absent preserves legacy collapse defaults. */
+  displayMode?: SubmachineDisplayMode;
+  submachineId?: string;
   /** Position of the circular proxy node when collapsed; defaults to region center. */
   collapsedPosition?: Point;
   /** Radius of the circular proxy node when collapsed. */
@@ -160,6 +165,7 @@ export interface StateMachineDocument {
   regions: RegionNode[];
   metadata?: Record<string, unknown>;
   meta?: StateMachineMeta;
+  navigation?: { rootId: string | null; depth: number | null; depthConvention?: 'visible-levels'; showExternalConnections?: boolean; camera?: import('../shared/namedViews/types').Camera };
 }
 
 /** Standard external input format (from upstream groups, before initial layout). */
@@ -182,7 +188,7 @@ export interface ExternalEdgeInput extends Pick<TransitionEdge, 'triggers' | 'tr
   label?: string;
 }
 
-export interface ExternalRegionInput extends Pick<RegionNode, 'role' | 'behaviors' | 'internalTransitions' | 'anonymous' | 'separatorSegments'> {
+export interface ExternalRegionInput extends Pick<RegionNode, 'role' | 'behaviors' | 'internalTransitions' | 'anonymous' | 'separatorSegments' | 'displayMode' | 'submachineId'> {
   id: string;
   label?: string;
   parent?: string | null;
@@ -200,6 +206,9 @@ export interface ExternalGraphInput {
 
 /** Visible projection types rendered by the Interactive Editor. */
 export interface VisibleNode {
+  external?: { endpointId: string; transitionId: string; internalEndpointId: string; containingRegionId: string; direction: 'incoming' | 'outgoing' };
+  opacity?: number;
+  coordinateScale?: number;
   id: string;
   label?: string;
   kind: 'state' | 'collapsed-region';
@@ -221,6 +230,9 @@ export interface VisibleNode {
 }
 
 export interface VisibleEdge extends TransitionLabelFields {
+  coordinateScale?: number;
+  opacity?: number;
+  isPeripheral?: boolean;
   id: string;
   /** Semantic source/target in UnderlyingGraph (never mutated by collapse). */
   originalSource: string;
@@ -245,6 +257,9 @@ export interface VisibleEdge extends TransitionLabelFields {
 }
 
 export interface VisibleRegion {
+  displayMode?: SubmachineDisplayMode;
+  opacity?: number;
+  coordinateScale?: number;
   id: string;
   hierarchyBoundary?: boolean;
   label?: string;

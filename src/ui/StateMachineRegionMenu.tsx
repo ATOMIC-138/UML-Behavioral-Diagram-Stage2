@@ -8,11 +8,12 @@ interface StateMachineRegionMenuProps {
   onHierarchyAction: (action: MenuAction) => void;
   onOutput: (action: OutputAction) => void;
   onDismiss: () => void;
+  onOpenWindow: (regionId: string) => void;
   outputBusy: boolean;
 }
 
 export function StateMachineRegionMenu({
-  menu, isModifying, onHierarchyAction, onOutput, onDismiss, outputBusy,
+  menu, isModifying, onHierarchyAction, onOutput, onDismiss, onOpenWindow, outputBusy,
 }: StateMachineRegionMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -69,6 +70,21 @@ export function StateMachineRegionMenu({
           <button type="button" role="menuitem" onClick={() => onHierarchyAction(menu.collapse ? 'collapse' : 'expand')}>
             {menu.collapse ? 'Collapse Region' : 'Expand Region'}
           </button>
+          {menu.displayMode === 'hidden' || menu.displayMode === 'faded' || menu.displayMode === 'compact' ? (
+            <button type="button" role="menuitem" onClick={() => onHierarchyAction('expand')}>Show Submachine Normally</button>
+          ) : null}
+          {menu.collapse && menu.displayMode !== 'hidden' && (
+            <>
+              {menu.displayMode !== 'faded' && (
+                <button type="button" role="menuitem" onClick={() => onHierarchyAction('fade')}>Fade Submachine</button>
+              )}
+              <button type="button" role="menuitem" onClick={() => onHierarchyAction('hide')}>Hide Submachine Contents</button>
+            </>
+          )}
+          {menu.displayMode !== 'compact' && (
+            <button type="button" role="menuitem" onClick={() => onHierarchyAction('compact')}>Expand Compactly</button>
+          )}
+          <button type="button" role="menuitem" onClick={() => onOpenWindow(menu.outputRegionId)}>Open in New Window</button>
           <button type="button" role="menuitem" onClick={() => onOutput('print')} disabled={outputBusy}>
             Print Submachine...
           </button>

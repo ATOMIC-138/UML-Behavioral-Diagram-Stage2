@@ -1,7 +1,7 @@
 import { openExternalGraph } from '../editor/session';
 import type { DiagramProcessAlgebra } from '../shared/diagramContract';
 import type { ExternalEdgeInput, ExternalNodeInput, ExternalRegionInput, PseudostateKind, StateBehaviors } from '../types/graph';
-import { behaviorExpression, canContinue, type Behavior } from './behavior';
+import { behaviorExpression, canContinue, stateContentOwner, type Behavior } from './behavior';
 import { interaction, string } from './source';
 import { dataGraph } from '../activity/semanticData';
 
@@ -172,10 +172,8 @@ export function flowDocument(
       }
       case 'stateContent': {
         if (!smd) throw new Error('State behavior content requires a State Machine Diagram target.');
-        const leadingOwner = node.owner.kind === 'sequence' ? node.owner.items[0] : node.owner;
-        const trailing = node.owner.kind === 'sequence' ? node.owner.items.slice(1) : [];
-        const ownerKey = leadingOwner?.kind === 'action' ? leadingOwner.name : leadingOwner?.kind === 'reference' ? leadingOwner.target : undefined;
-        if (!ownerKey) throw new Error('State behavior owner must resolve to an interaction or process reference.');
+        const { leading: leadingOwner, trailing } = stateContentOwner(node.owner);
+        const ownerKey = leadingOwner.kind === 'action' ? leadingOwner.name : leadingOwner.target;
         let owner = nodes.find((item) => item.kind === 'action' && item.interaction === ownerKey && item.regionId === scope);
         if (!owner) {
           const context = interaction(project.context, ownerKey);

@@ -112,6 +112,16 @@ export function validateWork(p: Pick<Session, 'revisions'>, work: Working) {
       check(known.has(key), '版本 ' + r.revisionId + ' 找不到分支區域 ' + key + '。');
       check(typeof open === 'boolean', '分支設定錯誤 ' + key + '。');
     }
+    if (work.kind === 'state-machine') {
+      const { modes, depthConvention, showExternalConnections } = work.display;
+      check(depthConvention === undefined || depthConvention === 'visible-levels', '展開層數模式錯誤。');
+      check(showExternalConnections === undefined || typeof showExternalConnections === 'boolean', '外部連線設定錯誤。');
+      if (modes !== undefined) {
+        check(record(modes), '顯示模式設定錯誤。');
+        for (const [key, mode] of Object.entries(modes))
+          check(known.has(key) && ['expanded','collapsed','faded','hidden','compact'].includes(mode), '顯示模式錯誤 ' + key);
+      }
+    }
   }
 }
 

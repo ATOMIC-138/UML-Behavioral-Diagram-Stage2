@@ -183,7 +183,7 @@ export function useTransitionLabels({ doc, setDoc, editor, notify, isModifying }
 
   // --- canvas handlers -------------------------------------------------------------------------
   const startDrag = (event: PointerEvent, edge: VisibleEdge, center: Point) => {
-    if (event.button !== 0 || !canEdit || !doc) return;
+    if (event.button !== 0 || !canEdit || !doc || edge.isPeripheral || (edge.coordinateScale ?? 1) !== 1) return;
     event.stopPropagation();
     editor.dismissMenu();
     setMenu(null);
@@ -219,7 +219,7 @@ export function useTransitionLabels({ doc, setDoc, editor, notify, isModifying }
   const openMenu = (event: MouseEvent, edge: VisibleEdge) => {
     event.preventDefault();
     event.stopPropagation();
-    if (!canEdit) return;
+    if (!canEdit || edge.isPeripheral) return;
     const rect = editor.svgRef.current?.getBoundingClientRect();
     if (!rect) return;
     editor.dismissMenu();
@@ -233,7 +233,7 @@ export function useTransitionLabels({ doc, setDoc, editor, notify, isModifying }
       onLabelPointerDown: startDrag,
       onLabelDoubleClick: (event, edge) => {
         event.stopPropagation();
-        if (canEdit) setEditingEdgeId(edge.id);
+        if (canEdit && !edge.isPeripheral) setEditingEdgeId(edge.id);
       },
       onLabelContextMenu: openMenu,
     }),
