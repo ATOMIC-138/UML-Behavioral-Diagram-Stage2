@@ -713,7 +713,8 @@ async function startup(p) {
     if(process.argv.includes('--startup')) await startup(p);
     else {
       await p.goto(url);
-      if(process.argv.includes('--upgraded')) await upgradedSamples(p);
+      if(process.argv.includes('--guards')) await require('./activity-guards.cjs')(p,{ad,action,capture,saveProject,reopen,fresh,clickVisibleEdge});
+      else if(process.argv.includes('--upgraded')) await upgradedSamples(p);
       else if(process.argv.includes('--decision')) await decisionFlow(p);
       else if(process.argv.includes('--references')) await nestedReferences(p);
       else if(process.argv.includes('--edit')) await editAndReject(p);
