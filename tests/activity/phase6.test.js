@@ -139,6 +139,11 @@ it('resolves a blank editor without a saved owner and refreshes both calls by li
   const source='ref Prepare >> ref Prepare';
   const context=resolveActivityReferences(source,fixture.meta.context,library);
   const {projection}=common({name:'Main',source,context});
+  for (const route of ['common','native']) {
+    const p={name:'Main',source,context:{...fixture.meta.context,library}};
+    const result=route==='common' ? common(p) : generateActivityProjection(p,'smart',uml);
+    expect(result.projection.graph.nodes.filter(n=>n.targetProcessId==='P')).toHaveLength(2);
+  }
   const next=saveProcessRecord(library,{...library.processes[0],expression:'i2 . C'});
   const restored=refreshActivityReferences(JSON.parse(JSON.stringify(projection)),next);
   const fresh=freshActivity(restored,'structured',uml);
@@ -148,4 +153,53 @@ it('resolves a blank editor without a saved owner and refreshes both calls by li
   expect(JSON.parse(projection.contextKey).definitions.Prepare.source).toBe('i1 . C');
   const duplicate={...library,processes:[...library.processes,{...library.processes[0],id:'P2'}]};
   expect(()=>resolveActivityReferences(source,{},duplicate)).toThrow(/Ambiguous/);
+});
+
+it('moves one handler to an existing ordinary exit without changing any endpoints',()=>{
+  const p=project(sources[8]);
+  const {doc}=common(p);
+  const old=doc.edges.find(e=>e.kind==='interrupt');
+  const region=doc.regions.find(r=>r.id===old.interruptRegionId);
+  const other=doc.edges.find(e=>e.kind==='control' && region.members.includes(e.from) && !region.members.includes(e.to));
+  p.context.options={regionConditions:{},interruptExits:{[old.id]:other.id}};
+  const rebound=common(p).doc;
+  expect(rebound.edges.map(e=>[e.id,e.from,e.to])).toEqual(doc.edges.map(e=>[e.id,e.from,e.to]));
+  expect(rebound.edges.filter(e=>e.kind==='interrupt')).toMatchObject([{id:other.id,
+    interruptRegionId:region.id,handler:{event:'i2',triggerNodeId:old.from,sourceEdgeId:old.id}}]);
+  expect(rebound.edges.find(e=>e.id===old.id)).toMatchObject({kind:'control'});
+  for (const bad of ['missing',doc.edges.find(e=>e.to===other.from).id]) {
+    p.context.options.interruptExits[old.id]=bad;
+    expect(()=>generateProcessDiagram(p,'activity')).toThrow(/exit/);
+  }
+});
+
+it.each(['discrete','continuous'])('projects an annotated %s object flow with independent values',rateKind=>{
+  const p=project('i1 . i2 . C');
+  p.context.interactions.i1.outputs=['out : Order'];
+  p.context.interactions.i2.inputs=['in : Item'];
+  const fields={name:'delivery',constraint:'{batch}',weight:'3',rateKind,rate:'12',units:'Hz',
+    selectionBehavior:{id:'choose',reference:'First'},
+    transformationBehavior:{reference:'Convert',sourceType:'Order',resultType:'Item'}};
+  p.context.objectFlows=[{from:'i1',fromPin:'out',to:'i2',toPin:'in',guard:'paid',...fields}];
+  const {doc}=common(p);
+  const flow=doc.edges.find(e=>e.kind==='object');
+  expect(flow).toMatchObject({...fields,label:'[paid]'});
+  const svg=uml.exportSVG(model.toDrawing(doc));
+  for(const text of ['12 Hz','First','Convert','batch','paid','weight = 3']) expect(svg).toContain(text);
+});
+
+it.each(['createObject','destroyObject','valueSpecification','readVariable','writeVariable',
+  'addVariableValue','removeVariableValue','clearVariableValue'])('retains %s target, usage and typed pin',kind=>{
+  const p=project('i1 . i1 . C');
+  const dir=['createObject','valueSpecification','readVariable'].includes(kind)?'out':'in';
+  p.context.interactions.i1={kind,target:'Order',label:'Work',
+    ...(kind!=='clearVariableValue' && {[dir==='out'?'outputs':'inputs']:['item : Order']})};
+  const {doc}=common(p);
+  const actions=doc.nodes.filter(n=>n.specialAction);
+  expect(actions).toHaveLength(2);
+  for (const n of actions) {
+    expect(n.specialAction).toMatchObject({kind,target:'Order',usageId:n.id});
+    if(kind!=='clearVariableValue') expect(n.pins[0]).toMatchObject({id:n.specialAction.pinId,dir,type:'Order'});
+  }
+  expect(uml.exportSVG(model.toDrawing(doc))).toContain(kind);
 });

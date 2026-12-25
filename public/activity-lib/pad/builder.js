@@ -910,9 +910,15 @@
         const outPin = this.findPin(from, flow.fromPin, 'out', what);
         const inPin = this.findPin(to, flow.toPin, 'in', what);
         if (flow.object == null) {
+          for (const key of ['name','guard','constraint']) {
+            if (flow[key] !== undefined && (typeof flow[key] !== 'string' || !flow[key].trim()))
+              fail(what + ': invalid ' + key);
+          }
           this.addEdge(from.id, to.id, { kind: 'object', sourcePin: outPin.id, targetPin: inPin.id, flowStyle: 'side',
             rateKind: flow.rateKind, rate: flow.rate, units: flow.units, transformationBehavior: flow.transformationBehavior,
             transformation: flow.transformation,
+            label: flow.name, constraint: flow.constraint,
+            guard: flow.guard && '[' + stripBrackets(flow.guard) + ']',
             selectionBehavior: flow.selectionBehavior, weight: flow.weight, probability: flow.probability });
           return;
         }

@@ -81,7 +81,7 @@ async function evidence(p,name) {
   if (process.env.GHIP_CAPTURE) {
     const out=process.env.GHIP_CAPTURE_DIR || require('node:os').tmpdir();
     fs.writeFileSync(require('node:path').join(out,name+'.svg'),svg);
-    await ad(p).locator('#canvas-wrap').screenshot({path:require('node:path').join(out,name+'.png')});
+    await ad(p).locator('#canvas-wrap').screenshot({style:'#toast,.global-banner {visibility:hidden !important}',path:require('node:path').join(out,name+'.png')});
   }
   return svg;
 }
@@ -126,15 +126,7 @@ async function editAndReject(p) {
   const reopened=await capture(p);
   assert.deepEqual(reopened.activityBranches,before.activityBranches);
   assert.deepEqual(reopened.edges,before.edges);
-  const rebuilt=await fresh(p);
-  assert.deepEqual(rebuilt.activityBranches,before.activityBranches);
-  assert.ok(!rebuilt.edges.some(e=>e.manual));
-  assert.equal(rebuilt.meta.sourceStale,true);
-  await action(p,'fit');
-  const svg=await evidence(p,'guarded');
-  assert.match(svg,/Pack amended order/);
-  assert.match(svg,/ready/);
-  const original=await capture(p);
+  const original=reopened;
   const inspector=p.locator('.process-inspector:has(#process-target-select)');
   await inspector.locator('summary').first().click();
   await inspector.locator('details summary').click();
@@ -154,9 +146,81 @@ async function editAndReject(p) {
     assert.deepEqual(unchanged.meta.source,original.meta.source);
   }
   await inspector.locator('summary').first().click();
-  assert.deepEqual((await fresh(p)).activityBranches,original.activityBranches);
+  const rebuilt=await fresh(p);
+  assert.deepEqual(rebuilt.activityBranches,before.activityBranches);
+  assert.ok(!rebuilt.edges.some(e=>e.manual));
+  assert.equal(rebuilt.meta.sourceStale,true);
+  await action(p,'fit');
+  const svg=await evidence(p,'guarded');
+  assert.match(svg,/Pack amended order/);
+  assert.match(svg,/ready/);
   assert.deepEqual(JSON.parse(await saveProject(p)).sharedLibraries,JSON.parse(saved).sharedLibraries);
   console.log('PASS branch edits, route, project, fresh and rejected inputs');
+}
+async function advanced(p) {
+  await p.getByText('Activity Diagram',{exact:true}).first().click();
+  await ad(p).locator('#doc-status[data-projection-path]').waitFor({state:'attached'});
+  assert.equal(await native(p,expressions[8]),'');
+  const original=await capture(p);
+  const first=original.edges.find(e=>e.kind==='interrupt');
+  const region=original.regions.find(r=>r.id===first.interruptRegionId);
+  const second=original.edges.find(e=>e.kind==='control' && region.members.includes(e.from) && !region.members.includes(e.to));
+  const verifyExit=async (id,d)=>{
+    assert.deepEqual(d.edges.map(e=>[e.id,e.from,e.to]),original.edges.map(e=>[e.id,e.from,e.to]));
+    assert.deepEqual(d.edges.filter(e=>e.kind==='interrupt').map(e=>e.id),[id]);
+    assert.equal(d.edges.find(e=>e.id===id).handler.triggerNodeId,first.from);
+    const zigzags=await ad(p).locator('#canvas').evaluate((canvas,ids)=>ids.map(id=>{
+      const count=selector=>canvas.querySelector(selector).getAttribute('d').split('L').length;
+      return count('[data-layer=edges] [data-edge="'+id+'"]')-count('.edge-hit[data-id="'+id+'"]');
+    }),[first.id,second.id]);
+    assert.deepEqual(zigzags,id===first.id?[4,0]:[0,4]);
+  };
+  await verifyExit(first.id,original);
+  await ad(p).locator('[data-handler-exit]').selectOption(second.id);
+  await ad(p).locator('[data-cmd=apply-handlers]').click();
+  await verifyExit(second.id,await capture(p));
+  await action(p,'undo');
+  await verifyExit(first.id,await capture(p));
+  await action(p,'redo');
+  await reopen(p,await saveProject(p));
+  await verifyExit(second.id,await fresh(p));
+  await action(p,'fit');
+  assert.match(await evidence(p,'interrupt'),/data-kind="interrupt"/);
+  console.log('PASS reassigned exit, bolt geometry, undo/redo, project and fresh');
+
+  const inspector=p.locator('.process-inspector:has(#process-target-select)');
+  const toggle=()=>inspector.locator('summary').first().click();
+  await toggle();
+  const save=async source=>{
+    await inspector.locator('textarea').first().fill(source);
+    await inspector.getByText('Save to Process Library',{exact:true}).click();
+    await inspector.getByText('Saved Prepare to the Process Library.').waitFor();
+  };
+  await inspector.getByLabel('Process name',{exact:true}).fill('Prepare');
+  await save('i1 . C');
+  await toggle();
+  assert.equal(await native(p,'ref Prepare >> ref Prepare',meta.context),'');
+  const calls=(await capture(p)).nodes.filter(n=>n.ref);
+  assert.equal(calls.length,2);
+  assert.ok(calls[0].targetProcessId);
+  await toggle();
+  await save('i2 . C');
+  await toggle();
+  await reopen(p,await saveProject(p));
+  const updated=await fresh(p);
+  const ctx=updated.meta.source.context;
+  assert.equal(ctx.definitions.Prepare.source,'i2 . C');
+  assert.equal(ctx.library.processes.length,1);
+  assert.deepEqual(updated.nodes.filter(n=>n.ref).map(n=>n.targetProcessId),calls.map(n=>n.targetProcessId));
+  for (const call of calls) {
+    await ad(p).locator('.node-hit[data-id="'+call.id+'"]').click();
+    await ad(p).locator('[data-cmd=open-process]').click();
+    const img=p.locator('dialog[open] img');
+    await img.waitFor();
+    assert.match(decodeURIComponent(await img.getAttribute('src')),/i2|Pack order/);
+    await p.keyboard.press('Escape');
+  }
+  console.log('PASS shared definition change, two call sites and navigation');
 }
 async function startup(p) {
   let release;
@@ -193,6 +257,7 @@ async function startup(p) {
     else {
       await p.goto(url);
       if(process.argv.includes('--edit')) await editAndReject(p);
+      else if(process.argv.includes('--advanced')) await advanced(p);
       else await matrix(p);
     }
     assert.deepEqual(errors,[]);

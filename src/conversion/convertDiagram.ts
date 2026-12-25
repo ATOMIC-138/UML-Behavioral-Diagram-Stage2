@@ -9,7 +9,7 @@ import { sequenceDocument } from './sequenceDocument';
 import { record, validateConversionContext } from './source';
 import { checkProcessDocument, diagramCheckOptions, expandRecordedReferences } from './processDocument';
 import { formatProcessDiagnostic, type CheckOptions } from './processCompatibility';
-import { libraryContext } from '../activity/libraryBindings';
+import { resolveActivityReferences } from '../activity/sharedSync';
 import { projectionEngine } from '#activity-projection';
 import { saveActivity } from '../activity/semanticPersistence';
 import { generateActivityProjection, type ActivityEditorInput, type ActivityProjection } from '../activity/semanticIntegration';
@@ -50,8 +50,8 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
   const targetType = types[to];
   try {
     if (from === to && !allowSame) throw new Error('Choose a different target diagram type.');
-    if (allowSame && to === 'activity' && project.context.library && project.context.processId) {
-      project = { ...project, context: libraryContext(project.context) };
+    if (allowSame && to === 'activity' && project.context.library) {
+      project = { ...project, context: resolveActivityReferences(project.source, project.context) };
     }
     const checkOptions = allowSame ? { ...diagramCheckOptions(project), ...syntax } : undefined;
     if (checkOptions) {

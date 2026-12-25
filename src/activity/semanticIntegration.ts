@@ -1,4 +1,5 @@
-import { bindLibrary, libraryContext, checkLibraryGraph } from './libraryBindings';
+import { resolveActivityReferences } from './sharedSync';
+import { bindLibrary, checkLibraryGraph } from './libraryBindings';
 import { sharedAction, actionValues } from './semanticActionParameters';
 import { flowProperties } from './semanticFlowRates';
 import { declaredBindings } from './activityDeclaration';
@@ -64,6 +65,32 @@ export function handlerGraph(input: ActivityEditorInput) {
     edges: input.edges.map(({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, weight, probability, interruptRegionId }) =>
       ({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, weight, probability, interruptRegionId })),
   };
+}
+
+// Bind the event to an existing crossing. The original edge ID is also
+// the stable key for handler-event overrides when the assignment moves.
+function assignInterruptExits(input: ActivityEditorInput, assignments: unknown) {
+  if (!isRecord(assignments)) return;
+  const regions = input.regions as {id:string;members:string[]}[];
+  const edges = new Map(input.edges.map(e=>[e.id,e]));
+  for (const [sourceId, targetId] of Object.entries(assignments)) {
+    const source = edges.get(sourceId);
+    const target = typeof targetId === 'string' && edges.get(targetId);
+    const region = regions.find(r=>r.id===source?.interruptRegionId);
+    if (!source || !target || !region || !isRecord(source.handler) ||
+        source.handler.kind !== 'interrupt' || source.handler.sourceEdgeId ||
+        target.kind !== 'control' || target.handler ||
+        !region.members.includes(String(target.from)) || region.members.includes(String(target.to))) {
+      throw Error('Invalid interrupt exit for ' + sourceId);
+    }
+    target.handler = { ...source.handler, sourceEdgeId:sourceId };
+    target.interruptRegionId = region.id;
+    target.kind = 'interrupt';
+    source.kind = 'control';
+    if (source.name === source.handler.event) delete source.name;
+    delete source.handler;
+    delete source.interruptRegionId;
+  }
 }
 
 export type HandlerProjection = {
@@ -134,8 +161,8 @@ function activityError(code: string, path: string, message: string): never {
   throw new ActivitySemanticError(code, path, message);
 }
 
-function inspectContext(value: unknown) {
-  const context = isRecord(value) ? libraryContext(value) : value ?? {};
+function inspectContext(value: unknown, source: string) {
+  const context = isRecord(value) ? resolveActivityReferences(source, value) : value ?? {};
   if (!isRecord(context)) activityError('INVALID_CONTEXT', '$.context', 'Interaction definitions must be a JSON object.');
   // A shared process can carry SD lifelines alongside its Activity interactions.
   const isContextField = (key: string) => nativeFields.has(key) || checkFields.has(key) ||
@@ -165,8 +192,9 @@ function inspectContext(value: unknown) {
   } else if (isRecord(opts) && opts.dataBindings && Object.keys(opts).length === 1) {
     legacyReason = 'Local Activity data bindings';
   } else if (isRecord(opts) && isRecord(opts.regionConditions) && (opts.handlerEvents === undefined || isRecord(opts.handlerEvents)) &&
+      (opts.interruptExits === undefined || isRecord(opts.interruptExits)) &&
       (opts.catchTargets===undefined || isRecord(opts.catchTargets)) &&
-      Object.keys(opts).every(k => k === 'regionConditions' || k === 'handlerEvents' || k === 'catchTargets' || k === 'exceptionTypes') &&
+      Object.keys(opts).every(k => k === 'regionConditions' || k === 'handlerEvents' || k === 'catchTargets' || k === 'interruptExits' || k === 'exceptionTypes') &&
       (opts.exceptionTypes === undefined || isRecord(opts.exceptionTypes))) {
     legacyReason = 'Native region handlers';
   } else if (opts != null && (!isRecord(opts) || Object.keys(opts).length)) {
@@ -285,7 +313,7 @@ export function generateActivityProjection(
   options: GenerationOptions = {},
 ): { input: ActivityEditorInput; projection: ActivityProjection } {
   const { source } = project;
-  const inspected = inspectContext(project.context);
+  const inspected = inspectContext(project.context, source);
   const { entries, legacyReason, directFlows } = inspected;
   let context = inspected.context;
   const checkOptions = diagramCheckOptions({ ...project, context });
@@ -299,7 +327,7 @@ export function generateActivityProjection(
   const legacyBareReference = !options.checked && !Object.keys(checkOptions.definitions ?? {}).length &&
     errors.length > 0 && errors.every(d => d.code === 'PROCESS_UNDEFINED_REFERENCE' &&
       Array.isArray(context.externalProcesses) && context.externalProcesses.includes(d.text));
-  if (!checked.compatible && (checked.validSyntax || options.checked) && !legacyBareReference) {
+  if (!checked.compatible && (checked.validSyntax || options.checked || errors.some(d => d.code === 'PROCESS_MIXED_CHAIN_OPERATORS')) && !legacyBareReference) {
     activityError('INCOMPATIBLE_PA', '$.accepted', errors.map(formatProcessDiagnostic).join(' '));
   }
   const equations = splitProcessEquations(source);
@@ -354,7 +382,8 @@ export function generateActivityProjection(
     }
     const ambiguous = input.importDiagnostics?.find(item => item.code === 'AMBIGUOUS_INTERACTION_OCCURRENCE');
     if (ambiguous) activityError('UNRESOLVED_IDENTITY', ambiguous.path, ambiguous.message);
-    const requiresData = input.nodes.some(n => n.invocation || n.specialAction || isDataAction(n.type)) || input.edges.some(e => e.transformationBehavior !== undefined);
+    const requiresData = input.nodes.some(n => n.invocation || n.specialAction || isDataAction(n.type)) || input.edges.some(e => e.transformationBehavior !== undefined ||
+      e.kind === 'object' && (e.name || e.constraint || e.label));
     if (requiresData && (input.partitionSeed || (isRecord(context.options) && context.options.regionConditions))) {
       throw Error('Unsupported combined Activity data scope');
     }
@@ -374,6 +403,7 @@ export function generateActivityProjection(
           }
         }
       }
+      assignInterruptExits(input, context.options.interruptExits);
       if (previous?.path === 'handlers' && previous.source === source && previous.contextKey === contextKey) {
         applyHandlerAnnotations(input.edges, previous.graph.edges);
       }

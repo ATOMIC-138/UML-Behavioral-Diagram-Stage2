@@ -33,7 +33,12 @@ type Context = Record<string, unknown>;
 // A blank editor has no owner or IUT sites. Resolve only reached, unscoped
 // definitions and keep the IDs, without creating a synthetic process record.
 export function resolveActivityReferences(source:string, context:Context, library?:Library, ownerId?:string): Context {
-  if (context.library || !library?.processes.length) return context;
+  if (context.library !== undefined) {
+    if (context.processId !== undefined) return libraryContext(context);
+    library = readLibrary(context.library);
+    ownerId = undefined;
+  }
+  if (!library?.processes.length) return context;
   const owner = library.processes.find(p=>p.id===ownerId);
   if (owner?.expression === source) return libraryContext({...context,library,processId:owner.id});
   if (!source.includes('ref')) return context;

@@ -1787,7 +1787,13 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const fields = doc.edges.filter(edge => edge.handler).map(edge => {
         const { kind, event, conditionId } = edge.handler;
         const target = esc(shapeName(doc, edge.to));
-        if (kind === 'accept' || kind === 'interrupt') return '<label>' +
+        const region = kind === 'interrupt' && doc.regions.find(r=>r.id===edge.interruptRegionId);
+        const choices = region && doc.edges.filter(e=>e.id===edge.id || (e.kind==='control' && !e.handler &&
+          region.members.includes(e.from) && !region.members.includes(e.to)));
+        const exit = choices?.length > 1 ? '<label>中斷出口<select data-handler-exit="'+esc(edge.handler.sourceEdgeId || edge.id)+'">'+
+          choices.map(e=>opt(e.id,e.id+' · '+shapeName(doc,e.from)+' → '+shapeName(doc,e.to),edge.id)).join('')+
+          '</select></label>' : '';
+        if (kind === 'accept' || kind === 'interrupt') return exit + '<label>' +
           (kind === 'accept' ? '普通接收 ' : '中斷事件 ') + esc(event) + ' → ' + target +
           (libraryChoices('interactions','data-event-edge="'+esc(edge.id)+'"',event) ||
           '<input data-event-edge="' + esc(edge.id) + '" value="' + esc(event) + '">')+'</label>';
@@ -2271,10 +2277,16 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           for (const field of propsBox.querySelectorAll('[data-catch]')) {
             (context.options.catchTargets ??= {})[field.dataset.catch]=field.value;
           }
+          for (const field of propsBox.querySelectorAll('[data-handler-exit]')) {
+            const sourceId = field.dataset.handlerExit;
+            const exits = context.options.interruptExits ??= {};
+            if (sourceId === field.value) delete exits[sourceId];
+            else exits[sourceId] = field.value;
+          }
           for (const field of propsBox.querySelectorAll('[data-event-edge]')) {
             const edge = state.doc.edges.find(e => e.id === field.dataset.eventEdge);
             if (edge.handler.event !== field.value.trim())
-              (context.options.handlerEvents ??= {})[edge.id] = field.value.trim();
+              (context.options.handlerEvents ??= {})[edge.handler.sourceEdgeId || edge.id] = field.value.trim();
           }
           for (const field of propsBox.querySelectorAll('[data-handler-id]')) {
             const edge = state.doc.edges.find(e => e.id === field.dataset.handlerId);
@@ -2288,11 +2300,17 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           projection.collapsed = [...collapsed];
           const doc = structuredClone(state.doc);
           doc.meta.source = input.meta.source;
-          for (const edge of doc.edges.filter(e => e.handler)) {
+          for (const edge of doc.edges) {
             const next = input.edges.find(e => e.id === edge.id);
+            if (!next.handler && !edge.handler) continue;
+            edge.kind = next.kind;
             edge.handler = next.handler;
+            edge.interruptRegionId = next.interruptRegionId;
+            edge.name = next.name;
+            if (!next.handler) continue;
             if (['accept','interrupt'].includes(edge.handler.kind)) {
-              M.nodeById(doc, edge.from).label = input.nodes.find(n=>n.id===edge.from).label;
+              const trigger = edge.handler.triggerNodeId || edge.from;
+              M.nodeById(doc, trigger).label = input.nodes.find(n=>n.id===trigger).label;
             }
             if (edge.kind === 'exception') {
               edge.name = next.name;
