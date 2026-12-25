@@ -14,9 +14,9 @@
  * Works in the browser (window.ActivityUML) and in Node.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./layout-engine.js'), require('./pad/node-entry.js'));
+  if (typeof module === 'object' && module.exports && root === module.exports) module.exports = factory(require('./layout-engine.js'), require('./pad/node-entry.js'));
   else root.ActivityUML = factory(root.ActivityLayout, root.PrettyAD);
-}(typeof self !== 'undefined' ? self : this, function (AL, AD) {
+}(typeof self !== 'undefined' ? self : (this || globalThis), function (AL, AD) {
   'use strict';
   if (!AD || !AD.symbols) throw new Error('uml-bridge.js needs the PrettyAD library (public/js/pad/*.js)');
 
@@ -551,7 +551,7 @@
     try { ast = AD.parseProcessAlgebra(source, context); }
     catch (error) {
       if (!(error instanceof AD.ParseError)) throw error;
-      ast = AD.processAlgebraSyntax.revisedChain(source);
+      ast = AD.processAlgebraSyntax.revisedChain(source, context);
       if (!ast) throw error;
     }
     const sem = AD.buildActivityDiagram(ast, context);

@@ -736,7 +736,7 @@
         if (f.pending) fail(`A fork(...) in the "${h.event}" handler must be joined`);
         nodes.push(...f.nodes);
         regions.push(...f.regions);
-        const pin = { id: `x.${h.event}.${this.counters.e + 1}`, name: '', type: '', dir: 'in', role: 'exception', side: 'left' };
+        const pin = { id: `x.${h.event}.${this.counters.e + 1}`, name: '', type: h.event, dir: 'in', role: 'exception', side: 'left' };
         let target, tree;
         if (f.tree.t === 'node' && isActionLike(this.nodeById.get(f.entry))) {
           const n = this.nodeById.get(f.entry);

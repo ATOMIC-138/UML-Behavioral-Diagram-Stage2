@@ -2922,6 +2922,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     return { ok: true };
   }
   $('#pa-load').addEventListener('click', () => {
+    $('#pa-error').textContent = '';
     let context = {};
     const raw = $('#pa-context').value.trim();
     if (raw) {

@@ -361,8 +361,9 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
     select.value = [...select.options].find(option => option.label === 'T8 Interruptible region').value;
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  await waitFor('legacy interrupt example', async () => (await state()).edges.some(edge => edge[1] === 'interrupt'));
-  assert.equal((await state()).projectionPath, 'legacy');
+  await waitFor('record-backed interrupt example', async () => (await state()).edges.some(edge => edge[1] === 'interrupt'));
+  assert.equal((await state()).projectionPath, 'handlers');
+  assert.equal((await state()).semanticStatus, 'synced');
   const svgFile = await download('export-svg', '.svg', 'interrupt-example');
   const svg = readFileSync(svgFile, 'utf8');
   assert.match(svg, /data-region-kind="interruptible"/);
@@ -1004,9 +1005,10 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
       assert.ok(svg.includes(text), text);
   }
   console.log('PASS 9.12 probability', artifacts);
+  // T8 now owns handler records. Exercise the legacy protection on the legacy notes example.
   await evaluate(() => {
     const select = document.querySelector('.activity-workspace #sample-select');
-    select.value = [...select.options].find(option => option.label === 'T8 Interruptible region').value;
+    select.value = [...select.options].find(option => option.label === 'Notes attached to actions').value;
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
   const legacy = await waitFor('clean legacy diagram', async () => {
@@ -1016,7 +1018,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   await tool('fresh-projection');
   assert.match(await toastText(), /同步語意/);
   assert.deepEqual(await state(), legacy);
-  const legacyAction = legacy.nodes.find(node => node.label === 'Process Order');
+  const legacyAction = legacy.nodes.find(node => node.label === 'Validate Input');
   await selectNode(legacyAction.id);
   await setField(prop('label'), 'Process amended order');
   await waitFor('legacy label edited', async () => (await state()).nodes.some(node => node.label === 'Process amended order'));
@@ -1030,7 +1032,7 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   const examples = await evaluate(() => window.ActivityUML.examples().filter(item => !/^Invalid/.test(item.category)));
   assert.equal(examples.length, 30);
   for (const layout of ['smart', 'structured']) {
-    const routes = { semantic: 0, branches: 0, data: 0, partitions: 0, legacy: 0 };
+    const routes = { semantic: 0, branches: 0, data: 0, partitions: 0, handlers: 0, legacy: 0 };
     for (const [i, sample] of examples.entries()) {
       const key = layout + '-' + (i + 1);
       assert.equal(await generate(sample.pa, layout, sample.context), null, key + ' ' + sample.name);
@@ -1071,10 +1073,16 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
         await tool('fresh-projection');
         assert.ok((await toastText()).endsWith(' ' + layout));
         assert.deepEqual((await exportData(key + '-rebuilt')).activityData, data.activityData);
+      } else if (current.projectionPath === 'handlers') {
+        assert.ok(data.activityHandlers.graph.edges.some(e=>e.handler));
+        await evaluate(mode => { document.querySelector('#fresh-layout').value = mode; }, layout);
+        await tool('fresh-projection');
+        assert.ok((await toastText()).endsWith(' ' + layout));
+        assert.deepEqual((await exportData(key + '-rebuilt')).activityHandlers, data.activityHandlers);
       } else assert.equal(data.activitySemantic, undefined);
       console.log('LAYOUT', key, current.projectionPath, sample.name);
     }
-    assert.deepEqual(routes, { semantic: 3, branches: 9, data: 3, partitions: 7, legacy: 8 });
+    assert.deepEqual(routes, { semantic: 3, branches: 9, data: 3, partitions: 7, handlers: 3, legacy: 5 });
   }
   assert.deepEqual(runtimeErrors, []);
   console.log('PASS 60 Chrome layouts with JSON and SVG downloads');

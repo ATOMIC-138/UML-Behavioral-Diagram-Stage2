@@ -1,4 +1,5 @@
 import { checkProcessDocument } from '../conversion/processDocument';
+import type { CheckOptions } from '../conversion/processCompatibility';
 import type { ProcessNode } from '../conversion/processLanguage';
 import { importPartitions } from './semanticPartitions';
 import { lex } from "../conversion/core/language/lexer";
@@ -70,16 +71,17 @@ function toActivityAst(node: StandaloneExpression): ActivityAst {
 }
 
 // Adapt compatible revised chains when the standalone prefix grammar fails.
-function revisedChain(source: string): ActivityAst | null {
-  const checked = checkProcessDocument(source, 'AD');
+function revisedChain(source: string, context: Record<string, unknown> = {}): ActivityAst | null {
+  const checked = checkProcessDocument(source, 'AD', { definitions: context.definitions as CheckOptions['definitions'] });
   if (!checked.compatible || !checked.ast) return null;
-  let supportedChain = false;
+  let supportedChain = checked.ast.kind === 'interaction';
   function lower(node: ProcessNode): ActivityAst | null {
     const children = node.children.map(lower);
     if (children.some(child => !child)) return null;
     const branches = children as ActivityAst[];
     switch (node.kind) {
       case 'group': return branches[0];
+      case 'ref': return node.reference ? {type:'ref', name:node.reference.text} : null;
       case 'interaction': return node.details?.length || branches.length ? null :
         {type:'prefix', id:node.operator.text, next:{type:'continue', symbol:'C'}};
       case 'marker': return {type:['C','©'].includes(node.operator.text) ? 'continue' : 'terminate', symbol:node.operator.text};
@@ -90,9 +92,20 @@ function revisedChain(source: string): ActivityAst | null {
         return Object.defineProperty({type:'sequence' as const, branches, guards:[]}, 'strictSource',
           {value:{...operators[0], operators}});
       }
+      case 'loop': {
+        const bounds: number[] = [];
+        let cond = '';
+        for (const detail of node.details ?? []) {
+          if (source.slice(0, detail.span.start.offset).trimEnd().endsWith('[')) cond = detail.text;
+          else bounds.push(Number(detail.text));
+        }
+        supportedChain = true;
+        return { type:'loop', min:bounds.length === 2 ? bounds[0] : null,
+          max:bounds.at(-1) ?? null, cond, body:branches[0] };
+      }
       case 'alt': {
         const guards = node.guards?.map(g => g.text === '-' ? '' : g.text) ?? [];
-        if (branches.length > 2 && node.guards?.some(guard => guard.text)) supportedChain = true;
+        supportedChain = true;
         return { type: 'alt', branches, guards };
       }
       case 'par': return { type: 'par', branches, guards: [] };

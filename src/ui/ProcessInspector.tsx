@@ -6,8 +6,6 @@ import type { ConvertibleDiagramKind, DiagramConversion } from '../conversion/co
 import type { DiagramProcessAlgebra } from '../shared/diagramContract';
 import type { Library } from '../shared/libraries/model';
 import { saveProcessRecord } from '../shared/libraries/process';
-import { DIAGRAM_FORMATS } from '../shared/diagramContract';
-import { generateActivityProjection, type ActivityEditorInput } from '../activity/semanticIntegration';
 import { loadActivityEngine } from '../activity/loadActivityEngine';
 import { useOptionalStructure } from './mns/structureContext';
 
@@ -123,20 +121,7 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated, libr
         if (!window.ActivityUML) throw new Error('Activity diagram engine is unavailable.');
         const adDefinitions = opts.definitions && Object.keys(opts.definitions).length ? opts.definitions : undefined;
         const adModel = adDefinitions ? { ...model, context: { ...model.context, definitions: adDefinitions } } : model;
-        const hasNativeAdContext = ['objectFlows', 'options', 'notes', 'library'].some(key => Object.hasOwn(adModel.context, key));
-        try {
-          const { input: diagram, projection } = generateActivityProjection(adModel, 'smart', window.ActivityUML, {
-            checked,
-            sharedNamedPreview: () => JSON.parse(generateProcessDiagram(adModel, 'activity', syntax).file) as ActivityEditorInput,
-          });
-          onGenerated({
-            kind: 'activity', name: model.name, activityProjection: projection,
-            file: JSON.stringify({ ...diagram, format: DIAGRAM_FORMATS.activity, version: 2 }),
-          });
-        } catch (adError) {
-          if (hasNativeAdContext) throw adError;
-          onGenerated(generateProcessDiagram(adModel, 'activity', syntax));
-        }
+        onGenerated(generateProcessDiagram(adModel, 'activity', syntax));
       } else {
         onGenerated(generateProcessDiagram({...model,context:{...model.context,...opts}}, kinds[target], syntax));
       }

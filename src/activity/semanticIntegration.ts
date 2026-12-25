@@ -10,7 +10,7 @@ import { branchGraph, supportsBranches, freshBranches, type BranchProjection } f
 import { isDataAction } from './semanticActions';
 import { readDefinition } from '../shared/interaction/adapters';
 import { formatProcessDiagnostic, type ProcessCheck } from '../conversion/processCompatibility';
-import { checkProcessDocument, diagramCheckOptions } from '../conversion/processDocument';
+import { checkProcessDocument, diagramCheckOptions, splitProcessEquations } from '../conversion/processDocument';
 import type { ProcessNode } from '../conversion/processLanguage';
 import { contextIdentity, isProbability, ActivitySemanticError, validateActivitySemantics, type ActivityPin, type ActivitySemanticDocument } from './semanticDocument';
 import { applyActivityTransaction, type ActivityEdit } from './semanticEditing';
@@ -105,7 +105,7 @@ function isRecord(value: unknown): value is RecordData {
 
 export { contextIdentity } from './semanticDocument';
 
-const checkFields = new Set(['library', 'processId', 'definitions', 'sourceMap', 'inlineInteractions', 'structureLibrary']);
+const checkFields = new Set(['library', 'processId', 'externalProcesses', 'definitions', 'sourceMap', 'inlineInteractions', 'structureLibrary']);
 const nativeFields = new Set(['interactions', 'objectFlows', 'notes', 'options']);
 const basicDefinitionFields = new Set(['label', 'kind', 'inputs', 'outputs', 'guard', 'from', 'to', 'sender', 'receiver',
   'arguments', 'returnValue', 'operation', 'signature', 'behavior', 'reference', 'expression']);
@@ -285,7 +285,9 @@ export function generateActivityProjection(
   options: GenerationOptions = {},
 ): { input: ActivityEditorInput; projection: ActivityProjection } {
   const { source } = project;
-  const { context, entries, legacyReason, directFlows } = inspectContext(project.context);
+  const inspected = inspectContext(project.context);
+  const { entries, legacyReason, directFlows } = inspected;
+  let context = inspected.context;
   const checkOptions = diagramCheckOptions({ ...project, context });
   // Native definitions are optional display overrides. The Inspector supplies
   // its own accepted check (including its existing declared-name constraints).
@@ -295,9 +297,29 @@ export function generateActivityProjection(
   }
   const errors = checked.diagnostics.filter(d => d.severity !== 'warning');
   const legacyBareReference = !options.checked && !Object.keys(checkOptions.definitions ?? {}).length &&
-    errors.length > 0 && errors.every(d => d.code === 'PROCESS_UNDEFINED_REFERENCE');
-  if (!checked.compatible && checked.validSyntax && !legacyBareReference) {
+    errors.length > 0 && errors.every(d => d.code === 'PROCESS_UNDEFINED_REFERENCE' &&
+      Array.isArray(context.externalProcesses) && context.externalProcesses.includes(d.text));
+  if (!checked.compatible && (checked.validSyntax || options.checked) && !legacyBareReference) {
     activityError('INCOMPATIBLE_PA', '$.accepted', errors.map(formatProcessDiagnostic).join(' '));
+  }
+  const equations = splitProcessEquations(source);
+  const root = checked.ast;
+  const entry = root && equations.find(eq => eq.start <= root.span.start.offset && eq.start + eq.body.length >= root.span.end.offset);
+  if (equations.length && !entry) throw Error('Cannot determine the Activity entry equation.');
+  if (entry) {
+    if (new Set(equations.map(eq=>eq.name)).size !== equations.length)
+      activityError('AMBIGUOUS_PROCESS', '$.source', 'Duplicate process equation.');
+    const local = equations.filter(eq=>eq!==entry).map(eq=>[eq.name,{kind:'AD',source:eq.body}]);
+    if (local.length) context = { ...context, definitions: { ...checkOptions.definitions, ...Object.fromEntries(local) } };
+  }
+  const attribute = root?.kind === 'region' && root.attributes?.length === 1 ? root.attributes[0] : undefined;
+  // Handler records do not model loop/branch ownership. Keep compound native
+  // examples on their existing layout route unless explicitly annotated.
+  const hasBranch = (n: ProcessNode): boolean => ['alt','loop','par','fork'].includes(n.kind) ||
+    n.children.some(hasBranch) || !!n.attributes?.some(a => a.bodies.some(hasBranch));
+  if (root && attribute && ['interrupt','catch','accept'].includes(attribute.text) && !context.options &&
+      !context.notes && !context.objectFlows && !hasBranch(root)) {
+    context = { ...context, options: { regionConditions: {} } };
   }
   const uses: ProcessNode[] = [];
   const simple = checked.compatible && checked.ast && semanticUses(checked.ast, uses);
@@ -309,18 +331,23 @@ export function generateActivityProjection(
   }
 
   if (legacyReason || !simple) {
-    const named = /^\s*[A-Za-z_][A-Za-z_0-9]*[ \t]*=(?!=)/.test(source);
-    if (named && legacyReason) activityError('UNSUPPORTED_CONTEXT', '$.context', `Named Activity compatibility cannot preserve this context. ${legacyReason}`);
-    const expansion = !named && checked.ast?.kind === 'region' && checked.ast.attributes?.length === 1 &&
-      checked.ast.attributes[0].text === 'expansion' ? checked.ast : undefined;
-    const body = expansion?.children[0];
-    const nativeSource = body ? source.slice(body.span.start.offset, body.span.end.offset) : source;
-    const input = named && options.sharedNamedPreview
+    const expansion = attribute?.text === 'expansion' ? root : undefined;
+    const structured = attribute?.text.startsWith('"') ? root : undefined;
+    const body = (expansion || structured)?.children[0];
+    const nativeSource = body ? source.slice(body.span.start.offset, body.span.end.offset) : entry?.body ?? source;
+    const augmented = (n:ProcessNode):boolean => n.kind==='interaction' && !!n.details?.length || n.children.some(augmented);
+    const input = root && augmented(root) && options.sharedNamedPreview
       ? options.sharedNamedPreview()
-      : engine.fromProcessAlgebra(nativeSource, context, expansion ? 'smart' : layout);
+      : engine.fromProcessAlgebra(nativeSource, context, body ? 'smart' : layout);
+    if (entry || body) input.meta = { ...input.meta, source: { processAlgebra: source, context } };
+    if (structured) {
+      const members = input.nodes.filter(n => !['initial','connector'].includes(String(n.type))).map(n => n.id);
+      if (!members.length || (input.regions as unknown[])?.length) throw Error('Expected a single structured body.');
+      input.regions = [{id:'group', kind:'structured', label:JSON.parse(attribute!.text), members}];
+    }
     bindLibrary(input, context, source);
     input.edges = input.edges.map(normalizeTransformationEdge);
-    if (named && input.activityData && Array.isArray(input.notes) && input.notes.length) {
+    if (input.activityData && Array.isArray(input.notes) && input.notes.length) {
       const projection: DataProjection = previous?.path === 'data' && previous.source === source &&
         previous.contextKey === contextKey ? previous : { path: 'data', source, contextKey, graph: dataGraph(input) };
       return { input: freshData(projection, layout), projection };
@@ -332,8 +359,20 @@ export function generateActivityProjection(
       throw Error('Unsupported combined Activity data scope');
     }
     if (isRecord(context.options) && context.options.regionConditions) {
-      if (named || !input.edges.some(e => isRecord(e.handler))) {
+      if (!input.edges.some(e => isRecord(e.handler))) {
         throw Error('Expected a native handler.');
+      }
+      for (const edge of input.edges) {
+        if (isRecord(edge.handler) && edge.handler.kind === 'interrupt') {
+          const trigger = input.nodes.find(n => n.id === edge.from);
+          // A shared message's label describes its action. The event is
+          // identified by its interaction symbol, independently of that label.
+          const definition = entries[String(trigger?.interaction)];
+          if (trigger && isRecord(definition) && definition.from && definition.to) {
+            trigger.label = edge.handler.event;
+            edge.name = edge.handler.event;
+          }
+        }
       }
       if (previous?.path === 'handlers' && previous.source === source && previous.contextKey === contextKey) {
         applyHandlerAnnotations(input.edges, previous.graph.edges);
@@ -344,7 +383,7 @@ export function generateActivityProjection(
       verifyActivityPreview(input, projection);
       return { input, projection };
     }
-    if (input.partitionSeed && !named) {
+    if (input.partitionSeed) {
       const projection: PartitionProjection = previous?.path === 'partitions' && previous.source === source &&
         previous.contextKey === contextKey ? previous :
         {path:'partitions',source,contextKey,graph:input.partitionSeed as PartitionProjection['graph']};
@@ -358,17 +397,6 @@ export function generateActivityProjection(
     const dataOptions = isRecord(context.options) ? context.options : {};
     const overlay = Object.hasOwn(dataOptions,'activityDeclaration')
       ? declaredBindings(dataOptions.activityDeclaration, dataOptions.dataBindings) : dataOptions.dataBindings;
-    if (expansion) {
-      const ref = body?.kind === 'ref' && body.reference?.text;
-      if (ref) {
-        const call = input.nodes.find(n => n.type === 'call');
-        if (!call || !checked.compatible) throw Error('Missing expansion process definition');
-        call.ref = ref;
-        call.pins = contextPins.get(ref)?.map(({direction, ...pin}, index) =>
-          ({ ...pin, id: call.id + '.parameter.' + index, dir: direction }));
-      }
-      expandBody(input, expansion, overlay);
-    }
     // Unpinned shorthand between an object and a control node still needs native layout.
     const endpoints = new Set(input.nodes.filter(n =>
       ['action', 'object', 'dataStore'].includes(String(n.type))).map(n => n.id));
@@ -377,16 +405,34 @@ export function generateActivityProjection(
     const basicData = (plainObjects || input.nodes.some(n => n.type === 'centralBuffer')) &&
       !input.nodes.some(n => ['decision','merge','join','fork'].includes(String(n.type))) &&
       !(Array.isArray(input.lanes) && input.lanes.some(lane => !lane.implicit));
-    const processCall = input.nodes.some(n=>n.type==='call' && n.ref && checkOptions.definitions?.[n.ref]?.kind==='AD');
-    if (!named && (context.library || processCall || expansion || overlay || basicData || requiresData) &&
-        (expansion || !(input.regions as unknown[])?.length) && input.edges.every(e => ['control', 'object'].includes(String(e.kind)))) {
+    const processCalls = input.nodes.filter(n => n.type === 'call' && n.ref &&
+      isRecord(context.definitions) && Object.hasOwn(context.definitions, n.ref));
+    for (const call of processCalls) {
+      const ref = call.ref!;
+      const definition = readDefinition(ref, entries[ref]);
+      const values = actionValues(definition);
+      if (Object.keys(values).length) {
+        call.interaction = ref;
+        call.invocation = {kind:'behavior',reference:ref,...values};
+      }
+      const pins = contextPins.get(ref);
+      if (!call.pins && pins) call.pins = pins.map(({direction, ...pin}, index) =>
+        ({ ...pin, id: call.id + '.parameter.' + index, dir: direction }));
+    }
+    if (expansion) {
+      if (body?.kind === 'ref' && (!checked.compatible || !processCalls.length))
+        throw Error('Missing expansion process definition');
+      expandBody(input, expansion, overlay);
+    }
+    if ((structured || context.library || processCalls.length || expansion || overlay || basicData || requiresData) &&
+        (structured || expansion || !(input.regions as unknown[])?.length) && input.edges.every(e => ['control', 'object'].includes(String(e.kind)))) {
       if (overlay) bindData(input, overlay);
       const projection: DataProjection = previous?.path === 'data' && previous.source === source &&
         previous.contextKey === contextKey ? previous : { path: 'data', source, contextKey, graph: dataGraph(input) };
       return { input: freshData(projection, layout), projection };
     }
     if (expansion || overlay || requiresData) throw Error('Unsupported combined Activity data scope');
-    if (!named && supportsBranches(input)) {
+    if (supportsBranches(input)) {
       if (previous?.path === 'branches' && previous.source === source && previous.contextKey === contextKey) {
         return { input: freshBranches(previous, layout, engine), projection: previous };
       }

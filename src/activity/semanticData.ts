@@ -57,7 +57,7 @@ export function dataGraph(input: ActivityEditorInput) {
       r.conditional && typeof r.conditional === 'object'), 'Conditional requires an exclusive structured owner');
     check(r.loop === undefined || r.kind === 'structured', 'Loop requires a structured owner');
   }
-  const regions = ((input.regions ?? []) as Region[]).map(r => fields(r, r.kind === 'structured' ? 'kind label members pins entry loop conditional' : 'kind label members mode'));
+  const regions = ((input.regions ?? []) as Region[]).map(r => fields(r, r.kind === 'structured' ? 'kind label members pins entry loop conditional' : 'kind label members mode unbound'));
   const lanes = ((input.lanes ?? []) as Row[]).map((l, order) => ({...fields({...l, order}, 'implicit order'), name: l.name ?? ''}));
   const notes = ((input.notes ?? []) as Row[]).map(n => fields(n, 'text attachTo'));
   const ids = new Set<string>();
@@ -127,6 +127,10 @@ export function dataGraph(input: ActivityEditorInput) {
     if (r.kind !== 'expansion') continue;
     check(r.members.some(id => ['action','call'].includes(String(byId.get(id)?.type)) || regions.some(child=>child.id===id && child.kind==='expansion')), 'Expansion requires a body action');
     check(['iterative','parallel','stream'].includes(String(r.mode)), 'Invalid expansion mode');
+    if (r.unbound === true) {
+      check(!nodes.some(n => n.boundary?.regionId === r.id), 'Unexpected collection on unbound expansion');
+      continue;
+    }
     for (const dir of ['in','out']) {
       const ports = nodes.filter(n => n.boundary?.regionId === r.id && n.boundary.dir === dir);
       check(ports.length && new Set(ports.map(n=>n.boundary!.collection.trim())).size === ports.length,
@@ -300,6 +304,12 @@ export function expandBody(input: ActivityEditorInput, ast: ProcessNode, overlay
     'Expansion requires a simple action or reference body');
   const regionId = 'batch';
   input.regions = [{ id: regionId, kind: 'expansion', mode: attr.mode, members: body.map(n => n.id) }];
+  // A mode alone supplies no collection identity or element type. Do not
+  // invent pins, and still require complete bindings for a supplied collection.
+  if (!attr.binding && !body.some(n => Array.isArray(n.pins) && n.pins.length)) {
+    (input.regions as Region[])[0].unbound = true;
+    return;
+  }
   for (const dir of ['in', 'out'] as const) {
     const incoming = dir === 'in';
     const owner = (incoming ? body[0] : body[body.length - 1]) as Node;

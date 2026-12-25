@@ -1,4 +1,3 @@
-import { bindLibrary } from './libraryBindings';
 import { validFlow } from './semanticFlowRates';
 import { validateSelectionOwners } from './semanticSelection';
 import { freshPartitions, type PartitionProjection } from './semanticPartitions';
@@ -225,8 +224,8 @@ export function freshActivity(projection: ActivityProjection | null, layout: Act
     return input;
   }
   if (projection?.path === 'handlers') {
-    const input = engine.fromProcessAlgebra(projection.source, JSON.parse(projection.contextKey), layout);
-    bindLibrary(input, JSON.parse(projection.contextKey), projection.source);
+    const { input } = generateActivityProjection({name:'Handlers',source:projection.source,
+      context:JSON.parse(projection.contextKey)}, layout, engine);
     applyHandlerAnnotations(input.edges, projection.graph.edges);
     verifyActivityPreview(input, projection);
     return input;

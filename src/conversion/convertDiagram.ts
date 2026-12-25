@@ -9,7 +9,10 @@ import { sequenceDocument } from './sequenceDocument';
 import { record, validateConversionContext } from './source';
 import { checkProcessDocument, diagramCheckOptions, expandRecordedReferences } from './processDocument';
 import { formatProcessDiagnostic, type CheckOptions } from './processCompatibility';
-import type { ActivityProjection } from '../activity/semanticIntegration';
+import { libraryContext } from '../activity/libraryBindings';
+import { projectionEngine } from '#activity-projection';
+import { saveActivity } from '../activity/semanticPersistence';
+import { generateActivityProjection, type ActivityEditorInput, type ActivityProjection } from '../activity/semanticIntegration';
 
 const types = { 'state-machine': 'SMD', sequence: 'SD', activity: 'AD' } as const satisfies Partial<Record<DiagramKind, DiagramType>>;
 export type ConvertibleDiagramKind = keyof typeof types;
@@ -47,13 +50,37 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
   const targetType = types[to];
   try {
     if (from === to && !allowSame) throw new Error('Choose a different target diagram type.');
+    if (allowSame && to === 'activity' && project.context.library && project.context.processId) {
+      project = { ...project, context: libraryContext(project.context) };
+    }
     const checkOptions = allowSame ? { ...diagramCheckOptions(project), ...syntax } : undefined;
     if (checkOptions) {
+      // A library process has its own usage sites. Its caller's interaction
+      // table is not a declaration of the callee's local names.
+      if (to === 'activity' && project.context.library && project.context.processId)
+        checkOptions.interactions = undefined;
       const checked = checkProcessDocument(project.source, targetType, checkOptions);
       // Recorded documents may use the earlier program grammar, whose operator
       // precedence predates the revised language. Its converter validates that
       // grammar and its target rules before building any output.
       if (!checked.compatible) throw new Error(checked.diagnostics.map(formatProcessDiagnostic).join(' '));
+      if (to === 'activity' && project.hasNativeObjectFlows && !project.context.objectFlows)
+        throw Error('Supply the Activity object flow bindings before regenerating.');
+      if (to === 'activity' && record(project.context.smdRecords).mode !== 'authoredPaths') {
+        const { input, projection } = generateActivityProjection(project, 'smart', projectionEngine(), { checked,
+          sharedNamedPreview: () => {
+            const { body, definitions } = readRevisedBehavior(project.source, 'AD', checkOptions);
+            return flowDocument(project, body, definitions, 'activity') as ActivityEditorInput;
+          },
+        });
+        const snapshot = saveActivity({ ...input, meta: { ...input.meta, commonGuards: true }, format: DIAGRAM_FORMATS.activity, version: 2 }, projection);
+        // Keep the common guard spelling alongside the editor's bracketed label.
+        const edges = snapshot.edges.map(edge => ({
+          ...edge, guard: typeof edge.label === 'string' && !edge.loopBounds
+            ? edge.label.replace(/^\[(.*)\]$/s, '$1') : edge.label,
+        }));
+        return { kind: to, name: project.name, file: JSON.stringify({ ...snapshot, edges }), activityProjection: projection };
+      }
     }
     if (!(allowSame && from === 'state-machine' && to === 'state-machine') && record(project.context.smdRecords).mode === 'authoredPaths')
       throw new Error('Editor-authored SMD paths describe a transition relation, not an executable process. Cross-diagram translation requires behavioral PA.');
