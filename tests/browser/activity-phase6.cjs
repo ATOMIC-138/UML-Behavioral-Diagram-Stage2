@@ -600,6 +600,13 @@ async function decisionFlow(p) {
     assert.ok(!edge(d).manual);
     assert.deepEqual(graph(d),graph(saved));
     assert.equal(d.meta.layoutState,layout==='smart'?'auto':layout);
+    const boxes=await ad(page).locator('.drawing text').evaluateAll(labels=>labels
+      .filter(n=>['[yes]','[else]','[ok]','classify(order)'].includes(n.textContent))
+      .map(n=>n.getBoundingClientRect().toJSON()));
+    assert.equal(boxes.length,5);
+    for(const [i,a] of boxes.entries()) for(const b of boxes.slice(i+1))
+      assert.ok(a.right<=b.left || a.left>=b.right || a.bottom<=b.top || a.top>=b.bottom,
+        'guards and decision computation must be independently readable in '+layout);
     const svg=await evidence(page,'decision-'+layout);
     assert.match(svg,/decisionInputFlow/);
     assert.ok(svg.includes('classify(order)'));

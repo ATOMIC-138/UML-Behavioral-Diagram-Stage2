@@ -70,7 +70,8 @@
     const selection = e.kind === 'object' && e.selectionBehavior;
     const segment = e.kind === 'object' && (e.rateKind || transformation || selection) ? longestSegment(pts) : null;
     if (e.guard) {
-      if (horizontal) {
+      if (e.guardPosition) out.push({ ...e.guardPosition, text: e.guard });
+      else if (horizontal) {
         const dir = Math.sign(p1[0] - p0[0]) || 1;
         out.push({ x: p0[0] + dir * 6, y: p0[1] - 10, text: e.guard, anchor: dir > 0 ? 'start' : 'end' });
       } else {
@@ -234,6 +235,28 @@
     for (const q of model.notes) { const m = measureNote(q); q.lines = q.lines || m.lines; q.w = q.w || m.w; q.h = q.h || m.h; }
     for (const p of model.partitions) if (p.headerH == null) p.headerH = 30;
     G.routeAll(model, null);
+    // A structured decision can route several guards down the same stem.
+    // Label the separate approaches to their targets when there is room.
+    const stems = new Map();
+    for (const edge of model.edges) {
+      if (!edge.guard || edge.kind !== 'control') continue;
+      const [a,b] = edge.points;
+      if (Math.abs(a[0]-b[0]) >= 0.5) continue;
+      const key = JSON.stringify([edge.source,a,Math.sign(b[1]-a[1])]);
+      if (!stems.has(key)) stems.set(key,[]);
+      stems.get(key).push(edge);
+    }
+    for (const group of stems.values()) {
+      if (group.length < 2) continue;
+      for (const edge of group) {
+        const pts = edge.points;
+        const [a,b] = pts.slice(-2);
+        if (Math.abs(a[0]-b[0]) >= 0.5 || Math.abs(b[1]-a[1]) < 30) continue;
+        const left = b[0] < pts[0][0];
+        edge.guardPosition = { x:b[0]+(left ? -7 : 7), y:b[1]-16*Math.sign(b[1]-a[1]),
+          anchor:left ? 'end' : 'start' };
+      }
+    }
     let bottom=-Infinity;
     for (const edge of model.edges) {
       if (edge.kind!=='object' || !edge.points?.length) continue;
