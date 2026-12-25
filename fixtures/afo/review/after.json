@@ -48,7 +48,7 @@
       "version": 1,
       "meta": {
         "name": "Order preparation",
-        "source": "Process = i1",
+        "source": "i1",
         "context": {
           "participants": [
             {
@@ -208,7 +208,7 @@
       "version": 1,
       "meta": {
         "name": "Order preparation",
-        "source": "Process = i1 >> i2 >> i3",
+        "source": "i1 >> i2 >> i3",
         "context": {
           "participants": [
             {
@@ -346,7 +346,7 @@
       "version": 1,
       "meta": {
         "name": "Order preparation",
-        "source": "Process = i1 . i2 . C",
+        "source": "i1 . i2 . C",
         "context": {
           "participants": [
             {
@@ -488,7 +488,7 @@
       "version": 1,
       "meta": {
         "name": "Order preparation",
-        "source": "Process = (guard[g1], -, behavior[i1]) alt (guard[g2], -, behavior[i2])",
+        "source": "i1 alt[g1,g2] i2",
         "context": {
           "participants": [
             {
@@ -571,47 +571,47 @@
           "records": [
             {
               "kind": "interactionOrder",
-              "id": "order-6ba30fff-10e3-4ba0-b802-14abaa7c1b15",
+              "id": "order-96096c61-59fb-4b11-8b45-91281e18e339",
               "contents": [
                 {
                   "kind": "frame",
-                  "id": "frame-dbec230f-e4da-47a0-806c-f9928a7dadbe"
+                  "id": "frame-0d0ce295-c702-40bf-a87b-44655655ad6f"
                 }
               ]
             },
             {
               "kind": "operand",
-              "id": "operand-63413886-84ae-4c89-b0f4-7686aa44ad8c",
-              "frameId": "frame-dbec230f-e4da-47a0-806c-f9928a7dadbe",
+              "id": "operand-a1b1a5d5-199b-4689-a7ee-32d87efdc6f3",
+              "frameId": "frame-0d0ce295-c702-40bf-a87b-44655655ad6f",
               "guard": "g1",
               "contents": [
                 {
                   "kind": "message",
-                  "id": "message-a1c70bfa-dbf5-4641-b466-ca391e0e2799"
+                  "id": "message-8ccb03bb-3822-4818-84af-b1ec047121c0"
                 }
               ]
             },
             {
               "kind": "operand",
-              "id": "operand-3b118bcc-7443-4ae4-8ac8-9b41c2a398e1",
-              "frameId": "frame-dbec230f-e4da-47a0-806c-f9928a7dadbe",
+              "id": "operand-093487b9-c58b-4c56-8f97-60ce6e9f9dfa",
+              "frameId": "frame-0d0ce295-c702-40bf-a87b-44655655ad6f",
               "guard": "g2",
               "contents": [
                 {
                   "kind": "message",
-                  "id": "message-eb9b8fc3-8a0f-4355-8a66-307db4be0400"
+                  "id": "message-7a962b87-f6fc-4169-b6b7-0cd8b023d8b1"
                 }
               ]
             },
             {
               "kind": "operand",
-              "id": "operand-fe5a22de-be29-48d4-b018-a1513691023b",
-              "frameId": "frame-dbec230f-e4da-47a0-806c-f9928a7dadbe",
+              "id": "operand-fd6325db-bbdc-48eb-aa2a-52bf84a9b0fd",
+              "frameId": "frame-0d0ce295-c702-40bf-a87b-44655655ad6f",
               "guard": "g3",
               "contents": [
                 {
                   "kind": "message",
-                  "id": "message-a936b2ff-ace8-42da-a09c-95fabd317878"
+                  "id": "message-c46e989b-57ca-4fdd-a9ed-f33e9d55b7c9"
                 }
               ]
             }
@@ -638,7 +638,7 @@
       ],
       "messages": [
         {
-          "id": "message-a1c70bfa-dbf5-4641-b466-ca391e0e2799",
+          "id": "message-8ccb03bb-3822-4818-84af-b1ec047121c0",
           "interaction": "i1",
           "sender": "OrderService",
           "receiver": "Billing",
@@ -647,7 +647,7 @@
           "label": "Prepare invoice"
         },
         {
-          "id": "message-eb9b8fc3-8a0f-4355-8a66-307db4be0400",
+          "id": "message-7a962b87-f6fc-4169-b6b7-0cd8b023d8b1",
           "interaction": "i2",
           "sender": "OrderService",
           "receiver": "Warehouse",
@@ -656,7 +656,7 @@
           "label": "Pack order"
         },
         {
-          "id": "message-a936b2ff-ace8-42da-a09c-95fabd317878",
+          "id": "message-c46e989b-57ca-4fdd-a9ed-f33e9d55b7c9",
           "interaction": "i3",
           "sender": "OrderService",
           "receiver": "Warehouse",
@@ -667,7 +667,7 @@
       ],
       "fragments": [
         {
-          "id": "frame-dbec230f-e4da-47a0-806c-f9928a7dadbe",
+          "id": "frame-0d0ce295-c702-40bf-a87b-44655655ad6f",
           "parentId": null,
           "type": "alt",
           "origin": "generated",
@@ -676,48 +676,48 @@
           "width": 400,
           "height": 244,
           "messageIds": [
-            "message-a1c70bfa-dbf5-4641-b466-ca391e0e2799",
-            "message-eb9b8fc3-8a0f-4355-8a66-307db4be0400",
-            "message-a936b2ff-ace8-42da-a09c-95fabd317878"
+            "message-8ccb03bb-3822-4818-84af-b1ec047121c0",
+            "message-7a962b87-f6fc-4169-b6b7-0cd8b023d8b1",
+            "message-c46e989b-57ca-4fdd-a9ed-f33e9d55b7c9"
           ],
           "interactions": [],
           "operands": [
             {
-              "id": "operand-63413886-84ae-4c89-b0f4-7686aa44ad8c",
+              "id": "operand-a1b1a5d5-199b-4689-a7ee-32d87efdc6f3",
               "guard": "g1",
               "messageIds": [
-                "message-a1c70bfa-dbf5-4641-b466-ca391e0e2799"
+                "message-8ccb03bb-3822-4818-84af-b1ec047121c0"
               ],
               "members": [
                 {
                   "kind": "message",
-                  "id": "message-a1c70bfa-dbf5-4641-b466-ca391e0e2799"
+                  "id": "message-8ccb03bb-3822-4818-84af-b1ec047121c0"
                 }
               ]
             },
             {
-              "id": "operand-3b118bcc-7443-4ae4-8ac8-9b41c2a398e1",
+              "id": "operand-093487b9-c58b-4c56-8f97-60ce6e9f9dfa",
               "guard": "g2",
               "messageIds": [
-                "message-eb9b8fc3-8a0f-4355-8a66-307db4be0400"
+                "message-7a962b87-f6fc-4169-b6b7-0cd8b023d8b1"
               ],
               "members": [
                 {
                   "kind": "message",
-                  "id": "message-eb9b8fc3-8a0f-4355-8a66-307db4be0400"
+                  "id": "message-7a962b87-f6fc-4169-b6b7-0cd8b023d8b1"
                 }
               ]
             },
             {
-              "id": "operand-fe5a22de-be29-48d4-b018-a1513691023b",
+              "id": "operand-fd6325db-bbdc-48eb-aa2a-52bf84a9b0fd",
               "guard": "g3",
               "messageIds": [
-                "message-a936b2ff-ace8-42da-a09c-95fabd317878"
+                "message-c46e989b-57ca-4fdd-a9ed-f33e9d55b7c9"
               ],
               "members": [
                 {
                   "kind": "message",
-                  "id": "message-a936b2ff-ace8-42da-a09c-95fabd317878"
+                  "id": "message-c46e989b-57ca-4fdd-a9ed-f33e9d55b7c9"
                 }
               ]
             }
@@ -787,59 +787,59 @@
           "records": [
             {
               "kind": "interactionOrder",
-              "id": "order-d49c257f-cf8d-41fb-89e9-fca0ff202686",
+              "id": "order-34cdf903-be09-4625-a9d8-3e5cbf7615e2",
               "contents": [
                 {
                   "kind": "frame",
-                  "id": "frame-10070f60-41db-43fb-b28e-fc1b1d01d6ef"
+                  "id": "frame-7154bd25-546a-4aa6-a8aa-fbc912401977"
                 }
               ]
             },
             {
               "kind": "operand",
-              "id": "operand-a165ce34-9f0a-4525-b537-8a2d0517ac71",
-              "frameId": "frame-10070f60-41db-43fb-b28e-fc1b1d01d6ef",
+              "id": "operand-d6c4cf72-463f-4a54-a0f3-354ae42de76b",
+              "frameId": "frame-7154bd25-546a-4aa6-a8aa-fbc912401977",
               "guard": "",
               "contents": [
                 {
                   "kind": "message",
-                  "id": "message-b3b3360f-2935-43c5-ba8a-732e2038593f"
+                  "id": "message-1e987f09-cca4-4c9c-b350-3bc5c7785c9f"
                 }
               ]
             },
             {
               "kind": "operand",
-              "id": "operand-fe677c5e-8945-424e-bd74-624b925ebc4b",
-              "frameId": "frame-10070f60-41db-43fb-b28e-fc1b1d01d6ef",
+              "id": "operand-c99fa1b7-cd93-4095-9046-25f919080615",
+              "frameId": "frame-7154bd25-546a-4aa6-a8aa-fbc912401977",
               "guard": "",
               "contents": [
                 {
                   "kind": "frame",
-                  "id": "frame-d6d7be67-9e8f-4962-a188-006fac9ecc6d"
+                  "id": "frame-0a6eee43-8c99-4a47-b9f8-3b8b50be9ef8"
                 }
               ]
             },
             {
               "kind": "operand",
-              "id": "operand-352426e1-1a93-429a-a8c9-c384a9f79fb9",
-              "frameId": "frame-d6d7be67-9e8f-4962-a188-006fac9ecc6d",
+              "id": "operand-55119ace-dc40-4909-ae81-74490e9ac7f0",
+              "frameId": "frame-0a6eee43-8c99-4a47-b9f8-3b8b50be9ef8",
               "guard": "",
               "contents": [
                 {
                   "kind": "message",
-                  "id": "message-56600191-5541-43d6-aec4-2f4ce3c87eac"
+                  "id": "message-1f648eee-d77c-4bc0-b1f7-2411648e08ce"
                 }
               ]
             },
             {
               "kind": "operand",
-              "id": "operand-3af14f76-67fd-4034-8b79-d34e108a0145",
-              "frameId": "frame-d6d7be67-9e8f-4962-a188-006fac9ecc6d",
+              "id": "operand-7082185b-9f48-4000-ac01-bcd34c6affa7",
+              "frameId": "frame-0a6eee43-8c99-4a47-b9f8-3b8b50be9ef8",
               "guard": "",
               "contents": [
                 {
                   "kind": "message",
-                  "id": "message-13b3eda8-5551-49f5-a677-0fa97d699060"
+                  "id": "message-f87c28c2-a9f4-4263-829b-73a5758dfa71"
                 }
               ]
             }
@@ -866,7 +866,7 @@
       ],
       "messages": [
         {
-          "id": "message-b3b3360f-2935-43c5-ba8a-732e2038593f",
+          "id": "message-1e987f09-cca4-4c9c-b350-3bc5c7785c9f",
           "interaction": "i1",
           "sender": "OrderService",
           "receiver": "Billing",
@@ -875,7 +875,7 @@
           "label": "Prepare invoice"
         },
         {
-          "id": "message-56600191-5541-43d6-aec4-2f4ce3c87eac",
+          "id": "message-1f648eee-d77c-4bc0-b1f7-2411648e08ce",
           "interaction": "i2",
           "sender": "OrderService",
           "receiver": "Warehouse",
@@ -884,7 +884,7 @@
           "label": "Pack order"
         },
         {
-          "id": "message-13b3eda8-5551-49f5-a677-0fa97d699060",
+          "id": "message-f87c28c2-a9f4-4263-829b-73a5758dfa71",
           "interaction": "i3",
           "sender": "OrderService",
           "receiver": "Warehouse",
@@ -895,7 +895,7 @@
       ],
       "fragments": [
         {
-          "id": "frame-10070f60-41db-43fb-b28e-fc1b1d01d6ef",
+          "id": "frame-7154bd25-546a-4aa6-a8aa-fbc912401977",
           "parentId": null,
           "type": "seq",
           "origin": "generated",
@@ -904,36 +904,36 @@
           "width": 412,
           "height": 230,
           "messageIds": [
-            "message-b3b3360f-2935-43c5-ba8a-732e2038593f",
-            "message-56600191-5541-43d6-aec4-2f4ce3c87eac",
-            "message-13b3eda8-5551-49f5-a677-0fa97d699060"
+            "message-1e987f09-cca4-4c9c-b350-3bc5c7785c9f",
+            "message-1f648eee-d77c-4bc0-b1f7-2411648e08ce",
+            "message-f87c28c2-a9f4-4263-829b-73a5758dfa71"
           ],
           "interactions": [],
           "operands": [
             {
-              "id": "operand-a165ce34-9f0a-4525-b537-8a2d0517ac71",
+              "id": "operand-d6c4cf72-463f-4a54-a0f3-354ae42de76b",
               "guard": "",
               "messageIds": [
-                "message-b3b3360f-2935-43c5-ba8a-732e2038593f"
+                "message-1e987f09-cca4-4c9c-b350-3bc5c7785c9f"
               ],
               "members": [
                 {
                   "kind": "message",
-                  "id": "message-b3b3360f-2935-43c5-ba8a-732e2038593f"
+                  "id": "message-1e987f09-cca4-4c9c-b350-3bc5c7785c9f"
                 }
               ]
             },
             {
-              "id": "operand-fe677c5e-8945-424e-bd74-624b925ebc4b",
+              "id": "operand-c99fa1b7-cd93-4095-9046-25f919080615",
               "guard": "",
               "messageIds": [
-                "message-56600191-5541-43d6-aec4-2f4ce3c87eac",
-                "message-13b3eda8-5551-49f5-a677-0fa97d699060"
+                "message-1f648eee-d77c-4bc0-b1f7-2411648e08ce",
+                "message-f87c28c2-a9f4-4263-829b-73a5758dfa71"
               ],
               "members": [
                 {
                   "kind": "fragment",
-                  "id": "frame-d6d7be67-9e8f-4962-a188-006fac9ecc6d"
+                  "id": "frame-0a6eee43-8c99-4a47-b9f8-3b8b50be9ef8"
                 }
               ]
             }
@@ -943,9 +943,9 @@
           ]
         },
         {
-          "id": "frame-d6d7be67-9e8f-4962-a188-006fac9ecc6d",
-          "parentId": "frame-10070f60-41db-43fb-b28e-fc1b1d01d6ef",
-          "parentFragmentId": "frame-10070f60-41db-43fb-b28e-fc1b1d01d6ef",
+          "id": "frame-0a6eee43-8c99-4a47-b9f8-3b8b50be9ef8",
+          "parentId": "frame-7154bd25-546a-4aa6-a8aa-fbc912401977",
+          "parentFragmentId": "frame-7154bd25-546a-4aa6-a8aa-fbc912401977",
           "parentOperandIndex": 1,
           "type": "par",
           "origin": "generated",
@@ -954,34 +954,34 @@
           "width": 240,
           "height": 134,
           "messageIds": [
-            "message-56600191-5541-43d6-aec4-2f4ce3c87eac",
-            "message-13b3eda8-5551-49f5-a677-0fa97d699060"
+            "message-1f648eee-d77c-4bc0-b1f7-2411648e08ce",
+            "message-f87c28c2-a9f4-4263-829b-73a5758dfa71"
           ],
           "interactions": [],
           "operands": [
             {
-              "id": "operand-352426e1-1a93-429a-a8c9-c384a9f79fb9",
+              "id": "operand-55119ace-dc40-4909-ae81-74490e9ac7f0",
               "guard": "",
               "messageIds": [
-                "message-56600191-5541-43d6-aec4-2f4ce3c87eac"
+                "message-1f648eee-d77c-4bc0-b1f7-2411648e08ce"
               ],
               "members": [
                 {
                   "kind": "message",
-                  "id": "message-56600191-5541-43d6-aec4-2f4ce3c87eac"
+                  "id": "message-1f648eee-d77c-4bc0-b1f7-2411648e08ce"
                 }
               ]
             },
             {
-              "id": "operand-3af14f76-67fd-4034-8b79-d34e108a0145",
+              "id": "operand-7082185b-9f48-4000-ac01-bcd34c6affa7",
               "guard": "",
               "messageIds": [
-                "message-13b3eda8-5551-49f5-a677-0fa97d699060"
+                "message-f87c28c2-a9f4-4263-829b-73a5758dfa71"
               ],
               "members": [
                 {
                   "kind": "message",
-                  "id": "message-13b3eda8-5551-49f5-a677-0fa97d699060"
+                  "id": "message-f87c28c2-a9f4-4263-829b-73a5758dfa71"
                 }
               ]
             }
@@ -1050,23 +1050,23 @@
           "records": [
             {
               "kind": "interactionOrder",
-              "id": "order-db7f3d1a-dbb0-4fe6-8243-34b4372cb496",
+              "id": "order-3c15ab12-007a-4dc5-81c7-896e37be2cc3",
               "contents": [
                 {
                   "kind": "frame",
-                  "id": "frame-5fe2baab-28c5-4aa8-80a6-4d6c3067fbd9"
+                  "id": "frame-5d239cdf-f08f-44ff-a3ea-3bcec0c89299"
                 }
               ]
             },
             {
               "kind": "operand",
-              "id": "operand-f7bdc2b6-2e73-4d55-9f0a-7f931709b6d3",
-              "frameId": "frame-5fe2baab-28c5-4aa8-80a6-4d6c3067fbd9",
+              "id": "operand-ee51e921-827a-4d7f-9b26-24c6eb91a8f4",
+              "frameId": "frame-5d239cdf-f08f-44ff-a3ea-3bcec0c89299",
               "guard": "ok",
               "contents": [
                 {
                   "kind": "message",
-                  "id": "message-6d616df8-51fe-4605-89e0-3b43de16e1d6"
+                  "id": "message-a2536b20-dc0b-4712-806a-40a599f9a9ca"
                 }
               ]
             }
@@ -1093,7 +1093,7 @@
       ],
       "messages": [
         {
-          "id": "message-6d616df8-51fe-4605-89e0-3b43de16e1d6",
+          "id": "message-a2536b20-dc0b-4712-806a-40a599f9a9ca",
           "interaction": "i1",
           "sender": "OrderService",
           "receiver": "Billing",
@@ -1104,7 +1104,7 @@
       ],
       "fragments": [
         {
-          "id": "frame-5fe2baab-28c5-4aa8-80a6-4d6c3067fbd9",
+          "id": "frame-5d239cdf-f08f-44ff-a3ea-3bcec0c89299",
           "parentId": null,
           "type": "loop",
           "origin": "generated",
@@ -1113,7 +1113,7 @@
           "width": 240,
           "height": 88,
           "messageIds": [
-            "message-6d616df8-51fe-4605-89e0-3b43de16e1d6"
+            "message-a2536b20-dc0b-4712-806a-40a599f9a9ca"
           ],
           "interactions": [],
           "loopBounds": {
@@ -1123,15 +1123,15 @@
           "headerNote": "(2,4)",
           "operands": [
             {
-              "id": "operand-f7bdc2b6-2e73-4d55-9f0a-7f931709b6d3",
+              "id": "operand-ee51e921-827a-4d7f-9b26-24c6eb91a8f4",
               "guard": "ok",
               "messageIds": [
-                "message-6d616df8-51fe-4605-89e0-3b43de16e1d6"
+                "message-a2536b20-dc0b-4712-806a-40a599f9a9ca"
               ],
               "members": [
                 {
                   "kind": "message",
-                  "id": "message-6d616df8-51fe-4605-89e0-3b43de16e1d6"
+                  "id": "message-a2536b20-dc0b-4712-806a-40a599f9a9ca"
                 }
               ]
             }
@@ -1197,23 +1197,23 @@
           "records": [
             {
               "kind": "interactionOrder",
-              "id": "order-56b32758-fc91-4125-a17a-eeee4e768c39",
+              "id": "order-ecae3617-df18-4256-ab4e-49cb9b625bbe",
               "contents": [
                 {
                   "kind": "frame",
-                  "id": "frame-92db780c-506c-4625-a0c9-90d604930aed"
+                  "id": "frame-fc64ff75-fd22-494c-8eb0-2d80f94875dc"
                 }
               ]
             },
             {
               "kind": "operand",
-              "id": "operand-9924b39b-4099-4bac-93ba-4f0ca4940450",
-              "frameId": "frame-92db780c-506c-4625-a0c9-90d604930aed",
+              "id": "operand-8744d5dd-f4d8-485c-a31a-02a02700feb9",
+              "frameId": "frame-fc64ff75-fd22-494c-8eb0-2d80f94875dc",
               "guard": "ok",
               "contents": [
                 {
                   "kind": "message",
-                  "id": "message-78170040-7642-4c46-8daa-50fc062d7810"
+                  "id": "message-750c8697-7fbd-4bc3-b39b-064736c531b4"
                 }
               ]
             }
@@ -1240,7 +1240,7 @@
       ],
       "messages": [
         {
-          "id": "message-78170040-7642-4c46-8daa-50fc062d7810",
+          "id": "message-750c8697-7fbd-4bc3-b39b-064736c531b4",
           "interaction": "i1",
           "sender": "OrderService",
           "receiver": "Billing",
@@ -1251,7 +1251,7 @@
       ],
       "fragments": [
         {
-          "id": "frame-92db780c-506c-4625-a0c9-90d604930aed",
+          "id": "frame-fc64ff75-fd22-494c-8eb0-2d80f94875dc",
           "parentId": null,
           "type": "opt",
           "origin": "generated",
@@ -1260,20 +1260,20 @@
           "width": 240,
           "height": 88,
           "messageIds": [
-            "message-78170040-7642-4c46-8daa-50fc062d7810"
+            "message-750c8697-7fbd-4bc3-b39b-064736c531b4"
           ],
           "interactions": [],
           "operands": [
             {
-              "id": "operand-9924b39b-4099-4bac-93ba-4f0ca4940450",
+              "id": "operand-8744d5dd-f4d8-485c-a31a-02a02700feb9",
               "guard": "ok",
               "messageIds": [
-                "message-78170040-7642-4c46-8daa-50fc062d7810"
+                "message-750c8697-7fbd-4bc3-b39b-064736c531b4"
               ],
               "members": [
                 {
                   "kind": "message",
-                  "id": "message-78170040-7642-4c46-8daa-50fc062d7810"
+                  "id": "message-750c8697-7fbd-4bc3-b39b-064736c531b4"
                 }
               ]
             }
@@ -1339,23 +1339,23 @@
           "records": [
             {
               "kind": "interactionOrder",
-              "id": "order-20dee04b-614a-4d92-b8b7-515c85f9193e",
+              "id": "order-ebe71234-4a14-4ba1-b736-d635eda89cb8",
               "contents": [
                 {
                   "kind": "frame",
-                  "id": "frame-6453ecab-9374-4f25-b0f2-cadbd2732f02"
+                  "id": "frame-bdaa2cad-967b-4354-b19c-4601455b6d18"
                 }
               ]
             },
             {
               "kind": "operand",
-              "id": "operand-c0b2d07f-05dc-460e-946d-73ed7b0186c9",
-              "frameId": "frame-6453ecab-9374-4f25-b0f2-cadbd2732f02",
+              "id": "operand-1242f85b-b099-4b99-984d-5dce409ddf85",
+              "frameId": "frame-bdaa2cad-967b-4354-b19c-4601455b6d18",
               "guard": "",
               "contents": [
                 {
                   "kind": "message",
-                  "id": "message-1947cb77-ee9d-415a-99d2-a3d67519ed8b"
+                  "id": "message-271acc7b-555b-4d13-a81d-e2b13aa61d44"
                 }
               ]
             }
@@ -1382,7 +1382,7 @@
       ],
       "messages": [
         {
-          "id": "message-1947cb77-ee9d-415a-99d2-a3d67519ed8b",
+          "id": "message-271acc7b-555b-4d13-a81d-e2b13aa61d44",
           "interaction": "i2",
           "sender": "OrderService",
           "receiver": "Warehouse",
@@ -1393,7 +1393,7 @@
       ],
       "fragments": [
         {
-          "id": "frame-6453ecab-9374-4f25-b0f2-cadbd2732f02",
+          "id": "frame-bdaa2cad-967b-4354-b19c-4601455b6d18",
           "parentId": null,
           "type": "ignore",
           "origin": "generated",
@@ -1402,22 +1402,22 @@
           "width": 240,
           "height": 74,
           "messageIds": [
-            "message-1947cb77-ee9d-415a-99d2-a3d67519ed8b"
+            "message-271acc7b-555b-4d13-a81d-e2b13aa61d44"
           ],
           "interactions": [
             "i1"
           ],
           "operands": [
             {
-              "id": "operand-c0b2d07f-05dc-460e-946d-73ed7b0186c9",
+              "id": "operand-1242f85b-b099-4b99-984d-5dce409ddf85",
               "guard": "",
               "messageIds": [
-                "message-1947cb77-ee9d-415a-99d2-a3d67519ed8b"
+                "message-271acc7b-555b-4d13-a81d-e2b13aa61d44"
               ],
               "members": [
                 {
                   "kind": "message",
-                  "id": "message-1947cb77-ee9d-415a-99d2-a3d67519ed8b"
+                  "id": "message-271acc7b-555b-4d13-a81d-e2b13aa61d44"
                 }
               ]
             }
@@ -1515,7 +1515,7 @@
       "version": 1,
       "meta": {
         "name": "Order preparation",
-        "source": "Process = ([\"Check\"]: i1 . C)",
+        "source": "([\"Check\"]: i1 . C)",
         "context": {
           "participants": [
             {
@@ -1706,7 +1706,7 @@
       "version": 1,
       "meta": {
         "name": "Order preparation",
-        "source": "Process = ref Prepare\nPrepare = i1 . C",
+        "source": "ref Prepare",
         "context": {
           "participants": [
             {
@@ -1793,7 +1793,7 @@
           "version": 1,
           "meta": {
             "name": "Prepare",
-            "source": "Process = ref Prepare\nPrepare = i1 . C",
+            "source": "ref Prepare",
             "context": {
               "participants": [
                 {
@@ -1969,7 +1969,7 @@
       "version": 1,
       "meta": {
         "name": "Order preparation",
-        "source": "Process = ref Prepare alt (i2 . C)\nPrepare = i1 . C",
+        "source": "(ref Prepare) alt (i2 . C)",
         "context": {
           "participants": [
             {
@@ -2056,7 +2056,7 @@
           "version": 1,
           "meta": {
             "name": "Prepare",
-            "source": "Process = ref Prepare alt (i2 . C)\nPrepare = i1 . C",
+            "source": "(ref Prepare) alt (i2 . C)",
             "context": {
               "participants": [
                 {

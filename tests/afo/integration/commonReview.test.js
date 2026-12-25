@@ -1,6 +1,6 @@
 import { alternativeSource } from '../../../src/sequence/editor/alternativeSource.js';
 import { updateFragment } from '../../../src/sequence/editor/editorState.js';
-﻿import { expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import sample from '../../../fixtures/rs-order-conversion.smd.json';
 import { officialInput } from '../../../fixtures/afo/officialLibrary.js';
 import { records } from '../../../fixtures/afo/timing/input.js';

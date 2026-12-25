@@ -43,47 +43,47 @@
       "records": [
         {
           "kind": "interactionOrder",
-          "id": "order-c2ef2244-b843-4b9b-8b6a-74fcd48c5d32",
+          "id": "order-d4255ad7-99ad-4f02-ab99-fa4db15c10da",
           "contents": [
             {
               "kind": "frame",
-              "id": "frame-57b34ace-681a-4238-9117-80933fb6628a"
+              "id": "frame-9cad707f-aee4-4da2-aeaf-cf9992281ebe"
             }
           ]
         },
         {
           "kind": "operand",
-          "id": "operand-c7974991-ef24-448a-80ff-a20ac3569b96",
-          "frameId": "frame-57b34ace-681a-4238-9117-80933fb6628a",
+          "id": "operand-0bd7be82-0b29-4ad5-91d1-a6dedfcd70c1",
+          "frameId": "frame-9cad707f-aee4-4da2-aeaf-cf9992281ebe",
           "guard": "g1",
           "contents": [
             {
               "kind": "message",
-              "id": "message-3b2a1e19-b9f0-4ab4-8361-4a2a52104d2e"
+              "id": "message-3745ab4f-2051-41bf-b061-d072fcc31e3d"
             }
           ]
         },
         {
           "kind": "operand",
-          "id": "operand-0931f610-4f72-4d78-9687-d5e187821ef9",
-          "frameId": "frame-57b34ace-681a-4238-9117-80933fb6628a",
+          "id": "operand-384a006d-de33-439f-b6a4-aabb5e2e6225",
+          "frameId": "frame-9cad707f-aee4-4da2-aeaf-cf9992281ebe",
           "guard": "g2",
           "contents": [
             {
               "kind": "message",
-              "id": "message-c48c183b-566c-4228-b19a-c1fa7f8ffdc5"
+              "id": "message-1b556395-8efd-4c7c-b25e-83244a0d8b61"
             }
           ]
         },
         {
           "kind": "operand",
-          "id": "operand-8ee9e43c-054e-46a1-a415-43af7cb8df0b",
-          "frameId": "frame-57b34ace-681a-4238-9117-80933fb6628a",
+          "id": "operand-0063c823-bae4-47c7-b9ab-a20e42bd37a4",
+          "frameId": "frame-9cad707f-aee4-4da2-aeaf-cf9992281ebe",
           "guard": "retry",
           "contents": [
             {
               "kind": "message",
-              "id": "message-8ff90ee1-0d1e-4741-b325-c8e47d591e4f"
+              "id": "message-61a26e2d-11f1-491a-a375-30332c931292"
             }
           ]
         }
@@ -110,7 +110,7 @@
   ],
   "messages": [
     {
-      "id": "message-3b2a1e19-b9f0-4ab4-8361-4a2a52104d2e",
+      "id": "message-3745ab4f-2051-41bf-b061-d072fcc31e3d",
       "interaction": "i1",
       "sender": "OrderService",
       "receiver": "Billing",
@@ -119,7 +119,7 @@
       "label": "Prepare invoice"
     },
     {
-      "id": "message-c48c183b-566c-4228-b19a-c1fa7f8ffdc5",
+      "id": "message-1b556395-8efd-4c7c-b25e-83244a0d8b61",
       "interaction": "i2",
       "sender": "OrderService",
       "receiver": "Warehouse",
@@ -128,7 +128,7 @@
       "label": "Pack order"
     },
     {
-      "id": "message-8ff90ee1-0d1e-4741-b325-c8e47d591e4f",
+      "id": "message-61a26e2d-11f1-491a-a375-30332c931292",
       "interaction": "i3",
       "sender": "OrderService",
       "receiver": "Warehouse",
@@ -139,7 +139,7 @@
   ],
   "fragments": [
     {
-      "id": "frame-57b34ace-681a-4238-9117-80933fb6628a",
+      "id": "frame-9cad707f-aee4-4da2-aeaf-cf9992281ebe",
       "parentId": null,
       "type": "alt",
       "origin": "generated",
@@ -148,48 +148,48 @@
       "width": 400,
       "height": 244,
       "messageIds": [
-        "message-3b2a1e19-b9f0-4ab4-8361-4a2a52104d2e",
-        "message-c48c183b-566c-4228-b19a-c1fa7f8ffdc5",
-        "message-8ff90ee1-0d1e-4741-b325-c8e47d591e4f"
+        "message-3745ab4f-2051-41bf-b061-d072fcc31e3d",
+        "message-1b556395-8efd-4c7c-b25e-83244a0d8b61",
+        "message-61a26e2d-11f1-491a-a375-30332c931292"
       ],
       "interactions": [],
       "operands": [
         {
-          "id": "operand-c7974991-ef24-448a-80ff-a20ac3569b96",
+          "id": "operand-0bd7be82-0b29-4ad5-91d1-a6dedfcd70c1",
           "guard": "g1",
           "messageIds": [
-            "message-3b2a1e19-b9f0-4ab4-8361-4a2a52104d2e"
+            "message-3745ab4f-2051-41bf-b061-d072fcc31e3d"
           ],
           "members": [
             {
               "kind": "message",
-              "id": "message-3b2a1e19-b9f0-4ab4-8361-4a2a52104d2e"
+              "id": "message-3745ab4f-2051-41bf-b061-d072fcc31e3d"
             }
           ]
         },
         {
-          "id": "operand-0931f610-4f72-4d78-9687-d5e187821ef9",
+          "id": "operand-384a006d-de33-439f-b6a4-aabb5e2e6225",
           "guard": "g2",
           "messageIds": [
-            "message-c48c183b-566c-4228-b19a-c1fa7f8ffdc5"
+            "message-1b556395-8efd-4c7c-b25e-83244a0d8b61"
           ],
           "members": [
             {
               "kind": "message",
-              "id": "message-c48c183b-566c-4228-b19a-c1fa7f8ffdc5"
+              "id": "message-1b556395-8efd-4c7c-b25e-83244a0d8b61"
             }
           ]
         },
         {
-          "id": "operand-8ee9e43c-054e-46a1-a415-43af7cb8df0b",
+          "id": "operand-0063c823-bae4-47c7-b9ab-a20e42bd37a4",
           "guard": "retry",
           "messageIds": [
-            "message-8ff90ee1-0d1e-4741-b325-c8e47d591e4f"
+            "message-61a26e2d-11f1-491a-a375-30332c931292"
           ],
           "members": [
             {
               "kind": "message",
-              "id": "message-8ff90ee1-0d1e-4741-b325-c8e47d591e4f"
+              "id": "message-61a26e2d-11f1-491a-a375-30332c931292"
             }
           ]
         }

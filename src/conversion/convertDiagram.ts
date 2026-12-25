@@ -75,7 +75,8 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
     const input = sdPreview ? expandRecordedReferences(equations, diagramCheckOptions(project)) : equations;
     const result = convertSource(input, sourceType, targetType);
     if (sdPreview && (project.context.processId || project.context.afo || project.context.coregions ||
-        project.context.messageUsages || result.diagnostics.some(d => d.code.startsWith('PARSE_')))) {
+        project.context.messageUsages || (Array.isArray(project.context.participants) &&
+          result.diagnostics.some(d => d.code.startsWith('PARSE_'))))) {
       const model = revisedSequence(project);
       return { kind: to, name: project.name, file: JSON.stringify(model) };
     }
@@ -89,7 +90,7 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
       throw new Error(messages.join(' ') || 'The selected conversion is unsupported.');
     }
     const { name, body, definitions } = readBehavior(result.targetAst);
-    const converted = { ...project, name: project.name || name, source: result.output };
+    const converted = { ...project, name: project.name || name, source: sdPreview ? project.source : result.output };
     const document = to === 'sequence'
       ? requireSequenceReferenceDefinitions(sequenceDocument(converted, body, definitions))
       : flowDocument(converted, body, definitions, to);
