@@ -1,10 +1,27 @@
 ﻿# AFO Review • 可重現驗收矩陣
 
+## 限定修正的補充驗收
+
+[extensionReferences.test.js](../../../tests/afo/integration/extensionReferences.test.js) 共 30 項。每次 build 均只給 PA 與模型資料。資料來源是 rs-order-conversion 的模型及正式格式 officialLibrary.js。
+
+|範圍|驗證方式|結果|
+|---|---|---|
+|11 項合法 PA 及額外 operand ref|每項遍歷三種空集合的七個非空組合，比對訊息、框、引用與目錄鍵，共 84 組|PASS|
+|同一組 12 個來源加非空記錄|stateInvariant 配空 usage 及 coregions，重開後核對記錄、訊息與適用的 region、ref|PASS|
+|刪除最後 coregion|實際 setRegion 建立、生成、刪除、無 geometry 再生，核對 usageId|PASS|
+|兩個 Wrap 引用 Prepare|獨立修改 binding、arguments 及 returns，收合第一支，重開並導覽兩層|PASS|
+|正式 Process Library 重複使用|共享一個 Pay 定義，兩個 binding ID 和不同實參、回傳及參與者，重新生成再次核對，拒絕失效目標|PASS|
+|失敗保護|缺少定義及子圖端點不完整均拒絕|PASS|
+|複合記錄|operand ref、穩定 usage、coregion 及 GeneralOrdering 一起重開及再生|PASS|
+|多條具名方程式|Start → Outer → Inner 只保留可達子定義|PASS|
+
+原 commonReview.test.js 的 IUT、成對 gates、四種時間記錄及排序仍保留。第 11 列補充正式 guard 編輯證據見 tests/afo/integration/review.cjs。上表不取代 45 列中個別手動操作的 PENDING。
+
 ## Common Generator
 
 [測試腳本](../../../scripts/review-afo.mjs) 在指定 checkout 的 Vite SSR 載入 source、processDocument、convertDiagram。只傳入 rs-order-conversion.smd.json 的 meta 資料及替換後 PA。#15、17 加入 definitions.Prepare = {kind: 'SD', source: 'i1 . C'}。每列先 checkProcessDocument，後 generateProcessDiagram，即使 checker 拒絕也呼叫 generator。無 saved geometry。
 
-[H 中午近似](../../../fixtures/afo/review/history.json) • [L 開工時 bc359ba](../../../fixtures/afo/review/latest.json) • [N 最新官方 c224b35](../../../fixtures/afo/review/official-c224b35.json) • [F 修正後](../../../fixtures/afo/review/after.json)。檔案陣列索引為列號減一，含精確 PA、compatible、diagnostics、error 或完整 model。H/L 的 JSON 相同，不能據此推斷其他功能也相同。B 表示 built，F 表示 checker 接受但 generator 失敗，R 表示拒絕。C 欄在四版結果一致。P 為舊 converter 的 Revised process algebra check passed / preview converter does not support this syntax yet。U 為 SEMANTIC_UNDEFINED_REFERENCE。
+[H 中午近似](../../../fixtures/afo/review/history.json) • [L 開工時 bc359ba](../../../fixtures/afo/review/latest.json) • [N 官方 15:17 c224b35](../../../fixtures/afo/review/official-c224b35.json) • [F 修正後](../../../fixtures/afo/review/after.json)。檔案陣列索引為列號減一，含精確 PA、compatible、diagnostics、error 或完整 model。H/L 的 JSON 相同，不能據此推斷其他功能也相同。B 表示 built，F 表示 checker 接受但 generator 失敗，R 表示拒絕。C 欄在四版結果一致。P 為舊 converter 的 Revised process algebra check passed / preview converter does not support this syntax yet。U 為 SEMANTIC_UNDEFINED_REFERENCE。
 
 |#|PA|C|H|L|N|F|語意檢查／失敗診斷|程式位置|
 |---|---|---|---|---|---|---|---|---|
@@ -58,7 +75,7 @@ S = src/conversion/sequenceDocument.ts，C = src/conversion/convertDiagram.ts，
 |8|Self-message|A|PENDING|自呼叫 send／receive 位置不同，含 signal 和 return|
 |9|Create / destroy|A|PENDING|messages 範例 create／destroy 與壽命邊界|
 |10|Found / lost|A|PENDING|messages 範例外部端，手動畫等價圖待驗|
-|11|alt|P|PENDING|三個 guard 獨立。正式 UI 修改第三個後保存並由來源再生|
+|11|alt|P|review.cjs|三個 guard 獨立。正式 UI 修改第三個後保存並由來源再生|
 |12|opt|P|PENDING|單一 operand 的 ok 與 i1，UI 改 guard 待驗|
 |13|par|P|PENDING|seq 第二支直接含 par，兩個 operand 各一訊息|
 |14|loop|P|PENDING|loop 保留 ok 與迴圈內 i1|
@@ -93,3 +110,5 @@ S = src/conversion/sequenceDocument.ts，C = src/conversion/convertDiagram.ts，
 |43|Duration Constraint|O2 X|O|durationConstraint 保存 lower、upper 和 ms|
 |44|General Constraints|O3 X|X|附著目標與巢狀範圍，通用 PA 約束語法待驗|
 |45|Explanatory Notes|O3 X|X|註解可指向時間與 gate，保護被引用目標|
+
+限定修正後 Edge review.cjs 已通過含有效擴充的 operand ref 預覽、收合、展開、存檔及全新生成。inline 和 officialLibrary 亦通過。版本及測試總數見 [交接紀錄](REVIEW-RESUME.md) 文末。

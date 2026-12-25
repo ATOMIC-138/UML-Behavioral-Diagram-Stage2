@@ -90,7 +90,10 @@ export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarc
         lifelineIds: ref.participants, afterMessageId: messages.at(-1)?.id,
         ...(parentId ? { parentFragmentId: parentId, parentOperandIndex } : {}),
         ...(typeof ref.targetDiagramId === 'string' ? { targetDiagramId: ref.targetDiagramId, height: Number.isFinite(ref.height) ? ref.height : 56 } : {}),
-        ...(ref.participantBindings ? { participantBindings: structuredClone(ref.participantBindings) } : {}) });
+        ...Object.fromEntries(["participantBindings", "arguments", "returns"].flatMap(key => {
+          const value = binding?.[key] ?? ref[key];
+          return value === undefined ? [] : [[key, structuredClone(value)]];
+        })) });
       order?.child("ref", references.at(-1), parentId, parentOperandIndex, binding?.targetProcessId ?? node.name, binding?.id);
       return [{ kind: "ref", id: references.at(-1).id }];
     }
@@ -99,6 +102,7 @@ export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarc
     if (frame.interactions.some(id => !Object.hasOwn(model.interactions ?? {}, id))) {
       throw new Error("Undefined interaction in " + node.op + " list.");
     }
+    if (node.headerNote) frame.headerNote = node.headerNote;
     if (node.loopBounds) {
       frame.loopBounds = { ...node.loopBounds };
       frame.headerNote = loopBoundsLabel(frame.loopBounds);

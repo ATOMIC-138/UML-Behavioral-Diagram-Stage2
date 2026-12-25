@@ -5,7 +5,7 @@ import { readBehavior, type Behavior } from './behavior';
 import { readRevisedBehavior } from './revisedBehavior';
 import { projectSmdRecords } from './smdRecords';
 import { flowDocument } from './flowDocuments';
-import { revisedSequence } from './revisedSequence.js';
+import { hasSequenceExtensions, revisedSequence } from './revisedSequence.js';
 import { sequenceDocument } from './sequenceDocument';
 import { record, validateConversionContext } from './source';
 import { checkProcessDocument, diagramCheckOptions, expandRecordedReferences } from './processDocument';
@@ -80,9 +80,8 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
       return { kind: to, name: converted.name, file: JSON.stringify({ ...document, format: DIAGRAM_FORMATS[to] }) };
     }
     const sdPreview = allowSame && to === 'sequence';
-    if (sdPreview && (project.context.processId || project.context.afo ||
-        project.context.coregions || project.context.messageUsages)) {
-      const model = revisedSequence(project);
+    if (sdPreview && hasSequenceExtensions(project.context)) {
+      const model = requireSequenceReferenceDefinitions(revisedSequence(project, expanded, checkOptions));
       return { kind: to, name: project.name, file: JSON.stringify(model) };
     }
     const result = convertSource(expanded, sourceType, targetType);

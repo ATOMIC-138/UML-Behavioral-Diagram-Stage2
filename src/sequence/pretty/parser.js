@@ -60,6 +60,12 @@ function projectNode(node, source) {
     case "interaction":
       if (details.length) break;
       return { ...message(node.operator.text), span: [node.operator.span.start.offset, node.operator.span.end.offset] };
+    case "region": {
+      const attrs = node.attributes ?? [];
+      if (attrs.length === 1 && attrs[0].text.startsWith('"'))
+        return fragment("strict", children, { headerNote: JSON.parse(attrs[0].text) });
+      break;
+    }
     case "seq": case "par": case "strict": case "alt":
       return fragment(node.kind, children, { guards: (node.guards ?? []).map(g => guard(g.text)) });
     case "ignore": case "consider":

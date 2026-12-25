@@ -43,6 +43,30 @@ const sample = require('../../../fixtures/rs-order-conversion.smd.json');
     assert.deepEqual(model.fragments[0].operands.map(op=>op.guard),['g1','g2','retry']);
     await fresh.child.screenshot({path:'fixtures/afo/review/guards.png'});
     await fs.writeFile('fixtures/afo/review/edited.json',JSON.stringify(edited,null,2)+'\n');
+    // A real extension must not disconnect the child definition from its operand.
+    const definition = {kind:'SD',source:'i1 . C'};
+    const invariant = {kind:'stateInvariant',id:'ready',position:'before',condition:'ready',
+      targets:[{kind:'lifeline',id:'OrderService'}]};
+    const input = {...sample.meta.context,definitions:{Prepare:definition},
+      messageUsages:[],coregions:[],afo:{records:[invariant]}};
+    await inspector.locator('textarea').nth(1).fill(JSON.stringify(input));
+    const preview = await generate('(ref Prepare) alt (i2 . C)');
+    const ref = preview.root.locator('.dsd-reference').first();
+    await preview.root.getByRole('button',{name:'Fit to View',exact:true}).click();
+    for (const [name,mode] of [['Collapse','collapsed'],['Expand','expanded']]) {
+      const box = await ref.locator('[data-frame-key]').first().boundingBox();
+      assert.ok(box);
+      await preview.child.mouse.click(box.x+box.width/2,box.y+1,{button:'right'});
+      await preview.child.getByRole('button',{name,exact:true}).click();
+      assert.equal(await ref.getAttribute('data-display-mode'),mode);
+    }
+    const saved = await save(preview);
+    assert.equal(saved.references[0].parentOperandIndex,0);
+    assert.equal(saved.interactionDefinitions.Prepare.messages[0].interaction,'i1');
+    assert.ok(saved.meta.afo.records.some(r=>r.id==='ready'));
+    const rebuilt = await save(await generate(saved.meta.source));
+    assert.equal(rebuilt.interactionDefinitions.Prepare.messages[0].interaction,'i1');
+    console.log(browser.version(),'PASS extended reference preview, collapse, expand, save and fresh generation');
     assert.deepEqual(errors,[]);
     console.log(browser.version(),'PASS ProcessInspector -> SD preview -> guard edit -> JSON -> fresh generation');
   } finally {

@@ -117,7 +117,8 @@ function buildSequenceDocument(project: DiagramProcessAlgebra, body: Behavior, d
         const ref = { id: `ref-${refs.length + 1}`, label: node.target, lifelineIds: referenceLifelines(node.target),
           // Preserve the existing converter's reserved reference row and message order.
           height: 56, ...(definitions.has(node.target) ? { targetDiagramId: node.target } : {}),
-          ...(supplied.participantBindings ? { participantBindings: supplied.participantBindings } : {}),
+          ...Object.fromEntries(['participantBindings', 'arguments', 'returns'].flatMap(key =>
+            supplied[key] === undefined ? [] : [[key, structuredClone(supplied[key])]])),
         };
         if (operand) {
           Object.assign(ref, { parentFragmentId: operand.frameId, parentOperandIndex: operand.index });
