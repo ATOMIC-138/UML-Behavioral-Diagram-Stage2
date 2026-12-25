@@ -993,9 +993,79 @@
    * orthogonal visibility grid (cost = length + bend penalty).
    * @returns {sourcePort, targetPort, waypoints}
    */
-  function routeEdge(s, t, obstacles, opts) {
+  function routeEdge(s, t, obstacles = [], opts = {}) {
+    const route = gridRoute(s, t, obstacles, opts);
+    // Explicit pin and region endpoints have their own shape/port rules.
+    if (opts.checkGeometry === false || opts.ports) return route;
+    const others = obstacles.filter(o => o !== s && o !== t &&
+      (o.id == null || (o.id !== s.id && o.id !== t.id)));
+    let best, cost = Infinity;
+    function consider(r, minimum) {
+      const pts = edgePolyline(r, s, t);
+      if (!validTerminals(pts, s, t, r.sourcePort, r.targetPort, minimum)) return false;
+      const blocked = others.some(n => pathHitsBox(pts, n));
+      let score = (blocked ? 1e8 : 0) + (pts.length - 2) * 16;
+      let shared = 0, cuts = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        score += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+        if (a.x < 0 || a.y < DEFAULTS.laneHeaderHeight || a.x > opts.width) score += 1000;
+        for (const {path,incident} of opts.neighbours || []) {
+          for (let j = 1; j < path.length; j++) {
+            const c = path[j-1], d = path[j];
+            if (segmentsCross(a,b,c,d)) cuts++;
+            shared += sharedLength(a,b,c,d) * (incident ? 1 : 4);
+          }
+        }
+      }
+      score += shared * 5 + cuts * 75;
+      if (score < cost) { best = r; cost = score; }
+      return !blocked && shared <= 4 && !cuts;
+    }
+    if (consider(route, 16)) return route;
+
+    // A blocked first or last grid cell can force the Z fallback through an
+    // endpoint. Try exposed faces with successively smaller clearances.
+    const sides = ['top', 'right', 'bottom', 'left'];
+    const shifted = (p, side, gap) => ({
+      x: p.x + gap * NORMALS[side].x, y: p.y + gap * NORMALS[side].y,
+    });
+    for (const gap of [16, 6, 1]) {
+      // Stagger parallel exits when a central port would reuse a busy run.
+      const offsets = opts.neighbours?.length ? [0, -0.2, 0.2] : [0];
+      for (const offset of offsets) for (const from of sides) for (const to of sides) {
+        const same = from === to && !offset;
+        const sp = {side:from, ratio:same ? 0.3 : 0.5 + offset};
+        const tp = {side:to, ratio:same ? 0.7 : 0.5 - offset};
+        const a = portPoint(s,sp), b = portPoint(t,tp);
+        const u = shifted(a,from,gap), v = shifted(b,to,gap);
+        if (others.some(n => segmentHitsBox(a,u,n) || segmentHitsBox(b,v,n)) && best) continue;
+        for (const elbow of [{x:u.x,y:v.y},{x:v.x,y:u.y}]) {
+          const waypoints = simplifyPoints([a,u,elbow,v,b]).slice(1,-1);
+          consider({sourcePort:sp,targetPort:tp,waypoints},gap);
+        }
+      }
+      if (cost < 1e8) break;
+      if (s !== t) {
+        const ports = [route.sourcePort, route.targetPort];
+        consider(gridRoute(s,t,obstacles,{ports,margin:gap}),gap);
+        if (cost < 1e8) break;
+      }
+    }
+    return best || route;
+  }
+
+  function sharedLength(a,b,c,d) {
+    const overlap = (p,q,r,s) => Math.max(0, Math.min(Math.max(p,q),Math.max(r,s)) -
+      Math.max(Math.min(p,q),Math.min(r,s)));
+    if (a.x === b.x && a.x === c.x && a.x === d.x) return overlap(a.y,b.y,c.y,d.y);
+    if (a.y === b.y && a.y === c.y && a.y === d.y) return overlap(a.x,b.x,c.x,d.x);
+    return 0;
+  }
+
+  function gridRoute(s, t, obstacles, opts) {
     opts = opts || {};
-    const margin = opts.margin || 14;
+    const margin = opts.margin || (opts.checkGeometry ? 16 : 14);
     const bendPenalty = opts.bendPenalty == null ? 24 : opts.bendPenalty;
     if (s === t || (opts.selfLoop)) {
       const rx = s.x + s.width + 18;
@@ -1117,14 +1187,32 @@
            ((d3 > 0.01 && d4 < -0.01) || (d3 < -0.01 && d4 > 0.01));
   }
   function segmentHitsBox(a, b, box) {
-    const x0 = box.x + 1, x1 = box.x + box.width - 1, y0 = box.y + 1, y1 = box.y + box.height - 1;
+    const eps = 1e-7;
+    const x0 = box.x + eps, x1 = box.x + box.width - eps, y0 = box.y + eps, y1 = box.y + box.height - eps;
     if (Math.max(a.x, b.x) <= x0 || Math.min(a.x, b.x) >= x1 || Math.max(a.y, b.y) <= y0 || Math.min(a.y, b.y) >= y1) return false;
-    if (Math.abs(a.x - b.x) < 0.5 || Math.abs(a.y - b.y) < 0.5) return true; // axis-aligned and overlapping
+    if (a.x === b.x || a.y === b.y) return a.x !== b.x || a.y !== b.y;
     // general case: Liang–Barsky clip
     let t0 = 0, t1 = 1;
     const dx = b.x - a.x, dy = b.y - a.y;
     const clip = (p, q) => { if (p === 0) return q > 0; const r = q / p; if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; } return true; };
     return clip(-dx, a.x - x0) && clip(dx, x1 - a.x) && clip(-dy, a.y - y0) && clip(dy, y1 - a.y) && t0 < t1;
+  }
+
+  function pathHitsBox(points, box) {
+    return points.some((p, i) => i > 0 && segmentHitsBox(points[i - 1], p, box));
+  }
+
+  function validTerminals(points, s, t, sp, tp, stub = 1) {
+    const last = points.length - 1;
+    if (last < 1 || !sp || !tp) return false;
+    function exits(a, b, port) {
+      const n = NORMALS[port.side];
+      return n && (b.x - a.x) * n.x + (b.y - a.y) * n.y >= stub;
+    }
+    return exits(points[0], points[1], sp) && exits(points[last], points[last - 1], tp) &&
+      points.every((p, i) => Number.isFinite(p.x) && Number.isFinite(p.y) &&
+        (!i || p.x === points[i - 1].x || p.y === points[i - 1].y)) &&
+      !pathHitsBox(points, s) && !pathHitsBox(points, t);
   }
 
   /** Geometric quality metrics of a laid-out document (works for any user-edited state). */
@@ -1142,7 +1230,14 @@
       polys.push({ e, pts: edgePolyline(e, s, t) });
     }
     let crossings = 0, length = 0, bends = 0, upward = 0, laneSpan = 0, edgeNode = 0;
+    let sourcePenetrations = 0, targetPenetrations = 0, illegalDiagonals = 0;
     for (const p of polys) {
+      if (pathHitsBox(p.pts, nodeMap.get(p.e.from))) sourcePenetrations++;
+      if (pathHitsBox(p.pts, nodeMap.get(p.e.to))) targetPenetrations++;
+      for (let i = 1; i < p.pts.length; i++) {
+        const a = p.pts[i-1], b = p.pts[i];
+        if (Math.abs(a.x - b.x) > 1e-7 && Math.abs(a.y - b.y) > 1e-7) illegalDiagonals++;
+      }
       for (let i = 0; i + 1 < p.pts.length; i++) length += Math.abs(p.pts[i + 1].x - p.pts[i].x) + Math.abs(p.pts[i + 1].y - p.pts[i].y);
       bends += Math.max(0, p.pts.length - 2);
       const s = nodeMap.get(p.e.from), t = nodeMap.get(p.e.to);
@@ -1163,8 +1258,7 @@
     for (let i = 0; i < doc.nodes.length; i++) {
       const a = doc.nodes[i];
       const lb = laneBox.get(a.lane);
-      const cx = a.x + a.width / 2;
-      if (!lb || cx < lb.x0 || cx > lb.x1) outsideLane++;
+      if (!lb || a.x < lb.x0 || a.x + a.width > lb.x1 || a.y < DEFAULTS.laneHeaderHeight) outsideLane++;
       for (let j = i + 1; j < doc.nodes.length; j++) {
         const b = doc.nodes[j];
         if (a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height) overlaps++;
@@ -1175,6 +1269,7 @@
     return {
       nodes: doc.nodes.length, edges: doc.edges.length, lanes: doc.lanes.length,
       crossings, edgeNodeIntersections: edgeNode, nodeOverlaps: overlaps, nodesOutsideLane: outsideLane,
+      sourcePenetrations, targetPenetrations, illegalDiagonals,
       totalEdgeLength: Math.round(length), bends, upwardEdges: upward, laneSpan,
       area: doc.nodes.length ? Math.round((maxX - minX) * (maxY - minY)) : 0,
     };
@@ -1182,7 +1277,7 @@
 
   return {
     DEFAULTS, layout, routeEdge, choosePorts, computeMetrics,
-    portPoint, edgePolyline, orthogonalize, simplifyPoints, segmentHitsBox,
+    portPoint, edgePolyline, orthogonalize, simplifyPoints, segmentHitsBox, pathHitsBox, validTerminals,
     nodeSize, setNodeSizer, normType, shapeOf, TYPES, wrapLabel, textWidth, LINE_HEIGHT, FONT_SIZE,
     _assignTracks: assignTracks,
   };
