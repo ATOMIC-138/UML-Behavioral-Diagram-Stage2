@@ -17,3 +17,20 @@ it('separates shared guard anchors without moving manual waypoints', () => {
   expect(anchors[0].slice(1)).not.toEqual(anchors[1].slice(1));
   expect(JSON.stringify(m)).toBe(original);
 });
+
+it.each(['Loop with bounds and guard', 'Interrupt around a loop'])('clears automatic exits and preserves manual points: %s', name => {
+  const ex = bridge.examples().find(e => e.name === name);
+  const m = ad.renderFromProcessAlgebra(ex.pa, ex.context).model;
+  const exit = m.edges.find(e => e.route === 'loopExit');
+  const body = m.edges.find(e => e.source === exit.source && e !== exit);
+  const labels = ad.renderer.edgeLabels(body);
+  expect(labels.length).toBe(body.constraint ? 2 : 1);
+  for (const l of labels) {
+    expect(exit.points[1][0]).toBeGreaterThan(l.x + ad.text.textWidth(l.text, ad.STYLE.labelSize) + 2);
+  }
+  exit.points[1][0] += 17;
+  exit.points[2][0] += 17;
+  const saved = JSON.stringify(exit.points);
+  ad.geometry.routeAll(m);
+  expect(JSON.stringify(exit.points)).toBe(saved);
+});

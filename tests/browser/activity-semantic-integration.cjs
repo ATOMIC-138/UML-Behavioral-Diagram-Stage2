@@ -1049,6 +1049,19 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
           const issues = [];
           for (const [i,t] of texts.entries()) {
             const a = t.getBBox();
+            if (['[','{'].includes(t.textContent[0])) {
+              for (const path of svg.querySelectorAll('path[data-edge]')) {
+                const length = path.getTotalLength();
+                for (let k = 0; k < length; k++) {
+                  const point = path.getPointAtLength(k);
+                  if (point.x > a.x-2 && point.x < a.x+a.width+2 &&
+                      point.y > a.y-2 && point.y < a.y+a.height+2) {
+                    issues.push([t.textContent, path.dataset.edge]);
+                    break;
+                  }
+                }
+              }
+            }
             for (const other of texts.slice(i+1)) {
               const b = other.getBBox();
               if (Math.min(a.x+a.width,b.x+b.width) - Math.max(a.x,b.x) > 1 &&
