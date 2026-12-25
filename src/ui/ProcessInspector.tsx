@@ -6,6 +6,9 @@ import type { ConvertibleDiagramKind, DiagramConversion } from '../conversion/co
 import type { DiagramProcessAlgebra } from '../shared/diagramContract';
 import type { Library } from '../shared/libraries/model';
 import { saveProcessRecord } from '../shared/libraries/process';
+import { DIAGRAM_FORMATS } from '../shared/diagramContract';
+import { generateActivityProjection, type ActivityEditorInput } from '../activity/semanticIntegration';
+import { loadActivityEngine } from '../activity/loadActivityEngine';
 import { useOptionalStructure } from './mns/structureContext';
 
 const kinds: Record<Exclude<ProcessTarget, 'IOD'>, ConvertibleDiagramKind> = {
@@ -106,14 +109,27 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated, libr
         : 'Loaded the recorded expression.');
     } catch (e) { setNotice(String(e)); }
   }
-  function generate() {
+  async function generate() {
     const checked = check();
     if (!checked?.compatible || target === 'IOD') return;
     try {
-      const conversion = generateProcessDiagram({
-        name: project?.name ?? 'Process', source, context: { ...(contextText.trim() ? JSON.parse(contextText) : project?.context ?? {}), ...options() },
-      }, kinds[target]);
-      onGenerated(conversion);
+      const model = {
+        name: project?.name ?? 'Process', source, context: contextText.trim() ? JSON.parse(contextText) as Record<string, unknown> : project?.context ?? {},
+      };
+      if (target === 'AD') {
+        if (!window.ActivityUML) await loadActivityEngine();
+        if (!window.ActivityUML) throw new Error('Activity diagram engine is unavailable.');
+        const { input: diagram, projection } = generateActivityProjection(model, 'smart', window.ActivityUML, {
+          checked,
+          sharedNamedPreview: () => JSON.parse(generateProcessDiagram(model, 'activity').file) as ActivityEditorInput,
+        });
+        onGenerated({
+          kind: 'activity', name: model.name, activityProjection: projection,
+          file: JSON.stringify({ ...diagram, format: DIAGRAM_FORMATS.activity, version: 2 }),
+        });
+      } else {
+        onGenerated(generateProcessDiagram({...model,context:{...model.context,...options()}}, kinds[target]));
+      }
     } catch (e) { setNotice(e instanceof Error ? e.message : String(e)); }
   }
   return <details className="process-inspector">

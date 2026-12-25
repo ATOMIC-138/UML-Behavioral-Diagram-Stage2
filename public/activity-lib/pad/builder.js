@@ -35,17 +35,21 @@
   'use strict';
   const AD = (root.PrettyAD = root.PrettyAD || {});
 
-  const ACTION_KINDS = ['action', 'call', 'accept', 'acceptTime', 'send', 'raise'];
+  const ACTION_KINDS = ['action', 'call', 'accept', 'acceptTime', 'send', 'raise', 'structuralFeature', 'linkAction'];
   const OBJECT_KINDS = ['object', 'centralBuffer', 'dataStore'];
   const CONTROL_KINDS = ['initial', 'activityFinal', 'flowFinal', 'connector', 'decision', 'merge', 'fork', 'join'];
-  const DEFINABLE_KINDS = ['action', 'call', 'accept', 'acceptTime', 'send', 'object', 'centralBuffer', 'dataStore'];
+  const DEFINABLE_KINDS = [...ACTION_KINDS.filter(kind => kind !== 'raise'), ...OBJECT_KINDS];
   const KIND_ALIASES = {
     buffer: 'centralBuffer', centralbuffer: 'centralBuffer', datastore: 'dataStore', timeEvent: 'acceptTime',
     time: 'acceptTime', signal: 'send', sendSignal: 'send', acceptEvent: 'accept', event: 'accept', callBehavior: 'call'
   };
 
   class BuildError extends Error {
-    constructor(message) { super(message); this.name = 'BuildError'; }
+    constructor(message, diagnostic) {
+      super(message);
+      this.name = 'BuildError';
+      Object.assign(this, diagnostic);
+    }
   }
   const fail = (message) => { throw new BuildError(message); };
 
@@ -73,9 +77,19 @@
       return { name, type: type || undefined, dir };
     }
     if (spec && typeof spec === 'object' && typeof spec.name === 'string' && spec.name.trim()) {
-      return { name: spec.name.trim(), type: spec.type || undefined, dir };
+      const pin = { name: spec.name.trim(), type: spec.type || undefined, dir };
+      for (const key of ['streaming', 'rateKind', 'rate', 'units']) {
+        if (spec[key] !== undefined) pin[key] = spec[key];
+      }
+      return pin;
     }
     return fail(`${owner}: each pin must be a string like "order : Order" or {"name": "order", "type": "Order"}`);
+  }
+
+  function actionPin(node, name, dir) {
+    const pins = (node.pins || []).filter(pin => pin.name === name && pin.dir === dir);
+    if (pins.length !== 1) fail(`Interaction ${node.interaction}: select one ${dir} pin named "${name}"`);
+    return pins[0].id;
   }
 
   const stripBrackets = (g) => String(g).trim().replace(/^\[(.*)\]$/s, '$1').trim();
@@ -84,6 +98,10 @@
     constructor(context) {
       this.ctx = normalizeContext(context);
       this.model = AD.model.emptyModel();
+      this.regionConditions = this.ctx.options.regionConditions;
+      this.usedConditions = new Set();
+      this.usedTypes = new Set();
+      this.usedEvents = new Set();
       this.counters = { n: 0, e: 0, r: 0, p: 0, q: 0 };
       this.nodeById = new Map();
       this.byInteraction = new Map();
@@ -105,7 +123,8 @@
 
     addEdge(source, target, props = {}) {
       const edge = { id: this.nextId('e'), kind: props.kind || 'control', source, target };
-      for (const key of ['guard', 'constraint', 'label', 'route', 'bypass', 'sourcePin', 'targetPin', 'flowStyle']) {
+      for (const key of ['guard', 'constraint', 'loopBounds', 'label', 'route', 'bypass', 'sourcePin', 'targetPin', 'flowStyle',
+        'rateKind', 'rate', 'units', 'transformationBehavior', 'transformation', 'selectionBehavior', 'weight', 'probability']) {
         if (props[key] != null && props[key] !== '') edge[key] = props[key];
       }
       this.model.edges.push(edge);
@@ -178,7 +197,10 @@
 
     interaction(id, scope, forceKind) {
       const d = this.definition(id);
-      let { kind, objectType } = this.resolveKind(id, d);
+      const operation = !forceKind && (d.kind==='operationCall' || (d.operationRefId && (!d.kind || d.kind==='action')));
+      const special = !forceKind && ['createObject','destroyObject','valueSpecification','readVariable',
+        'writeVariable','addVariableValue','removeVariableValue','clearVariableValue'].includes(d.kind);
+      let { kind, objectType } = this.resolveKind(id, special || operation ? {...d,kind:'action'} : d);
       if (forceKind === 'accept' && kind !== 'acceptTime') kind = 'accept';
       const pins = [];
       for (const [key, dir] of [['inputs', 'in'], ['outputs', 'out']]) {
@@ -194,9 +216,62 @@
       }
       if (d.keyword) props.keyword = d.keyword;
       if (d.guard) props.guard = d.guard;
-      const laneScope = { lane: this.resolveLane(d.lane, scope, id) };
+      const laneScope = { lane: this.resolveLane((scope.objectLanes && d.receiverRoleId) || d.lane, scope, id) };
       const node = this.addNode(kind, d.label, props, laneScope);
+      // Carry resolved IDs across the bridge before layout flattens the partition tree.
+      if (scope.dims) {
+        const dims = scope.dims.dims;
+        node.partitionFacts = {
+          explicit: dims.flatMap((dim, i) => scope.dimSelected[dim.name]
+            ? [dim.ids[dim.lanes.indexOf(scope.dimSelected[dim.name])]] : []),
+          excluded: dims.flatMap(dim => (scope.dimExcluded[dim.name] || []).map(label => dim.ids[dim.lanes.indexOf(label)])),
+        };
+      } else if (scope.groups.length) {
+        node.partitionFacts = {
+          explicit: scope.assignments || [],
+          excluded: scope.excludes.flatMap(ex => ex.group.lanes.filter(id => ex.names.includes(this.partitionById.get(id).label))),
+        };
+      }
       if (pins.length) node.pins = pins.map((p) => ({ id: `${node.id}.${p.dir}.${p.name}`, ...p }));
+      if (operation || kind==='call' && (d.reference || d.behavior || d.arguments || d.returnValue)) {
+        node.invocation = operation
+          ? {kind:'operation',operation:d.operation,signature:d.signature,operationRefId:d.operationRefId,
+              receiverRoleId:d.receiverRoleId,receiverTypeId:d.receiverTypeId}
+          : {kind:'behavior',reference:d.reference || d.behavior || id};
+        if (d.arguments) node.invocation.arguments = [...d.arguments];
+        if (d.returnValue) node.invocation.returnValue = d.returnValue;
+      }
+      if (special) {
+        const dir = ['createObject','valueSpecification','readVariable'].includes(d.kind) ? 'out' : 'in';
+        const available = (node.pins || []).filter(p=>p.dir===dir);
+        node.specialAction = {kind:d.kind,libraryId:id,usageId:node.id,target:d.target ?? d.receiverRoleId ?? d.receiverTypeId};
+        if (d.kind!=='clearVariableValue') node.specialAction.pinId = d.valuePin
+          ? actionPin(node,d.valuePin,dir) : available.length===1 ? available[0].id : undefined;
+      }
+      if (kind === 'structuralFeature') {
+        const { operation, featureRef, objectPin, valuePin } = d.structuralFeature || {};
+        node.structuralFeature = { operation, featureRef, objectPinId: actionPin(node, objectPin, 'in') };
+        if (operation !== 'clear' || valuePin !== undefined) {
+          node.structuralFeature.valuePinId = actionPin(node, valuePin, operation === 'read' ? 'out' : 'in');
+        }
+      }
+      if (kind === 'linkAction') {
+        const { operation, associationRef, ends, resultEndRef, objectPin } = d.linkAction || {};
+        node.linkAction = { operation, associationRef };
+        if (resultEndRef !== undefined) node.linkAction.resultEndRef = resultEndRef;
+        if (objectPin !== undefined) node.linkAction.objectPinId = actionPin(node, objectPin, 'in');
+        if (ends !== undefined) {
+          if (!Array.isArray(ends) || !ends.every(end => end && typeof end === 'object')) {
+            fail(`Interaction ${id}: link ends must be a list of bindings`);
+          }
+          node.linkAction.ends = ends.map(end => ({ endRef: end.endRef,
+            pinId: actionPin(node, end.pin, operation === 'read' && end.endRef === resultEndRef ? 'out' : 'in') }));
+        }
+      }
+      if (kind === 'accept') {
+        if (forceKind === 'accept') node.handlerTrigger = true;
+        else node.acceptEvent = { eventRef: id, nodeId: node.id, interactionId: id };
+      }
       if (d.note) this.model.notes.push({ id: this.nextId('q'), text: String(d.note), attachTo: node.id });
       if (!this.byInteraction.has(id)) this.byInteraction.set(id, []);
       this.byInteraction.get(id).push(node.id);
@@ -251,6 +326,7 @@
       const names = lanesAttrs.map((a) => a.group);
       if (new Set(names).size !== names.length) fail('Two partition dimensions have the same name');
       const set = { parent: scope.lane || null, dims: lanesAttrs.map((a) => ({ name: a.group, lanes: a.names })), cells: new Map(), made: [] };
+      set.dims.forEach((dim, i) => { dim.ids = dim.lanes.map((_, j) => 'd' + (i+1) + '-p' + (j+1)); });
       this.dimensionSets.push(set);
       scope.dims = set;
       scope.dimSelected = Object.create(null);
@@ -305,6 +381,7 @@
         }
         parent = set.cells.get(k);
       }
+      this.partitionById.get(parent).axes = path.map(([dim, lane]) => dim.ids[dim.lanes.indexOf(lane)]);
       return parent;
     }
 
@@ -326,13 +403,33 @@
       }
     }
 
+    ordered(ast, parts) {
+      const source = ast.strictSource;
+      const flows = [];
+      const result = parts.reduce((left, right) => {
+        const start = this.model.edges.length;
+        const joined = this.seq(left, right);
+        flows.push(...this.model.edges.slice(start).map(e => e.id));
+        return joined;
+      });
+      if (source) {
+        const id = source.operator + '@' + source.offset;
+        (this.model.strictSequences ||= []).push({ id, ...source, flows,
+          operands: parts.map((p, index) => ({
+            id: id + '#' + index, entry: p.entry, exits: p.exits.map(x => x.ref), members: [...p.nodes]
+          }))
+        });
+      }
+      return result;
+    }
+
     // ---------------- AST dispatch ----------------
     build(ast, scope) {
       switch (ast.type) {
         case 'continue': return this.empty();
         case 'terminate': return this.terminal(scope);
-        case 'prefix': return this.seq(this.single(this.interaction(ast.id, scope)), this.build(ast.next, scope));
-        case 'sequence': return ast.branches.map((b) => this.build(b, scope)).reduce((a, b) => this.seq(a, b), this.empty());
+        case 'prefix': return this.ordered(ast, [this.single(this.interaction(ast.id, scope)), this.build(ast.next, scope)]);
+        case 'sequence': return this.ordered(ast, ast.branches.map(b => this.build(b, scope)));
         case 'alt': case 'par': case 'fork': return this.branch(ast, scope);
         case 'join': return this.single(this.addNode('join', '', ast.cond ? { joinSpec: ast.cond } : {}, scope));
         case 'ref': {
@@ -342,7 +439,8 @@
         }
         case 'raise': {
           const node = this.addNode('raise', `raise ${ast.name}`, { exception: ast.name }, scope);
-          node.pins = [{ id: `${node.id}.in.exception`, name: 'exception', type: ast.name, dir: 'in', role: 'value' }];
+          node.valuePinId = node.id + '.in.exception';
+          node.pins = [{ id: node.valuePinId, name: 'exception', type: ast.name, dir: 'in', role: 'value' }];
           const f = this.single(node);
           f.exits = [];
           return f;
@@ -403,6 +501,14 @@
           exits = [{ ref: tail.id }];
         }
       }
+      // Capture membership while the PA operands are still separate, before layout.
+      (this.model.branchGroups ||= []).push({
+        kind: ast.type, head: head.id, tail: tail?.id,
+        operands: parts.map((part, index) => ({
+          id: head.id + '#' + index, entry: part.entry, members: [...part.nodes],
+          exits: part.exits.map(exit => exit.ref),
+        })),
+      });
       return {
         tree: { t: 'branch', head: head.id, tail: tail && tail.id, branches: trees },
         entry: head.id, exits, pending: explicitFork && exits.length > 1, nodes, regions
@@ -410,6 +516,7 @@
     }
 
     loop(ast, scope) {
+      this.model.hasLoop = true;
       const body = this.build(ast.body, scope);
       if (body.empty) fail('A loop body must contain at least one action.');
       if (!body.exits.length) fail('The loop body always terminates, so it can never repeat. End the body with C.');
@@ -418,9 +525,20 @@
       const decision = this.addNode('decision', '', {}, scope);
       this.addEdge(merge.id, decision.id);
       const cond = ast.cond ? stripBrackets(ast.cond) : 'repeat';
-      let constraint;
-      if (ast.max != null) constraint = ast.min != null ? `{min = ${ast.min}, max = ${ast.max}}` : `{max = ${ast.max}}`;
-      this.addEdge(decision.id, body.entry, { guard: `[${cond}]`, constraint });
+      const loopBounds = {};
+      if (ast.min != null) loopBounds.min = ast.min;
+      if (ast.max != null) loopBounds.max = ast.max;
+      this.addEdge(decision.id, body.entry, {
+        guard: '[' + cond + ']', loopBounds, constraint: loopBoundLabel(loopBounds),
+      });
+      // Record both arms before the enclosing sequence supplies the exit target.
+      (this.model.branchGroups ||= []).push({
+        kind: 'loop', head: decision.id, tail: merge.id,
+        operands: [
+          { id: decision.id + '#body', entry: body.entry, members: [...body.nodes], exits: body.exits.map(x => x.ref) },
+          { id: decision.id + '#exit', entry: null, members: [], exits: [] }
+        ]
+      });
       this.connect(body.exits.map((x) => ({ ...x, route: 'loopBack' })), merge.id);
       return {
         tree: { t: 'loop', merge: merge.id, decision: decision.id, body: body.tree },
@@ -452,17 +570,25 @@
         let names = at.names;
         if (at.object) {
           names = [];
+          scope.objectLanes = new Set();
           for (const d of Object.values(this.ctx.interactions)) {
-            if (d && typeof d === 'object' && d.lane && !names.includes(d.lane)) names.push(d.lane);
+            const key = d?.receiverRoleId || d?.lane;
+            if (key && !names.includes(key)) names.push(key);
+            if (d?.receiverRoleId) scope.objectLanes.add(key);
           }
           if (!names.length) fail('swimlanes[object] needs "lane" values in the interaction definitions.');
         }
         const parent = at.group ? this.addPartition(at.group, scope.lane).id : scope.lane;
         const lanes = names.map((name) => this.addPartition(name, parent).id);
+        if (at.object) for (const id of lanes) {
+          const p = this.partitionById.get(id);
+          p.objectDerived = true;
+          if (scope.objectLanes.has(p.label)) p.roleId = p.label;
+        }
         scope.groups.push({ name: at.group, lanes });
       }
       for (const at of ast.attrs.filter((a) => a.kind === 'inlane')) {
-        if (at.names.length !== 1) fail('inlane[...] with several partitions (multiple membership) is not supported; give one partition.');
+        if (!at.names.length || (scope.dims && at.names.length !== 1)) fail('Choose one lane per dimension.');
         if (lanesAttrs.length > 1 && at.group && !dimensionNames.has(at.group)) continue;
         const dim = this.dimensionOf(scope, at.group, at.names[0], 'inlane');
         if (dim) {
@@ -471,7 +597,9 @@
           scope.dimSelected[dim.name] = at.names[0];
           continue;
         }
-        scope.lane = this.findLane(at.names[0], at.group, scope, 'inlane');
+        const assigned = at.names.map(name => this.findLane(name, at.group, scope, 'inlane'));
+        scope.assignments = [...new Set([...(scope.assignments || []), ...assigned])];
+        scope.lane = assigned[0];
       }
       for (const at of ast.attrs.filter((a) => a.kind === 'notinlane')) {
         const dimNames = at.names.map((name) => this.dimensionOf(scope, at.group, name, 'notinlane'));
@@ -519,14 +647,38 @@
       const regions = [...body.regions];
       let exits = [...body.exits];
       const accepts = [];
+      const wide = [];
       for (const h of at.handlers) {
+        if (interrupt && this.regionConditions && Object.hasOwn(this.regionConditions, h.event)) {
+          const conditionId = this.regionConditions[h.event];
+          if (this.usedConditions.has(h.event)) fail('Ambiguous region trigger: ' + h.event);
+          if (typeof conditionId !== 'string' || !conditionId.trim()) fail('Missing region condition ID');
+          this.usedConditions.add(h.event);
+          const handler = this.build(h.body, scope);
+          if (handler.empty || handler.pending) fail('A region condition needs a complete handler');
+          nodes.push(...handler.nodes);
+          regions.push(...handler.regions);
+          exits.push(...handler.exits);
+          wide.push({ event: h.event, conditionId, target: handler.entry });
+          triggers.push({ handler: handler.tree });
+          continue;
+        }
         const accept = this.interaction(h.event, scope, 'accept');
         accepts.push(accept.id);
         const handler = this.build(h.body, scope);
         if (handler.pending) fail(`A fork(...) in the ${at.kind} handler must be joined`);
         if (handler.empty) exits.push({ ref: accept.id, kind: interrupt ? 'interrupt' : 'control' });
         else {
-          this.addEdge(accept.id, handler.entry, { kind: interrupt ? 'interrupt' : 'control' });
+          const edge = this.addEdge(accept.id, handler.entry, { kind: interrupt ? 'interrupt' : 'control' });
+          if (this.regionConditions) {
+            const refs = this.ctx.options.handlerEvents || {};
+            const event = Object.hasOwn(refs, edge.id) ? refs[edge.id] : h.event;
+            if (typeof event !== 'string' || !event.trim()) fail('Missing event reference');
+            this.usedEvents.add(edge.id);
+            if (event !== h.event) accept.label = event;
+            edge.handler = { kind: at.kind, event, protectedNodes: [...body.nodes], protectedRegions: [...body.regions] };
+            if (interrupt || event !== h.event) edge.handler.triggerNodeId = accept.id;
+          }
           exits.push(...handler.exits);
           nodes.push(...handler.nodes);
           regions.push(...handler.regions);
@@ -537,6 +689,14 @@
       let region = null;
       if (interrupt) {
         region = this.addRegion('interruptible', '', [...body.nodes, ...accepts], [...body.regions]);
+        for (const edge of this.model.edges) {
+          if (edge.handler?.kind === 'interrupt' && accepts.includes(edge.source)) edge.interruptRegionId = region.id;
+        }
+        for (const { event, conditionId, target } of wide) {
+          const edge = this.addEdge(region.id, target, { kind: 'interrupt' });
+          edge.handler = { kind: 'region', event, conditionId };
+          edge.interruptRegionId = region.id;
+        }
         regions.push(region.id);
       }
       let tail = null;
@@ -592,7 +752,15 @@
           target = r.id;
           tree = { t: 'region', region: r.id, body: f.tree };
         }
-        this.addEdge(protectedRef, target, { kind: 'exception', label: h.event, targetPin: pin.id });
+        const edge = this.addEdge(protectedRef, target, { kind: 'exception', label: h.event, targetPin: pin.id });
+        if (this.regionConditions) {
+          const types = this.ctx.options.exceptionTypes || {};
+          const type = Object.hasOwn(types, edge.id) ? types[edge.id] : h.event;
+          if (typeof type !== 'string' || !type.trim()) fail('Missing exception type');
+          this.usedTypes.add(edge.id);
+          edge.handler = { kind: 'catch', event: h.event };
+          edge.label = pin.type = type;
+        }
         handlers.push({ tree, target, continues: f.exits.length > 0 });
       }
       // The protected node completes normally if its body continues, or if a handler finishes
@@ -620,10 +788,41 @@
         // UML connector instead of an Activity Final.
         whole = this.seq(whole, this.single(this.addNode('connector', 'C', { continuation: true }, null)));
       }
+      if (this.regionConditions) {
+        // Only permute complete handler bodies within the same protected scope.
+        const bindings=this.ctx.options.catchTargets;
+        if (bindings) {
+          const catches=this.model.edges.filter(e=>e.handler?.kind==='catch');
+          const targets=new Map(catches.map(e=>[e.target,{source:e.source,pin:e.targetPin}]));
+          const used=new Set();
+          for (const id of Object.keys(bindings)) if (!this.usedTypes.has(id)) fail('Unknown catch edge');
+          for (const e of catches) {
+            const target=Object.hasOwn(bindings,e.id) ? bindings[e.id] : e.target;
+            const match=targets.get(target);
+            if (!match || match.source!==e.source || used.has(target)) fail('Invalid or duplicate catch target');
+            used.add(target);
+            e.target=target;
+            e.targetPin=match.pin;
+            const owner=this.nodeById.get(target) || this.model.regions.find(r=>r.id===target);
+            owner.pins.find(p=>p.id===match.pin).type=e.label;
+          }
+        }
+        for (const id of Object.keys(this.ctx.options.handlerEvents || {})) {
+          if (!this.usedEvents.has(id)) fail('Unknown accept edge: ' + id);
+        }
+        for (const event of Object.keys(this.regionConditions)) {
+          if (!this.usedConditions.has(event)) fail('Unknown interrupt event: ' + event);
+        }
+        for (const id of Object.keys(this.ctx.options.exceptionTypes || {})) {
+          if (!this.usedTypes.has(id)) fail('Unknown exception edge: ' + id);
+        }
+      }
       this.model.layoutTree = whole.tree;
       this.resolveInlineObjectFlows();
+      this.bindInteractionGuards();
       this.addMetadataObjectFlows();
       this.addMetadataNotes();
+      if (this.dimensionSets.length === 1) this.model.axes = this.dimensionSets[0].dims;
       this.orderDimensionPartitions();
       this.checkPartitions();
       return this.model;
@@ -650,10 +849,38 @@
       }
     }
 
-    nodeForInteraction(ref, what) {
+    /** Apply interaction defaults once control and inline object edges are distinguishable. */
+    bindInteractionGuards() {
+      const incoming = new Map();
+      for (const edge of this.model.edges) {
+        if (edge.kind !== 'control') continue;
+        const edges = incoming.get(edge.target) || [];
+        edges.push(edge);
+        incoming.set(edge.target, edges);
+      }
+      for (const node of this.model.nodes) {
+        if (!node.guard) continue;
+        const edges = incoming.get(node.id) || [];
+        if (edges.length !== 1) {
+          throw new BuildError(`Interaction ${node.interaction}: guard needs one incoming control edge (found ${edges.length}).`, {
+            code: 'INVALID_CONDITION_REFERENCE', path: `$.context.interactions.${node.interaction}.guard`,
+          });
+        }
+        // Preserve explicit alt / loop / exit labels and guards already resolved by the branch.
+        edges[0].guard ??= `[${stripBrackets(node.guard)}]`;
+      }
+    }
+
+    nodeForInteraction(ref, what, field) {
       const list = this.byInteraction.get(ref);
       if (list && list.length) {
-        if (list.length > 1) this.warn(`${what}: interaction ${ref} occurs ${list.length} times; its first occurrence is used.`);
+        if (list.length > 1) {
+          const message = `${what}: interaction ${ref} occurs ${list.length} times; its first occurrence is used.`;
+          this.warn(message);
+          (this.model.diagnostics ??= []).push({
+            code: 'AMBIGUOUS_INTERACTION_OCCURRENCE', path: `$.context.${what}.${field}`, interaction: ref, message,
+          });
+        }
         return this.nodeById.get(list[0]);
       }
       if (this.nodeById.has(ref)) return this.nodeById.get(ref);
@@ -678,13 +905,19 @@
       this.ctx.objectFlows.forEach((flow, i) => {
         const what = `objectFlows[${i}]`;
         if (!flow || typeof flow !== 'object') fail(`${what} must be an object`);
-        const from = this.nodeForInteraction(flow.from, what);
-        const to = this.nodeForInteraction(flow.to, what);
+        const from = this.nodeForInteraction(flow.from, what, 'from');
+        const to = this.nodeForInteraction(flow.to, what, 'to');
         const outPin = this.findPin(from, flow.fromPin, 'out', what);
         const inPin = this.findPin(to, flow.toPin, 'in', what);
         if (flow.object == null) {
-          this.addEdge(from.id, to.id, { kind: 'object', sourcePin: outPin.id, targetPin: inPin.id, flowStyle: 'side' });
+          this.addEdge(from.id, to.id, { kind: 'object', sourcePin: outPin.id, targetPin: inPin.id, flowStyle: 'side',
+            rateKind: flow.rateKind, rate: flow.rate, units: flow.units, transformationBehavior: flow.transformationBehavior,
+            transformation: flow.transformation,
+            selectionBehavior: flow.selectionBehavior, weight: flow.weight, probability: flow.probability });
           return;
+        }
+        if (flow.transformationBehavior !== undefined || flow.transformation !== undefined) {
+          fail(`${what} requires a transformation binding on a direct object flow or an individual edge`);
         }
         const spec = typeof flow.object === 'string' ? { label: flow.object } : flow.object;
         const kind = KIND_ALIASES[spec.kind] || spec.kind || 'object';
@@ -701,7 +934,7 @@
     addMetadataNotes() {
       this.ctx.notes.forEach((note, i) => {
         if (!note || typeof note.text !== 'string' || !note.text.trim()) fail(`notes[${i}] needs a "text"`);
-        const attachTo = note.attachTo ? this.nodeForInteraction(note.attachTo, `notes[${i}]`).id : undefined;
+        const attachTo = note.attachTo ? this.nodeForInteraction(note.attachTo, `notes[${i}]`, 'attachTo').id : undefined;
         this.model.notes.push({ id: this.nextId('q'), text: note.text, attachTo });
       });
     }
@@ -726,11 +959,26 @@
     }
   }
 
+  // An empty record identifies the loop body edge even without explicit bounds.
+  function loopBoundLabel(bounds) {
+    if (!bounds || typeof bounds !== 'object' || Array.isArray(bounds) ||
+        Object.keys(bounds).some(key => key !== 'min' && key !== 'max')) fail('Invalid loop bounds');
+    const { min, max } = bounds;
+    if (min === undefined && max === undefined) return '';
+    const valid = n => Number.isSafeInteger(n) && n >= 0;
+    if (!valid(max) ||
+        (min !== undefined && (!valid(min) || min > max))) fail('Invalid loop bounds');
+    return '{' + (min === undefined ? '' : 'min = ' + min + ', ') + 'max = ' + max + '}';
+  }
+
+  AD.loopBoundLabel = loopBoundLabel;
+
   function buildActivityDiagram(ast, context) {
     return new Builder(context).finish(ast);
   }
 
   AD.BuildError = BuildError;
+  AD.parseInteractionPin = parsePin;
   AD.buildActivityDiagram = buildActivityDiagram;
   AD.kinds = { ACTION_KINDS, OBJECT_KINDS, CONTROL_KINDS };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

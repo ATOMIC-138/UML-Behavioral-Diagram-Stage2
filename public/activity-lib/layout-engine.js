@@ -84,7 +84,7 @@
    * (public/js/pad/symbols.js). Older documents and other teams' data use other
    * names; they are mapped here.
    */
-  const TYPES = ['action', 'call', 'accept', 'acceptTime', 'send', 'raise', 'object', 'centralBuffer', 'dataStore',
+  const TYPES = ['action', 'call', 'accept', 'acceptTime', 'send', 'raise', 'structuralFeature', 'linkAction', 'object', 'centralBuffer', 'dataStore',
     'initial', 'activityFinal', 'flowFinal', 'connector', 'decision', 'merge', 'fork', 'join'];
   const TYPE_ALIASES = {
     start: 'initial', initial: 'initial', initialnode: 'initial',
@@ -99,6 +99,7 @@
     accepttime: 'acceptTime', timeevent: 'acceptTime', accepttimeevent: 'acceptTime', timer: 'acceptTime',
     send: 'send', sendsignal: 'send', sendsignalaction: 'send', signal: 'send',
     raise: 'raise', raiseexception: 'raise', raiseexceptionaction: 'raise',
+    structuralfeature: 'structuralFeature', linkaction: 'linkAction',
     object: 'object', objectnode: 'object', centralbuffer: 'centralBuffer', centralbuffernode: 'centralBuffer',
     datastore: 'dataStore', datastorenode: 'dataStore', connector: 'connector', continuation: 'connector',
   };

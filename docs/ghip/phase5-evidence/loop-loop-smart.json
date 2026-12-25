@@ -1,0 +1,647 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "dataLayout": "smart",
+    "source": {
+      "processAlgebra": "i1 . i2 . C",
+      "context": {
+        "interactions": {
+          "i1": {
+            "label": "Start",
+            "outputs": [
+              "value : Integer"
+            ]
+          },
+          "i2": {
+            "inputs": [
+              "value : Integer"
+            ],
+            "label": "Finish"
+          }
+        },
+        "options": {
+          "dataBindings": {
+            "edges": [],
+            "nodes": [
+              {
+                "id": "init",
+                "label": "Initialize",
+                "type": "action"
+              },
+              {
+                "id": "check",
+                "label": "Check",
+                "pins": [
+                  {
+                    "dir": "out",
+                    "id": "ok",
+                    "name": "ok",
+                    "type": "Boolean"
+                  }
+                ],
+                "type": "action"
+              },
+              {
+                "id": "step",
+                "label": "Increment",
+                "pins": [
+                  {
+                    "dir": "out",
+                    "id": "next",
+                    "name": "next",
+                    "type": "Integer"
+                  }
+                ],
+                "type": "action"
+              },
+              {
+                "id": "gate",
+                "label": "Gate",
+                "pins": [
+                  {
+                    "dir": "out",
+                    "id": "flag",
+                    "name": "flag",
+                    "type": "Boolean"
+                  }
+                ],
+                "type": "action"
+              }
+            ],
+            "structured": [
+              {
+                "id": "repeat",
+                "kind": "structured",
+                "label": "Counter",
+                "loop": {
+                  "body": [
+                    "step"
+                  ],
+                  "condition": "count < 5",
+                  "decider": "ok",
+                  "setup": [
+                    "init"
+                  ],
+                  "test": [
+                    "check"
+                  ],
+                  "testedFirst": true,
+                  "variables": [
+                    {
+                      "bodyOutput": "next",
+                      "id": "counter",
+                      "input": "seed",
+                      "name": "count",
+                      "result": "total"
+                    }
+                  ]
+                },
+                "members": [
+                  "init",
+                  "check",
+                  "step"
+                ],
+                "pins": [
+                  {
+                    "dir": "in",
+                    "id": "seed",
+                    "name": "seed",
+                    "type": "Integer"
+                  },
+                  {
+                    "dir": "out",
+                    "id": "total",
+                    "name": "total",
+                    "type": "Integer"
+                  }
+                ]
+              },
+              {
+                "id": "outer",
+                "kind": "structured",
+                "label": "Outer",
+                "loop": {
+                  "body": [
+                    "repeat"
+                  ],
+                  "condition": "allowed",
+                  "decider": "flag",
+                  "setup": [],
+                  "test": [
+                    "gate"
+                  ],
+                  "testedFirst": false,
+                  "variables": []
+                },
+                "members": [
+                  "gate",
+                  "repeat"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "lastAutoLayout": {
+      "algorithm": "swimlane-sugiyama",
+      "layers": 4,
+      "reversedEdges": 0,
+      "dummyNodes": 0,
+      "laneOrderInput": [
+        "main"
+      ],
+      "laneOrder": [
+        "main"
+      ],
+      "laneSearch": "keep",
+      "candidatesEvaluated": 1,
+      "layeredCrossings": 0,
+      "laneSpan": 0,
+      "timeMs": 0.4
+    },
+    "layoutState": "auto",
+    "name": "loop-loop-edited",
+    "sourceStale": true,
+    "savedAt": "2026-12-24T14:13:20.804Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "implicit": true,
+      "order": 0,
+      "name": "",
+      "x": 0,
+      "width": 997,
+      "height": 802
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "interaction": "i1",
+      "label": "Start",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n1.out.value",
+          "name": "value",
+          "dir": "out",
+          "type": "Integer"
+        }
+      ],
+      "x": 112,
+      "y": 202,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "n2",
+      "type": "action",
+      "interaction": "i2",
+      "label": "Finish",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n2.in.value",
+          "name": "value",
+          "dir": "in",
+          "type": "Integer"
+        }
+      ],
+      "x": 112,
+      "y": 290,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "n3",
+      "type": "initial",
+      "lane": "main",
+      "label": "",
+      "x": 26,
+      "y": 97,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "n4",
+      "type": "connector",
+      "label": "C",
+      "lane": "main",
+      "continuation": true,
+      "x": 148,
+      "y": 378,
+      "width": 24,
+      "height": 24
+    },
+    {
+      "id": "init",
+      "type": "action",
+      "label": "Initialize",
+      "lane": "main",
+      "x": 114,
+      "y": 686,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "check",
+      "type": "action",
+      "label": "Check",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "ok",
+          "name": "ok",
+          "dir": "out",
+          "type": "Boolean"
+        }
+      ],
+      "x": 264,
+      "y": 686,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "step",
+      "type": "action",
+      "label": "Increment",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "next",
+          "name": "next",
+          "dir": "out",
+          "type": "Integer"
+        }
+      ],
+      "x": 491.1489999999999,
+      "y": 686,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "gate",
+      "type": "action",
+      "label": "Gate",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "flag",
+          "name": "flag",
+          "dir": "out",
+          "type": "Boolean"
+        }
+      ],
+      "x": 757.3559999999998,
+      "y": 622,
+      "width": 96,
+      "height": 40
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n1",
+      "to": "n2",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n3",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 35,
+          "y": 188
+        },
+        {
+          "x": 160,
+          "y": 188
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e3",
+      "from": "n2",
+      "to": "n4",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [
+    {
+      "id": "repeat",
+      "kind": "structured",
+      "label": "Counter",
+      "members": [
+        "init",
+        "check",
+        "step"
+      ],
+      "pins": [
+        {
+          "id": "seed",
+          "name": "seed",
+          "dir": "in",
+          "type": "Integer"
+        },
+        {
+          "id": "total",
+          "name": "total",
+          "dir": "out",
+          "type": "Integer"
+        }
+      ],
+      "loop": {
+        "setup": [
+          "init"
+        ],
+        "test": [
+          "check"
+        ],
+        "body": [
+          "step"
+        ],
+        "testedFirst": true,
+        "condition": "count < 5",
+        "decider": "ok",
+        "variables": [
+          {
+            "id": "counter",
+            "name": "count",
+            "input": "seed",
+            "bodyOutput": "next",
+            "result": "total"
+          }
+        ]
+      }
+    },
+    {
+      "id": "outer",
+      "kind": "structured",
+      "label": "Renamed",
+      "members": [
+        "gate",
+        "repeat"
+      ],
+      "loop": {
+        "test": [
+          "gate"
+        ],
+        "body": [
+          "repeat"
+        ],
+        "decider": "flag",
+        "condition": "allowed",
+        "setup": [],
+        "testedFirst": false,
+        "variables": []
+      }
+    }
+  ],
+  "notes": [],
+  "activityData": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "interaction": "i1",
+          "label": "Start",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n1.out.value",
+              "name": "value",
+              "dir": "out",
+              "type": "Integer"
+            }
+          ]
+        },
+        {
+          "id": "n2",
+          "type": "action",
+          "interaction": "i2",
+          "label": "Finish",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n2.in.value",
+              "name": "value",
+              "dir": "in",
+              "type": "Integer"
+            }
+          ]
+        },
+        {
+          "id": "n3",
+          "type": "initial",
+          "lane": "main"
+        },
+        {
+          "id": "n4",
+          "type": "connector",
+          "label": "C",
+          "lane": "main",
+          "continuation": true
+        },
+        {
+          "id": "init",
+          "type": "action",
+          "label": "Initialize",
+          "lane": "main"
+        },
+        {
+          "id": "check",
+          "type": "action",
+          "label": "Check",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "ok",
+              "name": "ok",
+              "dir": "out",
+              "type": "Boolean"
+            }
+          ]
+        },
+        {
+          "id": "step",
+          "type": "action",
+          "label": "Increment",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "next",
+              "name": "next",
+              "dir": "out",
+              "type": "Integer"
+            }
+          ]
+        },
+        {
+          "id": "gate",
+          "type": "action",
+          "label": "Gate",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "flag",
+              "name": "flag",
+              "dir": "out",
+              "type": "Boolean"
+            }
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n1",
+          "to": "n2",
+          "kind": "control"
+        },
+        {
+          "id": "e2",
+          "from": "n3",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "e3",
+          "from": "n2",
+          "to": "n4",
+          "kind": "control"
+        }
+      ],
+      "regions": [
+        {
+          "id": "repeat",
+          "kind": "structured",
+          "label": "Counter",
+          "members": [
+            "init",
+            "check",
+            "step"
+          ],
+          "pins": [
+            {
+              "id": "seed",
+              "name": "seed",
+              "dir": "in",
+              "type": "Integer"
+            },
+            {
+              "id": "total",
+              "name": "total",
+              "dir": "out",
+              "type": "Integer"
+            }
+          ],
+          "loop": {
+            "setup": [
+              "init"
+            ],
+            "test": [
+              "check"
+            ],
+            "body": [
+              "step"
+            ],
+            "testedFirst": true,
+            "condition": "count < 5",
+            "decider": "ok",
+            "variables": [
+              {
+                "id": "counter",
+                "name": "count",
+                "input": "seed",
+                "bodyOutput": "next",
+                "result": "total"
+              }
+            ]
+          }
+        },
+        {
+          "id": "outer",
+          "kind": "structured",
+          "label": "Renamed",
+          "members": [
+            "gate",
+            "repeat"
+          ],
+          "loop": {
+            "test": [
+              "gate"
+            ],
+            "body": [
+              "repeat"
+            ],
+            "decider": "flag",
+            "condition": "allowed",
+            "setup": [],
+            "testedFirst": false,
+            "variables": []
+          }
+        }
+      ],
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": ""
+        }
+      ],
+      "notes": [],
+      "structured": [
+        {
+          "id": "repeat",
+          "parent": "outer",
+          "internal": [],
+          "external": []
+        },
+        {
+          "id": "outer",
+          "parent": null,
+          "internal": [],
+          "external": []
+        }
+      ]
+    }
+  }
+}

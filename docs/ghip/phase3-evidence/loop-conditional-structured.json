@@ -1,0 +1,914 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "dataLayout": "structured",
+    "source": {
+      "processAlgebra": "i1 . i1 . i2 . C",
+      "context": {
+        "interactions": {
+          "i1": {
+            "label": "Fetch",
+            "outputs": [
+              "value : Integer"
+            ]
+          },
+          "i2": {
+            "inputs": [
+              "value : Integer"
+            ],
+            "label": "Send"
+          }
+        },
+        "options": {
+          "dataBindings": {
+            "edges": [],
+            "nodes": [
+              {
+                "id": "test-low",
+                "label": "Check low",
+                "pins": [
+                  {
+                    "dir": "out",
+                    "id": "lowOK",
+                    "name": "lowOK",
+                    "type": "Boolean"
+                  }
+                ],
+                "type": "action"
+              },
+              {
+                "id": "body-low",
+                "label": "Price low",
+                "pins": [
+                  {
+                    "dir": "out",
+                    "id": "lowPrice",
+                    "name": "lowPrice",
+                    "type": "Integer"
+                  },
+                  {
+                    "dir": "out",
+                    "id": "lowFee",
+                    "name": "lowFee",
+                    "side": "bottom",
+                    "type": "Integer"
+                  }
+                ],
+                "type": "action"
+              },
+              {
+                "id": "test-high",
+                "label": "Check high",
+                "pins": [
+                  {
+                    "dir": "out",
+                    "id": "highOK",
+                    "name": "highOK",
+                    "type": "Boolean"
+                  }
+                ],
+                "type": "action"
+              },
+              {
+                "id": "body-high",
+                "label": "Price high",
+                "pins": [
+                  {
+                    "dir": "out",
+                    "id": "highPrice",
+                    "name": "highPrice",
+                    "type": "Integer"
+                  },
+                  {
+                    "dir": "out",
+                    "id": "highFee",
+                    "name": "highFee",
+                    "side": "bottom",
+                    "type": "Integer"
+                  }
+                ],
+                "type": "action"
+              },
+              {
+                "id": "gate",
+                "label": "Gate",
+                "pins": [
+                  {
+                    "dir": "out",
+                    "id": "flag",
+                    "name": "flag",
+                    "type": "Boolean"
+                  }
+                ],
+                "type": "action"
+              }
+            ],
+            "structured": [
+              {
+                "conditional": {
+                  "clauses": [
+                    {
+                      "bindings": [
+                        {
+                          "bodyOutput": "lowPrice",
+                          "result": "price"
+                        },
+                        {
+                          "bodyOutput": "lowFee",
+                          "result": "fee"
+                        }
+                      ],
+                      "body": [
+                        "body-low"
+                      ],
+                      "condition": "low rate",
+                      "decider": "lowOK",
+                      "id": "low",
+                      "test": [
+                        "test-low"
+                      ]
+                    },
+                    {
+                      "bindings": [
+                        {
+                          "bodyOutput": "highPrice",
+                          "result": "price"
+                        },
+                        {
+                          "bodyOutput": "highFee",
+                          "result": "fee"
+                        }
+                      ],
+                      "body": [
+                        "body-high"
+                      ],
+                      "condition": "high rate",
+                      "decider": "highOK",
+                      "id": "high",
+                      "predecessors": [
+                        "low"
+                      ],
+                      "test": [
+                        "test-high"
+                      ]
+                    }
+                  ]
+                },
+                "id": "quote",
+                "kind": "structured",
+                "label": "Quote",
+                "members": [
+                  "test-low",
+                  "body-low",
+                  "test-high",
+                  "body-high"
+                ],
+                "pins": [
+                  {
+                    "dir": "in",
+                    "id": "amount",
+                    "name": "amount",
+                    "type": "Integer"
+                  },
+                  {
+                    "dir": "out",
+                    "id": "price",
+                    "name": "price",
+                    "type": "Integer"
+                  },
+                  {
+                    "dir": "out",
+                    "id": "fee",
+                    "name": "fee",
+                    "type": "Integer"
+                  }
+                ]
+              },
+              {
+                "id": "outer",
+                "kind": "structured",
+                "label": "Outer",
+                "loop": {
+                  "body": [
+                    "quote"
+                  ],
+                  "condition": "allowed",
+                  "decider": "flag",
+                  "setup": [],
+                  "test": [
+                    "gate"
+                  ],
+                  "testedFirst": false,
+                  "variables": []
+                },
+                "members": [
+                  "gate",
+                  "quote"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "layoutState": "structured",
+    "name": "loop-conditional-smart",
+    "sourceStale": true,
+    "savedAt": "2026-12-24T13:15:18.078Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "implicit": true,
+      "order": 0,
+      "name": "",
+      "width": 2002,
+      "x": 0,
+      "height": 888
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "interaction": "i1",
+      "label": "Fetch",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n1.out.value",
+          "name": "value",
+          "dir": "out",
+          "type": "Integer"
+        }
+      ],
+      "width": 96,
+      "height": 40,
+      "x": 749.9870000000001,
+      "y": 270
+    },
+    {
+      "id": "n2",
+      "type": "action",
+      "interaction": "i1",
+      "label": "Fetch",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n2.out.value",
+          "name": "value",
+          "dir": "out",
+          "type": "Integer"
+        }
+      ],
+      "width": 96,
+      "height": 40,
+      "x": 749.9870000000001,
+      "y": 362
+    },
+    {
+      "id": "n3",
+      "type": "action",
+      "interaction": "i2",
+      "label": "Send",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n3.in.value",
+          "name": "value",
+          "dir": "in",
+          "type": "Integer"
+        }
+      ],
+      "width": 96,
+      "height": 40,
+      "x": 835.694,
+      "y": 454
+    },
+    {
+      "id": "n4",
+      "type": "initial",
+      "lane": "main",
+      "label": "",
+      "width": 18,
+      "height": 18,
+      "x": 194,
+      "y": 127
+    },
+    {
+      "id": "n5",
+      "type": "connector",
+      "label": "C",
+      "lane": "main",
+      "continuation": true,
+      "width": 24,
+      "height": 24,
+      "x": 828.8405,
+      "y": 546
+    },
+    {
+      "id": "test-low",
+      "type": "action",
+      "label": "Check low",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "lowOK",
+          "name": "lowOK",
+          "dir": "out",
+          "type": "Boolean"
+        }
+      ],
+      "width": 96,
+      "height": 40,
+      "x": 1478.1009999999997,
+      "y": 206
+    },
+    {
+      "id": "body-low",
+      "type": "action",
+      "label": "Price low",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "lowPrice",
+          "name": "lowPrice",
+          "dir": "out",
+          "type": "Integer"
+        },
+        {
+          "id": "lowFee",
+          "name": "lowFee",
+          "dir": "out",
+          "type": "Integer",
+          "side": "bottom"
+        }
+      ],
+      "width": 96,
+      "height": 40,
+      "x": 1736.0289999999995,
+      "y": 206
+    },
+    {
+      "id": "test-high",
+      "type": "action",
+      "label": "Check high",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "highOK",
+          "name": "highOK",
+          "dir": "out",
+          "type": "Boolean"
+        }
+      ],
+      "width": 96,
+      "height": 40,
+      "x": 1478.1009999999997,
+      "y": 306
+    },
+    {
+      "id": "body-high",
+      "type": "action",
+      "label": "Price high",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "highPrice",
+          "name": "highPrice",
+          "dir": "out",
+          "type": "Integer"
+        },
+        {
+          "id": "highFee",
+          "name": "highFee",
+          "dir": "out",
+          "type": "Integer",
+          "side": "bottom"
+        }
+      ],
+      "width": 96,
+      "height": 40,
+      "x": 1740.3189999999997,
+      "y": 306
+    },
+    {
+      "id": "gate",
+      "type": "action",
+      "label": "Gate",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "flag",
+          "name": "flag",
+          "dir": "out",
+          "type": "Boolean"
+        }
+      ],
+      "width": 96,
+      "height": 40,
+      "x": 1186.8359999999998,
+      "y": 790
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n2",
+      "to": "n3",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 797.9870000000001,
+          "y": 416
+        },
+        {
+          "x": 883.694,
+          "y": 416
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n1",
+      "to": "n2",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e3",
+      "from": "n4",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 203,
+          "y": 256
+        },
+        {
+          "x": 797.9870000000001,
+          "y": 256
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e4",
+      "from": "n3",
+      "to": "n5",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 883.694,
+          "y": 508
+        },
+        {
+          "x": 840.8405,
+          "y": 508
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [
+    {
+      "id": "quote",
+      "kind": "structured",
+      "label": "Quote",
+      "members": [
+        "test-low",
+        "body-low",
+        "test-high",
+        "body-high"
+      ],
+      "pins": [
+        {
+          "id": "amount",
+          "name": "amount",
+          "dir": "in",
+          "type": "Integer"
+        },
+        {
+          "id": "price",
+          "name": "price",
+          "dir": "out",
+          "type": "Integer"
+        },
+        {
+          "id": "fee",
+          "name": "fee",
+          "dir": "out",
+          "type": "Integer"
+        }
+      ],
+      "conditional": {
+        "clauses": [
+          {
+            "id": "low",
+            "test": [
+              "test-low"
+            ],
+            "body": [
+              "body-low"
+            ],
+            "condition": "low rate",
+            "decider": "lowOK",
+            "bindings": [
+              {
+                "bodyOutput": "lowPrice",
+                "result": "price"
+              },
+              {
+                "bodyOutput": "lowFee",
+                "result": "fee"
+              }
+            ]
+          },
+          {
+            "id": "high",
+            "test": [
+              "test-high"
+            ],
+            "body": [
+              "body-high"
+            ],
+            "condition": "high rate",
+            "decider": "highOK",
+            "bindings": [
+              {
+                "bodyOutput": "highPrice",
+                "result": "price"
+              },
+              {
+                "bodyOutput": "highFee",
+                "result": "fee"
+              }
+            ],
+            "predecessors": [
+              "low"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "outer",
+      "kind": "structured",
+      "label": "Renamed",
+      "members": [
+        "gate",
+        "quote"
+      ],
+      "loop": {
+        "test": [
+          "gate"
+        ],
+        "body": [
+          "quote"
+        ],
+        "decider": "flag",
+        "condition": "allowed",
+        "setup": [],
+        "testedFirst": false,
+        "variables": []
+      }
+    }
+  ],
+  "notes": [],
+  "activityData": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "interaction": "i1",
+          "label": "Fetch",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n1.out.value",
+              "name": "value",
+              "dir": "out",
+              "type": "Integer"
+            }
+          ]
+        },
+        {
+          "id": "n2",
+          "type": "action",
+          "interaction": "i1",
+          "label": "Fetch",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n2.out.value",
+              "name": "value",
+              "dir": "out",
+              "type": "Integer"
+            }
+          ]
+        },
+        {
+          "id": "n3",
+          "type": "action",
+          "interaction": "i2",
+          "label": "Send",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n3.in.value",
+              "name": "value",
+              "dir": "in",
+              "type": "Integer"
+            }
+          ]
+        },
+        {
+          "id": "n4",
+          "type": "initial",
+          "lane": "main"
+        },
+        {
+          "id": "n5",
+          "type": "connector",
+          "label": "C",
+          "lane": "main",
+          "continuation": true
+        },
+        {
+          "id": "test-low",
+          "type": "action",
+          "label": "Check low",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "lowOK",
+              "name": "lowOK",
+              "dir": "out",
+              "type": "Boolean"
+            }
+          ]
+        },
+        {
+          "id": "body-low",
+          "type": "action",
+          "label": "Price low",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "lowPrice",
+              "name": "lowPrice",
+              "dir": "out",
+              "type": "Integer"
+            },
+            {
+              "id": "lowFee",
+              "name": "lowFee",
+              "dir": "out",
+              "type": "Integer",
+              "side": "bottom"
+            }
+          ]
+        },
+        {
+          "id": "test-high",
+          "type": "action",
+          "label": "Check high",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "highOK",
+              "name": "highOK",
+              "dir": "out",
+              "type": "Boolean"
+            }
+          ]
+        },
+        {
+          "id": "body-high",
+          "type": "action",
+          "label": "Price high",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "highPrice",
+              "name": "highPrice",
+              "dir": "out",
+              "type": "Integer"
+            },
+            {
+              "id": "highFee",
+              "name": "highFee",
+              "dir": "out",
+              "type": "Integer",
+              "side": "bottom"
+            }
+          ]
+        },
+        {
+          "id": "gate",
+          "type": "action",
+          "label": "Gate",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "flag",
+              "name": "flag",
+              "dir": "out",
+              "type": "Boolean"
+            }
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n2",
+          "to": "n3",
+          "kind": "control"
+        },
+        {
+          "id": "e2",
+          "from": "n1",
+          "to": "n2",
+          "kind": "control"
+        },
+        {
+          "id": "e3",
+          "from": "n4",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "e4",
+          "from": "n3",
+          "to": "n5",
+          "kind": "control"
+        }
+      ],
+      "regions": [
+        {
+          "id": "quote",
+          "kind": "structured",
+          "label": "Quote",
+          "members": [
+            "test-low",
+            "body-low",
+            "test-high",
+            "body-high"
+          ],
+          "pins": [
+            {
+              "id": "amount",
+              "name": "amount",
+              "dir": "in",
+              "type": "Integer"
+            },
+            {
+              "id": "price",
+              "name": "price",
+              "dir": "out",
+              "type": "Integer"
+            },
+            {
+              "id": "fee",
+              "name": "fee",
+              "dir": "out",
+              "type": "Integer"
+            }
+          ],
+          "conditional": {
+            "clauses": [
+              {
+                "id": "low",
+                "test": [
+                  "test-low"
+                ],
+                "body": [
+                  "body-low"
+                ],
+                "condition": "low rate",
+                "decider": "lowOK",
+                "bindings": [
+                  {
+                    "bodyOutput": "lowPrice",
+                    "result": "price"
+                  },
+                  {
+                    "bodyOutput": "lowFee",
+                    "result": "fee"
+                  }
+                ]
+              },
+              {
+                "id": "high",
+                "test": [
+                  "test-high"
+                ],
+                "body": [
+                  "body-high"
+                ],
+                "condition": "high rate",
+                "decider": "highOK",
+                "bindings": [
+                  {
+                    "bodyOutput": "highPrice",
+                    "result": "price"
+                  },
+                  {
+                    "bodyOutput": "highFee",
+                    "result": "fee"
+                  }
+                ],
+                "predecessors": [
+                  "low"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "outer",
+          "kind": "structured",
+          "label": "Renamed",
+          "members": [
+            "gate",
+            "quote"
+          ],
+          "loop": {
+            "test": [
+              "gate"
+            ],
+            "body": [
+              "quote"
+            ],
+            "decider": "flag",
+            "condition": "allowed",
+            "setup": [],
+            "testedFirst": false,
+            "variables": []
+          }
+        }
+      ],
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": ""
+        }
+      ],
+      "notes": [],
+      "structured": [
+        {
+          "id": "quote",
+          "parent": "outer",
+          "internal": [],
+          "external": []
+        },
+        {
+          "id": "outer",
+          "parent": null,
+          "internal": [],
+          "external": []
+        }
+      ]
+    }
+  }
+}

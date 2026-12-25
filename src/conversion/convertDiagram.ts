@@ -8,6 +8,7 @@ import { sequenceDocument } from './sequenceDocument';
 import { record, validateConversionContext } from './source';
 import { checkProcessDocument, diagramCheckOptions, expandRecordedReferences } from './processDocument';
 import { formatProcessDiagnostic } from './processCompatibility';
+import type { ActivityProjection } from '../activity/semanticIntegration';
 
 const types = { 'state-machine': 'SMD', sequence: 'SD', activity: 'AD' } as const satisfies Partial<Record<DiagramKind, DiagramType>>;
 export type ConvertibleDiagramKind = keyof typeof types;
@@ -20,6 +21,8 @@ export interface DiagramConversion {
   kind: ConvertibleDiagramKind;
   name: string;
   file: string;
+  /** Transient handoff for the direct AD preview. Layout/project files remain separate. */
+  activityProjection?: ActivityProjection;
 }
 
 // Reject a missing definition even if the target builder returned the rest of the diagram.

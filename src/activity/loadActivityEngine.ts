@@ -9,6 +9,11 @@ import { publishActivityHierarchyBridge } from '../shared/hierarchy/adapters/act
 import { shareActivityNodeEdit } from '../shared/interaction/diagrams';
 import type { ActivityInteractionEditRequest } from '../ui/useInteractionEditors';
 import { installActivityParser } from './processAlgebra';
+import type { saveActivity, restoreActivity, freshActivity } from './semanticPersistence';
+import type { editActivityProperty } from './semanticGuiEditing';
+import type {
+  ActivityProjection, ActivityProjectionEngine, drawSemanticActivity, generateActivityProjection, verifyActivityPreview,
+} from './semanticIntegration';
 import type { Working } from '../shared/namedViews/types';
 
 type ActivityView = Extract<Working, { kind: 'activity' }>;
@@ -19,6 +24,33 @@ export interface ActivityEditorOptions {
   isActive?: () => boolean;
   /** Edit a node in the shared interaction editor (Task 4); adds "Edit Interaction" to the node panel. */
   editInteraction?: (request: ActivityInteractionEditRequest) => void;
+  semantic?: {
+    shared?: () => { library:import('../shared/libraries/model').Library; onChange:(library:import('../shared/libraries/model').Library)=>void } | null;
+    projectInput?:typeof import('./sharedSync').projectInput;
+    proposeReferences?:typeof import('./sharedSync').proposeReferences;
+    contextIdentity?:typeof import('./semanticDocument').contextIdentity;
+    generate: typeof generateActivityProjection;
+    draw: typeof drawSemanticActivity;
+    verifyPreview: typeof verifyActivityPreview;
+    save: typeof saveActivity;
+    restore: typeof restoreActivity;
+    fresh: typeof freshActivity;
+    editProperty: typeof editActivityProperty;
+    partitionExample: typeof import('./partitionExample').partitionExample;
+    objectExample: typeof import('./partitionExample').objectExample;
+    editPartitions: typeof import('./semanticPartitions').editPartitions;
+    changePartition: typeof import('./semanticPartitions').changePartition;
+    structuralParts: () => ReturnType<typeof import('./partitionExample').structuralParts> | null;
+    renamePart: (id:string, from:string, name:string) => void;
+    dataExample: typeof import('./dataExample').dataExample;
+    selectionBehavior: typeof import('./semanticSelection').selectionBehavior;
+    actions: typeof import('./semanticActions').actions;
+    parameterExample: typeof import('./dataExample').parameterExample;
+    editData: typeof import('./semanticData').editData;
+    startLocalData: typeof import('./semanticData').startLocalData;
+    normalizeTransformationSnapshot: typeof import('./semanticTransformation').normalizeTransformationSnapshot;
+    editBranches: typeof import('./semanticBranches').editBranches;
+  };
 }
 
 export interface ActivityEditorInstance {
@@ -28,9 +60,11 @@ export interface ActivityEditorInstance {
   markProjectSaved?: () => void;
   exportProjectSnapshot: () => Record<string, unknown>;
   prepareProjectSnapshot: (snapshot: Record<string, unknown>) => (work?: ActivityView) => void;
+  refreshLibrary?: () => void;
+  refreshPartitionTargets?: () => void;
   render: () => void;
   fit: () => void;
-  importJsonText: (text: string, filename: string) => boolean;
+  importJsonText: (text: string, filename: string, projection?: ActivityProjection) => boolean;
   getProcessAlgebra: () => { name: string; meta: unknown; hasNativeObjectFlows: boolean } | null;
   destroy: () => void;
 }
@@ -42,6 +76,7 @@ declare global {
     UMLLayoutCore?: typeof layoutCore;
     mountActivityEditor?: (rootEl: HTMLElement, options?: ActivityEditorOptions) => ActivityEditorInstance;
     PrettyAD?: Parameters<typeof installActivityParser>[0]['PrettyAD'];
+    ActivityUML?: ActivityProjectionEngine;
   }
 }
 

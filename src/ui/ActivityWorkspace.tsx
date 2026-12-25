@@ -1,6 +1,24 @@
 /** Unified Activity Diagram workspace (Groups Q&T Stage 1 3813259 + scoped mount + UI bugfixes). */
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { SharedLibraryContext } from './sharedLibraryContext';
+import { projectInput, proposeReferences } from '../activity/sharedSync';
+import { contextIdentity } from '../activity/semanticDocument';
+import { useContext, forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { loadActivityEngine, type ActivityEditorInstance } from '../activity/loadActivityEngine';
+import { useOptionalStructure } from './mns/structureContext';
+import { editFeature } from '../bdd/integration.mjs';
+import { partitionExample, objectExample, structuralParts } from '../activity/partitionExample';
+import { editPartitions, changePartition } from '../activity/semanticPartitions';
+import { dataExample, parameterExample } from '../activity/dataExample';
+import { selectionBehavior } from '../activity/semanticSelection';
+import { normalizeTransformationSnapshot } from '../activity/semanticTransformation';
+import { actions } from '../activity/semanticActions';
+import { editData, startLocalData } from '../activity/semanticData';
+import { editBranches } from '../activity/semanticBranches';
+import { saveActivity, restoreActivity, freshActivity } from '../activity/semanticPersistence';
+import { editActivityProperty } from '../activity/semanticGuiEditing';
+import {
+  drawSemanticActivity, generateActivityProjection, verifyActivityPreview, type ActivityProjection,
+} from '../activity/semanticIntegration';
 import { readProcessAlgebra } from '../conversion/source';
 import { captureCamera } from '../shared/namedViews/store';
 import { createCanvasFraming } from '../shared/namedViews/framing';
@@ -13,17 +31,29 @@ export interface ActivityWorkspaceProps {
   onNewDocument?: () => void;
 }
 
-export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWorkspaceProps>(
+export interface ActivityWorkspaceHandle extends DiagramWorkspaceHandle {
+  importGeneratedPreview(text: string, filename: string, projection: ActivityProjection): void;
+}
+
+export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWorkspaceProps>(
   function ActivityWorkspace({ isActive = true, onNewDocument }, ref) {
     const rootRef = useRef<HTMLDivElement>(null);
     const instanceRef = useRef<ActivityEditorInstance | null>(null);
-    const pendingImportRef = useRef<{ text: string; filename: string } | null>(null);
+    const pendingImportRef = useRef<{ text: string; filename: string; projection?: ActivityProjection } | null>(null);
     const isActiveRef = useRef(isActive);
     isActiveRef.current = isActive;
 
     const [loadError, setLoadError] = useState<string | null>(null);
     const [ready, setReady] = useState(false);
     const interactions = useActivityInteractionEditor(isActive);
+    const shared = useContext(SharedLibraryContext);
+    const sharedRef = useRef(shared);
+    sharedRef.current = shared;
+    useEffect(()=>{ instanceRef.current?.refreshLibrary?.(); },[shared?.library,ready]);
+    const structure = useOptionalStructure();
+    const structureRef = useRef(structure);
+    structureRef.current = structure;
+    useEffect(() => { instanceRef.current?.refreshPartitionTargets?.(); }, [structure?.lib,isActive]);
 
     useEffect(() => {
       let cancelled = false;
@@ -38,14 +68,31 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
             frame: createCanvasFraming(),
             isActive: () => isActiveRef.current,
             editInteraction: interactions.editInteraction,
+            semantic: {
+              shared:()=>sharedRef.current, projectInput, proposeReferences, contextIdentity,
+              generate: generateActivityProjection, draw: drawSemanticActivity, verifyPreview: verifyActivityPreview,
+              partitionExample, objectExample, editPartitions, changePartition,
+              structuralParts: () => {
+                const lib = structureRef.current?.current();
+                return lib ? structuralParts(lib) : null;
+              },
+              renamePart: (id, from, name) => {
+                const store = structureRef.current;
+                const feature = store?.current()?.features.find((f: {id:string}) => f.id === id);
+                if (!store || feature?.kind !== 'part' || feature.name !== from) throw Error('結構目標已變更，請先同步');
+                store.update(lib => editFeature(lib,{type:'update',id,patch:{name}}));
+              },
+              dataExample, parameterExample, selectionBehavior, actions, editData, startLocalData, normalizeTransformationSnapshot,
+              editBranches, editProperty: editActivityProperty, save: saveActivity, restore: restoreActivity, fresh: freshActivity,
+            },
           });
           instanceRef.current = instance;
           setReady(true);
 
           if (pendingImportRef.current) {
-            const { text, filename } = pendingImportRef.current;
+            const { text, filename, projection } = pendingImportRef.current;
             pendingImportRef.current = null;
-            instance.importJsonText(text, filename);
+            instance.importJsonText(text, filename, projection);
           }
         })
         .catch((err: unknown) => {
@@ -62,18 +109,20 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
     }, []);
 
     const canvas = () => rootRef.current?.querySelector<SVGSVGElement>('svg#canvas') ?? null;
+    function importDocument(text: string, filename: string, projection?: ActivityProjection) {
+      interactions.close();
+      if (instanceRef.current) {
+        if (!instanceRef.current.importJsonText(text, filename, projection)) throw Error('無法載入活動圖，請檢查檔案格式及語意綁定。');
+      } else {
+        pendingImportRef.current = { text, filename, projection };
+      }
+    }
 
     useImperativeHandle(
       ref,
       () => ({
-        importJsonText(text: string, filename: string) {
-          interactions.close();
-          if (instanceRef.current) {
-            instanceRef.current.importJsonText(text, filename);
-          } else {
-            pendingImportRef.current = { text, filename };
-          }
-        },
+        importJsonText: importDocument,
+        importGeneratedPreview: importDocument,
         markProjectSaved() { instanceRef.current?.markProjectSaved?.(); },
         captureEditorState() {
           if (!instanceRef.current) throw new Error('活動圖尚未載入。');
@@ -166,18 +215,32 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
             >
               結構化排版
             </button>
+            <select id="fresh-layout" aria-label="重新投影排版">
+              <option value="smart">Smart</option>
+              <option value="structured">Structured</option>
+            </select>
+            <button type="button" data-action="fresh-projection" title="從已同步的語意模型重新計算版面">Fresh Projection</button>
             <label className="act-check" title="自動排版時一併搜尋最佳泳道順序">
               <input type="checkbox" id="opt-lanes" defaultChecked /> 最佳化泳道
             </label>
           </div>
 
           <div className="toolbar-group">
+            <select id="semantic-kind" hidden aria-label="新增節點類型">
+              <option value="action">活動</option>
+              <option value="call">呼叫</option>
+              <option value="initial">起始</option>
+              <option value="connector">接續</option>
+              <option value="flowFinal">流程終止</option>
+              <option value="activityFinal">活動終止</option>
+            </select>
             <button type="button" data-action="mode-add-node" data-mode="addNode" title="點擊泳道放置新節點">
               + 節點
             </button>
             <button type="button" data-action="mode-connect" data-mode="connect" title="依序點擊起點與終點節點">
               + 連線
             </button>
+            <button type="button" hidden data-action="object-flow">+ 物件流</button>
             <button type="button" data-action="add-lane" title="新增泳道">
               + 泳道
             </button>
@@ -297,6 +360,14 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
         <dialog id="pa-dialog">
           <form method="dialog" className="pa-form">
             <h2>由程序代數建立活動圖</h2>
+            <div className="row wide" hidden={!shared?.library.processes.length}>
+              <select id="ad-library" aria-label="Project process">
+                {shared?.library.processes.map(p=><option key={p.id} value={p.id}>{String(p.scope ?? '')} / {p.name} ({p.id})</option>)}
+              </select>
+              <button type="button" id="ad-read">載入共享流程</button>
+              <button type="button" id="ad-write">發布參照變更</button>
+              <output id="ad-sync" aria-live="polite" />
+            </div>
             <div className="row wide">
               <label htmlFor="pa-example">範例</label>
               <select id="pa-example" />

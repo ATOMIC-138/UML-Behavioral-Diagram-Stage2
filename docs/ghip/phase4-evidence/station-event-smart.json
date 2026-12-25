@@ -1,0 +1,631 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "source": {
+      "processAlgebra": "([interrupt[I1: iRecover . C]]: ([catch[\"B2\": iHandle . C]]: iWork . C))",
+      "context": {
+        "interactions": {},
+        "library": {
+          "conditions": [
+            {
+              "guard": "enabled",
+              "id": "C1",
+              "name": "Enabled",
+              "propertyId": "enabled",
+              "triggers": []
+            },
+            {
+              "guard": "retryAllowed",
+              "id": "C2",
+              "name": "Retry allowed",
+              "triggers": []
+            }
+          ],
+          "format": "uml-sysml-libraries",
+          "interactions": [
+            {
+              "id": "I1",
+              "name": "Read sensor",
+              "operation": "read",
+              "operationRefId": "OP1",
+              "signature": "Sensor.read(channel)"
+            },
+            {
+              "id": "I2",
+              "name": "Read sensor"
+            }
+          ],
+          "libraryId": "StationLab",
+          "processes": [
+            {
+              "expression": "ref Acquire",
+              "id": "P1",
+              "name": "Main",
+              "references": [
+                {
+                  "end": 11,
+                  "id": "PR1",
+                  "start": 4,
+                  "targetProcessId": "P2",
+                  "token": "Acquire"
+                }
+              ]
+            },
+            {
+              "expression": "i1 >> i2 >> i1",
+              "id": "P2",
+              "name": "Acquire",
+              "references": []
+            },
+            {
+              "expression": "iShip . C",
+              "id": "P3",
+              "name": "Ship",
+              "references": []
+            }
+          ],
+          "structure": [
+            {
+              "id": "B1",
+              "kind": "block",
+              "name": "Station",
+              "recordFamily": "definitions"
+            },
+            {
+              "id": "B2",
+              "kind": "block",
+              "name": "Sensor",
+              "recordFamily": "definitions"
+            },
+            {
+              "id": "BOOL",
+              "kind": "primitiveType",
+              "name": "Boolean",
+              "recordFamily": "definitions"
+            },
+            {
+              "id": "left",
+              "kind": "part",
+              "name": "left",
+              "ownerId": "B1",
+              "recordFamily": "features",
+              "typeId": "B2"
+            },
+            {
+              "id": "right",
+              "kind": "part",
+              "name": "right",
+              "ownerId": "B1",
+              "recordFamily": "features",
+              "typeId": "B2"
+            },
+            {
+              "id": "OP1",
+              "kind": "operation",
+              "name": "read",
+              "ownerId": "B2",
+              "recordFamily": "features"
+            },
+            {
+              "id": "enabled",
+              "kind": "value",
+              "name": "enabled",
+              "ownerId": "B1",
+              "recordFamily": "features",
+              "typeId": "BOOL"
+            }
+          ],
+          "usages": [
+            {
+              "conditionId": "C1",
+              "id": "U1",
+              "interactionId": "I1",
+              "name": "i1",
+              "sites": [
+                {
+                  "bindings": {
+                    "roleId": "left"
+                  },
+                  "end": 2,
+                  "id": "S1",
+                  "ordinal": 0,
+                  "processId": "P2",
+                  "start": 0,
+                  "token": "i1"
+                },
+                {
+                  "bindings": {
+                    "roleId": "left"
+                  },
+                  "end": 14,
+                  "id": "S3",
+                  "ordinal": 1,
+                  "processId": "P2",
+                  "start": 12,
+                  "token": "i1"
+                }
+              ],
+              "wrapper": null
+            },
+            {
+              "conditionId": "C2",
+              "id": "U2",
+              "interactionId": "I1",
+              "name": "i2",
+              "sites": [
+                {
+                  "bindings": {
+                    "roleId": "right"
+                  },
+                  "end": 8,
+                  "id": "S2",
+                  "ordinal": 0,
+                  "processId": "P2",
+                  "start": 6,
+                  "token": "i2"
+                }
+              ],
+              "wrapper": {
+                "pre": "logRetry()"
+              }
+            }
+          ],
+          "version": 1
+        },
+        "options": {
+          "exceptionTypes": {
+            "e1": "B2"
+          },
+          "handlerEvents": {
+            "e2": "I2"
+          },
+          "regionConditions": {}
+        }
+      }
+    },
+    "lastAutoLayout": {
+      "algorithm": "swimlane-sugiyama",
+      "layers": 4,
+      "reversedEdges": 0,
+      "dummyNodes": 0,
+      "laneOrderInput": [
+        "main"
+      ],
+      "laneOrder": [
+        "main"
+      ],
+      "laneSearch": "keep",
+      "candidatesEvaluated": 1,
+      "layeredCrossings": 0,
+      "laneSpan": 0,
+      "timeMs": 0.4
+    },
+    "layoutState": "auto",
+    "name": "station-event-edited",
+    "savedAt": "2026-12-24T13:51:59.156Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "name": "",
+      "implicit": true,
+      "order": 0,
+      "x": 0,
+      "width": 474,
+      "height": 536
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "label": "iWork",
+      "interaction": "iWork",
+      "lane": "main",
+      "x": 180,
+      "y": 221,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "n2",
+      "type": "action",
+      "label": "iHandle",
+      "pins": [
+        {
+          "id": "n2.exception.B2",
+          "name": "",
+          "dir": "in",
+          "type": "B2",
+          "side": "left",
+          "role": "exception"
+        }
+      ],
+      "interaction": "iHandle",
+      "lane": "main",
+      "x": 151,
+      "y": 359,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "n3",
+      "type": "accept",
+      "label": "I2",
+      "handlerTrigger": true,
+      "interaction": "I1",
+      "lane": "main",
+      "x": 44,
+      "y": 83,
+      "width": 110,
+      "height": 40
+    },
+    {
+      "id": "n4",
+      "type": "action",
+      "label": "iRecover",
+      "interaction": "iRecover",
+      "lane": "main",
+      "x": 318,
+      "y": 221,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "n5",
+      "type": "merge",
+      "label": "",
+      "lane": "main",
+      "x": 318,
+      "y": 365,
+      "width": 28,
+      "height": 28
+    },
+    {
+      "id": "n6",
+      "type": "initial",
+      "label": "",
+      "lane": "main",
+      "x": 318,
+      "y": 94,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "n7",
+      "type": "connector",
+      "label": "C",
+      "continuation": true,
+      "lane": "main",
+      "x": 28,
+      "y": 472,
+      "width": 24,
+      "height": 24
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n1",
+      "to": "n2",
+      "kind": "exception",
+      "handler": {
+        "kind": "catch",
+        "event": "B2",
+        "libraryId": "StationLab",
+        "targetId": "B2"
+      },
+      "name": "B2",
+      "targetPin": "n2.exception.B2",
+      "waypoints": [
+        {
+          "x": 228,
+          "y": 345
+        },
+        {
+          "x": 127,
+          "y": 345
+        },
+        {
+          "x": 127,
+          "y": 379
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n2.exception.B2"
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n3",
+      "to": "n4",
+      "kind": "interrupt",
+      "interruptRegionId": "r1",
+      "handler": {
+        "kind": "interrupt",
+        "event": "I2",
+        "protectedNodes": [
+          "n1",
+          "n2"
+        ],
+        "protectedRegions": [],
+        "triggerNodeId": "n3",
+        "libraryId": "StationLab",
+        "targetId": "I2"
+      },
+      "waypoints": [
+        {
+          "x": 99,
+          "y": 172
+        },
+        {
+          "x": 366,
+          "y": 172
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e3",
+      "from": "n1",
+      "to": "n5",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 228,
+          "y": 345
+        },
+        {
+          "x": 332,
+          "y": 345
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e4",
+      "from": "n4",
+      "to": "n5",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 366,
+          "y": 345
+        },
+        {
+          "x": 332,
+          "y": 345
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e5",
+      "from": "n6",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 327,
+          "y": 172
+        },
+        {
+          "x": 228,
+          "y": 172
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e6",
+      "from": "n5",
+      "to": "n7",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 332,
+          "y": 458
+        },
+        {
+          "x": 40,
+          "y": 458
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [
+    {
+      "id": "r1",
+      "kind": "interruptible",
+      "members": [
+        "n1",
+        "n2",
+        "n3"
+      ]
+    }
+  ],
+  "notes": [],
+  "activityHandlers": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "interaction": "iWork",
+          "label": "iWork",
+          "pins": []
+        },
+        {
+          "id": "n2",
+          "type": "action",
+          "interaction": "iHandle",
+          "label": "iHandle",
+          "pins": [
+            {
+              "id": "n2.exception.B2",
+              "role": "exception",
+              "dir": "in",
+              "type": "B2",
+              "name": ""
+            }
+          ]
+        },
+        {
+          "id": "n3",
+          "type": "accept",
+          "interaction": "I1",
+          "label": "I2",
+          "pins": []
+        },
+        {
+          "id": "n4",
+          "type": "action",
+          "interaction": "iRecover",
+          "label": "iRecover",
+          "pins": []
+        },
+        {
+          "id": "n5",
+          "type": "merge",
+          "label": "",
+          "pins": []
+        },
+        {
+          "id": "n6",
+          "type": "initial",
+          "label": "",
+          "pins": []
+        },
+        {
+          "id": "n7",
+          "type": "connector",
+          "label": "C",
+          "pins": []
+        }
+      ],
+      "regions": [
+        {
+          "id": "r1",
+          "kind": "interruptible",
+          "members": [
+            "n1",
+            "n2",
+            "n3"
+          ],
+          "pins": []
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n1",
+          "to": "n2",
+          "kind": "exception",
+          "handler": {
+            "kind": "catch",
+            "event": "B2",
+            "libraryId": "StationLab",
+            "targetId": "B2"
+          },
+          "name": "B2",
+          "targetPin": "n2.exception.B2"
+        },
+        {
+          "id": "e2",
+          "from": "n3",
+          "to": "n4",
+          "kind": "interrupt",
+          "handler": {
+            "kind": "interrupt",
+            "event": "I2",
+            "protectedNodes": [
+              "n1",
+              "n2"
+            ],
+            "protectedRegions": [],
+            "triggerNodeId": "n3",
+            "libraryId": "StationLab",
+            "targetId": "I2"
+          },
+          "interruptRegionId": "r1"
+        },
+        {
+          "id": "e3",
+          "from": "n1",
+          "to": "n5",
+          "kind": "control"
+        },
+        {
+          "id": "e4",
+          "from": "n4",
+          "to": "n5",
+          "kind": "control"
+        },
+        {
+          "id": "e5",
+          "from": "n6",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "e6",
+          "from": "n5",
+          "to": "n7",
+          "kind": "control"
+        }
+      ]
+    },
+    "collapsed": []
+  }
+}

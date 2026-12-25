@@ -1,0 +1,680 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "dataLayout": "structured",
+    "source": {
+      "processAlgebra": "([expansion[parallel,\"orders\"]]: iWork . C)",
+      "context": {
+        "interactions": {
+          "iWork": {
+            "inputs": [
+              "order : Order",
+              "tax : Tax"
+            ],
+            "label": "Process",
+            "outputs": [
+              "receipt : Receipt",
+              "invoice : Invoice"
+            ]
+          }
+        },
+        "options": {
+          "dataBindings": {
+            "collectionRefs": {
+              "items": {
+                "collectionId": "orders-id",
+                "elementTypeId": "type1"
+              }
+            },
+            "edges": [
+              {
+                "from": "taxes",
+                "id": "taxFlow",
+                "targetPin": "n1.in.tax",
+                "to": "n1"
+              },
+              {
+                "from": "n1",
+                "id": "invoiceFlow",
+                "sourcePin": "n1.out.invoice",
+                "to": "invoices"
+              }
+            ],
+            "nodes": [
+              {
+                "boundary": {
+                  "collection": "taxes",
+                  "dir": "in",
+                  "elementType": "Tax",
+                  "regionId": "batch"
+                },
+                "id": "taxes",
+                "type": "object"
+              },
+              {
+                "boundary": {
+                  "collection": "invoices",
+                  "dir": "out",
+                  "elementType": "Invoice",
+                  "regionId": "batch"
+                },
+                "id": "invoices",
+                "type": "object"
+              },
+              {
+                "id": "gate",
+                "label": "Gate",
+                "pins": [
+                  {
+                    "dir": "out",
+                    "id": "flag",
+                    "name": "flag",
+                    "type": "Boolean"
+                  }
+                ],
+                "type": "action"
+              }
+            ],
+            "structured": [
+              {
+                "conditional": {
+                  "clauses": [
+                    {
+                      "bindings": [],
+                      "body": [
+                        "batch"
+                      ],
+                      "condition": "allowed",
+                      "decider": "flag",
+                      "id": "outerClause",
+                      "test": [
+                        "gate"
+                      ]
+                    }
+                  ]
+                },
+                "id": "outer",
+                "kind": "structured",
+                "label": "Outer",
+                "members": [
+                  "gate",
+                  "batch"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "layoutState": "structured",
+    "name": "conditional-expansion-smart",
+    "sourceStale": true,
+    "savedAt": "2026-12-24T13:15:19.079Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "implicit": true,
+      "order": 0,
+      "name": "",
+      "width": 1530,
+      "x": 0,
+      "height": 404
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "interaction": "iWork",
+      "label": "Process",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n1.in.order",
+          "name": "order",
+          "dir": "in",
+          "type": "Order",
+          "side": "top"
+        },
+        {
+          "id": "n1.in.tax",
+          "name": "tax",
+          "dir": "in",
+          "type": "Tax"
+        },
+        {
+          "id": "n1.out.receipt",
+          "name": "receipt",
+          "dir": "out",
+          "type": "Receipt",
+          "side": "bottom"
+        },
+        {
+          "id": "n1.out.invoice",
+          "name": "invoice",
+          "dir": "out",
+          "type": "Invoice"
+        }
+      ],
+      "width": 96,
+      "height": 40,
+      "x": 1140.3709999999999,
+      "y": 238
+    },
+    {
+      "id": "n2",
+      "type": "initial",
+      "lane": "main",
+      "label": "",
+      "width": 18,
+      "height": 18,
+      "x": 878.8974999999998,
+      "y": 200
+    },
+    {
+      "id": "n3",
+      "type": "connector",
+      "label": "C",
+      "lane": "main",
+      "continuation": true,
+      "width": 24,
+      "height": 24,
+      "x": 878.8974999999998,
+      "y": 304
+    },
+    {
+      "id": "items",
+      "type": "object",
+      "lane": "main",
+      "boundary": {
+        "regionId": "batch",
+        "dir": "in",
+        "collection": "orders",
+        "elementType": "Order",
+        "collectionId": "orders-id",
+        "elementTypeId": "type1"
+      },
+      "label": "",
+      "width": 56,
+      "height": 14,
+      "x": 1046.6515,
+      "y": 163
+    },
+    {
+      "id": "results",
+      "type": "object",
+      "lane": "main",
+      "boundary": {
+        "regionId": "batch",
+        "dir": "out",
+        "collection": "results",
+        "elementType": "Receipt"
+      },
+      "label": "",
+      "width": 56,
+      "height": 14,
+      "x": 1046.6515,
+      "y": 339
+    },
+    {
+      "id": "taxes",
+      "type": "object",
+      "lane": "main",
+      "boundary": {
+        "regionId": "batch",
+        "dir": "in",
+        "collection": "taxes",
+        "elementType": "Tax"
+      },
+      "label": "",
+      "width": 56,
+      "height": 14,
+      "x": 1310.1594999999998,
+      "y": 163
+    },
+    {
+      "id": "invoices",
+      "type": "object",
+      "lane": "main",
+      "boundary": {
+        "regionId": "batch",
+        "dir": "out",
+        "collection": "invoices",
+        "elementType": "Invoice"
+      },
+      "label": "",
+      "width": 56,
+      "height": 14,
+      "x": 1310.1594999999998,
+      "y": 339
+    },
+    {
+      "id": "gate",
+      "type": "action",
+      "label": "Gate",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "flag",
+          "name": "flag",
+          "dir": "out",
+          "type": "Boolean"
+        }
+      ],
+      "width": 96,
+      "height": 40,
+      "x": 699.6324999999999,
+      "y": 170
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n2",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 887.8974999999998,
+          "y": 250
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.3
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n1",
+      "to": "n3",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 890.8974999999998,
+          "y": 266
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "left",
+        "ratio": 0.7
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "consume",
+      "from": "items",
+      "to": "n1",
+      "kind": "object",
+      "targetPin": "n1.in.order",
+      "waypoints": [
+        {
+          "x": 1074.6515,
+          "y": 191
+        },
+        {
+          "x": 1188.3709999999999,
+          "y": 191
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n1.in.order"
+      }
+    },
+    {
+      "id": "produce",
+      "from": "n1",
+      "to": "results",
+      "kind": "object",
+      "sourcePin": "n1.out.receipt",
+      "waypoints": [
+        {
+          "x": 1188.3709999999999,
+          "y": 302
+        },
+        {
+          "x": 1074.6515,
+          "y": 302
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n1.out.receipt"
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "taxFlow",
+      "from": "taxes",
+      "to": "n1",
+      "kind": "object",
+      "targetPin": "n1.in.tax",
+      "waypoints": [
+        {
+          "x": 1338.1594999999998,
+          "y": 224
+        },
+        {
+          "x": 1116.3709999999999,
+          "y": 224
+        },
+        {
+          "x": 1116.3709999999999,
+          "y": 258
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n1.in.tax"
+      }
+    },
+    {
+      "id": "invoiceFlow",
+      "from": "n1",
+      "to": "invoices",
+      "kind": "object",
+      "sourcePin": "n1.out.invoice",
+      "waypoints": [
+        {
+          "x": 1338.1594999999998,
+          "y": 258
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n1.out.invoice"
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [
+    {
+      "id": "batch",
+      "kind": "expansion",
+      "members": [
+        "n1"
+      ],
+      "mode": "parallel"
+    },
+    {
+      "id": "outer",
+      "kind": "structured",
+      "label": "Renamed",
+      "members": [
+        "gate",
+        "batch"
+      ],
+      "conditional": {
+        "clauses": [
+          {
+            "id": "outerClause",
+            "test": [
+              "gate"
+            ],
+            "body": [
+              "batch"
+            ],
+            "decider": "flag",
+            "condition": "allowed",
+            "bindings": []
+          }
+        ]
+      }
+    }
+  ],
+  "notes": [],
+  "activityData": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "interaction": "iWork",
+          "label": "Process",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n1.in.order",
+              "name": "order",
+              "dir": "in",
+              "type": "Order",
+              "side": "top"
+            },
+            {
+              "id": "n1.in.tax",
+              "name": "tax",
+              "dir": "in",
+              "type": "Tax"
+            },
+            {
+              "id": "n1.out.receipt",
+              "name": "receipt",
+              "dir": "out",
+              "type": "Receipt",
+              "side": "bottom"
+            },
+            {
+              "id": "n1.out.invoice",
+              "name": "invoice",
+              "dir": "out",
+              "type": "Invoice"
+            }
+          ]
+        },
+        {
+          "id": "n2",
+          "type": "initial",
+          "lane": "main"
+        },
+        {
+          "id": "n3",
+          "type": "connector",
+          "label": "C",
+          "lane": "main",
+          "continuation": true
+        },
+        {
+          "id": "items",
+          "type": "object",
+          "lane": "main",
+          "boundary": {
+            "regionId": "batch",
+            "dir": "in",
+            "collection": "orders",
+            "elementType": "Order",
+            "collectionId": "orders-id",
+            "elementTypeId": "type1"
+          }
+        },
+        {
+          "id": "results",
+          "type": "object",
+          "lane": "main",
+          "boundary": {
+            "regionId": "batch",
+            "dir": "out",
+            "collection": "results",
+            "elementType": "Receipt"
+          }
+        },
+        {
+          "id": "taxes",
+          "type": "object",
+          "lane": "main",
+          "boundary": {
+            "regionId": "batch",
+            "dir": "in",
+            "collection": "taxes",
+            "elementType": "Tax"
+          }
+        },
+        {
+          "id": "invoices",
+          "type": "object",
+          "lane": "main",
+          "boundary": {
+            "regionId": "batch",
+            "dir": "out",
+            "collection": "invoices",
+            "elementType": "Invoice"
+          }
+        },
+        {
+          "id": "gate",
+          "type": "action",
+          "label": "Gate",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "flag",
+              "name": "flag",
+              "dir": "out",
+              "type": "Boolean"
+            }
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n2",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "e2",
+          "from": "n1",
+          "to": "n3",
+          "kind": "control"
+        },
+        {
+          "id": "consume",
+          "from": "items",
+          "to": "n1",
+          "kind": "object",
+          "targetPin": "n1.in.order"
+        },
+        {
+          "id": "produce",
+          "from": "n1",
+          "to": "results",
+          "kind": "object",
+          "sourcePin": "n1.out.receipt"
+        },
+        {
+          "id": "taxFlow",
+          "from": "taxes",
+          "to": "n1",
+          "kind": "object",
+          "targetPin": "n1.in.tax"
+        },
+        {
+          "id": "invoiceFlow",
+          "from": "n1",
+          "to": "invoices",
+          "kind": "object",
+          "sourcePin": "n1.out.invoice"
+        }
+      ],
+      "regions": [
+        {
+          "id": "batch",
+          "kind": "expansion",
+          "members": [
+            "n1"
+          ],
+          "mode": "parallel"
+        },
+        {
+          "id": "outer",
+          "kind": "structured",
+          "label": "Renamed",
+          "members": [
+            "gate",
+            "batch"
+          ],
+          "conditional": {
+            "clauses": [
+              {
+                "id": "outerClause",
+                "test": [
+                  "gate"
+                ],
+                "body": [
+                  "batch"
+                ],
+                "decider": "flag",
+                "condition": "allowed",
+                "bindings": []
+              }
+            ]
+          }
+        }
+      ],
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": ""
+        }
+      ],
+      "notes": [],
+      "structured": [
+        {
+          "id": "outer",
+          "parent": null,
+          "internal": [
+            "consume",
+            "produce",
+            "taxFlow",
+            "invoiceFlow"
+          ],
+          "external": [
+            "e1",
+            "e2"
+          ]
+        }
+      ]
+    }
+  }
+}

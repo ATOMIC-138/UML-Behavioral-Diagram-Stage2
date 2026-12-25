@@ -27,7 +27,7 @@
     if (k === 'exceptionhandler') return 'exception';
     return null;
   }
-  const REGION_KINDS = ['interruptible', 'structured'];
+  const REGION_KINDS = ['interruptible', 'structured', 'expansion'];
   const HEADER_H = AL.DEFAULTS.laneHeaderHeight;
   const MIN_LANE_W = 100;
 
@@ -119,7 +119,7 @@
       const o = Object.assign({}, r, { id });
       o.kind = REGION_KINDS.includes(r.kind) ? r.kind : (r.type === 'structured' ? 'structured' : 'interruptible');
       o.members = (r.members || []).concat(r.children || []).map(String);
-      delete o.children; delete o.type;
+      delete o.children; delete o.type; delete o.collapsedBox;
       for (const k of ['x', 'y', 'w', 'h', 'width', 'height']) delete o[k];
       if (Array.isArray(o.pins) && UML) o.pins = o.pins.map(UML.cleanPin); else delete o.pins;
       regions.push(o);
@@ -129,6 +129,8 @@
     const endpoint = id => nodeIds.has(id) || regionIds.has(id);
 
     const edges = [];
+    // Recover only source-confirmed legacy loop labels, never arbitrary constraints.
+    let legacyLoops;
     const edgeIds = new Set();
     edgesIn.forEach((e, i) => {
       const o = Object.assign({}, e);
@@ -148,14 +150,38 @@
       o.id = id;
       // label = guard (drawn at the source end); name = exception type / interrupt name
       const guard = pick(o, ['guard', 'label']);
-      const name = o.guard !== undefined && o.label !== undefined && o.label !== o.guard ? o.label : o.name;
+      if (o.probability !== undefined && (!Number.isFinite(o.probability) || o.probability < 0 || o.probability > 1))
+        throw Error('Invalid edge probability on ' + id);
+      const name = o.name ?? (o.guard !== undefined && o.label !== undefined && o.label !== o.guard ? o.label : undefined);
       if (guard !== undefined && guard !== '') o.label = String(guard); else delete o.label;
-      if (name !== undefined && name !== '' && String(name) !== o.label) o.name = String(name); else delete o.name;
+      if (name !== undefined && name !== '') o.name = String(name); else delete o.name;
       delete o.guard;
       // kind is canonical; flowType / edgeType / type spellings such as "objectFlow"
       // (Group I&P files) or "ControlFlow" are accepted on import.
       const kind = edgeKind(o.kind) || edgeKind(o.flowType) || edgeKind(o.edgeType) || edgeKind(o.type) || 'control';
       o.kind = kind;
+      if (kind === 'control' && o.loopBounds === undefined && src.meta?.source?.processAlgebra &&
+          /^\{(?:min = \d+, )?max = \d+\}$/.test(o.constraint)) {
+        if (!legacyLoops) {
+          const { processAlgebra, context } = src.meta.source;
+          try {
+            legacyLoops = UML.fromProcessAlgebra(processAlgebra, context, 'smart').edges.filter(edge => edge.loopBounds);
+          } catch { legacyLoops = []; } // Older source dialects may no longer parse.
+        }
+        const match = legacyLoops.find(edge => edge.id === o.id && edge.from === o.from &&
+          edge.to === o.to && edge.constraint === o.constraint);
+        if (match) {
+          o.loopBounds = match.loopBounds;
+          delete o.constraint;
+        }
+      }
+      if (o.loopBounds !== undefined) {
+        if (kind !== 'control') throw Error('Loop bounds require a control flow');
+        const label = UML.PrettyAD.loopBoundLabel(o.loopBounds);
+        // The PA builder also supplies a display label. Keep only user constraints here.
+        // Older loop editors also read the generated label in constraint.
+        o.loopBounds = { ...o.loopBounds };
+      }
       delete o.type; delete o.flowType; delete o.edgeType;
       const wps = pick(o, ['waypoints', 'points', 'bendpoints']);
       delete o.points; delete o.bendpoints;
@@ -196,6 +222,7 @@
     }
     if (input.name && !doc.meta.name) doc.meta.name = input.name;
     if (input.title && !doc.meta.title) doc.meta.title = input.title;
+    validateCombined(doc);
     return { doc, warnings };
   }
 
@@ -232,7 +259,7 @@
     return doc;
   }
   function contentHeight(doc) {
-    let maxY = HEADER_H + 200;
+    let maxY = Math.max(HEADER_H + 200, doc.meta?.partitionBands?.at(-1)?.bottom || 0);
     for (const n of doc.nodes) maxY = Math.max(maxY, n.y + n.height + AL.DEFAULTS.bottomMargin);
     for (const e of doc.edges) for (const p of e.waypoints || []) maxY = Math.max(maxY, p.y + AL.DEFAULTS.bottomMargin);
     for (const q of doc.notes || []) if (Number.isFinite(q.y)) maxY = Math.max(maxY, q.y + q.height + AL.DEFAULTS.bottomMargin);
@@ -244,6 +271,10 @@
     for (const n of doc.nodes) if (Number.isFinite(n.x)) maxX = Math.max(maxX, UML.extentBox(n).x + UML.extentBox(n).width);
     for (const e of doc.edges) for (const p of e.waypoints || []) maxX = Math.max(maxX, p.x);
     for (const q of doc.notes || []) if (Number.isFinite(q.x)) maxX = Math.max(maxX, q.x + q.width);
+    for (const region of doc.regions || []) if (region.kind === 'expansion') {
+      const box = UML.regionBox(doc, region);
+      if (box) maxX = Math.max(maxX, box.x + box.width);
+    }
     return maxX;
   }
   /** Node, or region used as an edge endpoint (structured node). */
@@ -281,10 +312,101 @@
     const [sp, tp] = edgePorts(doc, edge, s, t);
     return AL.edgePolyline(Object.assign({}, edge, { sourcePort: sp, targetPort: tp }), s, t);
   }
-  /** PrettyAD Diagram Model of the document (what the canvas and the export draw). */
+  // Remap only the display copy. The saved graph retains all members and pin endpoints.
+  function handlerView(doc, collapsed) {
+    if (!collapsed?.length) return doc;
+    const view = clone(doc);
+    const hidden = new Map();
+    const hide = (region, owner) => {
+      for (const id of region.members) {
+        if (hidden.has(id)) continue;
+        hidden.set(id, owner);
+        const child = regionById(doc, id);
+        if (child) hide(child, owner);
+      }
+    };
+    // A folded ancestor wins over any folded descendants.
+    const folded = view.regions.filter(r => collapsed.includes(r.id));
+    for (const region of folded) {
+      if (view.regions.some(parent => parent.id !== region.id && collapsed.includes(parent.id) &&
+        parent.members.includes(region.id))) continue;
+      const box = UML.regionBox(doc, region);
+      if (!box) continue;
+      hide(region, region.id);
+      region.collapsedBox = { ...box, height: Math.min(54, box.height) };
+      region.label = '▸ ' + (region.label || region.id);
+      region.members = [];
+    }
+    view.nodes = view.nodes.filter(n => !hidden.has(n.id));
+    view.regions = view.regions.filter(r => !hidden.has(r.id));
+    for (const r of view.regions) r.members = r.members.filter(id => !hidden.has(id));
+    view.edges = view.edges.filter(edge => {
+      const from = hidden.get(edge.from), to = hidden.get(edge.to);
+      if ((from || to) && (from || edge.from) === (to || edge.to)) return false;
+      if (from) { edge.from = from; delete edge.sourcePin; }
+      if (to) { edge.to = to; delete edge.targetPin; }
+      if (from || to || regionById(view, edge.from) || regionById(view, edge.to)) resetEdge(view, edge);
+      return true;
+    });
+    return view;
+  }
+
+  function adjacentFork(doc, join) {
+    if (join.type !== 'join') return;
+    const links = doc.edges.filter(e => e.from === join.id);
+    if (links.length !== 1) return;
+    const link = links[0], fork = nodeById(doc, link.to);
+    if (fork?.type !== 'fork' || link.kind !== 'control' || link.name || link.label || link.constraint ||
+        doc.edges.filter(e => e.to === join.id).length < 2 ||
+        doc.edges.filter(e => e.to === fork.id).length !== 1 ||
+        doc.edges.filter(e => e.from === fork.id).length < 2) return;
+    if ([...(doc.regions || []), ...(doc.hierarchies || [])].some(r => {
+      const members = r.members || r.memberNodes || [];
+      return members.includes(join.id) !== members.includes(fork.id);
+    })) return;
+    return fork;
+  }
+
+  function validateCombined(doc) {
+    for (const n of doc.nodes) {
+      if (n.combinedForkId !== undefined && adjacentFork(doc, n)?.id !== n.combinedForkId)
+        throw Error('Invalid combined join/fork binding.');
+    }
+  }
+
+  // The selectable view and SVG share one bar. Keep both original nodes,
+  // the internal flow and its route untouched for splitting and undo.
+  function combinedView(doc) {
+    const pairs = new Map();
+    for (const join of doc.nodes) {
+      if (join.combinedForkId && nodeById(doc, join.combinedForkId)) pairs.set(join.combinedForkId, join);
+    }
+    if (!pairs.size) return doc;
+    const nodes = doc.nodes.filter(n => !pairs.has(n.id));
+    const edges = doc.edges.filter(e => !pairs.has(e.to)).map(edge => {
+      const join = pairs.get(edge.from);
+      if (!join) return edge;
+      const shown = { ...edge, from:join.id };
+      // A straight fork exit may no longer line up with the shared bar.
+      // Leave the bar normally before bending towards the destination.
+      if (!edge.waypoints?.length && edge.sourcePort?.side === 'bottom' && edge.targetPort?.side === 'top') {
+        const target = nodeById(doc, edge.to);
+        if (target && target.y > join.y + join.height) {
+          const start = AL.portPoint(join, edge.sourcePort);
+          const end = AL.portPoint(target, edge.targetPort);
+          const y = (start.y + end.y) / 2;
+          shown.waypoints = [{x:start.x,y}, {x:end.x,y}];
+        }
+      }
+      return shown;
+    });
+    return { ...doc, nodes, edges };
+  }
+
   function toDrawing(doc, opts) {
     syncLanes(doc);
-    return UML.toPadModel(doc, e => edgePoints(doc, e), opts);
+    const view = combinedView(doc);
+    return UML.toPadModel(view, e => edgePoints(view, e), opts);
   }
 
   // ===================================================== load / save ------
@@ -294,9 +416,222 @@
    *  - Partially positioned               -> only the missing nodes are placed
    *  - Pure logical data                  -> smart initial layout
    */
+  // Boundary boxes are derived from the current body, never independent layout anchors.
+  // Derive both bindings from existing object flows. Never key them by display text.
+  function expansionBindings(doc, id) {
+    const boundary = nodeById(doc, id)?.boundary;
+    const owner = boundary && regionById(doc, boundary.regionId);
+    if (owner?.kind !== 'expansion') throw Error('Missing expansion owner');
+    const rows = [];
+    for (const side of ['element', 'collection']) {
+      const inside = side === 'element';
+      const target = inside === (boundary.dir === 'in');
+      const field = target ? 'to' : 'from';
+      const pinKey = target ? 'targetPin' : 'sourcePin';
+      const choices = [];
+      for (const node of doc.nodes) {
+        if (node.boundary || owner.members.includes(node.id) !== inside) continue;
+        if (doc.regions.some(r => r.kind === 'expansion' && r !== owner && r.members.includes(node.id))) continue;
+        const label = (node.label || node.type) + ' [' + node.id + ']';
+        if (['object', 'centralBuffer', 'dataStore'].includes(node.type)) {
+          choices.push({ nodeId: node.id, label });
+        } else {
+          for (const pin of node.pins || []) {
+            if (pin.dir !== (target ? 'in' : 'out')) continue;
+            choices.push({ nodeId: node.id, pinId: pin.id,
+              label: label + ' · ' + pin.name + (pin.type ? ' : ' + pin.type : '') + ' [' + pin.id + ']' });
+          }
+        }
+      }
+      const edges = doc.edges.filter(e => e.kind === 'object' && e[target ? 'from' : 'to'] === id);
+      for (const edge of edges.length ? edges : [null]) {
+        rows.push({ side, field, pinKey, edgeId: edge?.id, choices,
+          selected: choices.findIndex(c => c.nodeId === edge?.[field] && c.pinId === edge?.[pinKey]) });
+      }
+    }
+    return rows;
+  }
+
+  function bindExpansion(doc, id, side, edgeId, nodeId, pinId) {
+    const row = expansionBindings(doc, id).find(r => r.side === side && r.edgeId === edgeId);
+    const choice = row?.choices.find(c => c.nodeId === nodeId && c.pinId === pinId);
+    if (!choice) throw Error('Invalid expansion endpoint');
+    const { field, pinKey } = row;
+    if (!edgeId) {
+      return addEdge(doc, field === 'to' ? id : nodeId, field === 'to' ? nodeId : id,
+        { kind: 'object', ...(pinId && { [pinKey]: pinId }) });
+    }
+    const edge = doc.edges.find(e => e.id === edgeId);
+    if (edge[field] === nodeId && edge[pinKey] === pinId) return edge;
+    edge[field] = nodeId;
+    if (pinId) edge[pinKey] = pinId;
+    else delete edge[pinKey];
+    resetEdge(doc, edge);
+    return edge;
+  }
+
+  function attachBoundaries(doc) {
+    const streaming = UML.streamingParameters(doc);
+    for (const n of doc.nodes) if (n.parameterId && streaming.has(n.parameterId)) {
+      const size = UML.symbolSize(n, true);
+      n.width = Math.max(n.width, size.width);
+      n.height = Math.max(n.height, size.height);
+    }
+    const frame = UML.activityFrame(doc);
+    if (frame) {
+      const sides = [[], []];
+      for (const n of doc.nodes.filter(n => n.parameterId)) {
+        const p = doc.meta.activity.parameters.find(p => p.id === n.parameterId);
+        const input = p?.direction === 'in' || (p?.direction === 'inout' && doc.edges.some(e => e.from === n.id));
+        sides[input ? 0 : 1].push(n);
+      }
+      sides.forEach((nodes, side) => {
+        const gap = (frame.h - frame.headerH - nodes.reduce((h,n) => h + n.height, 0)) / (nodes.length + 1);
+        let y = frame.y + frame.headerH + gap;
+        for (const n of nodes) {
+          const x = frame.x + side * frame.w - n.width / 2;
+          if (x !== n.x || y !== n.y) {
+            Object.assign(n, { x, y });
+            for (const e of doc.edges) if (e.from === n.id || e.to === n.id) resetEdge(doc, e);
+          }
+          y += n.height + gap;
+        }
+      });
+    }
+    for (const n of doc.nodes) {
+      if (!n.boundary) continue;
+      const owner = regionById(doc, n.boundary.regionId);
+      const box = owner && UML.regionBox(doc, owner);
+      if (!box) continue;
+      const peers = doc.nodes.filter(p=>p.boundary?.regionId===owner.id && p.boundary.dir===n.boundary.dir);
+      const x = box.x + box.width * (peers.indexOf(n)+0.5)/peers.length - 28;
+      const y = box.y + (n.boundary.dir === 'in' ? 0 : box.height) - 7;
+      if (n.x === x && n.y === y && n.width === 56 && n.height === 14) continue;
+      Object.assign(n, { x, y, width: 56, height: 14 });
+      for (const e of doc.edges) if (e.from === n.id || e.to === n.id) resetEdge(doc, e);
+    }
+  }
+
+  // Reserve the left side for control markers. Collection traffic uses top and bottom.
+  function placeExpansionControls(doc) {
+    for (const r of doc.regions.filter(r => r.kind === 'expansion')) {
+      const box = UML.regionBox(doc, r);
+      if (!box) continue;
+      const shift = Math.max(0, 96 - box.x);
+      if (shift && isImplicit(doc)) {
+        for (const n of doc.nodes) n.x += shift;
+        box.x += shift;
+      }
+      for (const edge of doc.edges.filter(e => e.kind === 'control')) {
+        const start = nodeById(doc, edge.from), end = nodeById(doc, edge.to);
+        if (start?.type === 'initial' && regionsOf(doc,edge.to).includes(r.id)) {
+          start.x = box.x - 64;
+          start.y = end.y - 38;
+        }
+        if (end && ['connector', 'activityFinal', 'flowFinal'].includes(end.type) && regionsOf(doc,edge.from).includes(r.id)) {
+          end.x = box.x - 64;
+          end.y = start.y + start.height + 26;
+        }
+      }
+    }
+  }
+
+  // One row per clause for unranked actions. Leave explicit lanes and control ranks alone.
+  // A nested operand moves as one unit. Its pins and members keep their IDs.
+  function placeOperand(doc,id,x,y) {
+    const node=nodeById(doc,id);
+    const box=node ? UML.extentBox(node) : UML.regionBox(doc,regionById(doc,id));
+    const members=node ? [node] : doc.nodes.filter(n=>regionsOf(doc,n.id).includes(id));
+    for (const member of members) {
+      member.x += x-box.x;
+      member.y += y-box.y;
+    }
+    return box;
+  }
+
+  function placeConditionalActions(doc) {
+    if (!doc.meta.dataLayout || !isImplicit(doc)) return;
+    for (const r of doc.regions) {
+      if (!r.conditional || doc.edges.some(e=>e.kind==='control' &&
+        (r.members.includes(e.from) || r.members.includes(e.to)))) continue;
+      const others = doc.nodes.filter(n=>!r.members.includes(n.id)).map(n=>UML.extentBox(n));
+      const left = Math.max(0,...others.map(b=>b.x+b.width)) + 112;
+      let top = HEADER_H + 104 + 36*r.conditional.clauses.length;
+      for (const c of r.conditional.clauses) {
+        let x = left, height = 0;
+        for (const id of [...c.test,...c.body]) {
+          const box = placeOperand(doc,id,x,top);
+          x += box.width + 64;
+          height = Math.max(height,box.height);
+        }
+        top += height + 48;
+      }
+    }
+  }
+
+  // Independent loop actions have no sequential control edges to rank them.
+  // Lay them out in execution order without inventing flows in the graph.
+  function placeLoopActions(doc) {
+    if (!doc.meta.dataLayout || !isImplicit(doc)) return;
+    for (const r of doc.regions) {
+      const loop = r.loop;
+      if (!loop || r.kind!=='structured' || !Array.isArray(loop.setup) ||
+          !Array.isArray(loop.test) || !Array.isArray(loop.body)) continue;
+      if (doc.edges.some(e=>e.kind==='control' && (r.members.includes(e.from) || r.members.includes(e.to)))) continue;
+      const phases = loop.testedFirst ? [loop.setup,loop.test,loop.body] : [loop.setup,loop.body,loop.test];
+      const nodes = phases.flat().map(id=>nodeById(doc,id));
+      if (nodes.some(n=>!n)) {
+        let x=96;
+        const top=Math.max(HEADER_H,...doc.nodes.filter(n=>!regionsOf(doc,n.id).includes(r.id)).map(n=>n.y+n.height))+220;
+        for (const id of phases.flat()) x+=placeOperand(doc,id,x,top).width+72;
+        continue;
+      }
+      if (!nodes.length) continue;
+      const others = doc.nodes.filter(n=>!nodes.includes(n)).map(n=>UML.extentBox(n));
+      let x = Math.max(0,...others.map(b=>b.x+b.width)) + 96;
+      const y = Math.max(HEADER_H+96, Math.min(...nodes.map(n=>n.y)));
+      for (const n of nodes) {
+        const box = UML.extentBox(n);
+        n.x += x-box.x;
+        n.y = y;
+        x += box.width + 54;
+      }
+    }
+  }
+
   function prepare(input, layoutOptions, restoreEmpty = false) {
     const { doc, warnings } = normalize(input);
     let mode;
+    if (!hasLayout(doc) && doc.meta.dataLayout === 'structured' && isImplicit(doc) && doc.nodes.length) {
+      // Use PrettyAD rank placement for edited graphs without a parser layout tree.
+      const placed = UML.PrettyAD.layoutDiagram({
+        version: 1,
+        nodes: doc.nodes.map(n => ({ ...n, kind: n.type, type: n.objectType, x: undefined, y: undefined })),
+        // Container endpoints are derived from their members after rank placement.
+        edges: doc.edges.filter(e => !regionById(doc,e.from) && !regionById(doc,e.to))
+          .map(e => ({ id: e.id, kind: e.kind, source: e.from, target: e.to })),
+      });
+      // Reserve the nesting depth above/below each rank before deriving boxes.
+      const margins = new Map();
+      for (const point of placed.nodes) {
+        const depth = regionsOf(doc, point.id).filter(id=>regionById(doc,id).kind==='structured').length;
+        const node = nodeById(doc, point.id);
+        Object.assign(node, AL.nodeSize(node, true));
+        if (depth) margins.set(point.y, Math.max(margins.get(point.y) || 0, UML.layoutMargin(node,depth).y));
+      }
+      for (const point of placed.nodes) {
+        const n = nodeById(doc, point.id);
+        n.x = point.x + 170 - n.width / 2;
+        n.y = point.y + HEADER_H - n.height / 2;
+        for (const [rank, margin] of margins) if (rank <= point.y) n.y += rank === point.y ? margin : 2 * margin;
+      }
+      placeLoopActions(doc);
+      placeConditionalActions(doc);
+      placeExpansionControls(doc);
+      attachBoundaries(doc);
+      for (const edge of doc.edges) resetEdge(doc, edge);
+      placeNotes(doc, true);
+    }
     if (hasLayout(doc) || (restoreEmpty && doc.nodes.length === 0)) {
       mode = 'restored';
       doc.nodes.forEach(n => {
@@ -317,6 +652,7 @@
       mode = 'auto';
       smartLayout(doc, layoutOptions);
     }
+    attachBoundaries(doc);
     if (mode === 'restored') doc.meta.layoutState = doc.meta.layoutState || 'restored';
     if (doc.meta.importWarnings) { warnings.push(...doc.meta.importWarnings); delete doc.meta.importWarnings; }
     return { doc, mode, warnings };
@@ -328,6 +664,45 @@
    * its member nodes, then routed to the region's outline; pin edges are
    * routed to their pins; notes are put next to what they annotate.
    */
+  // Rank first, then pack each intersection independently in the requested dimension order.
+  function layoutPartitions(doc) {
+    const view = doc.meta.partitionView;
+    const structured = doc.meta.partitionLayout === 'structured';
+    const rank = new Map(doc.nodes.map(n => [n.id,n.y]));
+    if (structured && doc.nodes.length) {
+      const placed = UML.PrettyAD.layoutDiagram({ version:1,
+        nodes:doc.nodes.map(n => ({id:n.id,kind:n.type,label:n.label,pins:n.pins})),
+        edges:doc.edges.map(e => ({id:e.id,source:e.from,target:e.to,kind:e.kind})),
+      });
+      for (const n of placed.nodes) rank.set(n.id,n.y);
+    }
+    for (const l of doc.lanes) l.width = Math.max(l.width, 220, minLaneWidth(doc,l.id));
+    syncLanes(doc);
+    const rows = new Map(view.assignments.map(a => [a.nodeId,a.row]));
+    const bands = doc.meta.partitionBands = [];
+    let y = UML.partitionHeader(doc) + HEADER_H;
+    for (const row of view.rows.length ? view.rows : [{id:null}]) {
+      const top = y, start = y + (row.id ? 48 : 24);
+      let bottom = start + 65;
+      const cursors = new Map();
+      const list = doc.nodes.filter(n => rows.get(n.id) === row.id).sort((a,b) => rank.get(a.id)-rank.get(b.id));
+      let lastRank, level = start;
+      for (const n of list) {
+        const lane = laneById(doc,n.lane);
+        if (lastRank !== undefined && rank.get(n.id) !== lastRank) level += structured ? 96 : 84;
+        lastRank = rank.get(n.id);
+        const extent = UML.extentBox(n);
+        n.x = lane.x + (lane.width - n.width) / 2;
+        n.y = Math.max(level, cursors.get(lane.id) || start) + (n.y - extent.y);
+        cursors.set(lane.id,n.y + extent.height + 42);
+        bottom = Math.max(bottom,n.y + extent.height + 36);
+      }
+      bands.push({id:row.id,top,bottom});
+      y = bottom;
+    }
+    for (const e of doc.edges) resetEdge(doc,e);
+  }
+
   function smartLayout(doc, layoutOptions) {
     ensureCollections(doc);
     const nodeIds = new Set(doc.nodes.map(n => n.id));
@@ -349,6 +724,18 @@
       if (from && to) edges.push(Object.assign({}, e, { from, to }));
     }
     const opts = Object.assign({}, layoutOptions, { nodeMargin: n => UML.layoutMargin(n, regionsOf(doc, n.id).length) });
+    if (doc.meta.dataLayout) {
+      const margin = opts.nodeMargin;
+      opts.nodeMargin = n => {
+        const base = margin(n);
+        return n.boundary ? { x: 160, y: 0 } : regionsOf(doc, n.id).length ? { x: 150, y: 28 } : base;
+      };
+      if (doc.meta.dataLayout === 'structured') {
+        opts.layerGap = 74;
+        opts.laneOrder = 'keep';
+      }
+    }
+    if (doc.meta.partitionView) opts.laneOrder = 'keep';
     const laid = AL.layout({ lanes: sortedLanes(doc), nodes: doc.nodes, edges }, opts);
     const laidEdges = new Map(laid.edges.map(e => [e.id, e]));
     doc.lanes = laid.lanes;
@@ -357,6 +744,12 @@
     syncLanes(doc);
     for (const id of clearRegions(doc)) for (const e of doc.edges) if (e.from === id || e.to === id) special.add(e.id);
     for (const e of doc.edges) if (special.has(e.id)) resetEdge(doc, e);
+    placeLoopActions(doc);
+    placeConditionalActions(doc);
+    placeExpansionControls(doc);
+    if (doc.meta.partitionView) layoutPartitions(doc);
+    attachBoundaries(doc);
+    if (doc.regions.some(r => r.kind === 'expansion' || r.loop || r.conditional)) for (const edge of doc.edges) resetEdge(doc, edge);
     placeNotes(doc, true);
     doc.meta = Object.assign({}, doc.meta, { lastAutoLayout: laid.layout, layoutState: 'auto' });
     syncLanes(doc);
@@ -418,10 +811,11 @@
   }
 
   /** Applies the smart layout to an existing document (keeps ids and extra fields). */
-  function autoLayout(doc, layoutOptions) { return smartLayout(doc, layoutOptions); }
+  function autoLayout(doc, layoutOptions) { if (doc.meta.partitionView) doc.meta.partitionLayout = 'smart'; if (doc.meta.dataLayout) doc.meta.dataLayout = 'smart'; return smartLayout(doc, layoutOptions); }
 
   /** Puts notes without a position (or all notes, with `all`) next to what they annotate. */
   function placeNotes(doc, all) {
+    const placed = all ? [] : (doc.notes || []).filter(q => Number.isFinite(q.x) && Number.isFinite(q.y));
     for (const q of doc.notes || []) {
       if (!(q.width > 0 && q.height > 0)) Object.assign(q, UML.noteSize(q.text));
       if (!all && Number.isFinite(q.x) && Number.isFinite(q.y)) continue;
@@ -432,6 +826,13 @@
       } else {
         q.x = contentRight(doc) + 30; q.y = HEADER_H + 20;
       }
+      // Multiple comments may share one owner. Leave manually positioned notes alone.
+      for (const other of placed.slice().sort((a, b) => a.y - b.y)) {
+        if (q.x < other.x + other.width + 12 && q.x + q.width + 12 > other.x &&
+            q.y < other.y + other.height + 12 && q.y + q.height + 12 > other.y)
+          q.y = other.y + other.height + 12;
+      }
+      placed.push(q);
     }
   }
 
@@ -468,11 +869,28 @@
       opts.ports = [sp || a, tp || b];
       opts.selfLoop = false;
     }
+    if (edge.kind === 'control' && doc.meta.dataLayout) {
+      const body = id => doc.regions.some(r => r.kind === 'expansion' && r.members.includes(id));
+      if (s.type === 'initial' && body(t.id)) opts.ports = [{side:'bottom', ratio:0.5}, {side:'left', ratio:0.3}];
+      if (body(s.id) && ['connector','activityFinal','flowFinal'].includes(t.type))
+        opts.ports = [{side:'left', ratio:0.7}, {side:'top', ratio:0.5}];
+    }
+    if (doc.meta.dataLayout && t.type === 'centralBuffer' && edge.kind === 'object') {
+      const incoming = doc.edges.filter(e => e.kind === 'object' && e.to === t.id)
+        .sort((a, b) => shapeById(doc, a.from).x - shapeById(doc, b.from).x);
+      if (incoming.length > 1) {
+        const [start, end] = opts.ports || AL.choosePorts(s, t);
+        opts.ports = [start, { ...end, side: 'top', ratio: (incoming.indexOf(edge) + 1) / (incoming.length + 1) }];
+      }
+    }
     // members of a region that is an endpoint are inside it: not obstacles for this edge
     const inside = new Set();
     for (const id of [edge.from, edge.to]) if (regionById(doc, id)) for (const n of doc.nodes) if (regionsOf(doc, n.id).includes(id)) inside.add(n.id);
     const obstacles = inside.size ? obstaclesFor(doc).filter(n => !inside.has(n.id)) : obstaclesFor(doc);
-    const r = AL.routeEdge(s, t, obstacles, opts);
+    // Include other pins' labels in the routing obstacles for converging producer flows.
+    const shapes = doc.meta.dataLayout && t.type === 'centralBuffer'
+      ? obstacles.map(n => n === s || n === t ? n : UML.extentBox(n)) : obstacles;
+    const r = AL.routeEdge(s, t, shapes, opts);
     edge.sourcePort = r.sourcePort; edge.targetPort = r.targetPort; edge.waypoints = r.waypoints;
     return edge;
   }
@@ -511,6 +929,11 @@
     const n = nodeById(doc, id);
     if (!n) return null;
     n.x = Math.round(x); n.y = Math.round(Math.max(HEADER_H + 4, y));
+    if (doc.meta.partitionView) {
+      const row = doc.meta.partitionView.assignments.find(a => a.nodeId === id)?.row;
+      const band = doc.meta.partitionBands?.find(b => b.id === row);
+      if (band) n.y = Math.max(band.top + (row ? 34 : 8),Math.min(n.y,band.bottom-n.height-8));
+    }
     if (isImplicit(doc)) n.x = Math.max(4, n.x);
     const lane = isImplicit(doc) ? doc.lanes[0] : laneAtX(doc, n.x + n.width / 2);
     if (lane) {
@@ -570,7 +993,9 @@
   }
 
   function minLaneWidth(doc, id) {
-    let w = MIN_LANE_W;
+    const lane = laneById(doc,id);
+    const caption = lane?.allocation ? lane.name + '  «allocate» ' + lane.target : lane?.name || '';
+    let w = doc.meta.partitionView ? Math.min(440,Math.max(165,Math.ceil(AL.textWidth(caption) * 1.15 + 62))) : MIN_LANE_W;
     for (const n of doc.nodes) if (n.lane === id) w = Math.max(w, n.width + 16);
     return w;
   }
@@ -667,7 +1092,7 @@
     const cx = n.x + n.width / 2, cy = n.y + n.height / 2;
     Object.assign(n, props);
     if ('type' in props) n.type = AL.normType(n.type);
-    if (['label', 'type', 'objectType', 'state', 'keyword', 'orientation'].some(k => k in props)) {
+    if (['label', 'type', 'objectType', 'state', 'keyword', 'orientation', 'invocation', 'specialAction'].some(k => k in props)) {
       Object.assign(n, AL.nodeSize(n, true));
       n.x = cx - n.width / 2; n.y = cy - n.height / 2;
     }
@@ -869,7 +1294,9 @@
   function deleteNote(doc, id) { doc.notes = (doc.notes || []).filter(q => q.id !== id); }
 
   return {
-    FORMAT, VERSION, EDGE_KINDS, REGION_KINDS, normalize, isImplicit, shapeById, regionById, noteById, regionsOf, toDrawing,
+    expansionBindings, bindExpansion,
+    adjacentFork, validateCombined, combinedView,
+    attachBoundaries, FORMAT, VERSION, EDGE_KINDS, REGION_KINDS, normalize, isImplicit, shapeById, regionById, noteById, regionsOf, toDrawing, handlerView,
     smartLayout, placeNotes, setPins, addRegion, updateRegion, setNodeRegion, deleteRegion, removeNodes,
     addNote, moveNote, updateNote, deleteNote, contentRight, hasLayout, prepare, autoLayout, serialize, syncLanes, sortedLanes,
     contentHeight, laneById, nodeById, laneAtX, edgePoints, routeEdge, updateEdgesForNode,

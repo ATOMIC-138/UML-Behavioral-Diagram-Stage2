@@ -1,0 +1,217 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "dataLayout": "smart",
+    "source": {
+      "processAlgebra": "System = (guard[i < 3], pre[\"i = 0\"] post[\"i++\"], name[Calculate]) . C",
+      "context": {}
+    },
+    "lastAutoLayout": {
+      "algorithm": "swimlane-sugiyama",
+      "layers": 3,
+      "reversedEdges": 0,
+      "dummyNodes": 0,
+      "laneOrderInput": [
+        "main"
+      ],
+      "laneOrder": [
+        "main"
+      ],
+      "laneSearch": "keep",
+      "candidatesEvaluated": 1,
+      "layeredCrossings": 0,
+      "laneSpan": 0,
+      "timeMs": 0.3
+    },
+    "layoutState": "modified",
+    "autoMetrics": {
+      "nodes": 3,
+      "edges": 2,
+      "lanes": 1,
+      "crossings": 0,
+      "edgeNodeIntersections": 0,
+      "nodeOverlaps": 0,
+      "nodesOutsideLane": 0,
+      "totalEdgeLength": 96,
+      "bends": 0,
+      "upwardEdges": 0,
+      "laneSpan": 0,
+      "area": 17088
+    },
+    "sourceStale": true,
+    "savedAt": "2026-12-24T05:43:21.392Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "implicit": true,
+      "order": 0,
+      "name": "",
+      "x": 0,
+      "width": 447,
+      "height": 276
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "initial",
+      "lane": "main",
+      "label": "",
+      "x": 91,
+      "y": 58,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "n2",
+      "type": "action",
+      "interaction": "Calculate",
+      "label": "Calculate",
+      "lane": "main",
+      "x": 52,
+      "y": 124,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "n3",
+      "type": "connector",
+      "lane": "main",
+      "label": "",
+      "x": 88,
+      "y": 212,
+      "width": 24,
+      "height": 24
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n1",
+      "to": "n2",
+      "kind": "control",
+      "label": "i < 3",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n2",
+      "to": "n3",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [],
+  "notes": [
+    {
+      "id": "note-n2",
+      "text": "pre: i = 0\npost: i++",
+      "attachTo": "n2",
+      "width": 80,
+      "height": 48,
+      "x": 184,
+      "y": 68
+    },
+    {
+      "text": "Manual",
+      "attachTo": "n2",
+      "id": "Q13p",
+      "width": 80,
+      "height": 33,
+      "x": 184,
+      "y": 128
+    },
+    {
+      "text": "Independent",
+      "id": "Q2lf",
+      "width": 93,
+      "height": 33,
+      "x": 294,
+      "y": 50
+    }
+  ],
+  "activityData": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "initial",
+          "lane": "main"
+        },
+        {
+          "id": "n2",
+          "type": "action",
+          "interaction": "Calculate",
+          "label": "Calculate",
+          "lane": "main"
+        },
+        {
+          "id": "n3",
+          "type": "connector",
+          "lane": "main"
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n1",
+          "to": "n2",
+          "kind": "control",
+          "label": "i < 3"
+        },
+        {
+          "id": "e2",
+          "from": "n2",
+          "to": "n3",
+          "kind": "control"
+        }
+      ],
+      "regions": [],
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": ""
+        }
+      ],
+      "notes": [
+        {
+          "id": "note-n2",
+          "text": "pre: i = 0\npost: i++",
+          "attachTo": "n2"
+        },
+        {
+          "id": "Q13p",
+          "text": "Manual",
+          "attachTo": "n2"
+        },
+        {
+          "id": "Q2lf",
+          "text": "Independent"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,347 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "dataLayout": "smart",
+    "source": {
+      "processAlgebra": "ref Acquire",
+      "context": {
+        "definitions": {
+          "Acquire": {
+            "kind": "AD",
+            "source": "i1 >> i2 >> i1"
+          },
+          "Main": {
+            "kind": "AD",
+            "source": "ref Acquire"
+          },
+          "Ship": {
+            "kind": "AD",
+            "source": "iShip . C"
+          }
+        },
+        "interactions": {},
+        "library": {
+          "conditions": [
+            {
+              "guard": "enabled",
+              "id": "C1",
+              "name": "Enabled",
+              "propertyId": "enabled",
+              "triggers": []
+            },
+            {
+              "guard": "retryAllowed",
+              "id": "C2",
+              "name": "Retry allowed",
+              "triggers": []
+            }
+          ],
+          "format": "uml-sysml-libraries",
+          "interactions": [
+            {
+              "id": "I1",
+              "name": "Read sensor",
+              "operation": "read",
+              "operationRefId": "OP1",
+              "signature": "Sensor.read(channel)"
+            }
+          ],
+          "libraryId": "StationLab",
+          "processes": [
+            {
+              "expression": "ref Acquire",
+              "id": "P1",
+              "name": "Main",
+              "references": [
+                {
+                  "end": 11,
+                  "id": "PR1",
+                  "start": 4,
+                  "targetProcessId": "P2",
+                  "token": "Acquire"
+                }
+              ]
+            },
+            {
+              "expression": "i1 >> i2 >> i1",
+              "id": "P2",
+              "name": "Acquire",
+              "references": []
+            },
+            {
+              "expression": "iShip . C",
+              "id": "P3",
+              "name": "Ship",
+              "references": []
+            }
+          ],
+          "structure": [
+            {
+              "id": "B1",
+              "kind": "block",
+              "name": "Station",
+              "recordFamily": "definitions"
+            },
+            {
+              "id": "B2",
+              "kind": "block",
+              "name": "Sensor",
+              "recordFamily": "definitions"
+            },
+            {
+              "id": "BOOL",
+              "kind": "primitiveType",
+              "name": "Boolean",
+              "recordFamily": "definitions"
+            },
+            {
+              "id": "left",
+              "kind": "part",
+              "name": "left",
+              "ownerId": "B1",
+              "recordFamily": "features",
+              "typeId": "B2"
+            },
+            {
+              "id": "right",
+              "kind": "part",
+              "name": "right",
+              "ownerId": "B1",
+              "recordFamily": "features",
+              "typeId": "B2"
+            },
+            {
+              "id": "OP1",
+              "kind": "operation",
+              "name": "read",
+              "ownerId": "B2",
+              "recordFamily": "features"
+            },
+            {
+              "id": "enabled",
+              "kind": "value",
+              "name": "enabled",
+              "ownerId": "B1",
+              "recordFamily": "features",
+              "typeId": "BOOL"
+            }
+          ],
+          "usages": [
+            {
+              "conditionId": "C1",
+              "id": "U1",
+              "interactionId": "I1",
+              "name": "i1",
+              "sites": [
+                {
+                  "bindings": {
+                    "roleId": "left"
+                  },
+                  "end": 2,
+                  "id": "S1",
+                  "ordinal": 0,
+                  "processId": "P2",
+                  "start": 0,
+                  "token": "i1"
+                },
+                {
+                  "bindings": {
+                    "roleId": "left"
+                  },
+                  "end": 14,
+                  "id": "S3",
+                  "ordinal": 1,
+                  "processId": "P2",
+                  "start": 12,
+                  "token": "i1"
+                }
+              ],
+              "wrapper": null
+            },
+            {
+              "conditionId": "C2",
+              "id": "U2",
+              "interactionId": "I1",
+              "name": "i2",
+              "sites": [
+                {
+                  "bindings": {
+                    "roleId": "right"
+                  },
+                  "end": 8,
+                  "id": "S2",
+                  "ordinal": 0,
+                  "processId": "P2",
+                  "start": 6,
+                  "token": "i2"
+                }
+              ],
+              "wrapper": {
+                "pre": "logRetry()"
+              }
+            }
+          ],
+          "version": 1
+        },
+        "processId": "P1"
+      }
+    },
+    "lastAutoLayout": {
+      "algorithm": "swimlane-sugiyama",
+      "layers": 3,
+      "reversedEdges": 0,
+      "dummyNodes": 0,
+      "laneOrderInput": [
+        "main"
+      ],
+      "laneOrder": [
+        "main"
+      ],
+      "laneSearch": "keep",
+      "candidatesEvaluated": 1,
+      "layeredCrossings": 0,
+      "laneSpan": 0,
+      "timeMs": 0.3
+    },
+    "layoutState": "auto",
+    "name": "station-process-edited",
+    "sourceStale": true,
+    "savedAt": "2026-12-24T13:51:58.204Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "implicit": true,
+      "order": 0,
+      "name": "",
+      "x": 0,
+      "width": 400,
+      "height": 280
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "call",
+      "referenceId": "PR1",
+      "targetProcessId": "P3",
+      "ref": "Ship",
+      "label": "Ship",
+      "lane": "main",
+      "x": 45,
+      "y": 124,
+      "width": 110,
+      "height": 44
+    },
+    {
+      "id": "n2",
+      "type": "initial",
+      "lane": "main",
+      "label": "",
+      "x": 91,
+      "y": 58,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "n3",
+      "type": "connector",
+      "label": "C",
+      "lane": "main",
+      "continuation": true,
+      "x": 88,
+      "y": 216,
+      "width": 24,
+      "height": 24
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n2",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n1",
+      "to": "n3",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [],
+  "notes": [],
+  "activityData": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "call",
+          "referenceId": "PR1",
+          "targetProcessId": "P3",
+          "ref": "Ship",
+          "label": "Ship",
+          "lane": "main"
+        },
+        {
+          "id": "n2",
+          "type": "initial",
+          "lane": "main"
+        },
+        {
+          "id": "n3",
+          "type": "connector",
+          "label": "C",
+          "lane": "main",
+          "continuation": true
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n2",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "e2",
+          "from": "n1",
+          "to": "n3",
+          "kind": "control"
+        }
+      ],
+      "regions": [],
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": ""
+        }
+      ],
+      "notes": []
+    }
+  }
+}

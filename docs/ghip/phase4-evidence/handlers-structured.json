@@ -1,0 +1,477 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "source": {
+      "processAlgebra": "([interrupt[iCancel: iRecover . C]]: ([catch[\"Error\": iHandle . C, \"Timeout\": iRetry . C]]: iWork . C))",
+      "context": {
+        "options": {
+          "catchTargets": {
+            "e1": "n3",
+            "e2": "n2"
+          },
+          "exceptionTypes": {
+            "e1": "Error",
+            "e2": "Late"
+          },
+          "handlerEvents": {
+            "e3": "TimeoutEvent"
+          },
+          "regionConditions": {}
+        }
+      }
+    },
+    "layoutState": "structured",
+    "name": "handlers-smart",
+    "savedAt": "2026-12-24T13:50:15.307Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "name": "",
+      "implicit": true,
+      "order": 0,
+      "width": 644,
+      "x": 0,
+      "height": 528
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "label": "iWork",
+      "interaction": "iWork",
+      "width": 96,
+      "height": 40,
+      "x": 60,
+      "y": 130,
+      "lane": "main"
+    },
+    {
+      "id": "n2",
+      "type": "action",
+      "label": "iHandle",
+      "pins": [
+        {
+          "id": "n2.exception.Error",
+          "name": "",
+          "dir": "in",
+          "type": "Late",
+          "side": "left",
+          "offset": 0,
+          "role": "exception"
+        }
+      ],
+      "interaction": "iHandle",
+      "width": 96,
+      "height": 40,
+      "x": 312.58,
+      "y": 130,
+      "lane": "main"
+    },
+    {
+      "id": "n3",
+      "type": "action",
+      "label": "iRetry",
+      "pins": [
+        {
+          "id": "n3.exception.Timeout",
+          "name": "",
+          "dir": "in",
+          "type": "Error",
+          "side": "left",
+          "offset": 0,
+          "role": "exception"
+        }
+      ],
+      "interaction": "iRetry",
+      "width": 96,
+      "height": 40,
+      "x": 315.616,
+      "y": 210,
+      "lane": "main"
+    },
+    {
+      "id": "n4",
+      "type": "accept",
+      "label": "TimeoutEvent",
+      "handlerTrigger": true,
+      "interaction": "iCancel",
+      "width": 124.197,
+      "height": 40,
+      "x": 459.61600000000004,
+      "y": 130,
+      "lane": "main"
+    },
+    {
+      "id": "n5",
+      "type": "action",
+      "label": "iRecover",
+      "interaction": "iRecover",
+      "width": 96,
+      "height": 40,
+      "x": 473.71450000000004,
+      "y": 316,
+      "lane": "main"
+    },
+    {
+      "id": "n6",
+      "type": "merge",
+      "label": "",
+      "width": 28,
+      "height": 28,
+      "x": 94,
+      "y": 396,
+      "lane": "main"
+    },
+    {
+      "id": "n7",
+      "type": "initial",
+      "label": "",
+      "width": 18,
+      "height": 18,
+      "x": 99,
+      "y": 54,
+      "lane": "main"
+    },
+    {
+      "id": "n8",
+      "type": "connector",
+      "label": "C",
+      "continuation": true,
+      "width": 24,
+      "height": 24,
+      "x": 96,
+      "y": 464,
+      "lane": "main"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n1",
+      "to": "n3",
+      "kind": "exception",
+      "handler": {
+        "kind": "catch",
+        "event": "Error"
+      },
+      "name": "Error",
+      "targetPin": "n3.exception.Timeout",
+      "waypoints": [
+        {
+          "x": 108,
+          "y": 230
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n3.exception.Timeout"
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n1",
+      "to": "n2",
+      "kind": "exception",
+      "handler": {
+        "kind": "catch",
+        "event": "Timeout"
+      },
+      "name": "Late",
+      "targetPin": "n2.exception.Error",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n2.exception.Error"
+      }
+    },
+    {
+      "id": "e3",
+      "from": "n4",
+      "to": "n5",
+      "kind": "interrupt",
+      "interruptRegionId": "r1",
+      "handler": {
+        "kind": "interrupt",
+        "event": "TimeoutEvent",
+        "protectedNodes": [
+          "n1",
+          "n2",
+          "n3"
+        ],
+        "protectedRegions": [],
+        "triggerNodeId": "n4"
+      },
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e4",
+      "from": "n1",
+      "to": "n6",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e5",
+      "from": "n5",
+      "to": "n6",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 521.7145,
+          "y": 370
+        },
+        {
+          "x": 108,
+          "y": 370
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e6",
+      "from": "n7",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e7",
+      "from": "n6",
+      "to": "n8",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [
+    {
+      "id": "r1",
+      "kind": "interruptible",
+      "members": [
+        "n1",
+        "n2",
+        "n3",
+        "n4"
+      ]
+    }
+  ],
+  "notes": [],
+  "activityHandlers": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "interaction": "iWork",
+          "label": "iWork",
+          "pins": []
+        },
+        {
+          "id": "n2",
+          "type": "action",
+          "interaction": "iHandle",
+          "label": "iHandle",
+          "pins": [
+            {
+              "id": "n2.exception.Error",
+              "role": "exception",
+              "dir": "in",
+              "type": "Late",
+              "name": ""
+            }
+          ]
+        },
+        {
+          "id": "n3",
+          "type": "action",
+          "interaction": "iRetry",
+          "label": "iRetry",
+          "pins": [
+            {
+              "id": "n3.exception.Timeout",
+              "role": "exception",
+              "dir": "in",
+              "type": "Error",
+              "name": ""
+            }
+          ]
+        },
+        {
+          "id": "n4",
+          "type": "accept",
+          "interaction": "iCancel",
+          "label": "TimeoutEvent",
+          "pins": []
+        },
+        {
+          "id": "n5",
+          "type": "action",
+          "interaction": "iRecover",
+          "label": "iRecover",
+          "pins": []
+        },
+        {
+          "id": "n6",
+          "type": "merge",
+          "label": "",
+          "pins": []
+        },
+        {
+          "id": "n7",
+          "type": "initial",
+          "label": "",
+          "pins": []
+        },
+        {
+          "id": "n8",
+          "type": "connector",
+          "label": "C",
+          "pins": []
+        }
+      ],
+      "regions": [
+        {
+          "id": "r1",
+          "kind": "interruptible",
+          "members": [
+            "n1",
+            "n2",
+            "n3",
+            "n4"
+          ],
+          "pins": []
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n1",
+          "to": "n3",
+          "kind": "exception",
+          "handler": {
+            "kind": "catch",
+            "event": "Error"
+          },
+          "name": "Error",
+          "targetPin": "n3.exception.Timeout"
+        },
+        {
+          "id": "e2",
+          "from": "n1",
+          "to": "n2",
+          "kind": "exception",
+          "handler": {
+            "kind": "catch",
+            "event": "Timeout"
+          },
+          "name": "Late",
+          "targetPin": "n2.exception.Error"
+        },
+        {
+          "id": "e3",
+          "from": "n4",
+          "to": "n5",
+          "kind": "interrupt",
+          "handler": {
+            "kind": "interrupt",
+            "event": "TimeoutEvent",
+            "protectedNodes": [
+              "n1",
+              "n2",
+              "n3"
+            ],
+            "protectedRegions": [],
+            "triggerNodeId": "n4"
+          },
+          "interruptRegionId": "r1"
+        },
+        {
+          "id": "e4",
+          "from": "n1",
+          "to": "n6",
+          "kind": "control"
+        },
+        {
+          "id": "e5",
+          "from": "n5",
+          "to": "n6",
+          "kind": "control"
+        },
+        {
+          "id": "e6",
+          "from": "n7",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "e7",
+          "from": "n6",
+          "to": "n8",
+          "kind": "control"
+        }
+      ]
+    },
+    "collapsed": []
+  }
+}

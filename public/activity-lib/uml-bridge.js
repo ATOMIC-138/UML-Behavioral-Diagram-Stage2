@@ -29,23 +29,50 @@
 
   const clone = o => JSON.parse(JSON.stringify(o));
   const isNum = v => typeof v === 'number' && Number.isFinite(v);
-  const UML_FIELDS = ['state', 'keyword', 'joinSpec', 'orientation'];
+  const UML_FIELDS = ['ref', 'invocation', 'specialAction', 'state', 'keyword', 'joinSpec', 'orientation', 'trigger', 'timeExpression', 'signalRef', 'payload', 'target', 'payloadPinIds', 'valuePinId', 'acceptEvent', 'handlerTrigger', 'structuralFeature', 'linkAction', 'selectionBehavior', 'decisionInputBehavior'];
 
   // ================================================================ sizes --
   /** PrettyAD node (centre coordinates) for a document node (top-left coordinates). */
-  function padNode(n) {
+  function padNode(n, streaming = false) {
     const m = {
       id: n.id, kind: AL.normType(n.type), label: n.label == null ? '' : String(n.label),
       x: n.x + n.width / 2, y: n.y + n.height / 2, w: n.width, h: n.height,
     };
+    if (n.combinedForkId) m.combinedForkId = n.combinedForkId;
+    if (n.boundary) m.boundary = n.boundary;
     if (n.objectType) m.type = n.objectType;
+    if (n.parameterId && streaming === true) m.streaming = true;
     for (const k of UML_FIELDS) if (n[k] != null && n[k] !== '') m[k] = n[k];
+    if (n.invocation) m.keyword = n.invocation.kind==='operation'
+      ? '«callOperation» '+(n.invocation.signature || n.invocation.operation)
+      : '«callBehavior» '+n.invocation.reference;
+    if (n.specialAction) m.keyword = '«'+n.specialAction.kind+'» '+n.specialAction.target;
     if (n.lane != null) m.lane = n.lane;
-    if (Array.isArray(n.pins) && n.pins.length) m.pins = n.pins.map(cleanPin);
+    if (Array.isArray(n.pins) && n.pins.length) m.pins = drawingPins(n);
     return m;
   }
+  // Derive positions only on drawing copies. Keep explicit offsets and the stored pins intact.
+  function drawingPins(n) {
+    const pins = n.pins.map(cleanPin);
+    if (!['action', 'call', 'send', 'raise', 'accept', 'region', 'structuralFeature', 'linkAction'].includes(n.type)) return pins;
+    for (const side of ['left','right','top','bottom']) {
+      const group = pins.filter(p => (p.side || (p.dir === 'in' ? 'left' : 'right')) === side);
+      if (group.length < 2) continue;
+      const length = (side === 'left' || side === 'right' ? n.height : n.width) || 40;
+      const step = Math.min(24, (length - PIN) / (group.length - 1));
+      const slots = group.map((_, i) => (i - (group.length - 1) / 2) * step);
+      const fixed = group.filter(p => p.offset != null);
+      for (const p of fixed) {
+        const nearest = slots.reduce((a,b) => Math.abs(a-p.offset) < Math.abs(b-p.offset) ? a : b);
+        slots.splice(slots.indexOf(nearest), 1);
+      }
+      for (const p of group) if (p.offset == null) p.offset = slots.shift();
+    }
+    return pins;
+  }
   function cleanPin(p, i) {
-    const pin = { id: String(p.id || ('pin' + (i + 1))), name: p.name == null ? '' : String(p.name), dir: p.dir === 'out' ? 'out' : 'in' };
+    const { type, side, offset, role, ...extra } = p;
+    const pin = { ...extra, id: String(p.id || ('pin' + (i + 1))), name: p.name == null ? '' : String(p.name), dir: p.dir === 'out' ? 'out' : 'in' };
     if (p.type) pin.type = String(p.type);
     if (['left', 'right', 'top', 'bottom'].includes(p.side)) pin.side = p.side;
     if (isNum(p.offset)) pin.offset = p.offset;
@@ -54,13 +81,14 @@
   }
 
   /** Size of the UML symbol of a document node (installed into the layout engine). */
-  function symbolSize(n) {
+  function symbolSize(n, streaming = false) {
+    if (n.boundary) return { width: 56, height: 14 };
     const kind = AL.normType(n.type);
     if (kind === 'fork' || kind === 'join') {
       const t = AD.STYLE.barThickness;
       return n.orientation === 'vertical' ? { width: t, height: BAR_LENGTH } : { width: BAR_LENGTH, height: t };
     }
-    const m = padNode(Object.assign({}, n, { x: 0, y: 0, width: 0, height: 0 }));
+    const m = padNode(Object.assign({}, n, { x: 0, y: 0, width: 0, height: 0 }), streaming);
     delete m.w; delete m.h;
     S.measureNode(m);
     return { width: Math.ceil(m.w), height: Math.ceil(m.h) };
@@ -109,12 +137,16 @@
   }
 
   // ============================================================== regions --
-  /**
-   * Interruptible regions and structured nodes are stored by membership only;
-   * their rectangle always follows the member nodes, so moving a node keeps
-   * the region around it.
-   */
+  function clauseLines(r) {
+    return r.conditional.clauses.map((c,i)=>[
+      (i+1)+'. ['+c.condition+']  Test: '+c.test.join(', ')+' → '+c.decider,
+      'Body: '+c.body.join(', ')+'   '+c.bindings.map(b=>b.bodyOutput+' → '+b.result).join('    ')
+    ]);
+  }
+
+  // Derive the rectangle from current member extents, including nested regions.
   function regionBox(doc, region, seen) {
+    if (region.collapsedBox) return region.collapsedBox;
     seen = seen || new Set();
     if (seen.has(region.id)) return null;
     seen.add(region.id);
@@ -130,8 +162,26 @@
       l = Math.min(l, box.x); t = Math.min(t, box.y); r = Math.max(r, box.x + box.width); b = Math.max(b, box.y + box.height);
     }
     if (!Number.isFinite(l)) return null;
-    const top = REGION_PAD + (region.label ? REGION_LABEL : 0);
-    return { x: l - REGION_PAD, y: t - top, width: r - l + 2 * REGION_PAD, height: b - t + top + REGION_PAD };
+    if (region.kind === 'expansion') {
+      const margin = 56 + Math.max(0, Number(region.padding) || 0);
+      const ports = doc.nodes.filter(n=>n.boundary?.regionId===region.id);
+      const spans = ['in','out'].map(dir=>{
+        const row = ports.filter(p=>p.boundary.dir===dir);
+        return row.length * Math.max(160,...row.map(p=>96+2*AD.text.textWidth(
+          p.boundary.collection+' : '+p.boundary.elementType, AD.STYLE.pinLabelSize)));
+      });
+      const width = Math.max(360, ...spans, r - l + 112) + 2 * (margin - 56);
+      return { x: (l + r - width) / 2, y: t - margin, width, height: b - t + 2 * margin };
+    }
+    if (region.conditional) {
+      const lines = clauseLines(region).flat();
+      const top = REGION_PAD + REGION_LABEL + lines.length*18;
+      const width = Math.max(r-l,...['«conditional» '+region.label,...lines].map(s=>AD.text.textWidth(s,AD.STYLE.keywordSize)*1.1));
+      return {x:l-REGION_PAD,y:t-top,width:width+2*REGION_PAD,height:b-t+top+REGION_PAD};
+    }
+    const pad = REGION_PAD + (region.kind === 'interruptible' ? Math.max(0, Number(region.padding) || 0) : 0);
+    const top = pad + (region.label ? REGION_LABEL : 0) + (region.loop ? 32 : 0);
+    return { x: l - pad, y: t - top, width: r - l + 2 * pad, height: b - t + top + pad };
   }
   /** Edge endpoint: a node, or a region used as a structured node. */
   function shapeById(doc, id) {
@@ -147,7 +197,7 @@
   /** Port {side, ratio, out} of a pin, for the layout engine's portPoint(). */
   function pinPort(owner, pinId) {
     if (!owner || !pinId) return null;
-    const pin = (owner.pins || []).find(p => p.id === pinId);
+    const pin = owner.pins && drawingPins(owner).find(p => p.id === pinId);
     if (!pin) return null;
     const c = { x: owner.x + owner.width / 2, y: owner.y + owner.height / 2, w: owner.width, h: owner.height };
     const g = S.pinGeometry(c, cleanPin(pin));
@@ -161,24 +211,96 @@
    * PrettyAD Diagram Model of a document. `pointsOf(edge)` returns the edge's
    * polyline ([{x,y}]) as computed by the editor's model.
    */
+  function partitionHeader(doc) {
+    const view = doc.meta?.partitionView;
+    if (!view) return 0;
+    return (1 + Math.max(0, ...doc.lanes.map(l => l.headings?.length || 0))) * HEADER;
+  }
+  function partitionFrames(doc, model, pointsOf) {
+    const { dimensions, rows } = doc.meta.partitionView;
+    const lanes = doc.lanes, width = lanes.reduce((w,l) => w+l.width,0);
+    const top = partitionHeader(doc);
+    const caption = p => p.allocation ? p.name + '  «allocate» ' + p.target : p.name;
+    const box = (id,label,x,y,w,h,kind,target) => model.partitions.push({
+      id:'partition·'+id, label:fitText(label,w-(kind === 'lane' ? 46 : 20)), fullLabel:label,
+      x,y,w,h,headerH:HEADER,kind,target,
+    });
+    box(dimensions[0].id,dimensions[0].name,0,0,width,HEADER,'dimension');
+    const groups = new Map();
+    for (const l of lanes) {
+      (l.headings || []).forEach((g,i) => {
+        if (!groups.has(g.id)) groups.set(g.id,{g,x:l.x,y:(i+1)*HEADER,w:0});
+        groups.get(g.id).w += l.width;
+      });
+      box(l.id,caption(l),l.x,top,l.width,l.height-top,'lane',l.allocation);
+    }
+    for (const {g,x,y,w} of groups.values()) box(g.id,caption(g),x,y,w,top-y,'group',g.allocation);
+    for (const row of rows) {
+      const band = doc.meta.partitionBands?.find(b => b.id === row.id);
+      if (!band) continue;
+      box(row.id, [dimensions[1].name,...row.headings.map(caption),caption(row)].join(' · '),
+        0,band.top,width,band.bottom-band.top,'row',row.allocation);
+      // Keep row captions clear of vertical flows crossing the horizontal boundary.
+      const cuts = [0,width];
+      for (const edge of doc.edges) {
+        const pts = pointsOf(edge);
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i-1], b = pts[i];
+          if (Math.min(a.y,b.y) <= band.top+HEADER && Math.max(a.y,b.y) >= band.top) cuts.push(a.x,b.x);
+        }
+      }
+      cuts.sort((a,b) => a-b);
+      const frame = model.partitions.at(-1);
+      const space = AD.text.textWidth(frame.label,AD.STYLE.fontSize)+24;
+      const index = cuts.findIndex((v,i) => i && v-cuts[i-1] >= space);
+      frame.labelX = index > 0 ? cuts[index-1]+10 : 10;
+    }
+  }
+  // A parameter declaration owns Streaming, even when several nodes show it.
+  function streamingParameters(doc) {
+    const params = doc.meta?.activity?.parameters;
+    return new Set(Array.isArray(params) ? params.filter(p => p?.streaming === true).map(p => p.id) : []);
+  }
+
+  function activityFrame(doc) {
+    const activity = doc.meta?.activity;
+    if (!Array.isArray(activity?.parameters)) return null;
+    const body = doc.nodes.filter(n => !n.parameterId);
+    const ports = doc.nodes.filter(n => n.parameterId);
+    if (!body.length || !ports.length) return null;
+    const gap = 80 + Math.max(...ports.map(n => n.width)) / 2;
+    const x = Math.min(...body.map(n => n.x)) - gap;
+    const y = Math.min(...body.map(n => n.y)) - 64;
+    return { id: 'activity-frame', label: 'act ' + activity.name, x, y, headerH: 30,
+      w: Math.max(...body.map(n => n.x + n.width)) + gap - x,
+      h: Math.max(60 + ports.reduce((sum,n) => sum + n.height + 20, 0),
+        Math.max(...body.map(n => n.y + n.height)) + 42 - y) };
+  }
+
   function toPadModel(doc, pointsOf, opts) {
     opts = opts || {};
     const model = { version: 1, nodes: [], edges: [], regions: [], partitions: [], notes: [] };
+    const frame = activityFrame(doc);
+    if (frame) model.partitions.push(frame);
     const ids = new Set();
-    for (const n of doc.nodes) { model.nodes.push(padNode(n)); ids.add(n.id); }
+    const streaming = streamingParameters(doc);
+    for (const n of doc.nodes) { model.nodes.push(padNode(n, streaming.has(n.parameterId))); ids.add(n.id); }
     for (const r of doc.regions || []) {
       const b = regionBox(doc, r);
       if (!b) continue;
       model.regions.push({
-        id: r.id, kind: r.kind === 'structured' ? 'structured' : 'interruptible', label: r.label || '',
+        id: r.id, kind: r.kind, label: r.kind === 'expansion' ? '«' + r.mode + '» ' + (r.label || '') : r.label || '',
         x: b.x, y: b.y, w: b.width, h: b.height, members: (r.members || []).slice(),
-        pins: (r.pins || []).map(cleanPin),
+        ...(r.loop && {loop: r.loop}),
+        ...(r.conditional && {conditional:r.conditional, clauseLines:clauseLines(r)}),
+        pins: drawingPins({...b, type:'region', pins:r.pins || []}),
       });
       ids.add(r.id);
     }
     const lanes = doc.lanes || [];
     const visibleLanes = !(lanes.length === 1 && lanes[0].implicit);
-    if (visibleLanes && !opts.noLanes) {
+    if (visibleLanes && !opts.noLanes && doc.meta?.partitionView) partitionFrames(doc,model,pointsOf);
+    else if (visibleLanes && !opts.noLanes) {
       for (const l of lanes) {
         model.partitions.push({ id: 'lane·' + l.id, label: fitText(l.name, l.width - 44), x: l.x, y: 0, w: l.width, h: l.height, headerH: HEADER });
       }
@@ -191,9 +313,27 @@
         id: e.id, kind: ['object', 'interrupt', 'exception'].includes(e.kind) ? e.kind : 'control',
         source: e.from, target: e.to, points: pts.map(p => [p.x, p.y]),
       };
+      if (pe.kind === 'interrupt' && e.interruptRegionId) pe.interruptRegionId = e.interruptRegionId;
+      if (pe.kind === 'exception' && e.targetPin) pe.targetPin = e.targetPin;
       if (e.label) pe.guard = e.label;
       if (e.constraint) pe.constraint = e.constraint;
+      if (e.kind === 'object' && e.selectionBehavior) pe.selectionBehavior = { ...e.selectionBehavior };
+      if (e.kind === 'object' && e.transformationBehavior) pe.transformationBehavior = { ...e.transformationBehavior };
+      if (e.loopBounds) {
+        pe.loopBounds = { ...e.loopBounds };
+        const bounds = AD.loopBoundLabel(e.loopBounds);
+        if (bounds && bounds !== e.constraint) pe.constraint = [bounds, e.constraint].filter(Boolean).join(' ');
+      }
+      if (e.kind === 'object' && e.rateKind) {
+        for (const key of ['rateKind', 'rate', 'units']) if (e[key] !== undefined) pe[key] = e[key];
+      }
+      if (e.weight) pe.weight = e.weight;
+      if (e.probability !== undefined) pe.probability = e.probability;
       if (e.name) pe.label = e.name;
+      if (e.decisionInput) {
+        pe.decisionInput = true;
+        pe.label = ['«decisionInputFlow»',e.name].filter(Boolean).join(' ');
+      }
       model.edges.push(pe);
     }
     for (const q of doc.notes || []) {
@@ -352,11 +492,25 @@
     });
 
     const doc = { lanes, nodes, regions, edges: [], notes: [], meta: Object.assign({}, meta || {}) };
+    if (model.strictSequences) doc.strictSequences = clone(model.strictSequences);
+    if (model.branchGroups) doc.branchGroups = clone(model.branchGroups);
     const tmp = { nodes, regions };
     for (const e of model.edges) {
       const o = { id: e.id, from: e.source, to: e.target, kind: e.kind || 'control' };
+      if (o.kind === 'interrupt' && e.interruptRegionId) o.interruptRegionId = e.interruptRegionId;
+      if (e.decisionInput) o.decisionInput = true;
+      if (e.handler) o.handler = clone(e.handler);
       if (e.guard) o.label = e.guard;
       if (e.constraint) o.constraint = e.constraint;
+      if (e.kind === 'object' && e.selectionBehavior) o.selectionBehavior = { ...e.selectionBehavior };
+      if (e.transformationBehavior !== undefined) o.transformationBehavior = e.transformationBehavior;
+      if (e.transformation !== undefined) o.transformation = e.transformation;
+      if (e.loopBounds !== undefined) o.loopBounds = clone(e.loopBounds);
+      if (e.kind === 'object' && e.rateKind) {
+        for (const key of ['rateKind', 'rate', 'units']) if (e[key] !== undefined) o[key] = e[key];
+      }
+      if (e.weight) o.weight = e.weight;
+      if (e.probability !== undefined) o.probability = e.probability;
       if (e.label) o.name = e.label;
       if (e.sourcePin) o.sourcePin = e.sourcePin;
       if (e.targetPin) o.targetPin = e.targetPin;
@@ -383,6 +537,7 @@
       doc.notes.push(o);
     }
     if (Array.isArray(model.warnings) && model.warnings.length) doc.meta.importWarnings = model.warnings.slice();
+    if (Array.isArray(model.diagnostics) && model.diagnostics.length) doc.importDiagnostics = model.diagnostics.slice();
     return doc;
   }
 
@@ -391,9 +546,45 @@
    * layout: 'structured' keeps PrettyAD's structured layout, 'smart' leaves
    * the coordinates out so the editor's smart initial placement runs.
    */
-  function fromProcessAlgebra(source, context, layout) {
-    const ast = AD.parseProcessAlgebra(source, context);
+  function fromProcessAlgebra(source, context, layout, members, decisionInputs) {
+    let ast;
+    try { ast = AD.parseProcessAlgebra(source, context); }
+    catch (error) {
+      if (!(error instanceof AD.ParseError)) throw error;
+      ast = AD.processAlgebraSyntax.revisedStrict(source);
+      if (!ast) throw error;
+    }
     const sem = AD.buildActivityDiagram(ast, context);
+    // Apply validated action identities before measurement and routing.
+    if (members?.size) {
+      const resolve = id => members.get(id) ?? id;
+      const visit = tree => {
+        if (!tree) return;
+        if (tree.t === 'node') tree.id = resolve(tree.id);
+        for (const child of tree.items || tree.branches || []) visit(child);
+      };
+      visit(sem.layoutTree);
+      for (const edge of sem.edges) {
+        edge.source = resolve(edge.source);
+        edge.target = resolve(edge.target);
+      }
+      for (const group of sem.branchGroups) for (const operand of group.operands) {
+        operand.members = operand.members.map(resolve);
+        operand.exits = operand.exits.map(resolve);
+        if (operand.entry) operand.entry = resolve(operand.entry);
+      }
+    }
+    if (decisionInputs?.size) {
+      for (const node of sem.nodes) {
+        if (node.kind === 'decision' && decisionInputs.has(node.id)) {
+          node.decisionInputBehavior = decisionInputs.get(node.id);
+        }
+      }
+    }
+    if (sem.partitions.length && !sem.regions.length && !sem.hasLoop && (!sem.axes || sem.axes.length <= 2) && AD.importPartitions) {
+      const input = fromPadModel(sem, { source: { processAlgebra: source, context: context || {} } });
+      return AD.importPartitions(input, sem, layout, context?.options?.partitionBindings);
+    }
     const model = layout === 'structured' ? AD.layoutDiagram(sem) : sem;
     if (layout !== 'structured') for (const n of model.nodes) { delete n.x; delete n.y; }
     return fromPadModel(model, { source: { processAlgebra: source, context: context || {} } });
@@ -406,7 +597,7 @@
   }
 
   return {
-    padNode, symbolSize, extentBox, layoutMargin, regionBox, shapeById, pinPort, toPadModel, drawingMarkup, exportSVG,
+    streamingParameters, activityFrame, partitionHeader, padNode, symbolSize, extentBox, layoutMargin, regionBox, shapeById, pinPort, toPadModel, drawingMarkup, exportSVG,
     isPadModel, fromPadModel, fromProcessAlgebra, noteSize, portFromPoint, cleanPin,
     kinds: () => S.kinds(), examples: () => AD.examples || [], PrettyAD: AD, clone,
   };

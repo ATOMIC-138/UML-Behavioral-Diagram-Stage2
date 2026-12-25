@@ -1,0 +1,13 @@
+{
+  "name": "Report lifecycle",
+  "source": "iWrite . oReport . iReview . oStore . iRead . C",
+  "context": {
+    "interactions": {
+      "iWrite": { "label": "Write", "outputs": ["draft : Report"] },
+      "oReport": { "kind": "object", "label": "Report copy", "type": "Report", "state": "draft" },
+      "iReview": { "label": "Review", "inputs": ["copy : Report"], "outputs": ["result : Record"] },
+      "oStore": { "kind": "dataStore", "label": "Archive", "type": "Record", "state": "open" },
+      "iRead": { "label": "Read", "inputs": ["saved : Record"] }
+    }
+  }
+}

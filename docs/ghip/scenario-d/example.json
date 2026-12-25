@@ -1,0 +1,85 @@
+{
+  "processAlgebra": "([expansion[parallel,\"orders\"]]: iWork . C)",
+  "context": {
+    "interactions": {
+      "iWork": {
+        "inputs": [
+          "item : Order"
+        ],
+        "label": "Process Order",
+        "outputs": [
+          "result : Receipt"
+        ]
+      }
+    },
+    "options": {
+      "dataBindings": {
+        "edges": [
+          {
+            "from": "web",
+            "id": "webFlow",
+            "to": "queue"
+          },
+          {
+            "from": "desk",
+            "id": "deskFlow",
+            "to": "queue"
+          },
+          {
+            "from": "queue",
+            "id": "collect",
+            "to": "items"
+          },
+          {
+            "from": "results",
+            "id": "archive",
+            "to": "store"
+          }
+        ],
+        "nodes": [
+          {
+            "id": "queue",
+            "label": "Pending",
+            "objectType": "Order",
+            "state": "ready",
+            "type": "centralBuffer"
+          },
+          {
+            "id": "web",
+            "label": "Web order",
+            "pins": [
+              {
+                "dir": "out",
+                "id": "webOrder",
+                "name": "web",
+                "side": "right",
+                "type": "Order"
+              }
+            ],
+            "type": "action"
+          },
+          {
+            "id": "desk",
+            "label": "Desk order",
+            "pins": [
+              {
+                "dir": "out",
+                "id": "deskOrder",
+                "name": "desk",
+                "side": "left",
+                "type": "Order"
+              }
+            ],
+            "type": "action"
+          },
+          {
+            "id": "store",
+            "label": "Archive",
+            "objectType": "Receipt",
+            "type": "dataStore"
+          }
+        ]
+      }
+    }
+  }
+}

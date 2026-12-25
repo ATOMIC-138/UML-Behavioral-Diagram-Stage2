@@ -1,0 +1,527 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "partitionView": {
+      "dimensions": [
+        {
+          "id": "d1",
+          "name": "Department"
+        },
+        {
+          "id": "d2",
+          "name": "Location"
+        }
+      ],
+      "rows": [
+        {
+          "id": "d2-p1",
+          "name": "Taipei",
+          "headings": []
+        },
+        {
+          "id": "d2-p2",
+          "name": "Kaohsiung",
+          "headings": []
+        }
+      ],
+      "assignments": [
+        {
+          "nodeId": "n1",
+          "row": "d2-p2"
+        },
+        {
+          "nodeId": "n2",
+          "row": "d2-p1"
+        },
+        {
+          "nodeId": "n3",
+          "row": "d2-p2"
+        },
+        {
+          "nodeId": "n4",
+          "row": "d2-p1"
+        },
+        {
+          "nodeId": "n5",
+          "row": "d2-p2"
+        }
+      ]
+    },
+    "partitionLayout": "structured",
+    "source": {
+      "processAlgebra": "([swimlanes[\"Department\": \"Sales\", \"Finance\", \"Logistics\"], swimlanes[\"Location\": \"Taipei\", \"Kaohsiung\"]]:\n  ([inlane[\"Department\": \"Sales\"], inlane[\"Location\": \"Taipei\"]]: iQuote . C)\n  >> ([inlane[\"Department\": \"Finance\"], notinlane[\"Department\": \"Sales\"], inlane[\"Location\": \"Taipei\"]]: iCheck . C)\n  >> ([inlane[\"Department\": \"Logistics\"], inlane[\"Location\": \"Kaohsiung\"]]: iShip . C)\n)",
+      "context": {
+        "interactions": {
+          "iCheck": "Approve payment",
+          "iQuote": "Quote order",
+          "iShip": "Ship goods"
+        },
+        "options": {
+          "partitionBindings": {
+            "allocations": {
+              "d1-p2": "R1"
+            },
+            "groups": [
+              {
+                "children": [
+                  "d1-p1",
+                  "d1-p2",
+                  "d1-p3"
+                ],
+                "id": "company",
+                "name": "Company"
+              }
+            ],
+            "modelId": "project.structure",
+            "targets": [
+              {
+                "id": "R1",
+                "kind": "part",
+                "name": "sensorLeft",
+                "ownerId": "B1",
+                "typeId": "B2"
+              },
+              {
+                "id": "R2",
+                "kind": "part",
+                "name": "right",
+                "ownerId": "B1",
+                "typeId": "B2"
+              },
+              {
+                "id": "R3",
+                "kind": "part",
+                "name": "control",
+                "ownerId": "B1",
+                "typeId": "B3"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "partitionBands": [
+      {
+        "id": "d2-p1",
+        "top": 90,
+        "bottom": 310
+      },
+      {
+        "id": "d2-p2",
+        "top": 310,
+        "bottom": 610
+      }
+    ],
+    "lastAutoLayout": {
+      "algorithm": "swimlane-sugiyama",
+      "layers": 5,
+      "reversedEdges": 0,
+      "dummyNodes": 0,
+      "laneOrderInput": [
+        "d1-p2",
+        "d1-p1",
+        "d1-p3"
+      ],
+      "laneOrder": [
+        "d1-p2",
+        "d1-p1",
+        "d1-p3"
+      ],
+      "laneSearch": "keep",
+      "candidatesEvaluated": 1,
+      "layeredCrossings": 0,
+      "laneSpan": 3,
+      "timeMs": 0.3
+    },
+    "layoutState": "structured",
+    "name": "e-smart",
+    "sourceStale": true,
+    "savedAt": "2026-12-24T13:50:48.922Z"
+  },
+  "lanes": [
+    {
+      "id": "d1-p2",
+      "name": "Billing",
+      "allocation": "R1",
+      "target": "orderSensor",
+      "order": 0,
+      "headings": [
+        {
+          "id": "company",
+          "name": "Company"
+        }
+      ],
+      "x": 0,
+      "width": 286,
+      "height": 614
+    },
+    {
+      "id": "d1-p1",
+      "name": "Sales",
+      "order": 1,
+      "headings": [
+        {
+          "id": "company",
+          "name": "Company"
+        }
+      ],
+      "x": 286,
+      "width": 220,
+      "height": 614
+    },
+    {
+      "id": "d1-p3",
+      "name": "Logistics",
+      "order": 2,
+      "headings": [
+        {
+          "id": "company",
+          "name": "Company"
+        }
+      ],
+      "x": 506,
+      "width": 220,
+      "height": 614
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "interaction": "iQuote",
+      "label": "Quote order",
+      "lane": "d1-p1",
+      "x": 347,
+      "y": 358,
+      "width": 98,
+      "height": 40
+    },
+    {
+      "id": "n2",
+      "type": "action",
+      "interaction": "iCheck",
+      "label": "Approve payment",
+      "lane": "d1-p2",
+      "x": 78,
+      "y": 234,
+      "width": 130,
+      "height": 40
+    },
+    {
+      "id": "n3",
+      "type": "action",
+      "interaction": "iShip",
+      "label": "Ship goods",
+      "lane": "d1-p3",
+      "x": 568,
+      "y": 454,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "n4",
+      "type": "initial",
+      "lane": "d1-p1",
+      "label": "",
+      "x": 387,
+      "y": 138,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "n5",
+      "type": "connector",
+      "label": "C",
+      "continuation": true,
+      "lane": "d1-p3",
+      "x": 604,
+      "y": 550,
+      "width": 24,
+      "height": 24
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n1",
+      "to": "n2",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 64,
+          "y": 378
+        },
+        {
+          "x": 64,
+          "y": 254
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "left",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n2",
+      "to": "n3",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 143,
+          "y": 440
+        },
+        {
+          "x": 616,
+          "y": 440
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e3",
+      "from": "n4",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e4",
+      "from": "n3",
+      "to": "n5",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [],
+  "notes": [],
+  "activityPartitions": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "interaction": "iQuote",
+          "label": "Quote order"
+        },
+        {
+          "id": "n2",
+          "type": "action",
+          "interaction": "iCheck",
+          "label": "Approve payment"
+        },
+        {
+          "id": "n3",
+          "type": "action",
+          "interaction": "iShip",
+          "label": "Ship goods"
+        },
+        {
+          "id": "n4",
+          "type": "initial"
+        },
+        {
+          "id": "n5",
+          "type": "connector",
+          "label": "C",
+          "continuation": true
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n1",
+          "to": "n2",
+          "kind": "control"
+        },
+        {
+          "id": "e2",
+          "from": "n2",
+          "to": "n3",
+          "kind": "control"
+        },
+        {
+          "id": "e3",
+          "from": "n4",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "e4",
+          "from": "n3",
+          "to": "n5",
+          "kind": "control"
+        }
+      ],
+      "regions": [],
+      "notes": [],
+      "plan": {
+        "dimensions": [
+          {
+            "id": "d1",
+            "name": "Department"
+          },
+          {
+            "id": "d2",
+            "name": "Location"
+          }
+        ],
+        "parts": [
+          {
+            "id": "company",
+            "name": "Company",
+            "dimension": "d1",
+            "parent": null
+          },
+          {
+            "id": "d1-p2",
+            "dimension": "d1",
+            "parent": "company",
+            "name": "Billing",
+            "allocation": "R1"
+          },
+          {
+            "id": "d1-p1",
+            "dimension": "d1",
+            "parent": "company",
+            "name": "Sales"
+          },
+          {
+            "id": "d1-p3",
+            "dimension": "d1",
+            "parent": "company",
+            "name": "Logistics"
+          },
+          {
+            "id": "d2-p1",
+            "dimension": "d2",
+            "parent": null,
+            "name": "Taipei"
+          },
+          {
+            "id": "d2-p2",
+            "dimension": "d2",
+            "parent": null,
+            "name": "Kaohsiung"
+          }
+        ],
+        "members": [
+          {
+            "nodeId": "n1",
+            "lanes": [
+              "d1-p1",
+              "d2-p2"
+            ],
+            "explicit": [
+              "d1-p1",
+              "d2-p2"
+            ],
+            "excluded": []
+          },
+          {
+            "nodeId": "n2",
+            "lanes": [
+              "d1-p2",
+              "d2-p1"
+            ],
+            "explicit": [
+              "d1-p2",
+              "d2-p1"
+            ],
+            "excluded": [
+              "d1-p1",
+              "d1-p3"
+            ]
+          },
+          {
+            "nodeId": "n3",
+            "lanes": [
+              "d1-p3",
+              "d2-p2"
+            ],
+            "explicit": [
+              "d1-p3",
+              "d2-p2"
+            ],
+            "excluded": []
+          },
+          {
+            "nodeId": "n4",
+            "lanes": [
+              "d1-p1",
+              "d2-p1"
+            ],
+            "explicit": [],
+            "excluded": []
+          },
+          {
+            "nodeId": "n5",
+            "lanes": [
+              "d1-p3",
+              "d2-p2"
+            ],
+            "explicit": [],
+            "excluded": []
+          }
+        ],
+        "modelId": "project.structure",
+        "targets": [
+          {
+            "id": "R1",
+            "name": "orderSensor",
+            "ownerId": "B1",
+            "typeId": "B2",
+            "kind": "part"
+          },
+          {
+            "id": "R2",
+            "name": "right",
+            "ownerId": "B1",
+            "typeId": "B2",
+            "kind": "part"
+          },
+          {
+            "id": "R3",
+            "name": "control",
+            "ownerId": "B1",
+            "typeId": "B3",
+            "kind": "part"
+          }
+        ]
+      }
+    }
+  }
+}

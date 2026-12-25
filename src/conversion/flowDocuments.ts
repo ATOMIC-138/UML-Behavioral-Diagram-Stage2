@@ -3,6 +3,7 @@ import type { DiagramProcessAlgebra } from '../shared/diagramContract';
 import type { ExternalEdgeInput, ExternalNodeInput, ExternalRegionInput, PseudostateKind, StateBehaviors } from '../types/graph';
 import { behaviorExpression, canContinue, type Behavior } from './behavior';
 import { interaction, string } from './source';
+import { dataGraph } from '../activity/semanticData';
 
 type NodeKind = 'action' | 'call' | 'initial' | 'complete' | 'terminate' | 'decision' | 'merge' | 'fork' | 'join' | 'pseudostate';
 interface FlowNode {
@@ -34,7 +35,7 @@ export function flowDocument(
 ) {
   const smd = target === 'state-machine';
   const nodes: FlowNode[] = [];
-  const edges: ExternalEdgeInput[] = [];
+  const edges: (ExternalEdgeInput & { id: string })[] = [];
   const regions: FlowRegion[] = [];
   function add(kind: NodeKind, regionId: string | null, details: Partial<FlowNode> = {}): string {
     const id = `n${nodes.length + 1}`;
@@ -211,7 +212,7 @@ export function flowDocument(
     return { ...openExternalGraph({ nodes: smNodes, edges: smEdges, regions, meta }).doc, format: 'state-machine-diagram' };
   }
 
-  return {
+  const activity = {
     format: 'activity-diagram-layout',
     version: 2,
     meta,
@@ -233,4 +234,15 @@ export function flowDocument(
       text: [pre && `pre: ${pre}`, post && `post: ${post}`].filter(Boolean).join('\n'),
     })),
   };
+  // Preserve the shared converter's guard field for external consumers. The
+  // Activity editor uses label and an implicit lane when rebuilding the graph.
+  if (!activity.notes.length || regions.length || nodes.some(n => n.kind === 'pseudostate')) return activity;
+  const input = {
+    ...activity,
+    meta: { ...meta, source: { processAlgebra: project.source, context: project.context }, dataLayout: 'smart' },
+    lanes: [{ id: 'main', name: '', implicit: true, order: 0 }],
+    nodes: activity.nodes.map(n => ({ ...n, lane: 'main' })),
+    edges: activity.edges.map(e => ({ ...e, label: e.guard, kind: 'control' })),
+  };
+  return { ...input, activityData: { version: 1, graph: dataGraph(input) } };
 }

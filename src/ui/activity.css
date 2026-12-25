@@ -119,6 +119,18 @@
   min-height: 44px;
 }
 
+.activity-workspace .row > label:has(> input[type="checkbox"]) {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.activity-workspace .row input[type="checkbox"] {
+  width: auto;
+  cursor: pointer;
+}
+
 .activity-workspace .btn-row {
   display: flex;
   flex-wrap: wrap;
@@ -381,4 +393,28 @@
   border-radius: 8px;
   padding: 16px;
   text-align: center;
+}
+
+.activity-workspace .partition-rule { display:flex; gap:8px; align-items:center; margin:6px 0; font-size:12px; }
+.activity-workspace .partition-rule span { flex:1; overflow-wrap:anywhere; }
+.activity-workspace .partition-rule input { width:auto; }
+.activity-workspace .partition-item { margin:8px 0; border-top:1px solid #cbd5e1; padding:8px 0; }
+.activity-workspace .partition-item summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; }
+.activity-workspace .partition-item .btn-row { flex-wrap:wrap; }
+
+/* Keep labels beside their own controls in the narrow properties column. */
+.activity-workspace #props fieldset:has([data-field^="invoke-"]) {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+.activity-workspace #props fieldset:has([data-field^="invoke-"]) label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.activity-workspace #props fieldset:has([data-field^="invoke-"]) :is(input,select) {
+  width: 100%;
+  min-width: 0;
 }

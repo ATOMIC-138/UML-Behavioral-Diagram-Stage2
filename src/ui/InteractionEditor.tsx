@@ -36,6 +36,7 @@ export interface InteractionEditorProps {
   idRequired?: boolean;
   managedSequenceSite?: boolean;
   sequenceScope?: { value: 'use' | 'definition'; change?(scope: 'use' | 'definition'): void };
+  actionUsage?: { hasEntry: boolean };
   onSave(definition: InteractionDefinition): void;
   onClose(): void;
   onDelete?(): void;
@@ -293,7 +294,7 @@ export function InteractionEditor(props: InteractionEditorProps) {
   );
   const guardField = (
     <Field label="Guard（守衛條件）">
-      <input value={draft.guard} onChange={(e) => set('guard', e.target.value)} placeholder="e.g. ready && i < 3" />
+      <input disabled={props.actionUsage?.hasEntry === false} value={draft.guard} onChange={(e) => set('guard', e.target.value)} placeholder="e.g. ready && i < 3" />
     </Field>
   );
   const prePost = (
@@ -591,10 +592,24 @@ export function InteractionEditor(props: InteractionEditorProps) {
             {own}
           </fieldset>
 
-          {!messageUse && <details className="ie-common">
-            <summary>Common fields used by other diagrams（其他圖使用的共用欄位）</summary>
-            {common}
-          </details>}
+          {!messageUse && (
+            <>
+              {props.actionUsage && (
+                <div className="ie-note">
+                  Name, operation and behavior are shared. Arguments and return value apply to this action only.
+                  {props.actionUsage.hasEntry ? ' Guard applies to its incoming flow.' : ' Edit guards on individual flows.'}
+                </div>
+              )}
+              <details className="ie-common" open={props.actionUsage ? true : undefined}>
+                <summary>
+                  {props.actionUsage
+                    ? 'Action parameters and behavior（動作參數與行為）'
+                    : 'Common fields used by other diagrams（其他圖使用的共用欄位）'}
+                </summary>
+                {common}
+              </details>
+            </>
+          )}
         </div>
 
         {error && (

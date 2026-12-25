@@ -16,17 +16,18 @@ import type { NamedView, ProjectV2, Session } from './shared/namedViews/types';
 import { applyWorking, NamedViews } from './ui/NamedViews';
 import { ImportView } from './ui/ImportView';
 import { InteractionOverviewWorkspace } from './ui/InteractionOverviewWorkspace';
-import { ActivityWorkspace } from './ui/ActivityWorkspace';
+import { ActivityWorkspace, type ActivityWorkspaceHandle } from './ui/ActivityWorkspace';
 import { StructureProvider, SharedBlockDefinitionWorkspace, SharedInternalBlockWorkspace } from './ui/mns/SharedWorkspaces.jsx';
 import type { StructureHandle } from './ui/mns/structureContext';
 import { collectBehaviorEvidence } from './ui/mns/behaviorEvidence';
 
+import { migrateProcessRegistry } from './shared/libraries/process';
 import { SharedLibraryContext } from './ui/sharedLibraryContext';
 import { ProjectLibraryManager } from './ui/ProjectLibraryManager';
-import { collections, emptyLibrary, isLibrary, readLibrary, type Library } from './shared/libraries/model';
+import { emptyLibrary, isLibrary, readLibrary, type Library } from './shared/libraries/model';
 
-const hasLibraryData = (lib: Library) => collections.some(k => lib[k].length > 0);
-import { migrateProcessRegistry } from './shared/libraries/process';
+
+
 import { FileButton } from './ui/FileButton';
 import { SequenceWorkspace } from './ui/SequenceWorkspace';
 import { StateMachineWorkspace, type StateMachineWorkspaceHandle } from './ui/StateMachineWorkspace';
@@ -67,6 +68,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const [pendingLibrary, setPendingLibrary] = useState<Library | null>(null);
   const hasPersistedExchange = useRef(false);
   function changeLibrary(next: Library) {
+    hasPersistedExchange.current = true;
     setLibrary(next);
     setSession(current => ({ ...current, status: 'dirty' }));
   }
@@ -86,7 +88,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const shellRef = useRef<HTMLDivElement>(null);
   const smRef = useRef<StateMachineWorkspaceHandle>(null);
   const seqRef = useRef<DiagramWorkspaceHandle>(null);
-  const actRef = useRef<DiagramWorkspaceHandle>(null);
+  const actRef = useRef<ActivityWorkspaceHandle>(null);
   const iodRef = useRef<DiagramWorkspaceHandle>(null);
   const bddRef = useRef<DiagramWorkspaceHandle>(null);
   const ibdRef = useRef<DiagramWorkspaceHandle>(null);
@@ -96,6 +98,10 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   useEffect(() => {
     if (!preview) return;
     document.title = `${preview.name} — ${KIND_LABELS[preview.kind]}`;
+    if (preview.kind === 'activity' && preview.activityProjection) {
+      actRef.current?.importGeneratedPreview(preview.file, `${preview.name}.json`, preview.activityProjection);
+      return;
+    }
     const ref = preview.kind === 'state-machine' ? smRef : preview.kind === 'sequence' ? seqRef : actRef;
     ref.current?.importJsonText(preview.file, `${preview.name}.json`);
   }, [preview]);
@@ -169,7 +175,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       const sharedStructure = structureRef.current?.exportStructureSnapshot?.();
       const sharedLibraries: Record<string, unknown> = {
         ...(sharedStructure ? { structure: sharedStructure } : {}),
-        ...(hasLibraryData(library) || hasPersistedExchange.current ? { exchange: library } : {}),
+        ...(hasPersistedExchange.current ? { exchange: library } : {}),
       };
       const { text, next } = saveSession(session, editors, activeDiagram, Object.keys(sharedLibraries).length ? sharedLibraries : undefined);
       downloadFile(projectFilename, text, 'application/json');
@@ -182,10 +188,10 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   };
 
   const prepare = (value: unknown) => prepareProject(value, getProjectWorkspaces(),
-    (shared, diagrams) => {
+    (shared,diagrams) => {
       const restoreStructure = structureRef.current?.prepareStructureSnapshot?.(shared?.structure);
       const hadExchange = shared?.exchange !== undefined;
-      const nextLibrary = hadExchange ? readLibrary(shared.exchange) : migrateProcessRegistry(emptyLibrary(), diagrams['state-machine']);
+      const nextLibrary = hadExchange ? readLibrary(shared.exchange) : migrateProcessRegistry(emptyLibrary(),diagrams['state-machine']);
       return () => {
         restoreStructure?.();
         hasPersistedExchange.current = hadExchange;
@@ -400,18 +406,20 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         }}
         readEvidence={() => collectBehaviorEvidence({'state-machine': smRef.current, sequence: seqRef.current, activity: actRef.current})}
       >
-        <ProjectLibraryManager library={library} onChange={changeLibrary}
-          pending={pendingLibrary} onPending={setPendingLibrary} />
-        {processTargets[activeTab] && <ProcessInspector
-          initialTarget={processTargets[activeTab]!}
-          library={library} onLibraryChange={changeLibrary}
-          loadCurrent={() => workspaces[activeTab].current?.getProcessAlgebra?.()}
-          onGenerated={result => {
-            const fallback = openConversionPreview(result);
-            setPreviewLink(fallback);
-            if (!fallback) showNotice('Opened the generated diagram preview.');
-          }}
-        />}
+        <div className="project-inspectors">
+          {processTargets[activeTab] && <ProcessInspector
+            library={library} onLibraryChange={changeLibrary}
+            initialTarget={processTargets[activeTab]!}
+            loadCurrent={() => workspaces[activeTab].current?.getProcessAlgebra?.()}
+            onGenerated={result => {
+              const fallback = openConversionPreview(result);
+              setPreviewLink(fallback);
+              if (!fallback) showNotice('Opened the generated diagram preview.');
+            }}
+          />}
+          <ProjectLibraryManager library={library} onChange={changeLibrary}
+            pending={pendingLibrary} onPending={setPendingLibrary} />
+        </div>
         <div className="workspace-slot" hidden={activeTab !== 'state-machine'}>
           <StateMachineWorkspace ref={smRef} onNewDocument={newMachine} isActive={activeTab === 'state-machine'} />
         </div>

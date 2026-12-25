@@ -68,8 +68,13 @@
   }
 
   // ---------- pins ----------
+  function rateLabel(element) {
+    return element.rateKind ? ['«' + element.rateKind + '»', element.rate, element.units].filter(Boolean).join(' ') : '';
+  }
+
   function pinLabel(pin) {
-    return pin.type ? `${pin.name} : ${pin.type}` : pin.name;
+    const name = pin.type ? `${pin.name} : ${pin.type}` : pin.name;
+    return [name, pin.streaming && '{stream}', rateLabel(pin)].filter(Boolean).join(' ');
   }
 
   /** Geometry of a pin attached to a node: center, outer connection point, side. */
@@ -104,6 +109,12 @@
       const s = STYLE.pinSize;
       out += `<rect ${attrs({ x: g.cx - s / 2, y: g.cy - s / 2, width: s, height: s, ...outline, 'data-pin': pin.id, 'data-pin-role': pin.role || pin.dir })}/>`;
       const lp = pinLabelPlacement(node, pin);
+      const peers = node.pins.filter(p => (p.offset || 0) === (pin.offset || 0) &&
+        pinGeometry(node, p).side === g.side);
+      if (peers.some(p => p.streaming || p.rateKind)) {
+        const row = peers.indexOf(pin);
+        if (row > 0) lp.y += 29 + 15 * (row - 1);
+      }
       const label = pinLabel(pin);
       if (label) out += text(lp.x, lp.y, label, { size: STYLE.pinLabelSize, anchor: lp.anchor, halo: true });
     }
@@ -161,6 +172,26 @@
     draw: (n) => roundRect(n, STYLE.actionRadius) + textBlock(n.x, n.y, n.lines, keywordsOf(n, []))
   });
 
+  function operationSymbol(details) {
+    const keywords = (n, name) => keywordsOf(n, [`«${name}»`]);
+    return {
+      shape: 'roundrect',
+      measure: (n) => {
+        const [name, reference] = details(n);
+        return labelBox(96, 40, 28, 20, keywords(n, name))({
+          ...n, label: [n.label, reference].filter(Boolean).join('\n'),
+        });
+      },
+      draw: (n) => roundRect(n, STYLE.actionRadius) + textBlock(n.x, n.y, n.lines, keywords(n, details(n)[0])),
+    };
+  }
+
+  register('structuralFeature', operationSymbol(n => n.structuralFeature
+    ? [n.structuralFeature.operation + 'StructuralFeature', n.structuralFeature.featureRef] : ['structuralFeature']));
+  register('linkAction', operationSymbol(n => n.linkAction
+    ? [n.linkAction.operation === 'clear' ? 'clearAssociation' : n.linkAction.operation + 'Link', n.linkAction.associationRef]
+    : ['linkAction']));
+
   register('call', {
     shape: 'roundrect',
     measure: (n) => { const m = labelBox(110, 44, 46, 24)(n); return m; },
@@ -209,6 +240,7 @@
   function objectLines(n) {
     const name = n.type ? `${n.label} : ${n.type}` : n.label;
     const lines = wrapText(name || '', STYLE.wrapWidth, STYLE.fontSize);
+    if (n.streaming) lines.push('{stream}');
     if (n.state) lines.push(`[${n.state}]`);
     return lines;
   }
@@ -317,28 +349,53 @@
     return node;
   }
 
+  function decisionInputLines(node) {
+    return node.kind === 'decision' && node.decisionInputBehavior
+      ? wrapText('«decisionInput» ' + node.decisionInputBehavior, STYLE.wrapWidth, STYLE.labelSize) : [];
+  }
+
+  function selectionLabel(node) {
+    return node.selectionBehavior ? '«selection» '+node.selectionBehavior.reference : '';
+  }
+
   /** Distance the drawing extends beyond the node center on each side. */
   function nodeExtent(node) {
     const def = get(node.kind);
     const own = def.extent(node);
     const pins = pinExtent(node);
+    const input = decisionInputLines(node);
     return {
-      l: node.w / 2 + Math.max(own.l, pins.l),
+      l: node.w / 2 + Math.max(own.l, pins.l,
+        node.selectionBehavior ? 8+textWidth(selectionLabel(node),STYLE.labelSize) : 0, input.length ? 8 + maxLineWidth(input, STYLE.labelSize) : 0),
       r: node.w / 2 + Math.max(own.r, pins.r),
       t: node.h / 2 + Math.max(own.t, pins.t),
-      b: node.h / 2 + Math.max(own.b, pins.b)
+      b: Math.max(node.h / 2 + Math.max(own.b, pins.b), input.length ? 12 + input.length * 14 : 0)
     };
   }
 
   function drawNode(node) {
+    const selection = node.selectionBehavior ? '<g '+attrs({'data-selection-node':node.id})+'>'+
+      text(node.x-node.w/2-8,node.y+10,selectionLabel(node),{size:STYLE.labelSize,anchor:'end',halo:true})+'</g>' : '';
+    if (node.boundary) {
+      const { dir, collection, elementType, regionId } = node.boundary;
+      const cells = [0, 1, 2, 3].map(i =>
+        `<rect ${attrs({ x: node.x - 28 + i * 14, y: node.y - 7, width: 14, height: 14, ...outline })}/>`).join('');
+      return `<g ${attrs({ 'data-id': node.id, 'data-kind': 'expansionNode', 'data-owner': regionId, 'data-dir': dir })}>` +
+        cells + selection + text(node.x + 36, node.y + (dir === 'in' ? 16 : -16), collection + ' : ' + elementType,
+          { size: STYLE.pinLabelSize, anchor: 'start', halo: true }) + '</g>';
+    }
     const def = get(node.kind);
-    return `<g ${attrs({ 'data-id': node.id, 'data-kind': node.kind })}>${def.draw(node)}${drawPins(node)}</g>`;
+    const lines = decisionInputLines(node);
+    const input = lines.length ? `<g ${attrs({ 'data-decision-input': node.id })}>${lines.map((value, index) =>
+      text(node.x - node.w / 2 - 8, node.y + 16 + index * 14, value,
+        { size: STYLE.labelSize, anchor: 'end', halo: true })).join('')}</g>` : '';
+    return `<g ${attrs({ 'data-id': node.id, 'data-kind': node.kind, ...(node.combinedForkId && { 'data-join-id': node.id, 'data-fork-id': node.combinedForkId }) })}>${def.draw(node)}${drawPins(node)}${input}${selection}</g>`;
   }
 
   AD.STYLE = STYLE;
   AD.svg = { attrs, text, fmt, outline, line };
   AD.symbols = {
     register, get, kinds: () => [...registry.keys()],
-    measureNode, nodeExtent, drawNode, pinGeometry, pinLabel, measureNote, drawNote
+    measureNode, nodeExtent, drawNode, pinGeometry, pinLabel, rateLabel, measureNote, drawNote
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

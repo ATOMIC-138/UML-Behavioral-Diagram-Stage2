@@ -1,0 +1,21 @@
+{
+  "processAlgebra": "([expansion[parallel,\"orders\"]]: ref ProcessOrder)",
+  "context": {
+    "definitions": {
+      "ProcessOrder": {
+        "kind": "AD",
+        "source": "iWork . C"
+      }
+    },
+    "interactions": {
+      "ProcessOrder": {
+        "inputs": [
+          "item : Order"
+        ],
+        "outputs": [
+          "result : Receipt"
+        ]
+      }
+    }
+  }
+}

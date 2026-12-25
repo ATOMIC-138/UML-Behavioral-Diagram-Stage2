@@ -1,0 +1,606 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "source": {
+      "processAlgebra": "([interrupt[iCancel: iRecover . C]]: ([accept[iEvent: iHandle . C]]: ([catch[\"PaymentError\": iRefund . C]]: iCheck . iPay . C)))",
+      "context": {
+        "interactions": {},
+        "options": {
+          "exceptionTypes": {
+            "e2": "CardError"
+          },
+          "handlerEvents": {
+            "e3": "UpdatedEvent"
+          },
+          "regionConditions": {
+            "iCancel": "paymentTimeout"
+          }
+        }
+      }
+    },
+    "layoutState": "structured",
+    "name": "nested-smart",
+    "sourceStale": true,
+    "savedAt": "2026-12-24T13:12:18.972Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "name": "",
+      "implicit": true,
+      "order": 0,
+      "width": 875,
+      "x": 0,
+      "height": 736
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "label": "iCheck",
+      "interaction": "iCheck",
+      "width": 96,
+      "height": 40,
+      "x": 90,
+      "y": 164,
+      "lane": "main"
+    },
+    {
+      "id": "n2",
+      "type": "action",
+      "label": "iPay",
+      "interaction": "iPay",
+      "width": 96,
+      "height": 40,
+      "x": 90,
+      "y": 244,
+      "lane": "main"
+    },
+    {
+      "id": "n3",
+      "type": "action",
+      "label": "iRefund",
+      "pins": [
+        {
+          "id": "n3.exception.PaymentError",
+          "name": "",
+          "dir": "in",
+          "type": "CardError",
+          "side": "left",
+          "offset": 0,
+          "role": "exception"
+        }
+      ],
+      "interaction": "iRefund",
+      "width": 96,
+      "height": 40,
+      "x": 400.121,
+      "y": 130,
+      "lane": "main"
+    },
+    {
+      "id": "n4",
+      "type": "accept",
+      "label": "UpdatedEvent",
+      "handlerTrigger": true,
+      "interaction": "iEvent",
+      "width": 126.381,
+      "height": 40,
+      "x": 544.121,
+      "y": 130,
+      "lane": "main"
+    },
+    {
+      "id": "n5",
+      "type": "action",
+      "label": "iHandle",
+      "interaction": "iHandle",
+      "width": 96,
+      "height": 40,
+      "x": 559.3115,
+      "y": 350,
+      "lane": "main"
+    },
+    {
+      "id": "n6",
+      "type": "merge",
+      "label": "",
+      "width": 28,
+      "height": 28,
+      "x": 124,
+      "y": 430,
+      "lane": "main"
+    },
+    {
+      "id": "n7",
+      "type": "action",
+      "label": "iRecover",
+      "interaction": "iRecover",
+      "width": 96,
+      "height": 40,
+      "x": 718.502,
+      "y": 524,
+      "lane": "main"
+    },
+    {
+      "id": "n8",
+      "type": "merge",
+      "label": "",
+      "width": 28,
+      "height": 28,
+      "x": 124,
+      "y": 604,
+      "lane": "main"
+    },
+    {
+      "id": "n9",
+      "type": "initial",
+      "label": "",
+      "width": 18,
+      "height": 18,
+      "x": 129,
+      "y": 54,
+      "lane": "main"
+    },
+    {
+      "id": "n10",
+      "type": "connector",
+      "label": "C",
+      "continuation": true,
+      "width": 24,
+      "height": 24,
+      "x": 126,
+      "y": 672,
+      "lane": "main"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n1",
+      "to": "n2",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e2",
+      "from": "r1",
+      "to": "n3",
+      "kind": "exception",
+      "handler": {
+        "kind": "catch",
+        "event": "PaymentError"
+      },
+      "name": "CardError",
+      "targetPin": "n3.exception.PaymentError",
+      "waypoints": [
+        {
+          "x": 297.0605,
+          "y": 217
+        },
+        {
+          "x": 297.0605,
+          "y": 150
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n3.exception.PaymentError"
+      }
+    },
+    {
+      "id": "e3",
+      "from": "n4",
+      "to": "n5",
+      "kind": "control",
+      "handler": {
+        "kind": "accept",
+        "event": "UpdatedEvent",
+        "protectedNodes": [
+          "n1",
+          "n2",
+          "n3"
+        ],
+        "protectedRegions": [
+          "r1"
+        ],
+        "triggerNodeId": "n4"
+      },
+      "waypoints": [],
+      "manual": false,
+      "weight": "2",
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e4",
+      "from": "r1",
+      "to": "n6",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e5",
+      "from": "n5",
+      "to": "n6",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 607.3115,
+          "y": 404
+        },
+        {
+          "x": 138,
+          "y": 404
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e6",
+      "from": "r2",
+      "to": "n7",
+      "kind": "interrupt",
+      "interruptRegionId": "r2",
+      "handler": {
+        "kind": "region",
+        "event": "iCancel",
+        "conditionId": "paymentTimeout"
+      },
+      "waypoints": [
+        {
+          "x": 371.251,
+          "y": 490
+        },
+        {
+          "x": 766.502,
+          "y": 490
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e7",
+      "from": "n6",
+      "to": "n8",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e8",
+      "from": "n7",
+      "to": "n8",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 766.502,
+          "y": 578
+        },
+        {
+          "x": 138,
+          "y": 578
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e9",
+      "from": "n9",
+      "to": "r1",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e10",
+      "from": "n8",
+      "to": "n10",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [
+    {
+      "id": "r1",
+      "kind": "structured",
+      "members": [
+        "n1",
+        "n2"
+      ],
+      "label": "«structured»"
+    },
+    {
+      "id": "r2",
+      "kind": "interruptible",
+      "members": [
+        "n1",
+        "n2",
+        "n3",
+        "n5",
+        "n4",
+        "n6",
+        "r1"
+      ]
+    }
+  ],
+  "notes": [],
+  "activityHandlers": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "interaction": "iCheck",
+          "label": "iCheck",
+          "pins": []
+        },
+        {
+          "id": "n2",
+          "type": "action",
+          "interaction": "iPay",
+          "label": "iPay",
+          "pins": []
+        },
+        {
+          "id": "n3",
+          "type": "action",
+          "interaction": "iRefund",
+          "label": "iRefund",
+          "pins": [
+            {
+              "id": "n3.exception.PaymentError",
+              "role": "exception",
+              "dir": "in",
+              "type": "CardError",
+              "name": ""
+            }
+          ]
+        },
+        {
+          "id": "n4",
+          "type": "accept",
+          "interaction": "iEvent",
+          "label": "UpdatedEvent",
+          "pins": []
+        },
+        {
+          "id": "n5",
+          "type": "action",
+          "interaction": "iHandle",
+          "label": "iHandle",
+          "pins": []
+        },
+        {
+          "id": "n6",
+          "type": "merge",
+          "label": "",
+          "pins": []
+        },
+        {
+          "id": "n7",
+          "type": "action",
+          "interaction": "iRecover",
+          "label": "iRecover",
+          "pins": []
+        },
+        {
+          "id": "n8",
+          "type": "merge",
+          "label": "",
+          "pins": []
+        },
+        {
+          "id": "n9",
+          "type": "initial",
+          "label": "",
+          "pins": []
+        },
+        {
+          "id": "n10",
+          "type": "connector",
+          "label": "C",
+          "pins": []
+        }
+      ],
+      "regions": [
+        {
+          "id": "r1",
+          "kind": "structured",
+          "label": "«structured»",
+          "members": [
+            "n1",
+            "n2"
+          ],
+          "pins": []
+        },
+        {
+          "id": "r2",
+          "kind": "interruptible",
+          "members": [
+            "n1",
+            "n2",
+            "n3",
+            "n5",
+            "n4",
+            "n6",
+            "r1"
+          ],
+          "pins": []
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n1",
+          "to": "n2",
+          "kind": "control"
+        },
+        {
+          "id": "e2",
+          "from": "r1",
+          "to": "n3",
+          "kind": "exception",
+          "handler": {
+            "kind": "catch",
+            "event": "PaymentError"
+          },
+          "name": "CardError",
+          "targetPin": "n3.exception.PaymentError"
+        },
+        {
+          "id": "e3",
+          "from": "n4",
+          "to": "n5",
+          "kind": "control",
+          "handler": {
+            "kind": "accept",
+            "event": "UpdatedEvent",
+            "protectedNodes": [
+              "n1",
+              "n2",
+              "n3"
+            ],
+            "protectedRegions": [
+              "r1"
+            ],
+            "triggerNodeId": "n4"
+          },
+          "weight": "2"
+        },
+        {
+          "id": "e4",
+          "from": "r1",
+          "to": "n6",
+          "kind": "control"
+        },
+        {
+          "id": "e5",
+          "from": "n5",
+          "to": "n6",
+          "kind": "control"
+        },
+        {
+          "id": "e6",
+          "from": "r2",
+          "to": "n7",
+          "kind": "interrupt",
+          "handler": {
+            "kind": "region",
+            "event": "iCancel",
+            "conditionId": "paymentTimeout"
+          },
+          "interruptRegionId": "r2"
+        },
+        {
+          "id": "e7",
+          "from": "n6",
+          "to": "n8",
+          "kind": "control"
+        },
+        {
+          "id": "e8",
+          "from": "n7",
+          "to": "n8",
+          "kind": "control"
+        },
+        {
+          "id": "e9",
+          "from": "n9",
+          "to": "r1",
+          "kind": "control"
+        },
+        {
+          "id": "e10",
+          "from": "n8",
+          "to": "n10",
+          "kind": "control"
+        }
+      ]
+    },
+    "collapsed": []
+  }
+}

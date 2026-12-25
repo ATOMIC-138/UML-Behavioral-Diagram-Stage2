@@ -1,0 +1,185 @@
+{
+  "equalToEdited": {
+    "browser": true,
+    "restored": true,
+    "smart": true,
+    "structured": true
+  },
+  "flowIds": [
+    "e1",
+    "e2",
+    "e3",
+    "e4"
+  ],
+  "projectParts": [
+    {
+      "id": "R1",
+      "ownerId": "B1",
+      "name": "orderSensor",
+      "kind": "part",
+      "typeId": "B2",
+      "lower": 1,
+      "upper": 1
+    },
+    {
+      "id": "R2",
+      "ownerId": "B1",
+      "name": "right",
+      "kind": "part",
+      "typeId": "B2",
+      "lower": 1,
+      "upper": 1
+    }
+  ],
+  "dimensions": {
+    "continued": [
+      {
+        "id": "d1",
+        "name": "Department"
+      },
+      {
+        "id": "d2",
+        "name": "Site"
+      }
+    ],
+    "named": [
+      {
+        "id": "d1",
+        "name": "Department"
+      },
+      {
+        "id": "d2",
+        "name": "Site"
+      }
+    ],
+    "draft": [
+      {
+        "id": "d1",
+        "name": "Department"
+      },
+      {
+        "id": "d2",
+        "name": "DraftSite"
+      }
+    ]
+  },
+  "members": {
+    "before": [
+      {
+        "nodeId": "n1",
+        "lanes": [
+          "d1-p1",
+          "d2-p1"
+        ],
+        "explicit": [
+          "d1-p1",
+          "d2-p1"
+        ],
+        "excluded": []
+      },
+      {
+        "nodeId": "n2",
+        "lanes": [
+          "d1-p2",
+          "d2-p1"
+        ],
+        "explicit": [
+          "d1-p2",
+          "d2-p1"
+        ],
+        "excluded": [
+          "d1-p1"
+        ]
+      },
+      {
+        "nodeId": "n3",
+        "lanes": [
+          "d1-p3",
+          "d2-p2"
+        ],
+        "explicit": [
+          "d1-p3",
+          "d2-p2"
+        ],
+        "excluded": []
+      },
+      {
+        "nodeId": "n4",
+        "lanes": [
+          "d1-p1",
+          "d2-p1"
+        ],
+        "explicit": [],
+        "excluded": []
+      },
+      {
+        "nodeId": "n5",
+        "lanes": [
+          "d1-p3",
+          "d2-p2"
+        ],
+        "explicit": [],
+        "excluded": []
+      }
+    ],
+    "after": [
+      {
+        "nodeId": "n1",
+        "lanes": [
+          "d1-p1",
+          "d2-p2"
+        ],
+        "explicit": [
+          "d1-p1",
+          "d2-p2"
+        ],
+        "excluded": []
+      },
+      {
+        "nodeId": "n2",
+        "lanes": [
+          "d1-p2",
+          "d2-p1"
+        ],
+        "explicit": [
+          "d1-p2",
+          "d2-p1"
+        ],
+        "excluded": [
+          "d1-p1",
+          "d1-p3"
+        ]
+      },
+      {
+        "nodeId": "n3",
+        "lanes": [
+          "d1-p3",
+          "d2-p2"
+        ],
+        "explicit": [
+          "d1-p3",
+          "d2-p2"
+        ],
+        "excluded": []
+      },
+      {
+        "nodeId": "n4",
+        "lanes": [
+          "d1-p1",
+          "d2-p1"
+        ],
+        "explicit": [],
+        "excluded": []
+      },
+      {
+        "nodeId": "n5",
+        "lanes": [
+          "d1-p3",
+          "d2-p2"
+        ],
+        "explicit": [],
+        "excluded": []
+      }
+    ]
+  }
+}

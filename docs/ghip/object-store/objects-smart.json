@@ -1,0 +1,495 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "dataLayout": "smart",
+    "source": {
+      "processAlgebra": "iWrite . oReport . iReview . oStore . iRead . C",
+      "context": {
+        "interactions": {
+          "iRead": {
+            "inputs": [
+              "saved : Record"
+            ],
+            "label": "Read"
+          },
+          "iReview": {
+            "inputs": [
+              "copy : Report"
+            ],
+            "label": "Review",
+            "outputs": [
+              "result : Record"
+            ]
+          },
+          "iWrite": {
+            "label": "Write",
+            "outputs": [
+              "draft : Report"
+            ]
+          },
+          "oReport": {
+            "kind": "object",
+            "label": "Report copy",
+            "state": "draft",
+            "type": "Report"
+          },
+          "oStore": {
+            "kind": "dataStore",
+            "label": "Archive",
+            "state": "open",
+            "type": "Record"
+          }
+        }
+      }
+    },
+    "lastAutoLayout": {
+      "algorithm": "swimlane-sugiyama",
+      "layers": 7,
+      "reversedEdges": 0,
+      "dummyNodes": 0,
+      "laneOrderInput": [
+        "main"
+      ],
+      "laneOrder": [
+        "main"
+      ],
+      "laneSearch": "keep",
+      "candidatesEvaluated": 1,
+      "layeredCrossings": 0,
+      "laneSpan": 0,
+      "timeMs": 0.2
+    },
+    "layoutState": "auto",
+    "name": "objects-reopened",
+    "sourceStale": true,
+    "savedAt": "2026-12-24T05:09:40.258Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "implicit": true,
+      "order": 0,
+      "name": "",
+      "x": 0,
+      "width": 400,
+      "height": 662
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "interaction": "iWrite",
+      "label": "Write",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n1.out.draft",
+          "name": "draft",
+          "dir": "out",
+          "type": "Report"
+        }
+      ],
+      "x": 116,
+      "y": 124,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "n2",
+      "type": "object",
+      "interaction": "oReport",
+      "label": "Copy",
+      "lane": "main",
+      "objectType": "Memo",
+      "state": "ready",
+      "x": 112,
+      "y": 212,
+      "width": 104,
+      "height": 50
+    },
+    {
+      "id": "n3",
+      "type": "action",
+      "interaction": "iReview",
+      "label": "Review",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n3.in.copy",
+          "name": "copy",
+          "dir": "in",
+          "type": "Report"
+        },
+        {
+          "id": "n3.out.result",
+          "name": "result",
+          "dir": "out",
+          "type": "Record"
+        }
+      ],
+      "x": 116,
+      "y": 310,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "n4",
+      "type": "dataStore",
+      "interaction": "oStore",
+      "label": "Vault",
+      "lane": "main",
+      "objectType": "File",
+      "state": "closed",
+      "x": 119,
+      "y": 398,
+      "width": 90,
+      "height": 64
+    },
+    {
+      "id": "n5",
+      "type": "action",
+      "interaction": "iRead",
+      "label": "Read",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n5.in.saved",
+          "name": "saved",
+          "dir": "in",
+          "type": "Record"
+        }
+      ],
+      "x": 116,
+      "y": 510,
+      "width": 96,
+      "height": 40
+    },
+    {
+      "id": "n6",
+      "type": "initial",
+      "lane": "main",
+      "label": "",
+      "x": 155,
+      "y": 58,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "id": "n7",
+      "type": "connector",
+      "label": "C",
+      "lane": "main",
+      "continuation": true,
+      "x": 152,
+      "y": 598,
+      "width": 24,
+      "height": 24
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n4",
+      "to": "n5",
+      "kind": "object",
+      "targetPin": "n5.in.saved",
+      "waypoints": [
+        {
+          "x": 164,
+          "y": 496
+        },
+        {
+          "x": 92,
+          "y": 496
+        },
+        {
+          "x": 92,
+          "y": 530
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n5.in.saved"
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n3",
+      "to": "n4",
+      "kind": "object",
+      "sourcePin": "n3.out.result",
+      "waypoints": [
+        {
+          "x": 236,
+          "y": 330
+        },
+        {
+          "x": 236,
+          "y": 384
+        },
+        {
+          "x": 164,
+          "y": 384
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n3.out.result"
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e3",
+      "from": "n2",
+      "to": "n3",
+      "kind": "object",
+      "targetPin": "n3.in.copy",
+      "waypoints": [
+        {
+          "x": 164,
+          "y": 296
+        },
+        {
+          "x": 92,
+          "y": 296
+        },
+        {
+          "x": 92,
+          "y": 330
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n3.in.copy"
+      }
+    },
+    {
+      "id": "e4",
+      "from": "n1",
+      "to": "n2",
+      "kind": "object",
+      "sourcePin": "n1.out.draft",
+      "waypoints": [
+        {
+          "x": 236,
+          "y": 144
+        },
+        {
+          "x": 236,
+          "y": 198
+        },
+        {
+          "x": 164,
+          "y": 198
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5,
+        "out": 10,
+        "pin": "n1.out.draft"
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e5",
+      "from": "n6",
+      "to": "n1",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e6",
+      "from": "n5",
+      "to": "n7",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [],
+  "notes": [],
+  "activityData": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "interaction": "iWrite",
+          "label": "Write",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n1.out.draft",
+              "name": "draft",
+              "dir": "out",
+              "type": "Report"
+            }
+          ]
+        },
+        {
+          "id": "n2",
+          "type": "object",
+          "interaction": "oReport",
+          "label": "Copy",
+          "lane": "main",
+          "objectType": "Memo",
+          "state": "ready"
+        },
+        {
+          "id": "n3",
+          "type": "action",
+          "interaction": "iReview",
+          "label": "Review",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n3.in.copy",
+              "name": "copy",
+              "dir": "in",
+              "type": "Report"
+            },
+            {
+              "id": "n3.out.result",
+              "name": "result",
+              "dir": "out",
+              "type": "Record"
+            }
+          ]
+        },
+        {
+          "id": "n4",
+          "type": "dataStore",
+          "interaction": "oStore",
+          "label": "Vault",
+          "lane": "main",
+          "objectType": "File",
+          "state": "closed"
+        },
+        {
+          "id": "n5",
+          "type": "action",
+          "interaction": "iRead",
+          "label": "Read",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n5.in.saved",
+              "name": "saved",
+              "dir": "in",
+              "type": "Record"
+            }
+          ]
+        },
+        {
+          "id": "n6",
+          "type": "initial",
+          "lane": "main"
+        },
+        {
+          "id": "n7",
+          "type": "connector",
+          "label": "C",
+          "lane": "main",
+          "continuation": true
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n4",
+          "to": "n5",
+          "kind": "object",
+          "targetPin": "n5.in.saved"
+        },
+        {
+          "id": "e2",
+          "from": "n3",
+          "to": "n4",
+          "kind": "object",
+          "sourcePin": "n3.out.result"
+        },
+        {
+          "id": "e3",
+          "from": "n2",
+          "to": "n3",
+          "kind": "object",
+          "targetPin": "n3.in.copy"
+        },
+        {
+          "id": "e4",
+          "from": "n1",
+          "to": "n2",
+          "kind": "object",
+          "sourcePin": "n1.out.draft"
+        },
+        {
+          "id": "e5",
+          "from": "n6",
+          "to": "n1",
+          "kind": "control"
+        },
+        {
+          "id": "e6",
+          "from": "n5",
+          "to": "n7",
+          "kind": "control"
+        }
+      ],
+      "regions": [],
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": ""
+        }
+      ],
+      "notes": []
+    }
+  }
+}

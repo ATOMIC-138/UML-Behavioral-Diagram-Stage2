@@ -21,6 +21,9 @@ import {
 import { InteractionEditor } from './InteractionEditor';
 import { SharedLibraryContext } from './sharedLibraryContext';
 import { sequenceLibraryLink, updateLibraryFromSequence } from '../sequence/features/interaction/libraryEditing';
+import { definitionFromDraft, draftFromDefinition } from './interactionDraft';
+import type { ActivitySemanticDocument } from '../activity/semanticDocument';
+import { actionInput, type ActionInput } from '../activity/semanticActionParameters';
 
 // ---------------------------------------------------------------------------------------------
 // Sequence Diagram
@@ -105,14 +108,16 @@ export function useSequenceInteractionEditor(active = true): {
 /** What the AD editor (public/activity-lib/editor.js) passes to `options.editInteraction`. */
 export interface ActivityInteractionEditRequest {
   nodeId: string;
-  /** The live document (the AD model is mutable). */
+  /** Current document for reading the selected node and its definitions. */
   doc: ActivityDocLike;
-  /** The editor's own node update (`ActivityModel.updateNode`) — keeps sizes and layout right. */
-  updateNode(id: string, props: Partial<ActivityNodeLike>): void;
+  /** Prepare a private legacy candidate for unsupported changes. */
+  prepareDraft(): { doc: ActivityDocLike; updateNode(id: string, props: Partial<ActivityNodeLike>): void };
   /** Re-render and report the change after the edit. */
-  commit(): void;
+  commit(doc: ActivityDocLike): void;
   /** False once another diagram was loaded (or the editor was destroyed) after the dialog opened. */
   isCurrent(): boolean;
+  semanticDocument?: ActivitySemanticDocument;
+  saveAction?(value: ActionInput): void;
 }
 
 /** `active`: the workspace is the visible one; the dialog closes when it is not. */
@@ -133,11 +138,23 @@ export function useActivityInteractionEditor(active = true): {
     const node = request.doc.nodes.find((n) => n.id === request.nodeId);
     if (!node) return null;
     const definition = activityNodeDefinition(request.doc, node);
+    const library = activityLibrary(request.doc);
+    for (const item of request.semanticDocument?.interactions ?? []) {
+      library[item.id] = { ...library[item.id], ...item, name: item.name ?? item.id };
+    }
+    const input = request.semanticDocument && actionInput(request.semanticDocument, request.nodeId);
+    if (input) {
+      const shared = input.definition;
+      Object.assign(definition, {
+        id: shared.id, name: shared.name ?? shared.id, operation: shared.operation, signature: shared.signature,
+        behavior: shared.behavior, arguments: input.arguments, returnValue: input.returnValue, guard: input.guard,
+      });
+    }
     return {
-      node,
+      node, input,
       // An unlinked node opens with an empty id: saving it then edits only this node.
       definition: node.interaction ? definition : { ...definition, id: '' },
-      library: activityLibrary(request.doc),
+      library,
       usages: countUsages(request.doc.nodes.map((n) => n.interaction)),
     };
   }, [request]);
@@ -146,6 +163,7 @@ export function useActivityInteractionEditor(active = true): {
     request && view ? (
       <InteractionEditor
         diagram="ad"
+        actionUsage={view.input && { hasEntry: !!view.input.edgeId }}
         elementLabel={`${typeof view.node.type === 'string' ? view.node.type : 'node'} ${view.node.id}`}
         definition={view.definition}
         library={view.library}
@@ -154,8 +172,28 @@ export function useActivityInteractionEditor(active = true): {
         onSave={(definition) => {
           // A dialog opened on a diagram that has since been replaced must not write into it.
           if (!request.isCurrent()) return;
-          saveActivityNodeDefinition(request.doc, request.nodeId, definition, request.updateNode);
-          request.commit();
+          if (request.saveAction && view.input) {
+            const baseline = definitionFromDraft(view.definition, draftFromDefinition(view.definition), 'ad');
+            const supported = ['name', 'operation', 'signature', 'behavior', 'arguments', 'returnValue', 'guard'];
+            const changed = Object.keys({ ...baseline, ...definition }).filter(key =>
+              JSON.stringify(baseline[key as keyof typeof baseline]) !== JSON.stringify(definition[key as keyof typeof definition]));
+            if (changed.every(key => supported.includes(key))) {
+              if (!changed.length) return;
+              request.saveAction({ ...definition, name: definition.name ?? '',
+                arguments: changed.includes('arguments') ? definition.arguments : view.input.arguments });
+              return;
+            }
+            // The legacy adapter writes a shared entry. Never pass it the selected usage's values.
+            if (changed.some(key => ['guard', 'arguments', 'returnValue'].includes(key))) {
+              throw Error('Save local arguments, return value and guard separately from changes to other interaction fields.');
+            }
+            const original = activityLibrary(request.doc)[definition.id];
+            definition = { ...definition, guard: original?.guard,
+              arguments: original?.arguments, returnValue: original?.returnValue };
+          }
+          const draft = request.prepareDraft();
+          saveActivityNodeDefinition(draft.doc, request.nodeId, definition, draft.updateNode);
+          request.commit(draft.doc);
         }}
       />
     ) : null;

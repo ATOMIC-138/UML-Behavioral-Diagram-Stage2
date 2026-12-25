@@ -243,6 +243,36 @@
     return [s.x + dx * t, s.y + dy * t];
   }
 
+  // Clip each segment against the box. A touch followed by a return inside
+  // is not an exit. If the route follows a side, mark where it departs.
+  function outgoingCrossing(region, points) {
+    const { x, y, w, h } = region;
+    if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) return null;
+    const low = [x, y], high = [x + w, y + h];
+    let visitedInterior = false;
+    for (let i = 0; i + 1 < points.length; i++) {
+      const p = points[i], q = points[i + 1];
+      const delta = [q[0] - p[0], q[1] - p[1]];
+      let enter = 0, leave = 1;
+      for (let axis = 0; axis < 2; axis++) {
+        if (!delta[axis]) {
+          if (p[axis] < low[axis] || p[axis] > high[axis]) leave = -1;
+          continue;
+        }
+        const a = (low[axis] - p[axis]) / delta[axis];
+        const b = (high[axis] - p[axis]) / delta[axis];
+        enter = Math.max(enter, Math.min(a, b));
+        leave = Math.min(leave, Math.max(a, b));
+      }
+      if (enter > leave) continue;
+      const at = t => [p[0] + t * delta[0], p[1] + t * delta[1]];
+      const [mx, my] = at((enter + leave) / 2);
+      if (mx > x && mx < x + w && my > y && my < y + h) visitedInterior = true;
+      if (visitedInterior && leave < 1) return { point: at(leave), segment: i };
+    }
+    return null;
+  }
+
   /** Where an interrupting edge leaves its interruptible region (for the lightning symbol). */
   function lightningPoint(index, e, points) {
     if (e.kind === 'exception') {
@@ -255,15 +285,23 @@
       return best ? best.at : null;
     }
     if (e.kind !== 'interrupt') return null;
-    const region = [...index.regions.values()].find((r) => r.kind === 'interruptible' && (r.members || []).includes(e.source));
-    const inside = (p) => region && p[0] > region.x && p[0] < region.x + region.w && p[1] > region.y && p[1] < region.y + region.h;
-    for (let i = 0; i < points.length - 1; i++) {
-      const [p, q] = [points[i], points[i + 1]];
-      if (region && inside(p) && !inside(q)) {
-        if (Math.abs(p[0] - q[0]) < 0.5) return [p[0], q[1] > p[1] ? region.y + region.h : region.y];
-        return [q[0] > p[0] ? region.x + region.w : region.x, p[1]];
-      }
+    const bound = e.interruptRegionId !== undefined;
+    const region = bound ? index.regions.get(e.interruptRegionId)
+      : [...index.regions.values()].find(r => r.kind === 'interruptible' && (r.members || []).includes(e.source));
+    // Region-wide conditions originate on the boundary itself.
+    if (region && bound && e.source === region.id) {
+      const segment = points.findIndex((p, i) => i && (p[0] !== points[0][0] || p[1] !== points[0][1]));
+      if (segment < 1) return null;
+      e.lightningSegment = segment - 1;
+      return points[0];
     }
+    const crossing = region?.kind === 'interruptible' && outgoingCrossing(region, points);
+    if (crossing) {
+      e.lightningSegment = crossing.segment;
+      return crossing.point;
+    }
+    // Never substitute another boundary or a midpoint for an explicit binding.
+    if (bound) return null;
     // no region known: middle of the longest segment
     let best = null;
     for (let i = 0; i < points.length - 1; i++) {
@@ -278,14 +316,14 @@
     const index = indexOf(model);
     const backCount = new Map();
     for (const e of model.edges) {
-      if (e.points && e.points.length >= 2) {
-        if (!e.lightning) e.lightning = lightningPoint(index, e, e.points) || undefined;
-        continue;
+      if (!e.points || e.points.length < 2) {
+        const ctx = {};
+        if (e.route === 'loopBack') { ctx.backIndex = backCount.get(e.target) || 0; backCount.set(e.target, ctx.backIndex + 1); }
+        if (e.route === 'bypass' && bypassPoints && bypassPoints.has(e.bypass)) ctx.bypassX = bypassPoints.get(e.bypass).x;
+        e.points = routeEdge(index, e, ctx);
       }
-      const ctx = {};
-      if (e.route === 'loopBack') { ctx.backIndex = backCount.get(e.target) || 0; backCount.set(e.target, ctx.backIndex + 1); }
-      if (e.route === 'bypass' && bypassPoints && bypassPoints.has(e.bypass)) ctx.bypassX = bypassPoints.get(e.bypass).x;
-      e.points = routeEdge(index, e, ctx);
+      delete e.lightningSegment;
+      delete e.lightning;
       const l = lightningPoint(index, e, e.points);
       if (l) e.lightning = l;
     }
@@ -303,6 +341,14 @@
     for (const e of model.edges) {
       for (const p of e.points || []) add(p[0] - 1, p[1] - 1, p[0] + 1, p[1] + 1);
       const labels = [e.guard, e.constraint, e.label].filter(Boolean);
+      const edgeAnnotations = e.selectionBehavior || e.weight || e.probability !== undefined;
+      if ((edgeAnnotations || e.rateKind || e.transformationBehavior) && e.points?.length >= 2 && AD.renderer) {
+        for (const label of AD.renderer.edgeLabels(e).filter(item => edgeAnnotations || item.rate || item.transformation)) {
+          const width = textWidth(label.text, AD.STYLE.labelSize);
+          const left = label.x - (label.anchor === 'end' ? width : label.anchor === 'middle' ? width / 2 : 0);
+          add(left - 4, label.y - 12, left + width + 4, label.y + 12);
+        }
+      }
       if (labels.length && e.points && e.points.length) {
         const w = Math.max(...labels.map((s) => textWidth(s, AD.STYLE.labelSize))) + 12;
         const [x, y] = e.lightning || e.points[0];
