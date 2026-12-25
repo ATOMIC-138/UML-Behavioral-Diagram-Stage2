@@ -26,6 +26,8 @@ export interface ActivityEditorOptions {
   editInteraction?: (request: ActivityInteractionEditRequest) => void;
   semantic?: {
     shared?: () => { library:import('../shared/libraries/model').Library; onChange:(library:import('../shared/libraries/model').Library)=>void } | null;
+    resolveActivityReferences?:typeof import('./sharedSync').resolveActivityReferences;
+    refreshActivityReferences?:typeof import('./sharedSync').refreshActivityReferences;
     projectInput?:typeof import('./sharedSync').projectInput;
     proposeReferences?:typeof import('./sharedSync').proposeReferences;
     contextIdentity?:typeof import('./semanticDocument').contextIdentity;

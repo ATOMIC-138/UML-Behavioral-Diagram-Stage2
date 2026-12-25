@@ -2035,11 +2035,14 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (s.kind === 'node') {
         const n = M.nodeById(doc, s.id);
         const specialPins = hasBoundPins(n.type);
-        if (dataMode() && f==='processRef' && n.ref) {
+        if (f==='label' && (state.projection?.path==='branches' || dataMode()) && n.type==='action') {
+          M.updateNodeOnly(doc, s.id, {label:val});
+        } else if (dataMode() && f==='processRef' && n.ref) {
           const ctx=JSON.parse(state.projection.contextKey);
           const scope=ctx.library?.processes.find(p=>p.id===ctx.processId)?.scope ?? '';
           const target=ctx.library?.processes.find(p=>p.name===val && (p.scope ?? '')===scope);
-          M.updateNodeOnly(doc,n.id,{ref:val,label:val,...(target ? {targetProcessId:target.id} : {})});
+          M.updateNodeOnly(doc,n.id,{ref:val,label:val,...(target ? {targetProcessId:target.id} : {}),
+            ...(n.invocation && {interaction:val,invocation:{...n.invocation,reference:val}})});
         } else if (dataMode() && f==='operationChoice' && val) {
           const op=JSON.parse(state.projection.contextKey).library.structure.find(o=>o.id===val);
           const a={...n.invocation,operationRefId:op.id,operation:op.name,receiverTypeId:op.ownerId};
@@ -2372,9 +2375,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (def?.kind!=='AD' || !def.source) return toast('Missing process');
         try {
           const process=context.library?.processes.find(p=>p.id===M.nodeById(doc,s.id)?.targetProcessId);
-          const child=M.prepare(process ? opts.semantic.generate({name:ref,source:def.source,
-            context:{library:context.library,processId:process.id,interactions:{}}},'smart',UML).input :
-            UML.fromProcessAlgebra(def.source,{interactions:context.interactions || {}},'smart')).doc;
+          const childProject = process ? opts.semantic.projectInput(context.library,process.id) :
+            {source:def.source,context:{interactions:context.interactions || {},definitions:context.definitions}};
+          const child=M.prepare(opts.semantic.generate({...childProject,name:ref},'smart',UML).input).doc;
           const dialog=document.createElement('dialog');
           const history=[];
           function preview(current,model) {
@@ -2745,7 +2748,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!['handlers', 'branches', 'data', 'partitions'].includes(state.projection?.path) && !synced()) return toast('此圖缺少同步語意，請使用一般排版。', 5000);
     try {
       const layout = $('#fresh-layout').value;
-      const input = opts.semantic.fresh(state.projection, layout, UML);
+      const projection = dataMode() && opts.semantic.refreshActivityReferences
+        ? opts.semantic.refreshActivityReferences(state.projection, opts.semantic.shared?.()?.library)
+        : state.projection;
+      const input = opts.semantic.fresh(projection, layout, UML);
       // Handler scope is regenerated from PA. Ordinary Accept bindings belong to the occurrence.
       if (state.projection.path === 'handlers') {
         for (const node of input.nodes.filter(n => n.type === 'accept' && !n.handlerTrigger)) {
@@ -2761,12 +2767,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (layout === 'structured' && state.projection.path !== 'branches') {
         for (const edge of doc.edges) M.resetEdge(doc, edge);
       }
-      verifyProjectionWarnings(warnings, state.projection);
-      opts.semantic.verifyPreview(doc, state.projection);
+      verifyProjectionWarnings(warnings, projection);
+      opts.semantic.verifyPreview(doc, projection);
       doc.meta.name = state.name;
       if (state.doc.meta.sourceStale) doc.meta.sourceStale = true;
       doc.meta.layoutState = layout === 'smart' ? 'auto' : 'structured';
-      commit(snapshot(), { doc, keepState: true, fresh: true });
+      commit(snapshot(), { doc, projection, keepState: true, fresh: true });
       validateSelection();
       renderProps();
       fit();
@@ -2892,6 +2898,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     let projection;
     try {
       if (opts.semantic) {
+        context = opts.semantic.resolveActivityReferences?.(source, context, opts.semantic.shared?.()?.library) ?? context;
         const targets = opts.semantic.structuralParts?.();
         if (targets && (context.options?.partitionBindings || source.includes('swimlanes'))) {
           context = structuredClone(context);

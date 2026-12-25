@@ -12,6 +12,13 @@ export function bindLibrary(input: ActivityEditorInput, context: Context, source
   if (issues.length) throw Error(issues.join(', '));
   const process = lib.processes.find(p => p.id === context.processId);
   if (context.processId !== undefined && process?.expression !== source) throw Error('Invalid library process');
+  if (!process) {
+    for (const call of input.nodes) {
+      if (!call.ref) continue;
+      const id = (context.definitions as Record<string, Context> | undefined)?.[call.ref]?.origin;
+      if (id && lib.processes.some(p=>p.id===id && p.name===call.ref && !p.scope)) call.targetProcessId = id;
+    }
+  }
   const occurrences: ProcessNode[] = [];
   function visit(n:ProcessNode) {
     if (n.kind==='interaction') occurrences.push(n);

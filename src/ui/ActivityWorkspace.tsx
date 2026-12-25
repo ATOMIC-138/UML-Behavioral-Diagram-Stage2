@@ -1,6 +1,6 @@
 /** Unified Activity Diagram workspace (Groups Q&T Stage 1 3813259 + scoped mount + UI bugfixes). */
 import { SharedLibraryContext } from './sharedLibraryContext';
-import { projectInput, proposeReferences } from '../activity/sharedSync';
+import { projectInput, proposeReferences, resolveActivityReferences, refreshActivityReferences } from '../activity/sharedSync';
 import { contextIdentity } from '../activity/semanticDocument';
 import { useContext, forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { loadActivityEngine, type ActivityEditorInstance } from '../activity/loadActivityEngine';
@@ -77,6 +77,7 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
             editInteraction: interactions.editInteraction,
             semantic: {
               shared:()=>sharedRef.current, projectInput, proposeReferences, contextIdentity,
+              resolveActivityReferences, refreshActivityReferences,
               generate: generateActivityProjection, draw: drawSemanticActivity, verifyPreview: verifyActivityPreview,
               partitionExample, objectExample, editPartitions, changePartition,
               structuralParts: () => {

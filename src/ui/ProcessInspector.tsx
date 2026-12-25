@@ -6,6 +6,7 @@ import type { ConvertibleDiagramKind, DiagramConversion } from '../conversion/co
 import type { DiagramProcessAlgebra } from '../shared/diagramContract';
 import type { Library } from '../shared/libraries/model';
 import { saveProcessRecord } from '../shared/libraries/process';
+import { resolveActivityReferences } from '../activity/sharedSync';
 import { loadActivityEngine } from '../activity/loadActivityEngine';
 import { useOptionalStructure } from './mns/structureContext';
 
@@ -82,6 +83,12 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated, libr
   };
   function options(): CheckOptions {
     const local = localOptions();
+    if (target === 'AD') {
+      const context = resolveActivityReferences(source, local as Record<string, unknown>, library, processId);
+      return { ...local, definitions: diagramCheckOptions({name:'AD',source,context}).definitions,
+        interactions: context.processId ? undefined : local.interactions,
+        allowRecordedPrecedence: project?.source === source };
+    }
     const defKind = target === 'IOD' ? 'SD' : target;
     const definitions = Object.fromEntries(library.processes.flatMap(row => typeof row.expression === 'string' && row.name
       ? [[row.name, { kind: defKind, source: row.expression } as const]] : []));
@@ -119,9 +126,8 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated, libr
       if (target === 'AD') {
         if (!window.ActivityUML) await loadActivityEngine();
         if (!window.ActivityUML) throw new Error('Activity diagram engine is unavailable.');
-        const adDefinitions = opts.definitions && Object.keys(opts.definitions).length ? opts.definitions : undefined;
-        const adModel = adDefinitions ? { ...model, context: { ...model.context, definitions: adDefinitions } } : model;
-        onGenerated(generateProcessDiagram(adModel, 'activity', syntax));
+        const context = resolveActivityReferences(source, model.context, library, processId);
+        onGenerated(generateProcessDiagram({...model,context}, 'activity', syntax));
       } else {
         onGenerated(generateProcessDiagram({...model,context:{...model.context,...opts}}, kinds[target], syntax));
       }

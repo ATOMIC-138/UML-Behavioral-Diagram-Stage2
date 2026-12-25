@@ -58,6 +58,106 @@ async function matrix(p) {
   }
   assert.deepEqual(failures,[]);
 }
+async function saveProject(p) {
+  const [download]=await Promise.all([p.waitForEvent('download'),p.getByText('Save Project',{exact:true}).click()]);
+  return fs.readFileSync(await download.path());
+}
+const projectFile=buffer=>({name:'phase6.project.json',mimeType:'application/json',buffer});
+async function reopen(p,buffer) {
+  await p.reload({waitUntil:'domcontentloaded'});
+  await upload(p,projectFile(buffer));
+  await p.getByText(/Opened project "phase6.project.json"/).waitFor();
+  await ad(p).locator('#doc-status[data-semantic-status=synced]').waitFor();
+}
+async function fresh(p) {
+  await action(p,'fresh-projection');
+  await ad(p).locator('#toast').filter({hasText:'已從語意模型重新投影'}).waitFor();
+  return capture(p);
+}
+async function evidence(p,name) {
+  const svg=await capture(p,'export-svg');
+  assert.match(svg,/<svg/);
+  assert.doesNotMatch(svg,/NaN|Infinity/);
+  if (process.env.GHIP_CAPTURE) {
+    const out=process.env.GHIP_CAPTURE_DIR || require('node:os').tmpdir();
+    fs.writeFileSync(require('node:path').join(out,name+'.svg'),svg);
+    await ad(p).locator('#canvas-wrap').screenshot({path:require('node:path').join(out,name+'.png')});
+  }
+  return svg;
+}
+async function editAndReject(p) {
+  await p.getByText('Activity Diagram',{exact:true}).first().click();
+  await ad(p).locator('#doc-status[data-projection-path]').waitFor({state:'attached'});
+  const source=expressions[4];
+  assert.equal(await native(p,source),'');
+  const doc=await capture(p);
+  const node=doc.nodes.find(n=>n.interaction==='i2');
+  const edge=doc.edges.find(e=>e.to===node.id);
+  const hit=ad(p).locator('.node-hit[data-id="'+node.id+'"]');
+  await hit.click();
+  const label=ad(p).locator('textarea[data-field=label]');
+  await label.fill('Pack amended order');
+  await label.press('Tab');
+  const point=await ad(p).locator('.edge-hit[data-id="'+edge.id+'"]').evaluate(path=>{
+    const p=path.getPointAtLength(path.getTotalLength()*0.6).matrixTransform(path.getScreenCTM());
+    return [p.x,p.y];
+  });
+  await p.mouse.click(...point);
+  const guard=ad(p).locator('input[data-field=label]');
+  await guard.fill('[ready]');
+  await guard.press('Tab');
+  const edited=await capture(p);
+  assert.equal(edited.edges.find(e=>e.id===edge.id).label,'[ready]');
+  assert.equal(edited.nodes.find(n=>n.id===node.id).label,'Pack amended order');
+  const handle=ad(p).locator('.seg-handle[data-id="'+edge.id+'"]').first();
+  await handle.waitFor();
+  const box=await handle.boundingBox();
+  const horizontal=await handle.evaluate(el=>el.classList.contains('h'));
+  const x=box.x+box.width/2,y=box.y+box.height/2;
+  await p.mouse.move(x,y);
+  await p.mouse.down();
+  await p.mouse.move(x+(horizontal?0:32),y+(horizontal?32:0),{steps:8});
+  await p.mouse.up();
+  const before=await capture(p);
+  assert.ok(before.edges.some(e=>e.manual));
+  assert.deepEqual(before.activityBranches,edited.activityBranches);
+  const saved=await saveProject(p);
+  await reopen(p,saved);
+  const reopened=await capture(p);
+  assert.deepEqual(reopened.activityBranches,before.activityBranches);
+  assert.deepEqual(reopened.edges,before.edges);
+  const rebuilt=await fresh(p);
+  assert.deepEqual(rebuilt.activityBranches,before.activityBranches);
+  assert.ok(!rebuilt.edges.some(e=>e.manual));
+  assert.equal(rebuilt.meta.sourceStale,true);
+  await action(p,'fit');
+  const svg=await evidence(p,'guarded');
+  assert.match(svg,/Pack amended order/);
+  assert.match(svg,/ready/);
+  const original=await capture(p);
+  const inspector=p.locator('.process-inspector:has(#process-target-select)');
+  await inspector.locator('summary').first().click();
+  await inspector.locator('details summary').click();
+  const invalid={...meta.context,objectFlows:[{from:'i1',fromPin:'bad',to:'i2',toPin:'bad'}]};
+  for (const bad of ['i1 seq (i2 par i3)','(opt[ok]: i1 . C)','(ignore[i1]: i2 . C)','i1 alt i2 >> i3','ref Missing','i1 . i2 . C']) {
+    const ctx=bad==='i1 . i2 . C'?invalid:meta.context;
+    const reason=await native(p,bad,ctx);
+    console.log('Rejected',bad,reason);
+    assert.ok(reason.length>10);
+    await inspector.locator('textarea').first().fill(bad);
+    await inspector.locator('textarea').nth(1).fill(JSON.stringify(ctx));
+    await inspector.getByText('Generate preview',{exact:true}).click();
+    await inspector.locator('li button,[role=status]').first().waitFor();
+    assert.equal(p.context().pages().length,1);
+    const unchanged=await capture(p);
+    for(const key of ['nodes','edges','regions','lanes','activityBranches','notes']) assert.deepEqual(unchanged[key],original[key]);
+    assert.deepEqual(unchanged.meta.source,original.meta.source);
+  }
+  await inspector.locator('summary').first().click();
+  assert.deepEqual((await fresh(p)).activityBranches,original.activityBranches);
+  assert.deepEqual(JSON.parse(await saveProject(p)).sharedLibraries,JSON.parse(saved).sharedLibraries);
+  console.log('PASS branch edits, route, project, fresh and rejected inputs');
+}
 async function startup(p) {
   let release;
   const hold=new Promise(resolve=>release=resolve);
@@ -92,7 +192,8 @@ async function startup(p) {
     if(process.argv.includes('--startup')) await startup(p);
     else {
       await p.goto(url);
-      await matrix(p);
+      if(process.argv.includes('--edit')) await editAndReject(p);
+      else await matrix(p);
     }
     assert.deepEqual(errors,[]);
     console.log('PASS',browser.version());
