@@ -7,6 +7,8 @@ const directions = new Map([
   ['removeVariableValue','in'], ['clearVariableValue','']
 ]);
 
+export const specialKinds = Array.from(directions.keys());
+
 export function validateSpecial(n:Action) {
   if (n.specialAction === undefined) return;
   const a = n.specialAction as Record<string,unknown>;

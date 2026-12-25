@@ -1,3 +1,5 @@
+import { specialKinds } from './semanticRoles';
+
 type Pin = {id:string; dir:string; name?:string; type?:string; role?:string};
 const structuralOperations = ['read', 'write', 'add', 'remove', 'clear'] as const;
 type StructuralOperation = typeof structuralOperations[number];
@@ -223,4 +225,4 @@ function fields(n:Action, esc:(s?:string)=>string, opt:(v:string,t:string,cur?:s
   return html + '<button data-cmd="apply-action">套用 Action</button>';
 }
 
-export const actions = {fields, patch, validateAction, actionKeys, isDataAction};
+export const actions = {specialKinds, fields, patch, validateAction, actionKeys, isDataAction};

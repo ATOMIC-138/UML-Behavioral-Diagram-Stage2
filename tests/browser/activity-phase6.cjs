@@ -222,6 +222,92 @@ async function advanced(p) {
   }
   console.log('PASS shared definition change, two call sites and navigation');
 }
+async function special(p) {
+  await p.getByText('Activity Diagram',{exact:true}).first().click();
+  await ad(p).locator('#doc-status[data-projection-path]').waitFor({state:'attached'});
+  const context=structuredClone(meta.context);
+  context.interactions.i1.outputs=['order : Order','other : Order'];
+  context.interactions.i2.inputs=['item : Order'];
+  context.objectFlows=[{from:'i1',fromPin:'order',to:'i2',toPin:'item',name:'delivery'}];
+  assert.equal(await native(p,'i1 . i2 . C',context),'');
+  const doc=await capture(p);
+  const node=doc.nodes.find(n=>n.interaction==='i1');
+  const flow=doc.edges.find(e=>e.kind==='object');
+  const select=()=>ad(p).locator('.node-hit[data-id="'+node.id+'"]').click();
+  await select();
+  const panel=ad(p).locator('details[data-special]');
+  assert.equal(await panel.count(),1);
+  const bind=async (kind,pin)=>{
+    if(!await panel.evaluate(d=>d.open)) await panel.locator('summary').click();
+    await panel.locator('[data-special-kind]').selectOption(kind);
+    await panel.locator('[data-special-target]').fill('Order');
+    await panel.locator('[data-special-pin]').selectOption(pin);
+    await panel.locator('button').click();
+  };
+  const read=d=>d.nodes.find(n=>n.id===node.id)?.specialAction;
+  await bind('destroyObject',node.pins[0].id);
+  assert.equal(read(await capture(p)),undefined);
+  await bind('createObject',node.pins[0].id);
+  const initial=read(await capture(p));
+  assert.equal(initial.pinId,flow.sourcePin);
+  await bind('readVariable',node.pins[1].id);
+  const modified=read(await capture(p));
+  assert.equal(modified.kind,'readVariable');
+  assert.equal(modified.pinId,node.pins[1].id);
+  await action(p,'undo');
+  assert.deepEqual(read(await capture(p)),initial);
+  await action(p,'redo');
+  await reopen(p,await saveProject(p));
+  const rebuilt=await fresh(p);
+  assert.deepEqual(read(rebuilt),modified);
+  assert.equal(rebuilt.edges.find(e=>e.id===flow.id).sourcePin,flow.sourcePin);
+  assert.match(await capture(p,'export-svg'),/readVariable/);
+  await select();
+  await p.keyboard.press('Delete');
+  assert.ok(!(await capture(p)).nodes.some(n=>n.id===node.id));
+  await action(p,'undo');
+  assert.deepEqual(read(await capture(p)),modified);
+  console.log('PASS specialized action creation, invalid direction, rebind, delete, history and Fresh');
+}
+async function expansion(p) {
+  await p.getByText('Activity Diagram',{exact:true}).first().click();
+  await ad(p).locator('#doc-status[data-projection-path]').waitFor({state:'attached'});
+  assert.equal(await native(p,expressions[7]),'');
+  const doc=await capture(p);
+  const region=doc.regions.find(r=>r.kind==='expansion');
+  assert.equal(region.mode,'parallel');
+  assert.deepEqual(region.members,[doc.nodes.find(n=>n.interaction==='i1').id]);
+  const selectRegion=async ()=>{
+    const point=await ad(p).locator('.region-hit[data-id="'+region.id+'"]').evaluate(el=>{
+      const b=el.getBoundingClientRect();
+      return [b.left,b.top+b.height/2];
+    });
+    await p.mouse.click(...point);
+  };
+  for (const mode of ['iterative','stream','parallel']) {
+    await selectRegion();
+    await ad(p).locator('select[data-field=mode]').selectOption(mode);
+    const verify=d=>{
+      const r=d.regions.find(r=>r.id===region.id);
+      assert.equal(r.mode,mode);
+      assert.deepEqual(r.members,region.members);
+    };
+    verify(await capture(p));
+    await reopen(p,await saveProject(p));
+    verify(await fresh(p));
+    assert.ok((await capture(p,'export-svg')).includes(mode));
+  }
+  await selectRegion();
+  await ad(p).locator('[data-cmd=add-expansion-pair]').click();
+  const ports=d=>d.nodes.filter(n=>n.boundary?.regionId===region.id).map(n=>n.boundary.dir).sort();
+  assert.deepEqual(ports(await capture(p)),['in','out']);
+  await action(p,'undo');
+  assert.deepEqual(ports(await capture(p)),[]);
+  await action(p,'redo');
+  await reopen(p,await saveProject(p));
+  assert.deepEqual(ports(await fresh(p)),['in','out']);
+  console.log('PASS unbound expansion mode editing, project, members, Fresh and SVG');
+}
 async function startup(p) {
   let release;
   const hold=new Promise(resolve=>release=resolve);
@@ -258,6 +344,8 @@ async function startup(p) {
       await p.goto(url);
       if(process.argv.includes('--edit')) await editAndReject(p);
       else if(process.argv.includes('--advanced')) await advanced(p);
+      else if(process.argv.includes('--special')) await special(p);
+      else if(process.argv.includes('--expansion')) await expansion(p);
       else await matrix(p);
     }
     assert.deepEqual(errors,[]);

@@ -1418,6 +1418,29 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     return '<select '+field+'>'+opt('','—',value)+lib[group].filter(filter).map(row=>
       opt(row.id,(row.name || '')+' · '+row.id,value)).join('')+'</select>';
   }
+  function addExpansionPair(doc,r,n) {
+      for (const dir of ['in', 'out']) {
+        const elementType = n.pins?.find(p => p.dir === dir)?.type || 'Object';
+        M.addNode(doc, { type: 'object', label: '', lane: n.lane, x: n.x, y: n.y,
+          boundary: { regionId: r.id, dir, collection: dir === 'in' ? 'inputs' : 'outputs', elementType } });
+      }
+  }
+
+  function specialFields(n) {
+    if (!opts.semantic?.actions || n.type !== 'action' || n.invocation || n.libraryBinding ||
+        !(dataMode() || (!state.projection && !state.doc.meta.source))) return '';
+    const a = n.specialAction;
+    return '<details data-special><summary>特殊動作與 Pin 綁定</summary>' +
+      (n.interaction ? '' : '<label>互動 ID<input data-special-id></label>') +
+      '<label>動作<select data-special-kind>' + opts.semantic.actions.specialKinds.map(kind =>
+        opt(kind,kind,a?.kind)).join('') + '</select></label>' +
+      '<label>目標<input data-special-target value="'+esc(a?.target || '')+'"></label>' +
+      '<label>具型別的 Pin<select data-special-pin>' + opt('','無（clearVariableValue）',a?.pinId) +
+      (n.pins || []).filter(pin=>pin.type).map(pin =>
+        opt(pin.id,pin.dir+' · '+pin.name+' : '+pin.type,a?.pinId)).join('') + '</select></label>' +
+      '<button data-cmd="bind-special">套用特殊動作</button></details>';
+  }
+
   function callFields(n) {
     if (!dataMode()) return n.ref ? '<p>Process · '+esc(n.ref)+'</p>' : '';
     if (n.ref) {
@@ -1664,6 +1687,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         ${actionLike && !isObj ? `<div class="row"><label>關鍵字</label><input type="text" data-field="keyword" value="${esc(n.keyword || '')}" placeholder="例如 «iterative»"></div>` : ''}
         ${opts.semantic?.actions?.fields(n, esc, opt) || ''}
         ${callFields(n)}
+        ${specialFields(n)}
         ${n.specialAction ? '<label>'+esc(n.specialAction.kind)+' · Target<input data-field="specialTarget" value="'+esc(n.specialAction.target)+'"></label>' : ''}
         ${actionLike ? pinFields(n, semantic || dataMode() || hasBoundPins(n.type)) : ''}
         <div class="row"><label>泳道</label><select data-field="lane">${doc.lanes.map(l => opt(l.id, l.implicit ? '（無泳道）' : l.name, n.lane)).join('')}</select></div>
@@ -1746,8 +1770,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>額外邊距</label><input type="number" min="0" max="300" data-field="padding" value="${r.padding || 0}"></div>`
           : `<div class="row"><label>類型</label><select data-field="kind">${opt('interruptible', '可中斷區域 Interruptible', r.kind)}${opt('structured', '結構化節點 «structured»', r.kind)}</select></div>`}
         <div class="row"><label>標籤</label><input type="text" data-field="label" value="${esc(r.label || '')}"></div>
-        ${dataMode() && r.kind==='expansion' ? '<button data-cmd="add-boundary" data-dir="in">新增輸入集合</button>'+
-          '<button data-cmd="add-boundary" data-dir="out">新增輸出集合</button>'+
+        ${dataMode() && r.kind==='expansion' ? (r.unbound
+          ? '<button data-cmd="add-expansion-pair">建立輸入與輸出集合</button>'
+          : '<button data-cmd="add-boundary" data-dir="in">新增輸入集合</button>'+
+          '<button data-cmd="add-boundary" data-dir="out">新增輸出集合</button>')+
           '<button data-cmd="wrap-structured">建立外層結構化節點</button>' : ''}
         ${structured ? '<div class="row"><label>父節點</label><select data-field="structuredParent">' +
           opt('', '頂層', parent?.id || '') + doc.regions.filter(p=>p.kind==='structured' && p.id!==r.id && !M.regionsOf(doc,p.id).includes(r.id))
@@ -2242,6 +2268,21 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       } catch (err) { toast(err.message, 5000); }
       return;
     }
+    if (cmd === 'bind-special' && s?.kind === 'node' && !HU.active()) {
+      try {
+        const node = M.nodeById(state.doc,s.id);
+        const value = key => propsBox.querySelector('[data-special-'+key+']').value.trim();
+        const interaction = node.interaction || value('id');
+        const pinId = value('pin');
+        const specialAction = {kind:value('kind'), target:value('target'), usageId:node.id,
+          libraryId:interaction, ...(pinId && {pinId})};
+        const patch = doc => M.updateNodeOnly(doc,s.id,{interaction,specialAction});
+        if (dataMode()) mutate(()=>patch(state.doc));
+        else if (!state.projection && !state.doc.meta.source) editLocalData(patch);
+        renderProps();
+      } catch (error) { toast(error.message,5000); }
+      return;
+    }
     if (cmd === 'apply-action' && s?.kind === 'node') {
       try {
         const node = M.nodeById(state.doc, s.id);
@@ -2437,6 +2478,17 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         return;
       }
       case 'edit-interrupt': return interruptInspector(false);
+      case 'add-expansion-pair': {
+        if (!dataMode() || s.kind!=='region') return;
+        const draft = structuredClone(doc);
+        const owner = M.regionById(draft,s.id);
+        if (!owner.unbound) return;
+        delete owner.unbound;
+        addExpansionPair(draft,owner,M.nodeById(draft,owner.members[0]));
+        commit(snapshot(),{doc:draft});
+        renderProps(); render();
+        return;
+      }
       case 'add-boundary': {
         if (!dataMode() || s.kind!=='region') return;
         const draft = structuredClone(doc);
@@ -2457,11 +2509,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         const n = M.nodeById(doc, s.id);
         const region = mutate(() => {
           const r = M.addRegion(doc, { kind: 'expansion', mode: 'iterative', members: [n.id] });
-          for (const dir of ['in', 'out']) {
-            const elementType = n.pins?.find(p => p.dir === dir)?.type || 'Object';
-            M.addNode(doc, { type: 'object', label: '', lane: n.lane, x: n.x, y: n.y,
-              boundary: { regionId: r.id, dir, collection: dir === 'in' ? 'inputs' : 'outputs', elementType } });
-          }
+          addExpansionPair(doc,r,n);
           return r;
         });
         select('region', region.id); render();

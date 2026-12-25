@@ -5,6 +5,11 @@ import { generateProcessDiagram } from '../../src/conversion/convertDiagram';
 import { generateActivityProjection, verifyActivityPreview } from '../../src/activity/semanticIntegration';
 import { freshActivity, restoreActivity, saveActivity } from '../../src/activity/semanticPersistence';
 import { loadActivityLib } from './loadActivityLib';
+import { editBranches } from '../../src/activity/semanticBranches';
+import { saveProcessRecord } from '../../src/shared/libraries/process';
+import station from '../../examples/group-c-libraries/LibraryExample.json';
+import { projectInput, resolveActivityReferences, refreshActivityReferences } from '../../src/activity/sharedSync';
+import { emptyLibrary } from '../../src/shared/libraries/model';
 
 const uml = loadActivityLib('uml-bridge.js');
 const model = loadActivityLib('model.js');
@@ -69,11 +74,6 @@ for (const source of sources) {
   });
 }
 
-import { editBranches } from '../../src/activity/semanticBranches';
-import { projectInput } from '../../src/activity/sharedSync';
-import { saveProcessRecord } from '../../src/shared/libraries/process';
-import station from '../../examples/group-c-libraries/LibraryExample.json';
-
 function common(p) {
   const input = JSON.parse(generateProcessDiagram(p,'activity').file);
   const projection = restoreActivity(input,uml);
@@ -131,9 +131,6 @@ it.each(['ref Missing','Main = ref Missing','A = ref A','A = ref B\nB = ref A',
   expect(()=>generateActivityProjection(p,'smart',uml)).toThrow();
 });
 
-import { resolveActivityReferences, refreshActivityReferences } from '../../src/activity/sharedSync';
-import { emptyLibrary } from '../../src/shared/libraries/model';
-
 it('resolves a blank editor without a saved owner and refreshes both calls by library ID',()=>{
   const library=saveProcessRecord(emptyLibrary(),{id:'P',name:'Prepare',expression:'i1 . C',references:[]});
   const source='ref Prepare >> ref Prepare';
@@ -153,6 +150,13 @@ it('resolves a blank editor without a saved owner and refreshes both calls by li
   expect(JSON.parse(projection.contextKey).definitions.Prepare.source).toBe('i1 . C');
   const duplicate={...library,processes:[...library.processes,{...library.processes[0],id:'P2'}]};
   expect(()=>resolveActivityReferences(source,{},duplicate)).toThrow(/Ambiguous/);
+});
+
+it.each(['iterative','stream','parallel'])('keeps a mode-only %s region without inventing collection pins', mode=>{
+  const {doc}=common(project('([expansion['+mode+']]: i1 . C)'));
+  expect(doc.regions).toMatchObject([{kind:'expansion',mode,unbound:true,
+    members:[doc.nodes.find(n=>n.interaction==='i1').id]}]);
+  expect(doc.nodes.some(n=>n.boundary)).toBe(false);
 });
 
 it('moves one handler to an existing ordinary exit without changing any endpoints',()=>{
