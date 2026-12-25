@@ -46,6 +46,58 @@ export interface ActivityProjectionEngine {
     members?: ReadonlyMap<string, string>, decisionInputs?: ReadonlyMap<string, string>): ActivityEditorInput;
 }
 
+// The handler builder owns control flow, scopes, catch pins and event IDs.
+// Bind only object flows to this graph. Never interpret an extra region or
+// interrupt assignment as ordinary data, or discard an unknown overlay field.
+function bindHandlerData(input: ActivityEditorInput, options: RecordData) {
+  const overlay = Object.hasOwn(options, 'activityDeclaration')
+    ? declaredBindings(options.activityDeclaration, options.dataBindings) : options.dataBindings;
+  if (!isRecord(overlay) || !Array.isArray(overlay.nodes) || !Array.isArray(overlay.edges))
+    throw Error('Handler dataBindings require nodes and edges arrays.');
+  function fields(value: unknown, keys: string[], path: string): asserts value is RecordData {
+    if (!isRecord(value)) throw Error('Expected an object at ' + path);
+    const key = Object.keys(value).find(k => !keys.includes(k));
+    if (key) throw Error('Unsupported handler data field: ' + path + '.' + key);
+  }
+  fields(overlay, ['activity','nodes','edges'], 'dataBindings');
+  for (const [i,node] of overlay.nodes.entries()) {
+    fields(node, ['id','type','label','objectType','parameterId','state','keyword'], 'dataBindings.nodes['+i+']');
+    if (!['object','dataStore','centralBuffer'].includes(String(node.type)))
+      throw Error('Handler dataBindings require object nodes: ' + node.id);
+    if (node.parameterId !== undefined && (node.label !== undefined || node.objectType !== undefined))
+      throw Error('Parameter labels and types must come from the activity declaration: ' + node.id);
+  }
+  for (const [i,edge] of overlay.edges.entries()) {
+    fields(edge, ['id','from','to','kind','sourcePin','targetPin','name','constraint','weight','probability'], 'dataBindings.edges['+i+']');
+    if (edge.kind !== undefined && edge.kind !== 'object') throw Error('Expected an object flow: ' + edge.id);
+  }
+  const lanes = input.lanes;
+  if (!Array.isArray(lanes) || lanes.length !== 1 || !lanes[0].implicit)
+    throw Error('Mixed handler data requires one implicit lane. Explicit partitions need an owner for each object.');
+  const first = input.nodes.length;
+  bindData(input, overlay);
+  for (const node of input.nodes.slice(first)) {
+    node.lane = lanes[0].id;
+    node.label ??= '';
+  }
+  // Check collisions against native region, handler, and pin IDs too.
+  const ids = new Set<string>();
+  for (const row of [...input.nodes, ...input.edges, ...((input.regions ?? []) as RecordData[])]) {
+    for (const item of [row, ...(Array.isArray(row.pins) ? row.pins : [])]) {
+      if (typeof item.id !== 'string' || !item.id.trim() || ids.has(item.id))
+        throw Error('Duplicate or missing handler/data ID: ' + item.id);
+      ids.add(item.id);
+    }
+  }
+  // Reuse direction, parameter, typed pin and endpoint validation without
+  // passing native handler exit edges through the structured-data validator.
+  const edges = input.edges.filter(e => e.kind === 'object');
+  const endpoints = new Set(edges.flatMap(e => [e.from,e.to]));
+  const nodes = input.nodes.filter(n => endpoints.has(n.id) || n.parameterId !== undefined ||
+    ['object','dataStore','centralBuffer'].includes(String(n.type)));
+  dataGraph({nodes,edges,meta:input.meta});
+}
+
 // Handler records are derived from the PA and explicit condition/type overrides.
 // Keep layout, routing and collapse state out of the behavioral comparison.
 export function handlerGraph(input: ActivityEditorInput) {
@@ -56,11 +108,17 @@ export function handlerGraph(input: ActivityEditorInput) {
     throw Error('Invalid handler edge weight.');
   if (Array.isArray(input.notes) && input.notes.length) throw Error('Handler views do not support notes.');
   if (!Array.isArray(regions)) throw Error('Missing handler regions.');
+  // Preserve the saved graph shape for existing, handler-only projects.
+  const origin = input.meta?.source;
+  const opts = isRecord(origin) && isRecord(origin.context) && origin.context.options;
+  const mixed = isRecord(opts) && (Object.hasOwn(opts,'activityDeclaration') || Object.hasOwn(opts,'dataBindings'));
   const pins = (value: unknown) => Array.isArray(value)
     ? value.map(({ id, role, dir, type, name, ...rest }) => ({ id, role, dir, type, name, ...flowProperties(rest) })) : [];
   return {
-    nodes: input.nodes.map(({ id, type, interaction, label, libraryBinding, usageId, pins: ports }) =>
-      ({ id, type, interaction, label, libraryBinding, usageId, pins: pins(ports) })),
+    ...(input.meta?.activity !== undefined && {activity: input.meta.activity}),
+    nodes: input.nodes.map(({ id, type, interaction, label, libraryBinding, usageId, pins: ports,
+      parameterId, objectType, state, keyword }) =>
+      ({ id, type, interaction, label, libraryBinding, usageId, pins: pins(ports), ...(mixed && {parameterId, objectType, state, keyword}) })),
     regions: regions.map(({ id, kind, label, members, pins: ports }) =>
       ({ id, kind, label, members, pins: pins(ports) })),
     edges: input.edges.map(({ id, from, to, kind, handler, name, targetPin, sourcePin, label, constraint, weight, probability, interruptRegionId, loopBounds }) =>
@@ -185,6 +243,13 @@ function inspectContext(value: unknown, source: string) {
     else if (data.length) legacyReason ??= `Context contains ${key}.`;
   }
   const opts = context.options;
+  if (isRecord(opts) && isRecord(opts.regionConditions)) {
+    const allowed = ['regionConditions','handlerEvents','catchTargets','interruptExits','exceptionTypes',
+      'activityDeclaration','dataBindings'];
+    const unknown = Object.keys(opts).find(key => !allowed.includes(key));
+    if (unknown) activityError('UNSUPPORTED_CONTEXT', '$.context.options.' + unknown,
+      'Unsupported field in Activity handler scope: ' + unknown);
+  }
   if (isRecord(opts) && opts.partitionBindings && Object.keys(opts).every(k=>k==='partitionBindings' || k==='dataBindings')) {
     legacyReason = 'Activity partition bindings';
   } else if (isRecord(opts) && Object.hasOwn(opts,'activityDeclaration') &&
@@ -192,11 +257,11 @@ function inspectContext(value: unknown, source: string) {
     legacyReason = 'Declared Activity parameters';
   } else if (isRecord(opts) && opts.dataBindings && Object.keys(opts).length === 1) {
     legacyReason = 'Local Activity data bindings';
-  } else if (isRecord(opts) && isRecord(opts.regionConditions) && (opts.handlerEvents === undefined || isRecord(opts.handlerEvents)) &&
-      (opts.interruptExits === undefined || isRecord(opts.interruptExits)) &&
-      (opts.catchTargets===undefined || isRecord(opts.catchTargets)) &&
-      Object.keys(opts).every(k => k === 'regionConditions' || k === 'handlerEvents' || k === 'catchTargets' || k === 'interruptExits' || k === 'exceptionTypes') &&
-      (opts.exceptionTypes === undefined || isRecord(opts.exceptionTypes))) {
+  } else if (isRecord(opts) && isRecord(opts.regionConditions)) {
+    for (const key of ['handlerEvents','interruptExits','catchTargets','exceptionTypes']) {
+      if (opts[key] !== undefined && !isRecord(opts[key]))
+        activityError('INVALID_CONTEXT', '$.context.options.' + key, 'Expected a handler mapping for ' + key);
+    }
     legacyReason = 'Native region handlers';
   } else if (opts != null && (!isRecord(opts) || Object.keys(opts).length)) {
     activityError('UNSUPPORTED_CONTEXT', '$.context.options', 'Activity generation cannot apply the supplied layout/behavior options.');
@@ -415,6 +480,9 @@ export function generateActivityProjection(
         }
       }
       assignInterruptExits(input, context.options.interruptExits);
+      if (Object.hasOwn(context.options,'activityDeclaration') || Object.hasOwn(context.options,'dataBindings')) {
+        bindHandlerData(input, context.options);
+      }
       if (previous?.path === 'handlers' && previous.source === source && previous.contextKey === contextKey) {
         applyHandlerAnnotations(input.edges, previous.graph.edges, engine);
       }

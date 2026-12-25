@@ -268,6 +268,12 @@
     const body = doc.nodes.filter(n => !n.parameterId);
     const ports = doc.nodes.filter(n => n.parameterId);
     if (!body.length || !ports.length) return null;
+    // Region borders extend beyond their members (notably typed action pins).
+    // Include them before anchoring parameter nodes on the activity frame.
+    for (const region of doc.regions || []) {
+      const box = regionBox(doc, region);
+      if (box) body.push(box);
+    }
     const gap = 80 + Math.max(...ports.map(n => n.width)) / 2;
     const x = Math.min(...body.map(n => n.x)) - gap;
     const y = Math.min(...body.map(n => n.y)) - 64;
