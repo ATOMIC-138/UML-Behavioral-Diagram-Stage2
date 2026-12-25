@@ -76,9 +76,12 @@ function buildSequenceDocument(project: DiagramProcessAlgebra, body: Behavior, d
         case 'reference':
           return referenceLifelines(node.target);
         case 'sequence':
+        case 'weakSequence':
         case 'alternative':
         case 'parallel':
           return node.items.flatMap(collect);
+        case 'fragment':
+          return collect(node.body);
         case 'region':
           return collect(node.body);
         default:
@@ -148,31 +151,72 @@ function buildSequenceDocument(project: DiagramProcessAlgebra, body: Behavior, d
         else if (visited[0]) visit(visited[0], operand);
         return;
       }
+      case 'weakSequence':
+        frame('seq', node.items, parentId);
+        return;
+      case 'fragment':
+        frame(
+          node.operator,
+          [node.body],
+          parentId,
+          undefined,
+          node.guard ? [node.guard] : undefined,
+          { loopBounds: node.loopBounds, interactions: node.filter },
+        );
+        return;
       case 'region':
         frame('strict', [node.body], parentId, node.name ?? 'Region');
         return;
       case 'alternative': {
         const body = node.items.filter((item) => item.kind !== 'continue');
-        if (body.length === 1 && body.length + 1 === node.items.length) frame('opt', body, parentId);
-        else frame('alt', node.items, parentId);
+        if (!node.guards?.some(Boolean) && body.length === 1 && body.length + 1 === node.items.length) {
+          frame('opt', body, parentId);
+        } else {
+          frame('alt', node.items, parentId, undefined, node.guards);
+        }
         return;
       }
       case 'parallel':
         frame('par', node.items, parentId);
     }
   }
-  function frame(type: string, items: Behavior[], parentId: string | null, headerNote?: string) {
+  function frame(
+    type: string,
+    items: Behavior[],
+    parentId: string | null,
+    headerNote?: string,
+    explicitGuards?: (string | undefined)[],
+    extra?: { loopBounds?: { min?: string; max?: string }; interactions?: string[] },
+  ) {
     const id = `frame-${frames.length + 1}`;
-    const frameData = { id, parentId, type, headerNote, origin: 'generated', messageIds: [] as string[], operands: [] as { messageIds: string[]; guard?: string }[] };
+    const isFilter = type === 'ignore' || type === 'consider';
+    const filterNote = isFilter && extra?.interactions?.length ? `{${extra.interactions.join(', ')}}` : undefined;
+    const frameData: Record<string, unknown> = {
+      id,
+      parentId,
+      type,
+      headerNote: filterNote ?? headerNote,
+      origin: 'generated',
+      messageIds: [] as string[],
+      operands: [] as { messageIds: string[]; guard?: string }[],
+      ...(extra?.loopBounds ? { loopBounds: { ...extra.loopBounds } } : {}),
+      ...(extra?.interactions?.length ? { interactions: [...extra.interactions] } : {}),
+    };
+    const messageIds = frameData.messageIds as string[];
+    const operands = frameData.operands as { messageIds: string[]; guard?: string }[];
     frames.push(frameData);
     for (const [index, item] of items.entries()) {
       const start = raw.messages.length;
       visit(item, { frameId: id, type, index });
-      const messageIds = raw.messages.slice(start).map((message) => String(message.id));
-      frameData.messageIds.push(...messageIds);
-      frameData.operands.push({ messageIds, ...(type === 'alt' || type === 'opt' ? { guard: leadingGuard(item) } : {}) });
+      const operandMessageIds = raw.messages.slice(start).map((message) => String(message.id));
+      messageIds.push(...operandMessageIds);
+      const guard = explicitGuards?.[index] ?? leadingGuard(item);
+      operands.push({
+        messageIds: operandMessageIds,
+        ...(type === 'alt' || type === 'opt' || type === 'loop' || type === 'break' || type === 'assert' ? { guard } : {}),
+      });
     }
-    if (!frameData.messageIds.length) throw new Error(`A message-free ${type} frame cannot be displayed in the Sequence Diagram.`);
+    if (!messageIds.length) throw new Error(`A message-free ${type} frame cannot be displayed in the Sequence Diagram.`);
   }
   visit(body);
   raw.lifelines = [...lifelines.values()];

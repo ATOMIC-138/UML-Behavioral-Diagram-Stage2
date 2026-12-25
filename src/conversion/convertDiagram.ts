@@ -1,7 +1,8 @@
 import { DIAGRAM_FORMATS, type DiagramKind, type DiagramProcessAlgebra } from '../shared/diagramContract';
 import { analyzeSource, convertSource } from './core/application/workflow';
 import type { DiagramType } from './core/shared/types';
-import { readBehavior } from './behavior';
+import { readBehavior, type Behavior } from './behavior';
+import { readRevisedBehavior } from './revisedBehavior';
 import { projectSmdRecords } from './smdRecords';
 import { flowDocument } from './flowDocuments';
 import { sequenceDocument } from './sequenceDocument';
@@ -58,30 +59,50 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
     const source = project.source.trim();
     const equations = /^\p{L}[\p{L}\p{N}_]*\s*=|^_[\p{L}\p{N}_]*\s*=/u.test(source)
       ? source : `Process = ${source}`;
+    const checkOptions = diagramCheckOptions(project);
+    const expanded = allowSame ? expandRecordedReferences(equations, checkOptions) : equations;
     if (allowSame && from === 'state-machine' && to === 'state-machine') {
-      const analysis = analyzeSource(record(project.context.smdRecords).version === 1 ? expandRecordedReferences(equations, diagramCheckOptions(project)) : equations);
-      if (!analysis.ast) {
-        const messages = analysis.diagnostics.filter(({ severity }) => severity !== 'information')
-          .map(({ code, message }) => `${code}: ${message}`);
-        throw new Error(`Revised process algebra check passed, but the current preview converter does not support this syntax yet. ${messages.join(' ')}`);
+      let parsed: { name: string; body: Behavior; definitions: Map<string, Behavior> };
+      const analysis = analyzeSource(expanded);
+      if (analysis.ast) {
+        try {
+          parsed = readBehavior(analysis.ast);
+        } catch {
+          parsed = readRevisedBehavior(expanded, 'SMD', checkOptions);
+        }
+      } else {
+        parsed = readRevisedBehavior(expanded, 'SMD', checkOptions);
       }
-      const { name, body, definitions } = readBehavior(analysis.ast);
+      const { name, body, definitions } = parsed;
       const converted = { ...project, name: project.name || name };
       const document = projectSmdRecords(converted, body) ?? flowDocument(converted, body, definitions, 'state-machine', true);
       return { kind: to, name: converted.name, file: JSON.stringify({ ...document, format: DIAGRAM_FORMATS[to] }) };
     }
-    const result = convertSource(equations, sourceType, targetType);
+    const result = convertSource(expanded, sourceType, targetType);
+    let parsed: { name: string; body: Behavior; definitions: Map<string, Behavior> };
+    let outputSource: string;
     if (result.status !== 'success' || !result.targetAst || result.output === null) {
-      const errors = result.diagnostics.filter((diagnostic) => diagnostic.severity !== 'information');
-      const messages = errors
-        .map(({ code, message, equationName }) => `${code}${equationName ? ` (${equationName})` : ''}: ${message}`);
-      if (allowSame && errors.some((diagnostic) => diagnostic.code.startsWith('PARSE_'))) {
-        throw new Error(`Revised process algebra check passed, but the current preview converter does not support this syntax yet. ${messages.join(' ')}`);
+      if (allowSame) {
+        parsed = readRevisedBehavior(expanded, targetType, checkOptions);
+        outputSource = expanded;
+      } else {
+        const errors = result.diagnostics.filter((diagnostic) => diagnostic.severity !== 'information');
+        const messages = errors
+          .map(({ code, message, equationName }) => `${code}${equationName ? ` (${equationName})` : ''}: ${message}`);
+        throw new Error(messages.join(' ') || 'The selected conversion is unsupported.');
       }
-      throw new Error(messages.join(' ') || 'The selected conversion is unsupported.');
+    } else {
+      try {
+        parsed = readBehavior(result.targetAst);
+        outputSource = result.output;
+      } catch (legacyError) {
+        if (!allowSame) throw legacyError;
+        parsed = readRevisedBehavior(expanded, targetType, checkOptions);
+        outputSource = expanded;
+      }
     }
-    const { name, body, definitions } = readBehavior(result.targetAst);
-    const converted = { ...project, name: project.name || name, source: result.output };
+    const { name, body, definitions } = parsed;
+    const converted = { ...project, name: project.name || name, source: outputSource };
     const document = to === 'sequence'
       ? requireSequenceReferenceDefinitions(sequenceDocument(converted, body, definitions))
       : flowDocument(converted, body, definitions, to);

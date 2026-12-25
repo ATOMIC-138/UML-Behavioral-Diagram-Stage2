@@ -232,7 +232,7 @@ describe('revised process language', () => {
     }
   });
 
-  it('supports default preview expression and clearly reports unsupported revised syntax in legacy converter', () => {
+  it('supports default preview expression and multi-way guarded alt across SD, SMD, and AD', () => {
     const project = { name: 'Default', source: 'i1 alt[g1,g2] i2', context: {} };
     expect(generateProcessDiagram(project, 'state-machine').kind).toBe('state-machine');
     expect(generateProcessDiagram(project, 'activity').kind).toBe('activity');
@@ -240,8 +240,38 @@ describe('revised process language', () => {
       ...project,
       context: { interactions: { i1: { from: 'A', to: 'B' }, i2: { from: 'B', to: 'A' } } },
     }, 'sequence').kind).toBe('sequence');
-    expect(() => generateProcessDiagram({ ...project, source: 'i1 alt[g1,g2] i2 alt[g3] i3 alt[-] i4' }, 'state-machine'))
-      .toThrow(/preview converter does not support this syntax yet/i);
+
+    const fourWay = 'i1 alt[g1,g2] i2 alt[g3] i3 alt[-] i4';
+    const smdDoc = JSON.parse(generateProcessDiagram({ ...project, source: fourWay }, 'state-machine').file);
+    const smdChoice = smdDoc.nodes.find((n: { pseudostateKind?: string }) => n.pseudostateKind === 'choice');
+    expect(smdChoice).toBeTruthy();
+    const smdGuards = smdDoc.edges
+      .filter((e: { source: string }) => e.source === smdChoice.id)
+      .map((e: { guard?: string }) => e.guard);
+    expect(smdGuards).toEqual(['g1', 'g2', 'g3', undefined]);
+
+    const adDoc = JSON.parse(generateProcessDiagram({ ...project, source: fourWay }, 'activity').file);
+    const adDecision = adDoc.nodes.find((n: { type?: string }) => n.type === 'decision');
+    expect(adDecision).toBeTruthy();
+    const adGuards = adDoc.edges
+      .filter((e: { from: string }) => e.from === adDecision.id)
+      .map((e: { guard?: string }) => e.guard);
+    expect(adGuards).toEqual(['g1', 'g2', 'g3', undefined]);
+
+    const sdDoc = JSON.parse(generateProcessDiagram({
+      ...project,
+      source: fourWay,
+      context: {
+        interactions: {
+          i1: { from: 'A', to: 'B' },
+          i2: { from: 'B', to: 'A' },
+          i3: { from: 'A', to: 'C' },
+          i4: { from: 'C', to: 'A' },
+        },
+      },
+    }, 'sequence').file);
+    const altFrame = sdDoc.fragments.find((f: { type: string }) => f.type === 'alt');
+    expect(altFrame.operands.map((op: { guard?: string }) => op.guard)).toEqual(['g1', 'g2', 'g3', undefined]);
   });
 
   it('checks attribute bodies in the enclosing role for IOD', () => {

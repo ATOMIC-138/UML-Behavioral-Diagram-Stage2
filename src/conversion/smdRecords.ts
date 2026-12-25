@@ -238,6 +238,9 @@ export function projectSmdRecords(project: DiagramProcessAlgebra, body: Behavior
     switch (node.kind) {
       case 'continue': return next;
       case 'terminate': return [pseudo(path, scope, 'terminate')];
+      case 'weakSequence':
+      case 'fragment':
+        throw new Error(`Construct "${node.kind}" is not supported in SMD record projection.`);
       case 'sequence': return node.items.reduceRight((tail, item, i) => build(item, path + '/' + i, scope, tail), next);
       case 'alternative': return unique(node.items.flatMap((item, i) => build(item, path + '/' + i, scope, next)));
       case 'action':

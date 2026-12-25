@@ -5,7 +5,7 @@ import { behaviorExpression, canContinue, type Behavior } from './behavior';
 import { interaction, string } from './source';
 import { dataGraph } from '../activity/semanticData';
 
-type NodeKind = 'action' | 'call' | 'initial' | 'complete' | 'terminate' | 'decision' | 'merge' | 'fork' | 'join' | 'pseudostate';
+type NodeKind = 'action' | 'call' | 'accept' | 'initial' | 'complete' | 'terminate' | 'decision' | 'merge' | 'fork' | 'join' | 'pseudostate';
 interface FlowNode {
   id: string;
   kind: NodeKind;
@@ -21,36 +21,73 @@ interface FlowNode {
 }
 interface FlowRegion extends ExternalRegionInput {
   parentId: string | null;
+  regionKind?: 'structured' | 'expansion' | 'interruptible';
+  mode?: 'iterative' | 'parallel' | 'stream';
+}
+interface LoopBounds {
+  min?: number | string;
+  max?: number | string;
 }
 interface Exit {
   from: string;
   guard?: string;
+  kind?: 'control' | 'interrupt';
+  name?: string;
+  loopBounds?: LoopBounds;
 }
 const pseudo: Record<'initial' | 'decision' | 'merge' | 'fork' | 'join', PseudostateKind> = {
   initial: 'initial', decision: 'choice', merge: 'junction', fork: 'fork', join: 'join',
 };
+
+function parseLoopBound(value?: string): number | string | undefined {
+  if (value === undefined) return undefined;
+  return /^\d+$/.test(value) ? Number(value) : value;
+}
 
 export function flowDocument(
   project: DiagramProcessAlgebra, body: Behavior, definitions: ReadonlyMap<string, Behavior>, target: 'state-machine' | 'activity', directSmdProjection = false,
 ) {
   const smd = target === 'state-machine';
   const nodes: FlowNode[] = [];
-  const edges: (ExternalEdgeInput & { id: string })[] = [];
+  const edges: (ExternalEdgeInput & { id: string; kind?: 'control' | 'interrupt'; name?: string; loopBounds?: LoopBounds })[] = [];
   const regions: FlowRegion[] = [];
   function add(kind: NodeKind, regionId: string | null, details: Partial<FlowNode> = {}): string {
     const id = `n${nodes.length + 1}`;
     nodes.push({ id, kind, regionId, ...details });
     return id;
   }
-  function region(parentId: string | null, label?: string, role: FlowRegion['role'] = 'composite', behaviors?: FlowRegion['behaviors']): string {
+  function region(
+    parentId: string | null,
+    label?: string,
+    role: FlowRegion['role'] = 'composite',
+    behaviors?: FlowRegion['behaviors'],
+    regionKind?: FlowRegion['regionKind'],
+    mode?: FlowRegion['mode'],
+  ): string {
     const id = `r${regions.length + 1}`;
-    regions.push({ id, label, parentId, role, ...(behaviors ? { behaviors } : {}), ...(label ? {} : { anonymous: true }) });
+    regions.push({
+      id, label, parentId, role,
+      ...(behaviors ? { behaviors } : {}),
+      ...(label ? {} : { anonymous: true }),
+      ...(regionKind ? { regionKind } : {}),
+      ...(mode ? { mode } : {}),
+    });
     return id;
   }
   function attach(incoming: Exit[], targetId: string, guard?: string) {
-    for (const { from, guard: previousGuard } of incoming) {
-      const condition = previousGuard && guard ? `(${previousGuard}) && (${guard})` : previousGuard ?? guard;
-      edges.push({ id: `e${edges.length + 1}`, source: from, target: targetId, ...(condition ? { guard: condition } : {}) });
+    for (const { from, guard: previousGuard, kind, name, loopBounds } of incoming) {
+      const condition = previousGuard && guard && previousGuard !== guard
+        ? `(${previousGuard}) && (${guard})`
+        : previousGuard ?? guard;
+      edges.push({
+        id: `e${edges.length + 1}`,
+        source: from,
+        target: targetId,
+        ...(condition ? { guard: condition } : {}),
+        ...(kind ? { kind } : {}),
+        ...(name ? { name } : {}),
+        ...(loopBounds ? { loopBounds } : {}),
+      });
     }
   }
   function visit(node: Behavior, incoming: Exit[], scope: string | null): Exit[] {
@@ -65,6 +102,30 @@ export function flowDocument(
         return [];
       case 'sequence':
         return node.items.reduce((exits, item) => visit(item, exits, scope), incoming);
+      case 'weakSequence':
+        throw new Error('Weak sequencing requires a Sequence Diagram target.');
+      case 'fragment': {
+        if (!smd && node.operator === 'loop') {
+          const mergeId = add('merge', scope);
+          const decisionId = add('decision', scope);
+          attach(incoming, mergeId);
+          attach([{ from: mergeId }], decisionId);
+          const loopBounds: LoopBounds | undefined = node.loopBounds
+            ? {
+                ...(node.loopBounds.min !== undefined ? { min: parseLoopBound(node.loopBounds.min) } : {}),
+                ...(node.loopBounds.max !== undefined ? { max: parseLoopBound(node.loopBounds.max) } : {}),
+              }
+            : undefined;
+          const bodyExits = visit(
+            node.body,
+            [{ from: decisionId, guard: `[${node.guard || 'repeat'}]`, ...(loopBounds ? { loopBounds } : {}) }],
+            scope,
+          );
+          attach(bodyExits, mergeId);
+          return [{ from: decisionId, guard: '[else]' }];
+        }
+        throw new Error(`Fragment "${node.operator}" is not supported for ${smd ? 'State Machine' : 'Activity'} diagrams.`);
+      }
       case 'pseudostate': {
         if (!smd) throw new Error(`Explicit ${node.pseudostateKind} pseudostates require a State Machine Diagram target.`);
         const id = add('pseudostate', scope, { pseudostateKind: node.pseudostateKind });
@@ -80,15 +141,40 @@ export function flowDocument(
         return [{ from: id }];
       }
       case 'region': {
+        const regionKind = !smd && (node.regionKind === 'expansion' || node.regionKind === 'interruptible')
+          ? node.regionKind
+          : (!smd ? 'structured' : undefined);
         const nested = region(scope, node.name, 'composite', {
           ...(node.defer?.length ? { defer: [...node.defer] } : {}),
           ...(node.invariant ? { invariant: node.invariant } : {}),
-        });
-        return visit(node.body, incoming, nested);
+        }, regionKind, !smd ? node.expansionMode : undefined);
+        const bodyExits = visit(node.body, incoming, nested);
+        if (!smd && node.interruptHandlers?.length) {
+          const handlerExits: Exit[] = [];
+          for (const handler of node.interruptHandlers) {
+            const acceptId = add('accept', nested, { label: handler.trigger, interaction: handler.trigger });
+            const exits = visit(
+              handler.body,
+              [{ from: acceptId, kind: 'interrupt', name: handler.trigger }],
+              scope,
+            );
+            handlerExits.push(...exits);
+          }
+          const allExits = [...bodyExits, ...handlerExits];
+          if (allExits.length > 1) {
+            const mergeId = add('merge', scope);
+            attach(allExits, mergeId);
+            return [{ from: mergeId }];
+          }
+          return allExits;
+        }
+        return bodyExits;
       }
       case 'stateContent': {
         if (!smd) throw new Error('State behavior content requires a State Machine Diagram target.');
-        const ownerKey = node.owner.kind === 'action' ? node.owner.name : node.owner.kind === 'reference' ? node.owner.target : undefined;
+        const leadingOwner = node.owner.kind === 'sequence' ? node.owner.items[0] : node.owner;
+        const trailing = node.owner.kind === 'sequence' ? node.owner.items.slice(1) : [];
+        const ownerKey = leadingOwner?.kind === 'action' ? leadingOwner.name : leadingOwner?.kind === 'reference' ? leadingOwner.target : undefined;
         if (!ownerKey) throw new Error('State behavior owner must resolve to an interaction or process reference.');
         let owner = nodes.find((item) => item.kind === 'action' && item.interaction === ownerKey && item.regionId === scope);
         if (!owner) {
@@ -99,7 +185,9 @@ export function flowDocument(
         attach(incoming.filter(({ from }) => from !== owner!.id), owner.id);
         const current = owner.behaviors ?? {};
         owner.behaviors = { ...current, [node.phase]: [...(current[node.phase] ?? []), behaviorExpression(node.expression)] };
-        return [{ from: owner.id }];
+        return trailing.length
+          ? trailing.reduce((exits, item) => visit(item, exits, scope), [{ from: owner.id }])
+          : [{ from: owner.id }];
       }
       case 'action':
       case 'reference': {
@@ -132,7 +220,10 @@ export function flowDocument(
       case 'alternative': {
         const head = add('decision', scope);
         attach(incoming, head);
-        const exits = node.items.flatMap((item) => visit(item, [{ from: head }], scope));
+        const exits = node.items.flatMap((item, index) => {
+          const branchGuard = node.guards?.[index];
+          return visit(item, [{ from: head, ...(branchGuard ? { guard: branchGuard } : {}) }], scope);
+        });
         if (!exits.length) return [];
         if (smd && directSmdProjection) return exits;
         const end = add('merge', scope);
@@ -190,6 +281,8 @@ export function flowDocument(
           return { ...common, umlKind: 'pseudostate', pseudostateKind: 'terminate' };
         case 'pseudostate':
           return { ...common, umlKind: 'pseudostate', pseudostateKind: node.pseudostateKind };
+        case 'accept':
+          throw new Error('Accept event actions require an Activity Diagram target.');
         default:
           return { ...common, umlKind: 'pseudostate', pseudostateKind: pseudo[node.kind] };
       }
@@ -221,9 +314,15 @@ export function flowDocument(
       type: kind === 'complete' ? 'connector' : kind === 'terminate' ? 'flowFinal' : kind,
       pseudostateKind,
     })),
-    edges: edges.map(({ id, source, target: destination, guard }) => ({ id, from: source, to: destination, guard })),
-    regions: regions.map(({ id, label }) => ({
-      id, label, kind: 'structured',
+    edges: edges.map(({ id, source, target: destination, guard, kind, name, loopBounds }) => ({
+      id, from: source, to: destination, guard,
+      ...(kind ? { kind } : {}),
+      ...(name ? { name } : {}),
+      ...(loopBounds ? { loopBounds } : {}),
+    })),
+    regions: regions.map(({ id, label, regionKind, mode }) => ({
+      id, label, kind: regionKind ?? 'structured',
+      ...(mode ? { mode } : {}),
       members: [
         ...nodes.filter((node) => node.regionId === id).map((node) => node.id),
         ...regions.filter((child) => child.parentId === id).map((child) => child.id),
