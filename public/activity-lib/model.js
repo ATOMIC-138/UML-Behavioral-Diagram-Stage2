@@ -856,7 +856,12 @@
   }
 
   // ======================================================= editing ops ----
-  function obstaclesFor(doc) { return doc.nodes; }
+  function obstaclesForEdge(doc, edge) {
+    // Region members are inside an endpoint, so the edge may pass through them.
+    const endpointRegions = [edge.from, edge.to].filter(id => regionById(doc, id));
+    if (!endpointRegions.length) return doc.nodes;
+    return doc.nodes.filter(n => !regionsOf(doc, n.id).some(id => endpointRegions.includes(id)));
+  }
   /** Automatic (obstacle-avoiding) route for one edge. */
   function routeEdge(doc, edge) {
     const s = shapeById(doc, edge.from), t = shapeById(doc, edge.to);
@@ -883,10 +888,7 @@
         opts.ports = [start, { ...end, side: 'top', ratio: (incoming.indexOf(edge) + 1) / (incoming.length + 1) }];
       }
     }
-    // members of a region that is an endpoint are inside it: not obstacles for this edge
-    const inside = new Set();
-    for (const id of [edge.from, edge.to]) if (regionById(doc, id)) for (const n of doc.nodes) if (regionsOf(doc, n.id).includes(id)) inside.add(n.id);
-    const obstacles = inside.size ? obstaclesFor(doc).filter(n => !inside.has(n.id)) : obstaclesFor(doc);
+    const obstacles = obstaclesForEdge(doc, edge);
     // Include other pins' labels in the routing obstacles for converging producer flows.
     const shapes = doc.meta.dataLayout && t.type === 'centralBuffer'
       ? obstacles.map(n => n === s || n === t ? n : UML.extentBox(n)) : obstacles;
@@ -921,6 +923,42 @@
         const last = wps[wps.length - 1];
         if (side === 'left' || side === 'right') last.y = b.y; else last.x = b.x;
       }
+    }
+  }
+
+  function pathHitsBox(points, box) {
+    return points.some((point, index) => index > 0 && AL.segmentHitsBox(points[index - 1], point, box));
+  }
+
+  /** Reroute newly obstructed automatic edges using document coordinates at drag completion. */
+  function rerouteObstructedEdges(doc, previousNodes) {
+    const previousById = new Map(previousNodes.map(node => [node.id, node]));
+    const moved = doc.nodes.flatMap(node => {
+      const before = previousById.get(node.id);
+      if (!before || (before.x === node.x && before.y === node.y &&
+          before.width === node.width && before.height === node.height)) return [];
+      return [{ node, before, endpoints: new Set([node.id, ...regionsOf(doc, node.id)]) }];
+    });
+    if (!moved.length) return;
+
+    for (const edge of doc.edges) {
+      if (edge.manual) continue;
+      const oldPath = edgePoints(doc, edge);
+      const blockers = moved.filter(({ node, before, endpoints }) =>
+        !endpoints.has(edge.from) && !endpoints.has(edge.to) &&
+        pathHitsBox(oldPath, node) && !pathHitsBox(oldPath, before));
+      if (!blockers.length) continue;
+
+      const trial = routeEdge(doc, { ...edge });
+      const newPath = edgePoints(doc, trial);
+      // The router can return a fallback. Keep the original if the detour
+      // still hits a new blocker or would introduce another intersection.
+      if (blockers.some(({ node }) => pathHitsBox(newPath, node))) continue;
+      if (obstaclesForEdge(doc, edge).some(node => node.id !== edge.from && node.id !== edge.to &&
+          pathHitsBox(newPath, node) && !pathHitsBox(oldPath, node))) continue;
+      edge.sourcePort = trial.sourcePort;
+      edge.targetPort = trial.targetPort;
+      edge.waypoints = trial.waypoints;
     }
   }
 
@@ -1299,7 +1337,7 @@
     attachBoundaries, FORMAT, VERSION, EDGE_KINDS, REGION_KINDS, normalize, isImplicit, shapeById, regionById, noteById, regionsOf, toDrawing, handlerView,
     smartLayout, placeNotes, setPins, addRegion, updateRegion, setNodeRegion, deleteRegion, removeNodes,
     addNote, moveNote, updateNote, deleteNote, contentRight, hasLayout, prepare, autoLayout, serialize, syncLanes, sortedLanes,
-    contentHeight, laneById, nodeById, laneAtX, edgePoints, routeEdge, updateEdgesForNode,
+    contentHeight, laneById, nodeById, laneAtX, edgePoints, routeEdge, updateEdgesForNode, rerouteObstructedEdges,
     moveNode, reorderLanes, moveLane, resizeLane, minLaneWidth, addLane, deleteLane,
     addNode, updateNode, updateNodeOnly, deleteNode, addEdge, deleteEdge, placeMissing,
     beginSegmentDrag, dragSegment, endSegmentDrag, resetEdge, clone,

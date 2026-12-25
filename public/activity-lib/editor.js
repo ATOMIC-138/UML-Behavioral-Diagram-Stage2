@@ -165,6 +165,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       }
       HL.refresh(doc);
     }
+    if (change?.rerouteObstructions) M.rerouteObstructedEdges(doc, previous.nodes);
     const changeKind = window.umlGraphicalEditing?.classifyEdit(
       previous, doc, activityBehavior, activityLayout,
     );
@@ -1059,10 +1060,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       case 'node': {
         const movedNode = M.nodeById(doc, d.id);
         laneChanged = Boolean(movedNode && d.origLane !== undefined && movedNode.lane !== d.origLane);
-        if (d.moved) commit(d.before);
+        if (d.moved) commit(d.before, { rerouteObstructions: true });
         break;
       }
       case 'expansion':
+        if (d.moved) commit(d.before, { rerouteObstructions: true });
+        break;
       case 'note':
         if (d.moved) commit(d.before);
         break;
@@ -1134,7 +1137,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const n = M.nodeById(state.doc, state.sel.id);
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-      mutate(() => M.moveNode(state.doc, n.id, n.x + dx, n.y + dy));
+      mutate(() => M.moveNode(state.doc, n.id, n.x + dx, n.y + dy), { rerouteObstructions: true });
     }
   };
   // Draft commands and save retain priority over the editor's text-input guard.
@@ -2168,7 +2171,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         } else M.updateRegion(doc, s.id, { [f]: f === 'padding' ? Math.min(300, Math.max(0, +val || 0)) : val });
       }
     } catch (err) { toast(err.message, 5000); renderProps(); return; }
-    commit(before);
+    commit(before, { rerouteObstructions: s.kind === 'node' && ['x', 'y', 'lane'].includes(f) });
     fieldBefore = snapshot();
     if (f.startsWith('pin-') && hasBoundPins(M.nodeById(doc,s.id)?.type)) renderProps();
     else if (dataMode() && f.startsWith('pin-')) refreshSemanticFields();

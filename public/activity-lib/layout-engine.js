@@ -1182,7 +1182,7 @@
 
   return {
     DEFAULTS, layout, routeEdge, choosePorts, computeMetrics,
-    portPoint, edgePolyline, orthogonalize, simplifyPoints,
+    portPoint, edgePolyline, orthogonalize, simplifyPoints, segmentHitsBox,
     nodeSize, setNodeSizer, normType, shapeOf, TYPES, wrapLabel, textWidth, LINE_HEIGHT, FONT_SIZE,
     _assignTracks: assignTracks,
   };
