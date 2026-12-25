@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import stationExample from '../../examples/group-c-libraries/LibraryExample.json';
 import { saveProcessRecord } from '../shared/libraries/process';
 import { downloadFile } from '../shared/download';
@@ -9,6 +9,20 @@ const labels: Record<Collection, string> = {
   processes: 'Process', interactions: 'Interaction', conditions: 'Condition',
   structure: 'Structure', usages: 'Interaction Usage Table',
 };
+
+type Draft = {
+  kind: Collection;
+  id: string | null;
+  text: string;
+  original?: string;
+  stale?: boolean;
+};
+
+function changed(library: Library, draft: Draft) {
+  if (draft.id === null) return false;
+  const live = library[draft.kind].find(row => row.id === draft.id);
+  return !live || JSON.stringify(live) !== draft.original;
+}
 
 export function LibraryManager({ library, onChange, pending, onPending }: {
   library: Library;
@@ -21,10 +35,40 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
   const [selected, setSelected] = useState<string | null>(null);
   const [siteId, setSiteId] = useState('');
   const [conditionId, setConditionId] = useState('');
-  // Track live records across undo/redo until the user starts a draft.
-  const [localDraft, setDraft] = useState<string | null>(null);
-  const liveRow = selected === null ? undefined : library[kind].find(row => row.id === selected);
-  const draft = localDraft ?? (liveRow ? JSON.stringify(liveRow, null, 2) : '');
+  // Only dirty records own a snapshot. Clean selections read live undo/redo state.
+  const [drafts, setDrafts] = useState(new Map<string, Draft>());
+  const [newKey, setNewKey] = useState('');
+  const key = selected === null ? newKey : JSON.stringify([kind,selected]);
+  const liveRow = library[kind].find(row => row.id === selected);
+  const local = drafts.get(key);
+  const draft = local?.text ?? (liveRow ? JSON.stringify(liveRow, null, 2) : '');
+  const stale = local && (local.stale || changed(library,local));
+
+  // Remember deletion/replacement even if another operation later restores the same ID.
+  useLayoutEffect(() => {
+    let next: Map<string,Draft> | undefined;
+    for (const [id, entry] of drafts) {
+      if (!entry.stale && changed(library,entry)) {
+        next ??= new Map(drafts);
+        next.set(id, {...entry, stale:true});
+      }
+    }
+    if (next) setDrafts(next);
+  }, [library,drafts]);
+
+  function discard() {
+    const next = new Map(drafts);
+    next.delete(key);
+    setDrafts(next);
+    setMessage('');
+  }
+
+  function changeDraft(text: string) {
+    if (!stale && liveRow && text === JSON.stringify(liveRow, null, 2)) return discard();
+    const entry = local ?? {kind, id:selected, original:JSON.stringify(liveRow)};
+    setDrafts(new Map(drafts).set(key, {...entry,text}));
+  }
+
   const [message, setMessage] = useState('');
   const [open, setOpen] = useState(false);
   const [choices, setChoices] = useState(new Map<string, 'keep' | 'update' | 'copy'>());
@@ -49,7 +93,7 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
     setSiteId('');
     setConditionId(typeof row.conditionId === 'string' ? row.conditionId : '');
     setSelected(row.id);
-    setDraft(null);
+    setMessage('');
   }
 
   function create() {
@@ -60,11 +104,16 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
       structure: { kind: 'block' },
       usages: { interactionId: '', conditionId: null, wrapper: null, sites: [] },
     };
+    const id = crypto.randomUUID();
+    const row = { id, ...(kind === 'processes' ? {name:'NewProcess'} : {}), ...fields[kind] };
     setSelected(null);
-    setDraft(JSON.stringify({ id: crypto.randomUUID(), ...(kind === 'processes' ? { name: 'NewProcess' } : {}), ...fields[kind] }, null, 2));
+    setNewKey(id);
+    setMessage('');
+    setDrafts(new Map(drafts).set(id, {kind, id:null, text:JSON.stringify(row, null, 2)}));
   }
 
   function save() {
+    if (stale) throw new Error('Record changed or deleted. Discard the draft and reload before saving.');
     const row: RecordData = JSON.parse(draft);
     if (selected !== null && !liveRow) throw new Error('The selected record is no longer available.');
     if (selected !== null && row.id !== selected) throw new Error('An existing record ID is immutable.');
@@ -75,18 +124,20 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
     const issues = libraryIssues(next);
     if (issues.length) throw new Error(issues.join('\n'));
     onChange(next);
+    discard();
     edit(row);
   }
 
   function remove() {
-    if (!selected) return;
+    if (!selected || stale) return;
     const next = { ...library, [kind]: library[kind].filter(row => row.id !== selected) };
     const issues = libraryIssues(next);
     if (issues.length) throw new Error(issues.join('\n'));
-    if (window.confirm('Delete this library record?')) {
+    if (window.confirm(local ? 'Delete this record and its unsaved draft?' : 'Delete this library record?')) {
       onChange(next);
       setSelected(null);
-      setDraft(null);
+      discard();
+      setNewKey('');
     }
   }
 
@@ -102,7 +153,8 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
         <label>Library <select value={kind} onChange={event => {
           setKind(event.target.value as Collection);
           setSelected(null);
-          setDraft(null);
+          setNewKey('');
+          setMessage('');
         }}>
           {collections.map(key => <option value={key} key={key}>{labels[key]}</option>)}
         </select></label>
@@ -117,13 +169,27 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
           {row.name && <small>{row.id}</small>}
         </li>)}
       </ul>
-      {(localDraft !== null || liveRow !== undefined) && <>
+      {drafts.size > 0 && <div className="process-inspector-actions">
+        <span>Unsaved drafts (excluded from Save Project)</span>
+        {[...drafts].map(([id, entry], index) =>
+          <button type="button" key={id} aria-pressed={id === key} onClick={() => {
+            setKind(entry.kind);
+            setSelected(entry.id);
+            setNewKey(entry.id === null ? id : '');
+            setMessage('');
+            setSiteId('');
+            setConditionId('');
+          }}>{labels[entry.kind]} · {entry.id ?? 'New ' + (index+1)}{entry.stale ? ' (changed)' : ''}</button>)}
+      </div>}
+      {(local || liveRow) && <>
+        {stale && <p role="status">The source record changed or was deleted. Copy your text or discard this draft to reload.</p>}
         <label>Record JSON <textarea rows={8} value={draft} spellCheck={false}
-          onChange={event => setDraft(event.target.value)} /></label>
+          onChange={event => changeDraft(event.target.value)} /></label>
         <div className="process-inspector-actions">
           <button type="button" onClick={() => attempt(save)}>Save record</button>
-          <button type="button" disabled={!selected} onClick={() => attempt(remove)}>Delete record</button>
-          <button type="button" disabled={!selected} onClick={() => download(true)}>Export with dependencies</button>
+          {local && <button type="button" onClick={discard}>Discard draft</button>}
+          <button type="button" disabled={!liveRow || stale} onClick={() => attempt(remove)}>Delete record</button>
+          <button type="button" disabled={!liveRow} onClick={() => download(true)}>Export with dependencies</button>
         </div>
         {selected && usesOf(library, selected).map(({ kind: usedIn, row }) =>
           <button type="button" key={row.id} onClick={() => { setKind(usedIn); edit(row); }}>
@@ -142,12 +208,12 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
           <option value="">No condition</option>
           {library.conditions.map(row => <option key={row.id} value={row.id}>{row.name || row.id}</option>)}
         </select>
-        <button type="button" disabled={!siteId} onClick={() => attempt(() => {
+        <button type="button" disabled={!siteId || !!local} onClick={() => attempt(() => {
           onChange(splitUsage(library, selectedUsage.id, siteId,
             { conditionId: conditionId || null, wrapper: selectedUsage.wrapper }));
           setSiteId('');
           setSelected(null);
-          setDraft(null);
+          setNewKey('');
         })}>Edit this use</button>
       </div>}
       {pending && <section aria-label="Library import preview">

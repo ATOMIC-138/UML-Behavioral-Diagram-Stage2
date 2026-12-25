@@ -67,6 +67,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
 
   const [projectFilename, setProjectFilename] = useState('behavioral-diagrams.project.json');
   const [session, setSession] = useState(emptySession);
+  // A restored snapshot can reuse both IDs. Only successful restores end a draft session.
+  const [librarySession, setLibrarySession] = useState(0);
   const [library, setLibrary] = useState(emptyLibrary);
   const [pendingLibrary, setPendingLibrary] = useState<Library | null>(null);
   const hadExchangeRef = useRef(false);
@@ -191,24 +193,34 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     }
   };
 
-  const prepare = (value: unknown) => prepareProject(value, getProjectWorkspaces(),
-    (shared,diagrams) => {
+  const prepare = (value: unknown) => {
+    let commitLibrary: () => void;
+    const prepared = prepareProject(value, getProjectWorkspaces(), (shared, diagrams) => {
       const restoreStructure = structureRef.current?.prepareStructureSnapshot?.(shared?.structure);
       const hadExchange = shared?.exchange !== undefined;
-      const nextLibrary = hadExchange ? projectOperationLinks(readLibrary(shared.exchange), shared.structure) : migrateProcessRegistry(emptyLibrary(),diagrams['state-machine']);
-      return () => {
-        restoreStructure?.();
+      const nextLibrary = hadExchange
+        ? projectOperationLinks(readLibrary(shared.exchange), shared.structure)
+        : migrateProcessRegistry(emptyLibrary(), diagrams['state-machine']);
+      commitLibrary = () => {
         hadExchangeRef.current = hadExchange;
         libraryEditedRef.current = false;
         setLibrary(nextLibrary);
         setPendingLibrary(null);
+        setLibrarySession(version => version + 1);
       };
+      return () => restoreStructure?.();
     });
+    return { ...prepared, restore() {
+      prepared.restore();
+      commitLibrary();
+    } };
+  };
 
   function importView(base: Session, target: NamedView, located?: { project: ProjectV2; filename: string }) {
     if (located) {
       const staged = stageLocatedProject(located.project, base, target);
       const ready = prepare(staged);
+      if (!window.confirm('Opening this project replaces the current diagrams and unsaved library drafts. Continue?')) return;
       ready.restore();
       setProjectFilename(located.filename);
       setSession({ ...ready.session, status: 'dirty', selected: { ...ready.session.selected, [target.kind]: target.id } });
@@ -267,8 +279,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       if (isProjectFile(parsed)) {
         const prepared = prepare(parsed);
         if (!window.confirm(session.status === 'dirty'
-          ? '視圖或暫存工作尚未儲存。開啟其他專案會取代目前內容。確定繼續？'
-          : 'Open this project and replace the current diagrams included in the project?')) return;
+          ? '開啟其他專案會取代目前內容與未儲存的共用庫草稿。確定繼續？'
+          : 'Open this project and replace the current diagrams and unsaved library drafts?')) return;
         prepared.restore();
         setSession(prepared.session);
         setActiveTab(prepared.activeDiagram);
@@ -434,7 +446,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
               if (!fallback) showNotice('Opened the generated diagram preview.');
             }}
           />}
-          <ProjectLibraryManager library={library} onChange={changeLibrary}
+          <ProjectLibraryManager key={JSON.stringify([session.projectId, library.libraryId, librarySession])}
+            library={library} onChange={changeLibrary}
             pending={pendingLibrary} onPending={setPendingLibrary} />
         </div>
         <div className="workspace-slot" hidden={activeTab !== 'state-machine'}>
