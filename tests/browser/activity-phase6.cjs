@@ -479,6 +479,137 @@ async function expansion(p) {
   assert.deepEqual(ports(await fresh(p)),['in','out']);
   console.log('PASS unbound expansion mode editing, project, members, Fresh and SVG');
 }
+async function decisionFlow(p) {
+  p.setDefaultTimeout(5000);
+  await p.getByText('Activity Diagram',{exact:true}).first().click();
+  await ad(p).locator('#doc-status[data-projection-path]').waitFor({state:'attached'});
+  const source='((i1 . C) alt [yes,else] (i2 . C)) >> ((i3 . C) alt [ok,else] (i4 . C))';
+  assert.equal(await native(p,source,{}),'');
+  const [first,second]=(await capture(p)).nodes.filter(n=>n.type==='decision').map(n=>n.id);
+  const dataBindings={
+    nodes:['left','right','supply'].map(id=>({id,type:'object',label:id})),
+    edges:[{id:'extra',from:'left',to:first,decisionInput:true},{id:'ordinary',from:'supply',to:first}],
+  };
+  assert.equal(await native(p,source,{interactions:{
+    i1:{label:'Check order',outputs:['first : Order','second : Order']},
+    i2:{label:'Check stock',outputs:['stock : Order']},
+  },options:{dataBindings}}),'');
+  const initial=await capture(p);
+  const owner=initial.nodes.find(n=>n.interaction==='i1'), other=initial.nodes.find(n=>n.interaction==='i2');
+  const [one,two]=owner.pins.map(pin=>pin.id);
+  const field=name=>ad(p).locator('[data-field="'+name+'"]');
+  const select=async id=>{
+    const pt=await ad(p).locator('.edge-hit[data-id="'+id+'"]').evaluate(path=>{
+      for(let i=1;i<99;i++) {
+        const {x,y}=path.getPointAtLength(path.getTotalLength()*i/100).matrixTransform(path.getScreenCTM());
+        if(document.elementFromPoint(x,y)===path) return [x,y];
+      }
+    });
+    assert.ok(pt,'visible edge '+id);
+    await p.mouse.click(...pt);
+    await field('decisionInput').waitFor();
+  };
+  await ad(p).locator('.node-hit[data-id="'+second+'"]').click();
+  await field('decisionInputBehavior').fill('classify(order)');
+  await field('decisionInputBehavior').press('Tab');
+  const base=await capture(p);
+  const edge=(d,id='extra')=>d.edges.find(e=>e.id===id);
+  const graph=d=>d.activityData.graph;
+  function verify(d,from,to,sourcePin,role=true) {
+    const e=edge(d);
+    assert.deepEqual([e.id,e.from,e.to,e.sourcePin,e.kind,!!e.decisionInput],['extra',from,to,sourcePin,'object',role]);
+    assert.equal(d.nodes.find(n=>n.id===second).decisionInputBehavior,'classify(order)');
+    assert.deepEqual(graph(d).nodes,graph(base).nodes);
+    assert.deepEqual(graph(d).edges.filter(e=>e.id!=='extra'),graph(base).edges.filter(e=>e.id!=='extra'));
+    assert.equal(d.edges.length,initial.edges.length);
+    assert.deepEqual(d.edges.filter(e=>e.kind==='control').map(e=>[e.id,e.from,e.to,e.label]),
+      initial.edges.filter(e=>e.kind==='control').map(e=>[e.id,e.from,e.to,e.label]));
+    assert.deepEqual(d.edges.filter(e=>e.label).map(e=>e.label).sort(),['[else]','[else]','[ok]','[yes]']);
+  }
+  async function change(name,value,...expected) {
+    await field(name).selectOption(value);
+    const doc=await capture(p);
+    verify(doc,...expected);
+    return doc;
+  }
+  async function history(a,b) {
+    for(let i=0;i<2;i++) for(const [cmd,expected] of [['undo',a],['redo',b]]) {
+      await action(p,cmd);
+      assert.deepEqual(graph(await capture(p)),graph(expected));
+    }
+    if(!await field('decisionInput').count()) await select('extra');
+  }
+  async function reject(name,value,reason) {
+    const prev=await capture(p);
+    const paths=()=>ad(p).locator('.edge-hit').evaluateAll(all=>all.map(e=>[e.dataset.id,e.getAttribute('d')]));
+    const before=await paths();
+    await field(name).selectOption(value);
+    assert.match(await ad(p).locator('#toast').textContent(),reason);
+    const next=await capture(p);
+    for(const key of ['nodes','edges','activityData']) assert.deepEqual(next[key],prev[key]);
+    assert.deepEqual(await paths(),before);
+    assert.equal(await field(name).inputValue(),String(edge(prev,name==='decisionInput'?'ordinary':'extra')[name]??false));
+  }
+  verify(base,'left',first);
+  await select('ordinary');
+  await reject('decisionInput','true',/unique additional/);
+  await select('extra');
+  await reject('to','right',/unique additional/);
+  const moved=await change('from','right','right',first);
+  await history(base,moved);
+  await change('to',second,'right',second);
+  console.log('PASS duplicate/invalid rollback, source and destination, undo/redo');
+  const pinned=await change('from',owner.id,owner.id,second,one);
+  const switched=await change('sourcePin',two,owner.id,second,two);
+  await history(pinned,switched);
+  await reject('sourcePin','',/pin/i);
+  await change('from',other.id,other.id,second,other.pins[0].id);
+  await change('decisionInput','false',other.id,second,other.pins[0].id,false);
+  await change('from','left','left',second,undefined,false);
+  await change('decisionInput','true','left',second);
+  await change('from',owner.id,owner.id,second,one);
+  const saved=await change('sourcePin',two,owner.id,second,two);
+  console.log('PASS action and pin switches, clear, reconnect, reassign and history');
+  const handle=ad(p).locator('.seg-handle[data-id="extra"]').first();
+  const box=await handle.boundingBox();
+  const horizontal=await handle.evaluate(el=>el.classList.contains('h'));
+  const x=box.x+box.width/2, y=box.y+box.height/2;
+  await p.mouse.move(x,y);
+  await p.mouse.down();
+  await p.mouse.move(x+(horizontal?0:24),y+(horizontal?24:0),{steps:6});
+  await p.mouse.up();
+  const routed=await capture(p);
+  assert.ok(edge(routed).manual);
+  assert.deepEqual(graph(routed),graph(saved));
+  const project=await saveProject(p);
+  const browser=p.context().browser();
+  await p.close();
+  const page=await browser.newPage({viewport:{width:1580,height:1050}});
+  const errors=[];
+  page.context().on('weberror',e=>errors.push(e.error().message));
+  page.on('dialog',d=>d.accept());
+  await page.goto(url);
+  await upload(page,projectFile(project));
+  await page.getByText(/Opened project "phase6.project.json"/).waitFor();
+  verify(await capture(page),owner.id,second,two);
+  assert.ok(edge(await capture(page)).manual);
+  for(const layout of ['smart','structured']) {
+    await ad(page).locator('#fresh-layout').selectOption(layout);
+    const d=await fresh(page);
+    verify(d,owner.id,second,two);
+    assert.ok(!edge(d).manual);
+    assert.deepEqual(graph(d),graph(saved));
+    assert.equal(d.meta.layoutState,layout==='smart'?'auto':layout);
+    const svg=await evidence(page,'decision-'+layout);
+    assert.match(svg,/decisionInputFlow/);
+    assert.ok(svg.includes('classify(order)'));
+    if(process.env.GHIP_CAPTURE && layout==='structured')
+      fs.writeFileSync(require('node:path').join(process.env.GHIP_CAPTURE_DIR || require('node:os').tmpdir(),'decision-flow.json'),JSON.stringify(d,null,2)+'\n');
+    console.log('PASS reopen, Fresh, pin, guards, computation, additional flow and SVG',layout);
+  }
+  assert.deepEqual(errors,[]);
+}
+
 async function startup(p) {
   let release;
   const hold=new Promise(resolve=>release=resolve);
@@ -507,13 +638,14 @@ async function startup(p) {
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true});
   try {
     const p=await browser.newPage({viewport:{width:1580,height:1050}});
-    p.context().on('dialog',d=>d.accept());
+    p.context().on('dialog',d=>d.accept(process.argv.includes('--decision') && d.type()==='prompt'?'1':undefined));
     const errors=[];
     p.context().on('weberror',e=>errors.push(e.error().message));
     if(process.argv.includes('--startup')) await startup(p);
     else {
       await p.goto(url);
-      if(process.argv.includes('--references')) await nestedReferences(p);
+      if(process.argv.includes('--decision')) await decisionFlow(p);
+      else if(process.argv.includes('--references')) await nestedReferences(p);
       else if(process.argv.includes('--edit')) await editAndReject(p);
       else if(process.argv.includes('--advanced')) await advanced(p);
       else if(process.argv.includes('--special')) await special(p);
