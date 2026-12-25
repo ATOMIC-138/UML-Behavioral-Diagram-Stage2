@@ -1,6 +1,65 @@
 # Phase 6F　回歸報告
 
-## 正式提交前的上游整合
+## 最終整合與 Activity 鍵盤驗收（2026-12-25）
+
+此節為最新結果。下方 `ab7fe7b` 與更早版本的失敗紀錄保留作歷史對照。
+
+- 從 `554ffbf` 合併上游 `f7482794675e74b4a7e66f0075aa26c14a69910b`，合併提交為 `8891fe8`。唯一文字衝突在 `tests/browser/task5-keyboard.mjs`。檔案與上游一致，iframe 僅初始化一次，提供 UMLLayoutCore、AFIActivityHierarchy、UMLInteraction 及 PrettyAD 的 processAlgebraSyntax、importPartitions，保持獨立鍵盤處理。
+- 檢查 `convertDiagram.ts` 的自動合併。SD 預覽保留原始 PA，擴充資料走 revisedSequence，AD 仍以 checked AST 產生可編輯投影。`dSequence.test.ts` 14 項、`extensionReferences.test.js` 30 項及 `revisedPaGeneration.test.ts` 8 項通過。
+- 鍵盤修正 `5a69db5`。在 Windows、Chrome 159.0.8154.113 執行 `npm ci --no-audit --no-fund`、`npm run typecheck`、`npm test` 和 `npm run build`，全部成功。Vitest 為 **164 個檔案、1989/1989**，包含 52 個 Phase 6 專測。Vite 仍有大型 chunk 提示。以下瀏覽器測試另計。
+
+### 由按鍵重現至修正
+
+在 Order Fulfilment 點選 Browse catalogue，按 Delete，推進 48 ms，按 Ctrl+Z，再推進 48 ms 後點選還原的同一節點。再推進 48 ms 讓 30 ms 的延後焦點處理完成，最後按 Backspace 或 Delete。以 Playwright 虛擬時鐘控制時間，滑鼠與鍵盤使用瀏覽器實際輸入。
+
+先前 `lastDown` 仍指向舊節點。還原後 ID 與座標相同，第二次點擊距第一次僅 96 ms，符合 380 ms 的雙擊判斷。延後回呼選取 label 全文，最後的刪除鍵清空標籤，節點仍在。切換選取或開啟其他圖也可能收到先前的焦點請求。
+
+修正後在文件變更、歷史還原、視圖還原及銷毀時清除點擊紀錄與待處理的焦點計時器。新按下指標或安排下一次聚焦時取消舊請求。回呼另核對選取物件。雙擊的 380 ms、6 px 門檻、30 ms 焦點延遲與文字輸入保護均保留。
+
+建置後以 `node tests/browser/activity-keyboard.mjs` 執行[新增的測試](../../tests/browser/activity-keyboard.mjs)。依 Task 5 設定 Playwright、Chrome，或以 GHIP_ACTIVITY_URL 指向受測版本。純上游與修正前整合版各為 2/9，修正後為 **9/9**。
+
+|驗證|修正前|修正後|
+|---|---|---|
+|Delete、復原、快速再選、Backspace 或 Delete（兩組）|標籤變空，節點仍在|兩組都刪除節點|
+|一般速度再選（間隔超過 380 ms）|通過|通過|
+|快速重選配合復原與重做|焦點進入 label|位置復原及重做正確，焦點未跳入文字欄|
+|雙擊後立即復原|舊回呼仍聚焦|同 ID 也會取消|
+|真正雙擊並在文字欄按 Backspace|通過|文字少一字，節點仍在|
+|改選 Place order|舊回呼聚焦新標籤|保留選取，不搶焦點|
+|立即切換 Loan Application|舊回呼聚焦另一張圖|新圖正常選取|
+|獨立 iframe 重掛及快速刪除|刪除失敗|三次掛載的監聽數依序為 1、0、1、0、1，刪除成功|
+
+### 16 個原始跨組瀏覽器腳本
+
+各以 `node tests/browser/<檔名>` 執行。16 個檔案與 `f748279` 一致，包含前一輪失敗的三個腳本。沒有替換 selector 或修改測試宿主。
+
+|檔名|結果|
+|---|---|
+|task5-keyboard.mjs|連續三輪各 13/13，含 AD 刪除、Escape、文字輸入、獨立鍵盤及監聽清理|
+|sequence-navigation.mjs|通過，SD 參照導覽|
+|smd-label-classification.mjs|通過，SMD 標籤與 guard 的來源狀態|
+|afo-modal-contract.mjs|通過，3/3|
+|task-de-records.mjs|通過，5/5|
+|assignment2-de-navigation.mjs|通過，11/11|
+|task-de-full-acceptance.mjs|通過，9/9|
+|f3-smd-expansion.mjs|通過，巢狀展開與重開|
+|sd-lifeline-classification.mjs|通過，生命線編輯及來源狀態|
+|task6-project.mjs|通過，六圖專案往返|
+|stage2-regression.mjs|通過，Stage 2 回歸|
+|process-algebra.mjs|通過，PA 編輯與診斷|
+|rs-conversion.mjs|通過，R/S 轉換及預覽|
+|o3-modification.mjs|通過，區域修改、接受與拒絕|
+|afo-a.cjs|通過，Case 5 編輯、重開與輸出|
+|task3-base.mjs|通過，開發與正式建置兩種模式|
+
+### AD 與視圖重測範圍
+
+- [Phase 6 Chrome](../../tests/browser/activity-phase6.cjs) 無旗標、`--edit`、`--startup`、`--advanced`、`--special`、`--expansion` 分別通過。10 個支援案例都從空圖輸入 PA，含三路 guard、迴圈 2..4、parallel、interrupt、正式定義 `Prepare = i1 . C`。原生與 Inspector 的生成及 Fresh 一致。
+- 六種負例在兩個入口均顯示原因。另驗手動路線、分支記錄、共用庫、儲存重開、後續 Fresh 與啟動失敗重試。具體輸入與斷言見下方 PR 驗收證據。
+- `activity-semantic-integration.cjs` 原始流程通過 A–E、60 組雙版面、JSON 及 SVG。另跑 `--phase3`、`--phase3-extra`、`--phase4` 以及 `activity-phase5.cjs` 均通過。
+- 依序執行 `node scripts/check-named-views.cjs`、`node scripts/check-portable-views.cjs`，兩個原始腳本均一次通過，包含舊版專案、歷史版本、匯入衝突與三種獨立圖檔重開。
+
+## 前次整合紀錄（上游 `ab7fe7b`）
 
 此節更新下方原始 Phase 6 紀錄。當時的 SHA、測試數及 SMD 失敗保留作對照。檢查日期為 2026-12-25，使用 Windows、Node 24.12.0、npm 11.6.2 與 Chrome 159.0.8154.113。
 
@@ -46,7 +105,7 @@
 |`ref Missing`|缺少 Missing 定義，提示檢查拼字或提供定義|
 |`i1 . i2 . C` 搭配 fromPin、toPin 均為 `bad` 的物件流|指出 i1 需要唯一的 bad 輸出 Pin，實際為 0|
 
-### 三個既有跨組測試腳本需維護
+### 前次失敗的三個跨組測試腳本（最新版本已通過）
 
 另外 16 個跨組瀏覽器腳本有 13 個通過，包含初次載入逾時後獨立重跑的 task3-base.mjs。以下三個原始腳本在純上游 `c356d7a` 與合併版皆失敗。另用暫存副本只調整測試宿主或定位方式，保留原斷言後通過，未修改這些腳本或其他組的程式。原始腳本仍列為失敗。
 

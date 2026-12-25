@@ -10,7 +10,9 @@
 
 ## 已解決的跨組問題
 
-D/E 的 `System = ref Shared >> ref Shared >> C` 在合併上游 #39、#40 及後續修正後通過。原始 `tests/browser/task-de-records.mjs` 五組均完成，包含子視窗的 `state:inner` 與更新後的定義導覽。另有三個跨組測試腳本在純上游與合併版都失敗，見[回歸報告](PHASE6-regression-report.md)。
+D/E 的 `System = ref Shared >> ref Shared >> C` 在合併上游 #39、#40 及後續修正後通過。原始 `tests/browser/task-de-records.mjs` 五組均完成，包含子視窗的 `state:inner` 與更新後的定義導覽。上游 #41、#42 整合後，先前三個跨組腳本也已通過。本輪 16 個原始腳本的結果見[回歸報告](PHASE6-regression-report.md)。
+
+A/F/O 的 `Prepare = i1 . C` 換行 `System = ((ref Prepare) alt (i2 . C))` 已通過 [dSequence](../../tests/integration/dSequence.test.ts)。轉入 SD 後保留第一個 operand 的 Prepare 參照。未逐一以 GUI 複驗其他 GeneralOrdering、gate 與時間註記組合。
 
 ## 需共同處理的案例
 
@@ -20,7 +22,6 @@ D/E 的 `System = ref Shared >> ref Shared >> C` 在合併上游 #39、#40 及�
 |C 與結構資料團隊，examples/group-c-libraries/LibraryExample.json 中的操作和行為，見 tests/activity/phase4.test.js、phase5.test.js|src/activity/libraryBindings.ts 的 libraryContext、checkLibraryGraph，src/shared/libraries/interaction.ts 的 linkedDefinition|目前已有 ID、owner、角色、typed Pin 與使用位置。4.2、4.8 仍需正式引數 ID、方向、多載規則。9.3 需變數目錄、種類與型別約束。請提供實際產出及錯誤對照，不能靠同名匹配|
 |C 與結構資料團隊，tests/activity/conditionalSample.cjs、expansionBindings.test.js、phase4.test.js|semanticConditional.ts、semanticData.ts 的 expandBody、libraryBindings.ts|7.3 可保存 clause 與 conditionId，缺跨組 test、body、decider、結果對照。7.5 可驗 feature.typeId，缺正式集合、元素及 multiplicity 契約|
 |C 與事件資料提供端，`([interrupt[i2:i3 . C]]: i1 . C)`、tests/browser/activity-phase3.cjs 的 Error / Timeout 雙 catch|src/activity/semanticIntegration.ts 的 handlerGraph、libraryBindings.ts 的 bindLibrary|8.2–8.6 本地可驗事件、條件、保護範圍、出口及分類器 ID。仍需生產端提供 event/site → scope → exit、非中斷旗標、條件作用域與 exception 繼承規則|
-|A/F/O，`Prepare = i1 . C` 換行 `System = ((ref Prepare) alt (i2 . C))`|src/conversion/sequenceDocument.ts 的 visit，tests/integration/dSequence.test.ts|應保留 operand 內的 ref 與順序。目前明確拒絕，SD 需擴充只記 message IDs 的成員模型。其他 GeneralOrdering、gate 與時間註記未另驗|
 |J/K，兩份 SD 定義 A、B 與 `ref A >> ref B`，目標 IOD|src/ui/ProcessInspector.tsx 的 generate 及按鈕條件|目前停用 preview。須由 IOD 組提供自動建圖、目標與引數、進入及返回。僅查入口，未實測不存在的產生器|
 
 這些限制反映已檢查的介面與覆蓋範圍，不表示其他組完全沒有相關實作。共用庫已有寫入途徑。Named Views 本次無需更改。
