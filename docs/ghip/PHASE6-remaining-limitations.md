@@ -1,5 +1,25 @@
 # Phase 6　限制、跨組重現與 68 項稽核
 
+## Phase 6.1 複核（2026-12-26）
+
+依[原始需求矩陣](GHIP-requirement-matrix.md)第 4–9 節逐列比對下方 68 項，維持 **57 V、10 L、1 B**。以下以原始要求逐項說明尚未升級的原因。列出的測試是本輪重跑的證據，整套通過不代表外部契約已完成。L 表示已有部分可驗行為，B 表示缺少相容性前提。
+
+|項目與原始要求|現有實作及本輪直接證據|缺口|GHIP 可獨立處理的部分與外部依賴|判定|
+|---|---|---|---|---|
+|4.2 呼叫行為需保留 rake、被呼叫行為及參數綁定|同一程序兩次呼叫各有 argument、result、typed Pin，phase3Contracts、referenceRefresh 及 --references|外部宣告未必有正式參數 ID 與方向|GHIP 可維護本機使用位置，仍需 C 提供正式參數對照|L → L|
+|4.8 共享操作與簽章須區別於行為呼叫|以 operationRefId、owner 和角色連接接收者，phase4、phase5、groupCOperationLinks|跨模型多載解析與引數規則|GHIP 可驗 owner，C 和結構組需定義簽章與多載規則|L → L|
+|7.3 條件節點須保留子句、測試、主體和結果，區別於普通決策|conditional 26 項涵蓋子句順序、結果與重建|共享 test、body、decider 與結果對照|本地排序與驗證屬 GHIP，完整 ID 契約需 C|L → L|
+|7.5 集合進出節點跨區域邊界，保留元素與集合|expansionBindings、--expansion 驗證邊界對、方向和 typed Pin|未明示的元素型別和基數不能靠名稱推斷|GHIP 可拒絕歧義，C 和結構組需供集合、元素及 multiplicity|L → L|
+|8.2 觸發事件、接收節點、中斷出口和保護範圍須相連|--advanced、mixedOptions 的 interrupt 保留區域與中斷邊|跨來源 event/site 到保護範圍的身分|本地綁定可維護，共享事件契約需 C 與事件來源組|L → L|
+|8.3 既有邊改為中斷，保留觸發使用位置且不複製邊|semanticInterrupt、情境 A 和 --advanced 驗改派與還原|任意巢狀來源到出口的共用規則|GHIP 可驗單一合法出口，事件來源組需提供跨範圍對應|L → L|
+|8.4 區域觸發時依要求在邊界顯示閃電並保留範圍|情境 B、mixedOptions 的 orderExpired、兩版面 SVG|跨作用域條件及視圖顯示規則|本地圖形屬 GHIP，C 需提供條件作用域|L → L|
+|8.5 非中斷接收使用普通處理流程，保留正常工作與出口|semanticNestedRegions、情境 B、--mixed 驗 accept 與中斷並存|外部事件未必含明確非中斷旗標|GHIP 可維護普通控制流，需事件提供端定義旗標|L → L|
+|8.6 保留 catch、保護範圍、例外型別、處理器輸入 Pin 和主體|--phase3-extra 驗多 catch，--mixed 驗 ReviewError、參數及物件流|跨模型例外繼承及分派規則|本地 Pin 驗證屬 GHIP，需結構及事件組確認分類器規則|L → L|
+|9.3 專用動作保留種類、目標與具型別 Pin|phase3Control、--special 驗物件、值、變數等動作與編輯|正式變數目錄及共享型別約束|GHIP 可驗已知動作，C 需定義完整種類和目標|L → L|
+|5.6 AD 接受弱序時應保留 seq、運算元與指定相依，不增加全域屏障|phase3Control、--edit 確認拒絕且原圖不變|現行相容性只開放給 SD|GHIP 無法獨立新增語意。需 R 與共用解析器確認 occurrence 相依對及方向|B → B|
+
+本輪支援[限定的混合模型](PHASE6-final-review-fixes.md)，可將參數、物件流與明示處理器放在同一張圖。仍未支援任意 partitions、structured 容器或重複指定 interruptBindings 的組合。草稿隔離不提供跨裝置協同鎖定。
+
 ## GHIP 本地範圍
 
 評審的十個 AD 正例沒有已知未通過項目。下列邊界仍需獨立驗收。

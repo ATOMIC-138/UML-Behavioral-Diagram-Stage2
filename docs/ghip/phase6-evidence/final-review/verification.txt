@@ -1,0 +1,40 @@
+# 4fc7f41 + reproduction tests (a871f1c), with Julie d50d6a9 for QA2-43-02
+QA2-43-01 second-project second-library PreviousProject {"id":"P3","name":"PreviousProject","expression":"iShip . C","references":[]}
++ 'Ship'
+- 'LocalShip'
+ FAIL  tests/activity/mixedOptions.test.js > QA-MIX-02 retains both controls together in smart
+ FAIL  tests/activity/mixedOptions.test.js > QA-MIX-02 retains both controls together in structured
+ActivitySemanticError: Activity generation cannot apply the supplied layout/behavior options.
+      Tests  2 failed (2)
+
+# 4998902 production preview
+QA2-43-01 second-project second-library Ship {"id":"P3","name":"Ship","expression":"iShip . C","references":[]}
+PASS collections, filtering, tabs, multiple new records, invalid input, failed restore and immutable ID
+PASS shared structure undo, redo, live records and stale draft
+PASS tab and record isolation, discard
+PASS cancel and confirmed same-ID reload
+PASS stale import, save, rename and delete
+PASS different project with reused record IDs
+PASS smart parameters auto
+PASS smart data auto
+PASS smart events auto
+PASS smart parameters-data auto
+PASS smart parameters-events auto
+PASS smart data-events auto
+PASS smart all auto
+PASS smart catch auto
+PASS smart interrupt auto
+Rejected: 語意錯誤：Expected in pin on n1
+PASS rejected mixed binding preserved diagram smart
+PASS structured parameters structured
+PASS structured data structured
+PASS structured events structured
+PASS structured parameters-data structured
+PASS structured parameters-events structured
+PASS structured data-events structured
+PASS structured all structured
+PASS structured catch structured
+PASS structured interrupt structured
+Rejected: 語意錯誤：Expected in pin on n1
+PASS rejected mixed binding preserved diagram structured
+PASS 159.0.8154.113

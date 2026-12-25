@@ -4,12 +4,14 @@
 Choice iii remains appropriate. The five reported Activity generation failures now pass. The review branch also fixes two editing problems that generation alone could not reveal. An existing diagram can discover a newly referenced process, and a decision input retains its role when users reconnect an edge.
 
 ## Which code was tested?
-The December 25 review describes a noon ZIP. Its exact commit remains unknown. The earlier comparison identified the five failures on fork main c4dd535. Course main f748279 generated all five examples. That result established that the converter could produce documents.
+The December 25 review describes a noon ZIP. We did not obtain that archive and cannot identify its exact commit. An earlier comparison reproduced the five failures on fork main c4dd535. Course main f748279 could generate all five documents.
 
-The GHIP branch ghip/phase6-review-fixes adds editable semantic records. We started this round at b99be82 and verified the implementation through f4a9cbb. The branch includes course main f748279. The test results below apply to this candidate.
+Course PR #35 merged the Phase 5 integration at d49bc5f. The Phase 6 review branch includes that work and course main f748279. It adds semantic editing, reopening, reference refresh, input-flow protection and guard placement through 4fc7f41. Those Phase 6 changes still await upstream review.
+
+Phase 6.1 starts at 4fc7f41 on the same unmerged branch. Commit 42b7d4f adapts Julie’s draft isolation to the current shared-library manager. Commits 96e7815 and 4998902 cover mixed Activity generation and its tests. We simulated integration in a detached worktree. The resulting tree matched the candidate, with no conflicts or merge commit.
 
 ## What the evidence supports
-The final automated run passed 2,029 tests in 168 files. Type checking and the production build passed. The build still reports a large bundle. Chrome tests exercised actual editor controls, project files and exports. These results cover specific operations. They do not establish every combination of UML features.
+The candidate and the clean integration rehearsal each passed 2,191 tests in 170 files, type checking and a production build. Vite still warns about large chunks. In Chrome, 264 guard measurements across the editor and SVG export found no overlapping guards, clipping, or collisions with nodes or annotations. The tests cover the specified inputs and interactions.
 
 ## Requirement audit
 Of the 68 requirements in sections 4 through 9, 57 have evidence within their stated scope, 10 have limitations and one depends on an inactive compatibility rule. Requirements 4.3 and 9.8 already counted toward the 57. The new evidence strengthens both entries without increasing the total.
@@ -41,8 +43,14 @@ On b99be82, two of four reviewer tests failed. A transaction could lose the role
 
 Commit 44ded89 protects all three changes. Users can still clear the role explicitly and reconnect. All four reviewer tests and all 96 tests in the five focused suites passed. Chrome verified reconnection, undo and redo, invalid edits, both fresh layouts and SVG export. Commit 9eecd08 separates overlapping guard labels on shared outgoing routes.
 
+## Shared Library drafts
+Before the fix, saving a record after a project switch wrote PreviousProject into the second project's P3. Chrome downloaded the corrupted project. After the fix, the downloaded P3 remained Ship. A successful restore ends the draft session even when the file reuses both IDs. Cancelled or invalid opens leave drafts intact. Edited records keep separate text and source snapshots. A changed or deleted source blocks stale writes. Save Project excludes unsaved drafts.
+
+## Activity parameters, data and handlers
+We reproduced QA-MIX-02 from Julie’s archived Phase 5 QA inputs at 1ee164d. We did not find the separate December 26 evidence package. Nine combinations passed in both layouts. We edited edges, exercised undo and redo, reopened saved projects, regenerated from source and checked JSON and SVG. The combined example retained typed Report pins, two object flows, an ordinary accept and a region-wide interrupt. A missing pin left the active diagram intact.
+
 ## Remaining work
-Mixed handlers, partitions and data flows still have limits. Advanced collection bindings need formal element and multiplicity data. Some operation, variable and event bindings require shared contracts. Weak sequencing remains available only for Sequence Diagrams. The results do not establish automatic refresh in unopened callers or full support for every nested region.
+Mixed generation supports explicit handler scopes with a single implicit lane. Nested data containers and explicit partitions still need ownership rules. Formal operation signatures, collection multiplicity, variable identity and event scope require coordination with the library, structure and event teams. Weak sequencing remains restricted to Sequence Diagrams pending a shared parser contract. Local drafts do not provide cross-device collaboration.
 
 ## Evidence
-See docs/ghip/PHASE6-independent-review-fixes.md and the regression report and requirement audit in the same directory.
+See [the Phase 6.1 review](PHASE6-final-review-fixes.md), [the regression report](PHASE6-regression-report.md) and [the requirement audit](PHASE6-remaining-limitations.md).

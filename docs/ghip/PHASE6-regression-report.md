@@ -1,5 +1,23 @@
 # Phase 6F　回歸報告
 
+## Phase 6.1 獨立審查（2026-12-26）
+
+`4fc7f41` 為起點，`4998902` 為受測程式與測試版本。[根因、九組矩陣和重跑方式](PHASE6-final-review-fixes.md) · [Chrome 與 Vitest 失敗及通過摘錄](phase6-evidence/final-review/verification.txt)
+
+|檢查|本輪實測|
+|---|---|
+|修正前|第二專案下載的 P3 名稱被覆寫為 PreviousProject，切換返回的 LocalShip 變回 Ship。僅加測試的 `a871f1c` 在兩個版面皆拒絕 QA-MIX-02|
+|新增自動化|32/32，包括重現原組合 2、矩陣 18、負例 11、存檔與語意同時竄改 1。新增的瀏覽器腳本不重複列入 Vitest|
+|完整|`npm test` **170 檔，2,191/2,191**，含原 2,159 項。`npm run typecheck`、`npm run build`、`git diff --check` 通過。保留 Vite 大型 chunk 提示|
+|既有專項|獨立評審 107/107，含 Phase 6 52、Nested Reference 25、Decision Input Flow 4、Transaction 4、Semantic Decision Input 4、Phase 3 Control 11、Previously Legacy 7。守衛 130/130|
+|Chrome 159.0.8154.113|兩版面 9 × 2 種混合及對照模型全部通過，另 2 組缺 Pin 拒絕且原圖不變。開發時曾因新增物件沒有泳道而被拒，補上隱含泳道後以原檢查重跑通過。草稿七組通過，含下載 JSON、同 ID、過期匯入、跨集合及結構 Undo/Redo|
+|Activity Diagram|評審正例 10/10、不支援 6/6、官方 A–E 5/5、內建語意投影 30 × 2 版面 60/60、Phase 3、3-extra、4、5 通過。`--guards` 編輯器與 SVG 264/264，無碰撞。大型圖 32 次只有一種配置|
+|共享與相容性|groupCLibraries 16、groupCOperationLinks 8、groupCIntegration 4、projectDocument 9 全過。GHIP 鍵盤 9/9、Task 5 三輪各 13/13，沿用下方 16 支跨組腳本 16/16，含六圖專案、SD、SMD。草稿測試另實際切換 BDD、IBD 和共享結構歷史|
+|視圖與整合|Named Views、Portable Views 依序執行均通過。feature-edits、feature-matrix、integration、remaining 四份腳本均通過|
+|獨立演練|在官方 `f748279` 的 detached 工作樹模擬合入 `4998902`，無衝突，索引與候選版本相同。重新 `npm ci`、typecheck、2,191/2,191、build、草稿及混合兩組 Chrome 驗收均通過。未產生合併提交|
+
+以下各節為先前版本結果。
+
 ## 多分支守衛與 SVG 驗收（2026-12-26）
 
 基準 `c1c54ba`，上游 `f748279`。`574abd4` 先重現，`0351829` 和 `2525b47` 修正，`dd4424d` 加入量測。[重現步驟、畫面對照及限制](PHASE6-guard-placement-fix.md) · [逐案 CSV](phase6-evidence/guard-placement/collisions.csv)
