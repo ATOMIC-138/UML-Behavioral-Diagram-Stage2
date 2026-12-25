@@ -159,7 +159,10 @@ function accept(d,h,ids){
  return install(d,{kind:'accept',record:{...h,memberNodes:[...ids],entryNode:v.root,childIds}});
 }
 function conversionData(d){
- const copy=structuredClone({nodes:d.nodes,edges:d.edges,hierarchies:d.hierarchies||[]});
+ const snapshot={nodes:d.nodes,edges:d.edges,hierarchies:d.hierarchies||[]};
+ // Native regions can be flow endpoints and can reference other regions by ID.
+ if(d.regions?.length)snapshot.regions=d.regions;
+ const copy=structuredClone(snapshot);
  refresh(copy);
  return {...copy,processAlgebraSynchronized:d.meta?.processAlgebraSynchronized===true};
 }
