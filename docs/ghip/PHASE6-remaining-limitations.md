@@ -8,6 +8,10 @@
 - 無綁定 expansion 的範圍為簡單 action 或 ref 主體。明示 collection 仍需足夠且無歧義的具型別 Pin。沒有宣稱可從名稱推導集合基數。動作面板用既有 typed Pin，八種都驗證匯入與重建，GUI 逐步驗了 createObject → readVariable，未遍歷所有種類與所有操作的笛卡兒積。
 - 同名跨作用域不自行推測。改名後資料庫內的呼叫依 ID 重新載入，已開的舊呼叫端若與權威來源衝突會停止並要求重新載入。無跨未開啟編輯器的全域 Undo。Fresh 無法補救原先只有版面的舊檔。未做全語法的 trace 等價證明、全像素或所有混合場景比較。
 
+## 已解決的跨組問題
+
+D/E 的 `System = ref Shared >> ref Shared >> C` 在合併上游 #39、#40 及後續修正後通過。原始 `tests/browser/task-de-records.mjs` 五組均完成，包含子視窗的 `state:inner` 與更新後的定義導覽。另有三個跨組測試腳本在純上游與合併版都失敗，見[回歸報告](PHASE6-regression-report.md)。
+
 ## 需共同處理的案例
 
 |負責組及重現|入口|預期、目前結果及需協助事項|
@@ -17,7 +21,6 @@
 |C 與結構資料團隊，tests/activity/conditionalSample.cjs、expansionBindings.test.js、phase4.test.js|semanticConditional.ts、semanticData.ts 的 expandBody、libraryBindings.ts|7.3 可保存 clause 與 conditionId，缺跨組 test、body、decider、結果對照。7.5 可驗 feature.typeId，缺正式集合、元素及 multiplicity 契約|
 |C 與事件資料提供端，`([interrupt[i2:i3 . C]]: i1 . C)`、tests/browser/activity-phase3.cjs 的 Error / Timeout 雙 catch|src/activity/semanticIntegration.ts 的 handlerGraph、libraryBindings.ts 的 bindLibrary|8.2–8.6 本地可驗事件、條件、保護範圍、出口及分類器 ID。仍需生產端提供 event/site → scope → exit、非中斷旗標、條件作用域與 exception 繼承規則|
 |A/F/O，`Prepare = i1 . C` 換行 `System = ((ref Prepare) alt (i2 . C))`|src/conversion/sequenceDocument.ts 的 visit，tests/integration/dSequence.test.ts|應保留 operand 內的 ref 與順序。目前明確拒絕，SD 需擴充只記 message IDs 的成員模型。其他 GeneralOrdering、gate 與時間註記未另驗|
-|D/E，`System = ref Shared >> ref Shared >> C` 與 tests/browser/task-de-records.mjs 第 84 行的 smdRecords|src/ui/StateMachineWorkspace.tsx 的 openNamedReference，src/conversion/smdDefinitions.ts 的 openSmdDefinition|預期子視窗出現 state:inner。限定 Inspector 後前兩流程通過，兩次使用獨立，但仍等不到該節點。請查 definition context 與子視窗載入，後續斷言未執行|
 |J/K，兩份 SD 定義 A、B 與 `ref A >> ref B`，目標 IOD|src/ui/ProcessInspector.tsx 的 generate 及按鈕條件|目前停用 preview。須由 IOD 組提供自動建圖、目標與引數、進入及返回。僅查入口，未實測不存在的產生器|
 
 這些限制反映已檢查的介面與覆蓋範圍，不表示其他組完全沒有相關實作。共用庫已有寫入途徑。Named Views 本次無需更改。

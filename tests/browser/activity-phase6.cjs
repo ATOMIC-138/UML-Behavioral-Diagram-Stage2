@@ -27,6 +27,25 @@ async function native(p,source,ctx=context(source)) {
   if (error) await p.keyboard.press('Escape');
   return error;
 }
+async function clearDiagram(p) {
+  // The default workspace opens a sample. Clear it without supplying a saved drawing.
+  await ad(p).locator('#file-input').setInputFiles({
+    name:'empty.json',mimeType:'application/json',buffer:Buffer.from('{"nodes":[],"edges":[]}')
+  });
+  await ad(p).locator('#doc-status[data-projection-path=none]').waitFor({state:'attached'});
+  await ad(p).locator('.node-hit').first().waitFor({state:'detached'});
+  const blank=await capture(p);
+  assert.deepEqual(blank.nodes,[]);
+  assert.deepEqual(blank.edges,[]);
+}
+function semantics(doc) {
+  const index=id=>doc.nodes.findIndex(node=>node.id===id);
+  return {
+    nodes:doc.nodes.map(n=>[n.type,n.interaction,n.label,n.ref]),
+    edges:doc.edges.map(e=>[index(e.from),index(e.to),e.kind,e.label,e.constraint,e.loopBounds,e.handler?.event]),
+    regions:doc.regions?.map(r=>[r.kind,r.mode,r.label,r.members.map(index)]),
+  };
+}
 async function matrix(p) {
   await p.getByText('Activity Diagram',{exact:true}).first().click();
   await ad(p).locator('#doc-status[data-projection-path]').waitFor({state:'attached'});
@@ -35,8 +54,13 @@ async function matrix(p) {
   await inspector.locator('details summary').click();
   const failures=[];
   for (const source of expressions) {
+    await clearDiagram(p);
     const reason=await native(p,source);
     const path=reason || await ad(p).locator('#doc-status').getAttribute('data-projection-path');
+    assert.equal(reason,'');
+    const original=semantics(await capture(p));
+    assert.deepEqual(semantics(await fresh(p)),original);
+    await clearDiagram(p);
     await inspector.locator('textarea').first().fill(source);
     await inspector.locator('textarea').nth(1).fill(JSON.stringify(context(source)));
     const [popup]=await Promise.all([p.context().waitForEvent('page'),inspector.getByText('Generate preview',{exact:true}).click()]);
@@ -45,14 +69,10 @@ async function matrix(p) {
       const preview=await capture(popup);
       const route=await ad(popup).locator('#doc-status').getAttribute('data-projection-path');
       console.log(source, 'native',path,'preview',route,preview.nodes.map(n=>n.label).join('/'));
-      assert.equal(reason,'');
       assert.equal(path,route);
       assert.ok(['branches','data','semantic','handlers'].includes(path));
-      const original=await capture(p);
-      const summary=d=>[d.nodes.map(n=>[n.type,n.interaction,n.label,n.ref]),d.edges.map(e=>[e.kind,e.label,e.constraint]),d.regions?.map(r=>[r.kind,r.mode,r.label])];
-      assert.deepEqual(summary(preview),summary(original));
-      await action(popup,'fresh-projection');
-      assert.deepEqual(summary(await capture(popup)),summary(original));
+      assert.deepEqual(semantics(preview),original);
+      assert.deepEqual(semantics(await fresh(popup)),original);
     } catch(e) { failures.push([source,e.message]); }
     finally { await popup.close(); }
   }
@@ -139,7 +159,10 @@ async function editAndReject(p) {
     await inspector.locator('textarea').first().fill(bad);
     await inspector.locator('textarea').nth(1).fill(JSON.stringify(ctx));
     await inspector.getByText('Generate preview',{exact:true}).click();
-    await inspector.locator('li button,[role=status]').first().waitFor();
+    const diagnostic=inspector.locator('li button,[role=status]').first();
+    await diagnostic.waitFor();
+    assert.ok((await diagnostic.innerText()).trim().length>10);
+    console.log('Inspector rejected',bad,await diagnostic.innerText());
     assert.equal(p.context().pages().length,1);
     const unchanged=await capture(p);
     for(const key of ['nodes','edges','regions','lanes','activityBranches','notes']) assert.deepEqual(unchanged[key],original[key]);
