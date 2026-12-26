@@ -50,7 +50,10 @@ describe('Process Algebra in the unified workspace', () => {
   it.each(kinds)('previews all three guarded alternatives in %s', (kind) => {
     const source = 'i1 alt[g1,g2] i2 alt[g3] i3';
     const output = reopenDocument(generateProcessDiagram({ ...project, source }, kind));
-    expect(interactions(output, kind)).toEqual(['i1', 'i2', 'i3']);
+    if (kind === 'state-machine') {
+      expect(output.edges.flatMap((edge: { sourceInteractionId?: string }) => edge.sourceInteractionId ? [edge.sourceInteractionId] : []))
+        .toEqual(['i1', 'i2', 'i3']);
+    } else expect(interactions(output, kind)).toEqual(['i1', 'i2', 'i3']);
     if (kind === 'sequence') {
       expect(output.fragments.find((fragment: { type: string }) => fragment.type === 'alt')?.operands)
         .toEqual(output.messages.map(({ id }: { id: string }, i: number) => expect.objectContaining({
@@ -61,9 +64,9 @@ describe('Process Algebra in the unified workspace', () => {
         node.pseudostateKind === 'choice' || node.type === 'decision');
       const edges = output.edges.filter((edge: { source?: string; from?: string }) =>
         (edge.source ?? edge.from) === decision.id);
-      expect(edges.map((edge: { guard?: string; label?: string; target?: string; to?: string }) => [
+      expect(edges.map((edge: { guard?: string; label?: string; target?: string; to?: string; sourceInteractionId?: string }) => [
         edge.guard ?? edge.label,
-        output.nodes.find((node: { id: string }) => node.id === (edge.target ?? edge.to))?.interaction,
+        kind === 'state-machine' ? edge.sourceInteractionId : output.nodes.find((node: { id: string }) => node.id === (edge.target ?? edge.to))?.interaction,
       ])).toEqual([['g1', 'i1'], ['g2', 'i2'], ['g3', 'i3']]);
     }
   });
@@ -139,28 +142,41 @@ describe('Process Algebra in the unified workspace', () => {
       label: 'Running',
       behaviors: { defer: ['start', 'stop'], invariant: 'ready && count > 0' },
     }));
-    expect(output.nodes.find(({ interaction }) => interaction === 'i1')?.regionId)
-      .toBe(output.regions.find(({ label }) => label === 'Running')?.id);
+    const transition = output.edges.find(({ sourceInteractionId }) => sourceInteractionId === 'i1')!;
+    const state = output.nodes.find(({ id }) => id === transition.target)!;
+    expect(state.regionId).toBe(output.regions.find(({ label }) => label === 'Running')?.id);
+    expect(state.label).toBe('');
+    expect(state.interaction).toBeUndefined();
   });
 
   it('attaches entry, compound do and exit expressions to the state resolved from their owner process', () => {
     const source = 'System = entry((i1 >> i2) : i3) . do((i2 >> i1) : i3) . exit(i2 : i3) . i3 . C';
     const output = backend.loadSavedDocument(generateProcessDiagram({ ...project, source }, 'state-machine').file);
-    const owner = output.nodes.find(({ interaction }) => interaction === 'i3')!;
+    const owner = output.nodes.find(({ umlKind }) => umlKind === 'state')!;
     expect(owner).toBeDefined();
     expect(owner.behaviors).toEqual({ entry: ['i1 >> i2'], do: ['i2 >> i1'], exit: ['i2'] });
-    expect(output.nodes.filter(({ interaction }) => interaction === 'i3')).toHaveLength(1);
+    expect(owner.label).toBe('');
+    expect(owner.interaction).toBeUndefined();
+    expect(output.nodes.filter(({ umlKind }) => umlKind === 'state')).toHaveLength(1);
+    expect(output.edges.every(({ sourceInteractionId }) => sourceInteractionId === undefined)).toBe(true);
+    expect(output.edges.some(({ target }) => target === owner.id)).toBe(true);
+    expect(output.edges.some(({ source }) => source === owner.id)).toBe(true);
     expect(output.edges.some(({ source, target }) => source === owner.id && target === owner.id)).toBe(false);
   });
 
-  it('projects guarded alternatives directly into one shared named destination without a merge placeholder', () => {
+  it('projects guarded alternatives directly into one shared anonymous destination without a merge placeholder', () => {
     const source = 'System = (((i1 . C) alt[accepted, retry] (i2 . C)) >> (i3 . C))';
     const output = backend.loadSavedDocument(generateProcessDiagram({ ...project, source }, 'state-machine').file);
-    const destination = output.nodes.find(({ interaction }) => interaction === 'i3')!;
+    const continuation = output.edges.filter(({ sourceInteractionId }) => sourceInteractionId === 'i3');
+    expect(continuation).toHaveLength(2);
+    expect(new Set(continuation.map(({ target }) => target)).size).toBe(1);
+    const destination = output.nodes.find(({ id }) => id === continuation[0].target)!;
     const incoming = output.edges.filter(({ target }) => target === destination.id);
-    const branchStates = ['i1', 'i2'].map((interaction) => output.nodes.find((node) => node.interaction === interaction)!);
+    const branchStates = ['i1', 'i2'].map((interaction) => output.nodes.find((node) => node.id === output.edges.find(({ sourceInteractionId }) => sourceInteractionId === interaction)?.target)!);
     const branchTransitions = output.edges.filter(({ target }) => branchStates.some((node) => node.id === target));
-    expect(output.nodes.filter(({ interaction }) => interaction === 'i3')).toHaveLength(1);
+    expect(destination.label).toBe('');
+    expect(destination.interaction).toBeUndefined();
+    expect(incoming).toHaveLength(2);
     expect(output.nodes.some(({ pseudostateKind }) => pseudostateKind === 'junction')).toBe(false);
     expect(new Set(incoming.map(({ source }) => source)).size).toBe(2);
     expect(branchTransitions.map(({ guard }) => guard).sort()).toEqual(['accepted', 'retry']);
