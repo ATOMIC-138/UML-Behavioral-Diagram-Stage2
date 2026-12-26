@@ -1,0 +1,131 @@
+.iod {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+  background: #fff;
+  color: #183044;
+  font: 13px system-ui;
+}
+.iod nav,
+.iod footer {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 6px 10px;
+  overflow-x: auto;
+  border-bottom: 1px solid #d6dfe7;
+  flex: none;
+  white-space: nowrap;
+}
+.iod button,
+.iod input,
+.iod select,
+.iod textarea {
+  border: 1px solid #c7d3de;
+  border-radius: 5px;
+  padding: 6px 9px;
+  background: white;
+  color: inherit;
+  font: inherit;
+  box-sizing: border-box;
+}
+.iod button {
+  cursor: pointer;
+  white-space: nowrap;
+}
+.iod button:hover:not(:disabled) {
+  border-color: #007996;
+}
+.iod button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.iod button[aria-pressed='true'],
+.iod .iod-primary {
+  background: #075e73;
+  color: white;
+  border-color: #075e73;
+}
+.iod-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.iod-paper {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: #eef3f7;
+  touch-action: none;
+  user-select: none;
+}
+.iod aside {
+  padding: 14px;
+  display: flex;
+  gap: 12px;
+  flex-direction: column;
+  overflow: auto;
+  border-inline: 1px solid #d6dfe7;
+}
+.iod-props {
+  width: min(225px, 26vw);
+}
+.iod-pa {
+  width: min(370px, 42vw);
+}
+.iod aside label {
+  display: grid;
+  gap: 4px;
+  font-weight: 500;
+}
+.iod aside :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
+.iod textarea {
+  font:
+    12px/1.5 Consolas,
+    monospace;
+  resize: vertical;
+}
+.iod aside button {
+  white-space: normal;
+}
+.iod small {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #486073;
+}
+.iod hr {
+  border: 0;
+  border-top: 1px solid #d6dfe7;
+  width: 100%;
+}
+.iod footer {
+  white-space: normal;
+  min-height: 29px;
+}
+.iod [role='alert'],
+.iod nav strong[role='status'] {
+  color: #a53616;
+}
+.iod-detail {
+  position: absolute;
+  inset: 0;
+  background: white;
+  display: flex;
+  flex-direction: column;
+  z-index: 5;
+}
+.iod-detail .dsd-editor-root {
+  flex: 1;
+  min-height: 0;
+}
+@media (max-width: 850px) {
+  .iod-pa ~ .iod-props {
+    display: none;
+  }
+}
