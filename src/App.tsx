@@ -70,6 +70,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
 
   const [projectFilename, setProjectFilename] = useState('behavioral-diagrams.project.json');
   const [session, setSession] = useState(emptySession);
+  // A restored snapshot can reuse both IDs. Only successful restores end a draft session.
+  const [librarySession, setLibrarySession] = useState(0);
   const [library, setLibrary] = useState(emptyLibrary);
   const [pendingLibrary, setPendingLibrary] = useState<Library | null>(null);
   const hadExchangeRef = useRef(false);
@@ -201,27 +203,34 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     }
   };
 
-  const prepare = (decoded: ReturnType<typeof decodeProjectFile>) => prepareDecodedProject(decoded, getProjectWorkspaces(),
-    (shared,diagrams) => {
+  const prepare = (decoded: ReturnType<typeof decodeProjectFile>) => {
+    let commitLibrary: () => void;
+    const prepared = prepareDecodedProject(decoded, getProjectWorkspaces(), (shared, diagrams) => {
       const restoreStructure = structureRef.current?.prepareStructureSnapshot?.(shared?.structure);
       const hadExchange = shared?.exchange !== undefined;
       const base = hadExchange ? readLibrary(shared.exchange) : migrateProcessRegistry(emptyLibrary(),diagrams['state-machine']);
       const migrated = hadExchange ? base : migrateInteractions(base, diagrams).library;
       const nextLibrary = projectOperationLinks(migrated, shared?.structure);
-      return () => {
-        restoreStructure?.();
+      commitLibrary = () => {
         hadExchangeRef.current = hadExchange;
         libraryEditedRef.current = migrated !== base;
         setLibrary(nextLibrary);
         setPendingLibrary(null);
+        setLibrarySession(version => version + 1);
       };
+      return () => restoreStructure?.();
     });
+    return { ...prepared, restore() {
+      prepared.restore();
+      commitLibrary();
+    } };
+  };
 
   useEffect(() => {
     if (!pendingProject || pendingProject.request !== openFileSequence.current) return;
     const { request, filename, decoded } = pendingProject;
     if (activityInitialization === undefined) {
-      showNotice(`等待活動圖工作區就緒後開啟「${filename}」。`);
+      showNotice(`Waiting for Activity editor — 等待活動圖工作區就緒後開啟「${filename}」。`);
       const timer = window.setTimeout(() => {
         if (request !== openFileSequence.current) return;
         setPendingProject(null);
@@ -235,8 +244,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       if (activityInitialization !== null) throw new Error(`activity: ${activityInitialization}`);
       const prepared = prepare(decoded);
       if (!window.confirm(session.status === 'dirty'
-        ? '視圖或暫存工作尚未儲存。開啟其他專案會取代目前內容。確定繼續？'
-        : 'Open this project and replace the current diagrams included in the project?')) {
+        ? '視圖或暫存工作尚未儲存。開啟其他專案會取代目前內容與未儲存的共用庫草稿。確定繼續？'
+        : 'Open this project and replace the current diagrams and unsaved library drafts?')) {
         window.clearTimeout(noticeTimer.current);
         setGlobalNotice(null);
         return;
@@ -258,6 +267,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     if (located) {
       const staged = stageLocatedProject(located.project, base, target);
       const ready = prepare(decodeProjectFile(staged));
+      if (!window.confirm('Opening this project replaces the current diagrams and unsaved library drafts. Continue?')) return;
       ready.restore();
       setProjectFilename(located.filename);
       setSession({ ...ready.session, status: 'dirty', selected: { ...ready.session.selected, [target.kind]: target.id } });
@@ -301,6 +311,16 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       if (isLibrary(parsed)) {
         setPendingLibrary(readLibrary(parsed));
         return;
+      }
+      // Project opens decode immediately and wait in the request queue above.
+      if (!isProjectFile(parsed) && detectDiagramKind(parsed) === 'activity') {
+        const editor = actRef.current;
+        if (!editor) throw Error('Activity workspace unavailable.');
+        if (!editor.isReady()) {
+          showNotice('Waiting for Activity editor — ' + file.name);
+          await editor.whenReady();
+          if (request !== openFileSequence.current) return;
+        }
       }
       if (isProjectFile(parsed)) {
         setPendingProject({ request, filename: file.name, decoded: decodeProjectFile(parsed) });
@@ -467,7 +487,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
               if (!fallback) showNotice('Opened the generated diagram preview.');
             }}
           />}
-          <ProjectLibraryManager library={library} onChange={changeLibrary}
+          <ProjectLibraryManager key={JSON.stringify([session.projectId, library.libraryId, librarySession])}
+            library={library} onChange={changeLibrary}
             pending={pendingLibrary} onPending={setPendingLibrary} />
         </div>
         <div className="workspace-slot" hidden={activeTab !== 'state-machine'}>
@@ -491,4 +512,3 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     </div>
   );
 }
-

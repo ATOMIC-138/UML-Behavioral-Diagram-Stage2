@@ -14,9 +14,9 @@
  * Works in the browser (window.ActivityUML) and in Node.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./layout-engine.js'), require('./pad/node-entry.js'));
+  if (typeof module === 'object' && module.exports && root === module.exports) module.exports = factory(require('./layout-engine.js'), require('./pad/node-entry.js'));
   else root.ActivityUML = factory(root.ActivityLayout, root.PrettyAD);
-}(typeof self !== 'undefined' ? self : this, function (AL, AD) {
+}(typeof self !== 'undefined' ? self : (this || globalThis), function (AL, AD) {
   'use strict';
   if (!AD || !AD.symbols) throw new Error('uml-bridge.js needs the PrettyAD library (public/js/pad/*.js)');
 
@@ -268,6 +268,12 @@
     const body = doc.nodes.filter(n => !n.parameterId);
     const ports = doc.nodes.filter(n => n.parameterId);
     if (!body.length || !ports.length) return null;
+    // Region borders extend beyond their members (notably typed action pins).
+    // Include them before anchoring parameter nodes on the activity frame.
+    for (const region of doc.regions || []) {
+      const box = regionBox(doc, region);
+      if (box) body.push(box);
+    }
     const gap = 80 + Math.max(...ports.map(n => n.width)) / 2;
     const x = Math.min(...body.map(n => n.x)) - gap;
     const y = Math.min(...body.map(n => n.y)) - 64;
@@ -355,9 +361,9 @@
   }
 
   /** Inner SVG markup (no <svg> wrapper, no background) drawn by the PrettyAD renderer. */
-  function drawingMarkup(model, interactiveHeaders = true) {
+  function drawingMarkup(model, { completed = false, interactiveHeaders = true } = {}) {
     const m = Object.assign({}, model, { width: 1, height: 1 });
-    const svg = AD.renderer.renderSVG(m, { interactiveHeaders });
+    const svg = AD.renderer.renderSVG(m, { fragment: true, completed, interactiveHeaders });
     let inner = svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'));
     inner = inner.replace(/<rect x="0" y="0" width="1" height="1" fill="#fff"\/>/, '');
     return inner;
@@ -374,7 +380,7 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${x0} ${y0} ${W} ${H}" ` +
       `font-family="${esc(AD.STYLE.fontFamily)}" role="img" aria-label="${esc(title || 'UML activity diagram')}">` +
       (title ? `<title>${esc(title)}</title>` : '') +
-      `<rect x="${x0}" y="${y0}" width="${W}" height="${H}" fill="#fff"/>${drawingMarkup(model, false)}</svg>`;
+      `<rect x="${x0}" y="${y0}" width="${W}" height="${H}" fill="#fff"/>${drawingMarkup(done, { completed: true, interactiveHeaders: false })}</svg>`;
   }
 
   // =============================================================== import --
@@ -551,7 +557,7 @@
     try { ast = AD.parseProcessAlgebra(source, context); }
     catch (error) {
       if (!(error instanceof AD.ParseError)) throw error;
-      ast = AD.processAlgebraSyntax.revisedChain(source);
+      ast = AD.processAlgebraSyntax.revisedChain(source, context);
       if (!ast) throw error;
     }
     const sem = AD.buildActivityDiagram(ast, context);

@@ -1,0 +1,245 @@
+// Adapted from Julie's draft regression, d50d6a9683798825d5b8edd9c957cb007e9ed167.
+// Run against a local Vite server with the same environment as activity-phase5.cjs.
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.setDefaultTimeout(5000);
+    const click = name => page.getByText(name, { exact: true }).first().click();
+    const select = name => page.getByLabel('Library records').getByText(name, { exact: true }).click();
+    const editor = page.getByLabel('Record JSON');
+    const read = async () => JSON.parse(await editor.inputValue());
+    const rename = async name => editor.fill(JSON.stringify({ ...await read(), name }));
+    const manager = () => click('Shared Libraries');
+    const open = (data, name) => page.locator('input[aria-label="Open File (Smart)"]').setInputFiles({
+      name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)),
+    });
+    const saveProject = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), click('Save Project')]);
+      return JSON.parse(fs.readFileSync(await file.path(), 'utf8'));
+    };
+    await page.goto(process.env.GHIP_ACTIVITY_URL);
+    await click('Activity Diagram');
+    await manager();
+    await click('Preview Station example');
+    await click('Commit import');
+    await click('New record');
+    const ship = { id: 'P3', name: 'Ship', expression: 'iShip . C', references: [] };
+    await editor.fill(JSON.stringify(ship));
+    await click('Save record');
+    await manager();
+    const project = await saveProject();
+    await manager();
+    // Reproduce the silent write, including the actual downloaded project.
+    const otherProject = structuredClone(project);
+    otherProject.projectId = 'second-project';
+    otherProject.sharedLibraries.exchange.libraryId = 'second-library';
+    await rename('PreviousProject');
+    await manager();
+    page.once('dialog', dialog => dialog.accept());
+    await open(otherProject, 'second.project.json');
+    await page.locator('.app-notice').filter({hasText:'second.project.json'}).waitFor();
+    await manager();
+    if (!await editor.count()) await select('Ship');
+    const shown = await read();
+    await click('Save record');
+    await manager();
+    const saved = await saveProject();
+    const record = saved.sharedLibraries.exchange.processes.find(row => row.id==='P3');
+    console.log('QA2-43-01', saved.projectId, saved.sharedLibraries.exchange.libraryId, shown.name, JSON.stringify(record));
+    assert.equal(saved.projectId, otherProject.projectId);
+    assert.equal(saved.sharedLibraries.exchange.libraryId, otherProject.sharedLibraries.exchange.libraryId);
+    assert.equal(record.name, 'Ship');
+    assert.equal(shown.name,'Ship');
+    await manager();
+    // Keep invalid JSON and pending creations out of the saved exchange.
+    const panel = page.locator('details.process-inspector').filter({has:page.locator('summary').getByText('Shared Libraries',{exact:true})});
+    const collection = kind => panel.locator('select').first().selectOption(kind);
+    const filter = page.getByLabel('Filter library records');
+    const setDraft = async text => editor.fill(text);
+    await select('Ship');
+    await setDraft('{invalid');
+    await filter.fill('Main');
+    await select('Main');
+    await filter.fill('');
+    await select('Ship');
+    assert.equal(await editor.inputValue(),'{invalid');
+    await click('Save record');
+    await panel.getByRole('alert').waitFor();
+    await click('Discard draft');
+    await click('New record');
+    const newOne = {...ship,id:'P4',name:'NewOne'};
+    await setDraft(JSON.stringify(newOne));
+    await click('New record');
+    await setDraft('invalid-new');
+    await click('Process · New 1');
+    assert.deepEqual(await read(),newOne);
+    await select('Ship');
+    await rename('PendingShip');
+    for(const tab of ['Sequence Diagram','State Machine Diagram','Block Definition Diagram','Internal Block Diagram']) {
+      await click(tab);
+      await click('Activity Diagram');
+      assert.equal(await panel.count(),1);
+      assert.equal((await read()).name,'PendingShip');
+    }
+    const rows=[['interactions','Read sensor'],['conditions','Enabled'],['usages','i2'],['structure','Sensor']];
+    for(const [kind,name] of rows) {
+      await collection(kind);
+      await select(name);
+      await setDraft('local-'+kind);
+    }
+    for(const [kind,name] of rows) {
+      await collection(kind);
+      await select(name);
+      assert.equal(await editor.inputValue(),'local-'+kind);
+      await click('Discard draft');
+    }
+    await collection('processes');
+    await select('Ship');
+    assert.equal((await read()).name,'PendingShip');
+    await manager();
+    const clean = await saveProject();
+    assert.equal(clean.sharedLibraries.exchange.processes.find(x=>x.id==='P3').name,'Ship');
+    assert.ok(!clean.sharedLibraries.exchange.processes.some(x=>x.id==='P4'));
+    const invalid = structuredClone(clean);
+    invalid.sharedLibraries.exchange.processes.push(ship);
+    await open(invalid,'invalid.project.json');
+    await page.locator('.app-notice').filter({hasText:/duplicate|重複|unique/i}).waitFor();
+    await manager();
+    assert.equal((await read()).name,'PendingShip');
+    await click('Discard draft');
+    await click('Process · New 2');
+    assert.equal(await editor.inputValue(),'invalid-new');
+    await click('Discard draft');
+    await click('Process · New 1');
+    await click('Save record');
+    await select('NewOne');
+    assert.equal((await read()).id,'P4');
+    await setDraft(JSON.stringify({...newOne,id:'P3'}));
+    await click('Save record');
+    await panel.getByText(/immutable/).waitFor();
+    await click('Discard draft');
+    await select('Ship');
+    console.log('PASS collections, filtering, tabs, multiple new records, invalid input, failed restore and immutable ID');
+
+    await collection('structure');
+    await select('Sensor');
+    await rename('SensorUpdated');
+    await click('Save record');
+    await select('SensorUpdated');
+    const history = async op => {
+      await manager();
+      await click('Internal Block Diagram');
+      await click(op+' shared edit');
+      await click('Activity Diagram');
+      await manager();
+    };
+    await history('Undo');
+    assert.equal((await read()).name,'Sensor');
+    await history('Redo');
+    assert.equal((await read()).name,'SensorUpdated');
+    await rename('UnsavedSensor');
+    await history('Undo');
+    assert.equal((await read()).name,'UnsavedSensor');
+    await click('Save record');
+    await panel.getByText(/before saving/).waitFor();
+    await click('Discard draft');
+    assert.equal((await read()).name,'Sensor');
+    await click('New record');
+    await setDraft(JSON.stringify({id:'B3',name:'TemporaryBlock',kind:'block',recordFamily:'definitions'}));
+    await click('Save record');
+    await select('TemporaryBlock');
+    await rename('LocalBlock');
+    await history('Undo');
+    assert.equal((await read()).name,'LocalBlock');
+    assert.ok(await panel.getByText('Delete record',{exact:true}).isDisabled());
+    await history('Redo');
+    await click('Save record');
+    await panel.getByText(/before saving/).waitFor();
+    await click('Discard draft');
+    assert.equal((await read()).name,'TemporaryBlock');
+    await collection('processes');
+    await select('Ship');
+    console.log('PASS shared structure undo, redo, live records and stale draft');
+    await rename('LocalShip');
+    await select('Main');
+    await rename('LocalMain');
+    await click('Sequence Diagram');
+    await click('Activity Diagram');
+    assert.equal((await read()).name, 'LocalMain');
+    await select('Ship');
+    assert.equal((await read()).name, 'LocalShip');
+    await click('Discard draft');
+    assert.equal((await read()).name, 'Ship');
+    await select('Main');
+    assert.equal((await read()).name, 'LocalMain');
+    await click('Discard draft');
+    console.log('PASS tab and record isolation, discard');
+
+    await select('Ship');
+    await rename('OldDraft');
+    await manager();
+    page.once('dialog', dialog => dialog.dismiss());
+    await open(project, 'cancel.project.json');
+    await manager();
+    assert.equal((await read()).name, 'OldDraft');
+    await manager();
+    page.once('dialog', dialog => dialog.accept());
+    await open(project, 'same.project.json');
+    await page.locator('.app-notice').filter({ hasText: 'same.project.json' }).waitFor();
+    await manager();
+    assert.equal(await editor.count(), 0);
+    await select('Ship');
+    assert.equal((await read()).name, 'Ship');
+    console.log('PASS cancel and confirmed same-ID reload');
+
+    await rename('StaleShip');
+    const exchange = structuredClone(project.sharedLibraries.exchange);
+    exchange.processes.find(row => row.id === 'P3').name = 'ImportedShip';
+    await open(exchange, 'update.json');
+    await page.getByLabel('Resolve P3').selectOption('update');
+    await click('Commit import');
+    await page.getByLabel('Library records').getByText('ImportedShip').waitFor();
+    assert.equal((await read()).name, 'StaleShip');
+    await click('Save record');
+    await page.getByText(/before saving/).waitFor();
+    assert.ok(await page.getByText('Delete record', { exact: true }).isDisabled());
+    await manager();
+    assert.equal((await saveProject()).sharedLibraries.exchange.processes.find(x => x.id === 'P3').name, 'ImportedShip');
+    await manager();
+    await click('Discard draft');
+    assert.equal((await read()).name, 'ImportedShip');
+    await rename('RenamedShip');
+    await click('Save record');
+    await select('RenamedShip');
+    assert.equal((await read()).id, 'P3');
+    page.once('dialog', dialog => dialog.accept());
+    await click('Delete record');
+    assert.equal(await editor.count(), 0);
+    console.log('PASS stale import, save, rename and delete');
+
+    await select('Main');
+    await rename('PreviousProject');
+    await manager();
+    const other = structuredClone(project);
+    other.projectId = 'another-project';
+    other.sharedLibraries.exchange.libraryId = 'another-library';
+    page.once('dialog', dialog => dialog.accept());
+    await open(other, 'other.project.json');
+    await page.locator('.app-notice').filter({ hasText: 'other.project.json' }).waitFor();
+    await manager();
+    assert.equal(await editor.count(), 0);
+    await select('Main');
+    assert.equal((await read()).name, 'Main');
+    assert.deepEqual(errors, []);
+    console.log('PASS different project with reused record IDs');
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

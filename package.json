@@ -4,6 +4,12 @@
   "private": true,
   "version": "2.0.0",
   "type": "module",
+  "imports": {
+    "#activity-projection": {
+      "node": "./src/activity/nodeProjection.ts",
+      "default": "./src/activity/projectionEngine.ts"
+    }
+  },
   "scripts": {
     "dev": "vite",
     "preview": "vite preview",

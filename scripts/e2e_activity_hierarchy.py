@@ -34,11 +34,11 @@ with sync_playwright() as p:
         bb = ws.locator(f'#canvas .node-hit[data-id="{nid}"]').bounding_box()
         return bb['x'] + bb['width'] / 2, bb['y'] + bb['height'] / 2
     def frame_top(hid):
-        # a point on the frame stroke that is not covered by lane headers or nodes
+        # Sample the stroke centerline. Its half-width scales with the SVG zoom.
         pt = pg.evaluate('''hid => {
           const r = document.querySelector(`.activity-workspace #canvas .hierarchy-hit[data-id="${hid}"]`).getBoundingClientRect();
           const cands = [];
-          for (let f = 0.1; f < 0.95; f += 0.05) cands.push([r.left + 6, r.top + r.height * f], [r.right - 6, r.top + r.height * f], [r.left + r.width * f, r.bottom - 6], [r.left + r.width * f, r.top + 6]);
+          for (let f = 0.1; f < 0.95; f += 0.05) cands.push([r.left, r.top + r.height * f], [r.right, r.top + r.height * f], [r.left + r.width * f, r.bottom], [r.left + r.width * f, r.top]);
           for (const [x, y] of cands) { const el = document.elementFromPoint(x, y); const t = el && el.closest('[data-kind]'); if (t && t.dataset.kind === 'hierarchy' && t.dataset.id === hid) return [x, y]; }
           return null; }''', hid)
         assert pt, 'no clickable point on frame ' + hid

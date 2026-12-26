@@ -52,8 +52,8 @@
     { category: '5 · Object flows', name: 'Data store and central buffer', pa: 'i1 . o1 . i2 . o2 . i3 . C', context: { interactions: { i1: 'Register Patient', o1: { label: 'Patient Records', kind: 'dataStore' }, i2: 'Schedule Visit', o2: { label: 'Appointment', kind: 'centralBuffer' }, i3: 'Notify Doctor' } } },
 
     // ---- 6 Special actions ----
-    { category: '6 · Special actions', name: 'T11 Process reference', pa: 'ref PaymentProcess >> (i1 . ◉)', context: { interactions: { i1: 'Print Receipt' } } },
-    { category: '6 · Special actions', name: 'Accept, send, call, time event', pa: 'i1 . C >> ref VerifyOrder >> i2 . i3 . i4 . C', context: { interactions: { i1: { label: 'Order Received', kind: 'accept' }, VerifyOrder: 'Verify Order', i2: { label: 'Notify Customer', kind: 'send' }, i3: { label: 'after 24 h', kind: 'acceptTime' }, i4: 'Archive Order' } } },
+    { category: '6 · Special actions', name: 'T11 Process reference', pa: 'ref PaymentProcess >> (i1 . ◉)', context: { externalProcesses: ['PaymentProcess'], interactions: { i1: 'Print Receipt' } } },
+    { category: '6 · Special actions', name: 'Accept, send, call, time event', pa: 'i1 . C >> ref VerifyOrder >> i2 . i3 . i4 . C', context: { externalProcesses: ['VerifyOrder'], interactions: { i1: { label: 'Order Received', kind: 'accept' }, VerifyOrder: 'Verify Order', i2: { label: 'Notify Customer', kind: 'send' }, i3: { label: 'after 24 h', kind: 'acceptTime' }, i4: 'Archive Order' } } },
     { category: '6 · Special actions', name: 'T9 Accept event', pa: '([accept[i2: i3 . C]]:\n  i1 . C\n)', context: { interactions: { i1: 'Process Orders', i2: 'Shift Ended', i3: 'Print Daily Report' } } },
 
     // ---- 7 Advanced regions ----

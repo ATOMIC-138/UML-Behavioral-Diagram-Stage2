@@ -70,7 +70,8 @@
     const selection = e.kind === 'object' && e.selectionBehavior;
     const segment = e.kind === 'object' && (e.rateKind || transformation || selection) ? longestSegment(pts) : null;
     if (e.guard) {
-      if (horizontal) {
+      if (e.guardPosition) out.push({ ...e.guardPosition, text: e.guard });
+      else if (horizontal) {
         const dir = Math.sign(p1[0] - p0[0]) || 1;
         out.push({ x: p0[0] + dir * 6, y: p0[1] - 10, text: e.guard, anchor: dir > 0 ? 'start' : 'end' });
       } else {
@@ -104,7 +105,14 @@
       if (e.lightning) {
         const seg = segmentAt(pts, e.lightning);
         if (seg === 'vertical') out.push({ x: e.lightning[0] + 12, y: e.lightning[1], text: e.label, anchor: 'start' });
-        else out.push({ x: e.lightning[0], y: e.lightning[1] - 16, text: e.label, anchor: 'middle' });
+        else {
+          // Typed exception pins put their type immediately above the incoming
+          // edge. Keep the handler name on a separate row on the same track.
+          const typedTrack = e.kind === 'exception' && e.targetPin &&
+            Math.abs(pts.at(-1)[1] - e.lightning[1]) < STYLE.labelSize;
+          const offset = 16 + (typedTrack ? STYLE.pinLabelSize + 5 : 0);
+          out.push({ x: e.lightning[0], y: e.lightning[1] - offset, text: e.label, anchor: 'middle' });
+        }
       } else {
         // middle of the longest segment
         let best = 0, at = null, vert = false;
@@ -199,6 +207,7 @@
         placed.push({left,right:left+width,y:label.y});
       }
     }
+    if (e.guardPlacement) out[0] = { ...e.guardPlacement, text:e.guard };
     return out;
   }
 
@@ -236,63 +245,12 @@
     return midpoints;
   }
 
-  // Keep one guard on a shared exit. Move other guards beside a distinct
-  // segment, without changing the route (including hand-placed waypoints).
-  function placeGuards(model, labels, headings) {
-    const occupied = new Set();
-    const guards = model.edges.filter(e => e.guard).sort((a, b) => a.points.length - b.points.length);
-    const boxes = [];
-    const box = (l, size = STYLE.labelSize) => {
-      const w = textWidth(l.text, size) * (l.bold ? 1.08 : 1);
-      const x = l.x - (l.anchor === 'end' ? w : l.anchor === 'middle' ? w / 2 : 0);
-      const halfHeight = size / 2 + 4;
-      return { l: x - 3, r: x + w + 3, t: l.y - halfHeight, b: l.y + halfHeight };
-    };
-    for (const list of labels.values()) for (const label of list) boxes.push(box(label));
-    let bounds;
-    for (const edge of guards) {
-      const label = labels.get(edge).find(l => l.text === edge.guard);
-      if (!label) continue;
-      const key = JSON.stringify([edge.source, label.x, label.y]);
-      if (!occupied.has(key)) { occupied.add(key); continue; }
-      if (!bounds) {
-        bounds = G.bounds(model);
-        for (const heading of headings) boxes.push(box(heading, heading.size));
-        for (const node of model.nodes) boxes.push(G.boxOf(node, false));
-        for (const note of model.notes) boxes.push({ l: note.x-note.w/2, r: note.x+note.w/2, t: note.y-note.h/2, b: note.y+note.h/2 });
-        for (const e of model.edges) {
-          for (let i = 1; i < e.points.length; i++) {
-            const [x,y] = e.points[i-1], [u,v] = e.points[i];
-            boxes.push({ l: Math.min(x,u), r: Math.max(x,u), t: Math.min(y,v), b: Math.max(y,v) });
-          }
-          const [x,y] = e.points[e.points.length-1];
-          boxes.push({ l:x-10, r:x+10, t:y-10, b:y+10 });
-        }
-      }
-      const pts = edge.points;
-      const siblings = model.edges.filter(e => e !== edge && e.source === edge.source);
-      // Prefer parallel legs beyond the first turn, then the turning segment.
-      const legs = pts.slice(1).map((_, i) => i).slice(1);
-      legs.sort((a,b) => a % 2 - b % 2);
-      search: for (const i of legs) {
-        const [x,y] = pts[i], [u] = pts[i+1];
-        const vertical = x === u;
-        const side = Math.sign(vertical ? x-pts[0][0] : y-pts[0][1]) || 1;
-        for (const [mx, my] of unsharedMidpoints(pts[i], pts[i + 1], siblings)) {
-          for (const dir of [side, -side]) {
-            const candidate = vertical
-              ? { ...label, x: mx + dir * 7, y: my, anchor: dir > 0 ? 'start' : 'end' }
-              : { ...label, x: mx, y: my + dir * 13, anchor: 'middle' };
-            const b = box(candidate);
-            if (b.l < bounds.l || b.r > bounds.r || b.t < bounds.t || b.b > bounds.b) continue;
-            if (boxes.some(a => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b)) continue;
-            Object.assign(label, candidate);
-            boxes.push(b);
-            break search;
-          }
-        }
-      }
-    }
+  const partitionHeading = p => [p.kind === 'row' ? p.labelX : p.x + p.w / 2, p.y + Math.min(p.headerH, 30) / 2, p.label, { bold: true, anchor:p.kind === 'row' ? 'start' : 'middle', halo:p.kind === 'row' }];
+  const regionHeading = r => [r.x + 12, r.y + 13, (r.loop?'«loop» ':r.conditional?'«conditional» ':'')+r.label, { size: STYLE.keywordSize, anchor: 'start' }];
+
+  // Reserve the actual heading, including text extending past a narrow strip.
+  function headingBox([x, y, value, { anchor, size = STYLE.fontSize }]) {
+    return labelBox({ x, y, anchor }, { width: textWidth(value || '', size)*1.1, halfHeight: size });
   }
 
   function longestSegment(points) {
@@ -316,6 +274,203 @@
     return 'horizontal';
   }
 
+  // Measure in diagram units. Include the 4px text stroke, baseline descent
+  // and some room for font substitution. No DOM queries while dragging.
+  const lineStep = STYLE.labelSize + 5;
+  function metrics(lines) {
+    const width = Math.max(...lines.map(s => textWidth(s, STYLE.labelSize))) * 1.05;
+    return { lines, width, halfHeight: (lines.length - 1) * lineStep / 2 + STYLE.labelSize };
+  }
+  function labelBox({x,y,anchor}, {width,halfHeight}) {
+    const left = x - (anchor === 'end' ? width : anchor === 'middle' ? width / 2 : 0);
+    return { l:left-5, r:left+width+5, t:y-halfHeight, b:y+halfHeight };
+  }
+  function overlaps(a,b) {
+    return a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+  }
+  function obstacles(model) {
+    const boxes = model.nodes.map(n => G.boxOf(n,false));
+    for (const q of model.notes)
+      boxes.push({l:q.x-q.w/2, r:q.x+q.w/2, t:q.y-q.h/2, b:q.y+q.h/2});
+    for (const p of model.partitions)
+      boxes.push(headingBox(partitionHeading(p)), {l:p.x, r:p.x+p.w, t:p.y, b:p.y+p.headerH});
+    for (const r of model.regions) {
+      if (r.label) boxes.push(headingBox(regionHeading(r)));
+      const header = r.clauseLines ? 24+36*r.clauseLines.length : r.loop ? 56 : r.label ? 25 : 0;
+      if (header) boxes.push({l:r.x, r:r.x+Math.max(r.w,24+textWidth(r.label||'',STYLE.keywordSize)), t:r.y, b:r.y+header});
+      const owner = {x:r.x+r.w/2, y:r.y+r.h/2, w:r.w, h:r.h};
+      for (const pin of r.pins || []) {
+        const {cx,cy} = pinGeometry(owner,pin);
+        boxes.push({l:cx-6,r:cx+6,t:cy-6,b:cy+6});
+      }
+    }
+    return boxes;
+  }
+
+  // Wrap only if a single line would cross neighbouring routes. Preserve
+  // every character, preferring word and camel-case boundaries.
+  function compactLines(lines, maxWidth) {
+    return lines.flatMap(line => {
+      const result = [];
+      let part = '', split = 0, width = 0;
+      for (const ch of line) {
+        if (/[A-Z\s]/.test(ch) && part) split = part.length;
+        const advance = textWidth(ch, STYLE.labelSize);
+        if (part && width+advance > maxWidth) {
+          const cut = split && split >= part.length/2 ? split : part.length;
+          result.push(part.slice(0,cut));
+          part = part.slice(cut);
+          width = textWidth(part,STYLE.labelSize);
+          split = 0;
+        }
+        part += ch;
+        width += advance;
+      }
+      result.push(part);
+      return result;
+    });
+  }
+
+  function placeGuards(model) {
+    if (!model.edges.some(e => e.guard)) return;
+    const occupied = obstacles(model);
+    const routes = [], siblings = new Map(), pending = [];
+    for (const e of model.edges) {
+      delete e.guardPlacement;
+      const segments = [];
+      if (!siblings.has(e.source)) siblings.set(e.source,[]);
+      for (let i=1; i<e.points.length; i++) {
+        const [x,y]=e.points[i-1], [u,v]=e.points[i];
+        if (x===u && y===v) continue;
+        const s = {edge:e,x,y,u,v,l:Math.min(x,u),r:Math.max(x,u),t:Math.min(y,v),b:Math.max(y,v)};
+        routes.push(s);
+        siblings.get(e.source).push(s);
+        segments.push(s);
+      }
+      const labels = edgeLabels(e);
+      // Existing explicit placements and dense annotation columns stay fixed.
+      if (e.guard && segments.length && !e.annotationColumn) {
+        const original = labels.shift();
+        if (e.guardPosition) {
+          const size = metrics(String(e.guard).split(/\r?\n/));
+          const box = labelBox(original,size);
+          e.guardPlacement = { ...original, box, lines:size.lines };
+          occupied.push(box);
+        } else pending.push({edge:e,segments,original});
+      }
+      for (const label of labels) occupied.push(labelBox(label,metrics([label.text])));
+    }
+    for (const {edge,segments,original} of pending) {
+      const outgoing = siblings.get(edge.source);
+      const full = metrics(String(edge.guard).split(/\r?\n/));
+      const variants = [full];
+      const approach = segments.at(-1);
+      // Grow away from the decision so a short inner elbow still has space.
+      const outward = Math.sign(approach.u-segments[0].x) || 1;
+      let span = STYLE.wrapWidth;
+      // Reserve the gap between sibling approaches for the associated text.
+      for (const s of outgoing) {
+        if (s.edge === edge || s.l !== s.r ||
+            approach.l !== approach.r || Math.min(s.b,approach.b) <= Math.max(s.t,approach.t)) continue;
+        const gap = (s.l-approach.l)*outward;
+        if (gap > 0) span = Math.min(span, gap);
+      }
+      // Keep 8 units beside the route and 5 for the outer halo and margin.
+      const wrap = Math.max(STYLE.labelSize*6, (span-13)/1.05);
+      if (full.width > wrap) variants.push(metrics(compactLines(full.lines, wrap)));
+      let best, cost = Infinity;
+      function tryAt(pos, size, rank, leader) {
+        if (rank >= cost) return;
+        const box = labelBox(pos,size);
+        if (occupied.some(b=>overlaps(box,b))) return;
+        // Avoid obscuring crossings, but keep text legible even in dense graphs.
+        for (const route of routes) {
+          if (overlaps(box,route) && !(pos === original && route === segments[0])) rank += 80;
+          if (rank >= cost) return;
+        }
+        best = {...pos, box, lines:size.lines, leader};
+        cost = rank;
+      }
+      // A shared section can start at a bend or only cover part of a segment.
+      const shared = s => outgoing.some(a => a.edge !== edge &&
+        ((s.l===s.r && a.l===a.r && s.l===a.l && Math.min(s.b,a.b)>Math.max(s.t,a.t)) ||
+         (s.t===s.b && a.t===a.b && s.t===a.t && Math.min(s.r,a.r)>Math.max(s.l,a.l))));
+      // A bend can split a long segment partway through. Prefer its free
+      // interval over a distant approach, subject to the same collision checks.
+      if (shared(segments[0])) {
+        const peers = [...new Set(outgoing.map(s => s.edge))].filter(e => e !== edge);
+        // In a fan-out, favour the spaced target approaches for wrapped text.
+        const splitRank = peers.length === 1 ? 0 : 25;
+        for (const s of segments) {
+          if (!shared(s)) continue;
+          for (const [x,y] of unsharedMidpoints([s.x,s.y], [s.u,s.v], peers)) {
+            for (const size of variants) for (const side of [outward,-outward]) {
+              const pos = s.x === s.u
+                ? {x:x+side*8,y,anchor:side>0?'start':'end'}
+                : {x,y:y-side*(size.halfHeight+2),anchor:'middle'};
+              tryAt(pos,size,splitRank + (size === variants.at(-1) ? 0 : 10));
+            }
+          }
+        }
+      } else {
+        // Preserve clear two-arm layouts, allowing the label's padding (but
+        // not its glyphs) to touch its own initial segment.
+        tryAt(original,full,0);
+      }
+      for (let i=segments.length-1; i>=0 && cost>0; i--) {
+        const s = segments[i];
+        const penalty = (shared(s) ? 140 : 0) + (segments.length-1-i)*3;
+        for (const size of variants) {
+          const vertical = s.b-s.t > s.r-s.l;
+          const length = vertical ? s.b-s.t : s.r-s.l;
+          const padding = vertical ? size.halfHeight+4 : size.width/2+6;
+          const rank = penalty + (size===full && variants.length>1 ? 10 : 1) + (length < 2*padding ? 12 : 0);
+          // A centred multiline label may just graze a diamond. Also try
+          // aligning the padded box with either end of the usable segment.
+          const inset = Math.min(0.5,padding/length);
+          for (const fraction of [0.5,1-inset,inset,0.75,0.25]) {
+            const x = s.x+(s.u-s.x)*fraction, y = s.y+(s.v-s.y)*fraction;
+            for (const side of [outward,-outward]) {
+              const pos = vertical
+                ? {x:x+side*8,y,anchor:side>0?'start':'end'}
+                : {x,y:y-side*(size.halfHeight+2),anchor:'middle'};
+              tryAt(pos,size,rank+Math.abs(fraction-0.5)*8);
+            }
+          }
+        }
+      }
+      // With no clear local segment, keep a short leader to the approach.
+      // Each occupied rectangle excludes an interval of possible row centres.
+      if (!best || cost >= 140) {
+        const s = approach, x = (s.x+s.u)/2, y = (s.y+s.v)/2;
+        const size = variants.at(-1);
+        for (const side of [1,-1]) {
+          const pos = { x:x+side*10,y,anchor:side>0?'start':'end' };
+          const box = labelBox(pos,size);
+          const column = occupied.filter(b=>b.l<box.r && b.r>box.l);
+          for (const dir of [-1,1]) {
+            let row = y;
+            column.sort((a,b)=>dir>0 ? a.t-b.t : b.b-a.b);
+            for (const b of column) {
+              if (row+size.halfHeight>b.t && row-size.halfHeight<b.b)
+                row = dir>0 ? b.b+size.halfHeight+1 : b.t-size.halfHeight-1;
+            }
+            tryAt({...pos,y:row},size,30+Math.abs(row-y)/3,[x,y]);
+          }
+        }
+      }
+      // Last resort for a fully obstructed route: expand the drawing at the
+      // same target approach instead of clipping a label to the old canvas.
+      if (!best) {
+        const x = approach.u, size = variants.at(-1);
+        const y = occupied.reduce((max,b)=>Math.max(max,b.b),approach.v)+size.halfHeight+1;
+        tryAt({x,y,anchor:'middle'},size,0,[x,approach.v]);
+      }
+      edge.guardPlacement = best;
+      occupied.push(best.box);
+    }
+  }
+
   /** Make a model drawable: sizes, routes and canvas size where missing. */
   function complete(input) {
     const model = JSON.parse(JSON.stringify(input));
@@ -337,6 +492,7 @@
       edge.annotationColumn={x,y};
       bottom=y+labels.length*(STYLE.labelSize+6)+14;
     }
+    placeGuards(model);
     if (!(model.width > 0) || !(model.height > 0)) {
       const b = G.bounds(model);
       model.width = Math.ceil(Math.max(b.r, 0) + 24);
@@ -348,19 +504,21 @@
   function renderSVG(input, options = {}) {
     const errors = AD.model.validateModel(input, { positioned: true });
     if (errors.length) throw new Error('Invalid diagram model:\n' + errors.join('\n'));
-    const m = complete(input);
+    const m = options.completed ? input : complete(input);
     const id = `pad-${++serial}`;
-    const W = m.width, H = m.height;
+    let W = m.width, H = m.height, x0 = 0, y0 = 0;
+    if (!options.fragment && m.edges.some(e => e.guardPlacement)) {
+      const bounds = G.bounds(m);
+      x0 = Math.min(0, Math.floor(bounds.l-4));
+      y0 = Math.min(0, Math.floor(bounds.t-4));
+      W = Math.max(W, Math.ceil(bounds.r+4))-x0;
+      H = Math.max(H, Math.ceil(bounds.b+4))-y0;
+    }
     const parts = [];
-    const headings = [];
-    const headingText = (x, y, value, style) => {
-      headings.push({ x, y, text: value, size: STYLE.fontSize, ...style });
-      return text(x, y, value, style);
-    };
-    parts.push(`<svg xmlns="http://www.w3.org/2000/svg" ${attrs({ width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': options.title || 'UML activity diagram', 'font-family': STYLE.fontFamily, 'data-renderer': 'pretty-activity-diagrams' })}>`);
+    parts.push(`<svg xmlns="http://www.w3.org/2000/svg" ${attrs({ width: W, height: H, viewBox: `${x0} ${y0} ${W} ${H}`, role: 'img', 'aria-label': options.title || 'UML activity diagram', 'font-family': STYLE.fontFamily, 'data-renderer': 'pretty-activity-diagrams' })}>`);
     if (options.title) parts.push(`<title>${AD.text.escapeXml(options.title)}</title>`);
     parts.push(`<defs><marker ${attrs({ id: `${id}-arrow`, viewBox: '0 0 12 10', markerWidth: 12, markerHeight: 10, refX: 11, refY: 5, orient: 'auto', markerUnits: 'userSpaceOnUse' })}><path ${attrs({ d: 'M1 1L11 5L1 9', fill: 'none', stroke: STYLE.stroke, 'stroke-width': STYLE.strokeWidth, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })}/></marker></defs>`);
-    parts.push(`<rect ${attrs({ x: 0, y: 0, width: W, height: H, fill: '#fff' })}/>`);
+    parts.push(`<rect ${attrs({ x: x0, y: y0, width: W, height: H, fill: '#fff' })}/>`);
 
     // partitions (swimlanes)
     parts.push('<g data-layer="partitions">');
@@ -371,7 +529,7 @@
       const strip = heading ? `<rect ${attrs({x:p.x,y:p.y,width:p.w,height:p.headerH,fill})}/>` : '';
       parts.push(`<g ${attrs({ 'data-partition': p.id, 'data-allocation':p.target })}>${title}${strip}<rect ${attrs({ x: p.x, y: p.y, width: p.w, height: p.h, fill: 'none', stroke: STYLE.stroke, 'stroke-width': STYLE.strokeWidth })}/>` +
         `<path ${attrs({ d: `M${fmt(p.x)} ${fmt(p.y + p.headerH)}H${fmt(p.x + p.w)}`, ...line })}/>` +
-        headingText(p.kind === 'row' ? p.labelX : p.x + p.w / 2, p.y + Math.min(p.headerH, 30) / 2, p.label, { bold: true, anchor:p.kind === 'row' ? 'start' : 'middle', halo:p.kind === 'row' }) + '</g>');
+        text(...partitionHeading(p)) + '</g>');
     }
     parts.push('</g>');
 
@@ -397,7 +555,7 @@
           'Test: '+loop.test.join(',')+'  Body: '+loop.body.join(',') :
           'Body: '+loop.body.join(',')+'  Test: '+loop.test.join(',')),style);
       }
-      if (r.label) out += headingText(r.x + 12, r.y + 13, (r.loop?'«loop» ':r.conditional?'«conditional» ':'')+r.label, { size: STYLE.keywordSize, anchor: 'start' });
+      if (r.label) out += text(...regionHeading(r));
       const owner = { x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h };
       for (const pin of r.pins || []) {
         const g = pinGeometry(owner, pin);
@@ -408,8 +566,6 @@
     parts.push('</g>');
 
     // edges
-    const labels = new Map(m.edges.map(e => [e, edgeLabels(e)]));
-    placeGuards(m, labels, headings);
     const labelParts = [];
     parts.push('<g data-layer="edges">');
     for (const e of m.edges) {
@@ -421,7 +577,17 @@
         parts.push('<path '+attrs({d:'M'+start.x+' '+start.y+' L'+(end.x-6)+' '+(end.y+12),fill:'none',
           stroke:'#64748b','stroke-dasharray':'3 3','data-annotation-for':e.id})+'/>');
       }
-      for (const l of labels.get(e)) {
+      const labels = edgeLabels(e);
+      if (e.guard) {
+        const l = labels.shift();
+        const rows = l.lines || [l.text];
+        if (l.leader) parts.push('<path '+attrs({d:pathData([l.leader,[l.x,l.y]]),fill:'none',
+          stroke:'#64748b','stroke-dasharray':'3 3','data-guard-leader':e.id})+'/>');
+        labelParts.push('<g '+attrs({'data-guard-edge':e.id,'aria-label':e.guard,'font-family':STYLE.fontFamily})+'>'+
+          rows.map((value,i)=>text(l.x,l.y+(i-(rows.length-1)/2)*lineStep,value,
+            {size:STYLE.labelSize,anchor:l.anchor,halo:true})).join('')+'</g>');
+      }
+      for (const l of labels) {
         const label = text(l.x, l.y, l.text, { size: STYLE.labelSize, anchor: l.anchor, halo: true });
         if (l.selection) labelParts.push('<g '+attrs({'data-selection-edge':e.id})+'>'+label+'</g>');
         else labelParts.push(l.transformation ? `<g ${attrs({ 'data-transformation-edge': e.id })}>${label}</g>` : label);

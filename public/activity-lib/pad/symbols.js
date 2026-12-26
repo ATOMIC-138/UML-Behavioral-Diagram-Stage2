@@ -389,7 +389,11 @@
     const input = lines.length ? `<g ${attrs({ 'data-decision-input': node.id })}>${lines.map((value, index) =>
       text(node.x - node.w / 2 - 8, node.y + 16 + index * 14, value,
         { size: STYLE.labelSize, anchor: 'end', halo: true })).join('')}</g>` : '';
-    return `<g ${attrs({ 'data-id': node.id, 'data-kind': node.kind, ...(node.combinedForkId && { 'data-join-id': node.id, 'data-fork-id': node.combinedForkId }) })}>${def.draw(node)}${drawPins(node)}${input}${selection}</g>`;
+    // Keep scaled, multiline handler text within its 16-unit row spacing.
+    const precise = node.lines?.length > 1 && node.pins?.some(p => p.role === 'exception' && p.type);
+    return `<g ${attrs({ 'data-id': node.id, 'data-kind': node.kind,
+      ...(precise && { 'text-rendering': 'geometricPrecision' }),
+      ...(node.combinedForkId && { 'data-join-id': node.id, 'data-fork-id': node.combinedForkId }) })}>${def.draw(node)}${drawPins(node)}${input}${selection}</g>`;
   }
 
   AD.STYLE = STYLE;

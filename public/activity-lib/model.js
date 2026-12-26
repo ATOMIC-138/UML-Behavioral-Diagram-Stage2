@@ -163,10 +163,11 @@
         }
       }
       // label = guard (drawn at the source end); name = exception type / interrupt name
-      const guard = pick(o, ['guard', 'label']);
+      const nativeLabel = src.meta?.commonGuards === true;
+      const guard = nativeLabel ? o.label : pick(o, ['guard', 'label']);
       if (o.probability !== undefined && (!Number.isFinite(o.probability) || o.probability < 0 || o.probability > 1))
         throw Error('Invalid edge probability on ' + id);
-      const name = o.name ?? (o.guard !== undefined && o.label !== undefined && o.label !== o.guard ? o.label : undefined);
+      const name = o.name ?? (!nativeLabel && o.guard !== undefined && o.label !== undefined && o.label !== o.guard ? o.label : undefined);
       if (guard !== undefined && guard !== '') o.label = String(guard); else delete o.label;
       if (name !== undefined && name !== '') o.name = String(name); else delete o.name;
       delete o.guard;
@@ -874,7 +875,10 @@
       meta: Object.assign({}, doc.meta, { savedAt: new Date().toISOString() }),
       lanes: sortedLanes(doc),
       nodes: doc.nodes,
-      edges: doc.edges.map(e => Object.assign({}, e, { waypoints: e.waypoints || [], manual: !!e.manual })),
+      edges: doc.edges.map(e => ({
+        ...e, waypoints: e.waypoints || [], manual: !!e.manual,
+        ...(doc.meta.commonGuards && e.label && { guard: e.loopBounds ? e.label : e.label.replace(/^\[(.*)\]$/s, '$1') }),
+      })),
       regions: doc.regions || [],
       notes: doc.notes || [],
       ...(doc.hierarchies && doc.hierarchies.length ? { hierarchies: doc.hierarchies } : {}),

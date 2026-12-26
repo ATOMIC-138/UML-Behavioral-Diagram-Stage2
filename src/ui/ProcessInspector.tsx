@@ -9,8 +9,7 @@ import type { ConvertibleDiagramKind, DiagramConversion } from '../conversion/co
 import type { DiagramProcessAlgebra } from '../shared/diagramContract';
 import type { Library } from '../shared/libraries/model';
 import { saveProcessRecord } from '../shared/libraries/process';
-import { DIAGRAM_FORMATS } from '../shared/diagramContract';
-import { generateActivityProjection, type ActivityEditorInput } from '../activity/semanticIntegration';
+import { resolveActivityReferences } from '../activity/sharedSync';
 import { loadActivityEngine } from '../activity/loadActivityEngine';
 import { useOptionalStructure } from './mns/structureContext';
 
@@ -93,6 +92,12 @@ export function ProcessInspector({ initialTarget, loadCurrent, onIOD, onGenerate
   }
   function options(): CheckOptions {
     const local = localOptions();
+    if (target === 'AD') {
+      const context = resolveActivityReferences(source, local as Record<string, unknown>, library, processId);
+      return { ...local, definitions: diagramCheckOptions({name:'AD',source,context}).definitions,
+        interactions: context.processId ? undefined : local.interactions,
+        allowRecordedPrecedence: project?.source === source };
+    }
     const definitions = libraryDefinitions();
     return { ...local, allowRecordedPrecedence: project?.source === source, definitions: { ...definitions, ...local.definitions } };
   }
@@ -137,22 +142,8 @@ export function ProcessInspector({ initialTarget, loadCurrent, onIOD, onGenerate
       if (target === 'AD') {
         if (!window.ActivityUML) await loadActivityEngine();
         if (!window.ActivityUML) throw new Error('Activity diagram engine is unavailable.');
-        const adDefinitions = opts.definitions && Object.keys(opts.definitions).length ? opts.definitions : undefined;
-        const adModel = adDefinitions ? { ...model, context: { ...model.context, definitions: adDefinitions } } : model;
-        const hasNativeAdContext = ['objectFlows', 'options', 'notes', 'library'].some(key => Object.hasOwn(adModel.context, key));
-        try {
-          const { input: diagram, projection } = generateActivityProjection(adModel, 'smart', window.ActivityUML, {
-            checked,
-            sharedNamedPreview: () => JSON.parse(generateProcessDiagram(adModel, 'activity', syntax).file) as ActivityEditorInput,
-          });
-          onGenerated({
-            kind: 'activity', name: model.name, activityProjection: projection,
-            file: JSON.stringify({ ...diagram, format: DIAGRAM_FORMATS.activity, version: 2 }),
-          });
-        } catch (adError) {
-          if (hasNativeAdContext) throw adError;
-          onGenerated(generateProcessDiagram(adModel, 'activity', syntax));
-        }
+        const context = resolveActivityReferences(source, model.context, library, processId);
+        onGenerated(generateProcessDiagram({...model,context}, 'activity', syntax));
       } else {
         // Preserve full definition records for preview and later navigation.
         const context = processGenerationContext(model.context, opts, libraryDefinitions());

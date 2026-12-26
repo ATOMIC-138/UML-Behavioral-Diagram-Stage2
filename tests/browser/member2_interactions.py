@@ -48,19 +48,40 @@ with sync_playwright() as pw:
     button('Commit import')
     panel.locator('select').first.select_option('usages')
     panel.get_by_role('button', name='i1', exact=True).click()
+    # Draft of U1 must stay independent of U2's wrapper.
+    row=panel.get_by_label('Record JSON')
+    initial=row.input_value()
+    row.fill(initial+' ')
+    panel.get_by_label('Occurrence',exact=True).select_option('S3')
+    expect(panel.get_by_role('button',name='Edit this use',exact=True)).to_be_disabled()
+    panel.get_by_role('button',name='i2',exact=True).click()
+    expect(panel.get_by_label('Pre-code')).to_have_value('logRetry()')
+    panel.get_by_role('button',name='i1',exact=True).first.click()
+    expect(row).to_have_value(initial+' ')
+    panel.get_by_role('button',name='i2',exact=True).click()
+    panel.get_by_label('Post-code').fill('U2 only')
+    panel.get_by_label('Occurrence condition').select_option('C2')
+    panel.get_by_role('button',name='U1',exact=False).filter(has_text='· U1').first.click()
+    button('Discard draft')
+    expect(panel.get_by_label('Occurrence', exact=True)).to_have_value('')
+    expect(panel.get_by_label('Pre-code')).to_have_value('')
+    expect(panel.get_by_label('Post-code')).to_have_value('')
+    assert json.loads(initial)['conditionId']=='C1'
+    expect(panel.get_by_label('Occurrence condition')).to_have_value(json.loads(initial)['conditionId'])
     button('Delete record')
     expect(panel.get_by_role('alert')).to_contain_text('S3')
     panel.get_by_label('Occurrence', exact=True).select_option('S3')
     panel.get_by_label('Occurrence condition').select_option('C2')
     code = '  logRetry();\n  '
     panel.get_by_label('Pre-code').fill(code)
+    panel.get_by_label('Post-code').fill('audit();')
     button('Edit this use')
     saved = save()
     lib = saved['sharedLibraries']['exchange']
     by_site = {s['id']: u for u in lib['usages'] for s in u['sites']}
     assert by_site['S1']['id'] == 'U1' and by_site['S1']['wrapper'] is None
     assert by_site['S2']['id'] == 'U2' and by_site['S2']['wrapper'] == {'pre': 'logRetry()'}
-    assert by_site['S3']['wrapper'] == {'pre': code} and by_site['S3']['conditionId'] == 'C2'
+    assert by_site['S3']['wrapper'] == {'pre': code,'post':'audit();'} and by_site['S3']['conditionId'] == 'C2'
     assert lib['processes'][1]['expression'] == 'i1 >> i2 >> ' + by_site['S3']['id']
     ready()
     open_data(saved)
