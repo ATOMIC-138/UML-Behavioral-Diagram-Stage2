@@ -29,7 +29,9 @@ export function saveInteractionDefinition(model: SequenceLayoutModel, messageId:
     relinked = { ...model, messages: model.messages.map(message =>
       message.id === messageId ? { ...message, interaction: definition.id } : message) };
   }
-  const next = structuredClone(applySequenceDefinition(relinked, definition, true));
+  const { librarySiteId, ...extra } = definition.extra ?? {};
+  const next = structuredClone(applySequenceDefinition(relinked, { ...definition, extra }, true));
+  if (typeof librarySiteId === 'string') next.messages.find(message => message.id === messageId)!.siteId = librarySiteId;
   for (const message of next.messages) {
     if (message.interaction === definition.id) applyMessageOverrides(message, messageOverrides(next, message.id));
   }
@@ -42,6 +44,7 @@ export function saveMessageUse(model: SequenceLayoutModel, messageId: string, de
   const next = structuredClone(model);
   const message = next.messages.find(message => message.id === messageId);
   if (!message) throw new Error('The message no longer exists.');
+  if (typeof definition.extra?.librarySiteId === 'string') message.siteId = definition.extra.librarySiteId;
   const previous = interactionEditorDefinition(model, message, 'use');
   const edited = sequenceMessageAdapter.write(message, ownedValues(sequenceMessageAdapter, definition));
   const overrides: MessageOverrides = { ...messageOverrides(next, messageId) };

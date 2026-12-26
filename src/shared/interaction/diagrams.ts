@@ -73,6 +73,7 @@ const changedIds = (before: InteractionLibrary, after: InteractionLibrary) =>
 // =============================================================================================
 
 export interface SequenceMessageLike {
+  siteId?: string;
   asyncKind?: 'call' | 'signal';
   signalRefId?: string;
   operationRefId?: string;
@@ -181,6 +182,7 @@ export function sequenceMessageDefinition(model: Pick<SequenceModelLike, 'meta'>
   const id = sequenceMessageAdapter.idOf(message) ?? message.id;
   const own = sequenceMessageAdapter.read(message);
   const def = mergeFields(sequenceLibrary(model)[id] ?? { id }, own, sequenceMessageAdapter.fields);
+  if (message.siteId) def.extra = { ...def.extra, librarySiteId: message.siteId };
   if (message.asyncKind === 'signal') return {...def, sd: {...def.sd, asyncKind: 'signal'}, signalRefId: message.signalRefId ?? def.signalRefId, arguments: message.payload ?? def.arguments};
   if (message.asyncKind === 'call') return {...def, sd: {...def.sd, asyncKind: undefined}, operationRefId: message.operationRefId ?? def.operationRefId, arguments: message.arguments ?? def.arguments};
   return def;
@@ -305,10 +307,17 @@ export function saveActivityNodeDefinition(
 ): void {
   const node = doc.nodes.find((n) => n.id === nodeId);
   if (!node) return;
+  // Site identity belongs to this node, even when its behavior is linked.
+  if (typeof definition.extra?.librarySiteId === 'string') {
+    node.librarySiteId = definition.extra.librarySiteId;
+    if (definition.id) node.interaction = definition.id;
+    else delete node.interaction;
+    updateNode(nodeId, activityNodeProps(ownedValues(activityNodeAdapter, definition)));
+    return;
+  }
   if (!definition.id) {
     delete node.interaction;
-    if (typeof definition.extra?.librarySiteId === 'string') node.librarySiteId = definition.extra.librarySiteId;
-    else if (Object.hasOwn(node, 'librarySiteId')) delete node.librarySiteId;
+    if (Object.hasOwn(node, 'librarySiteId')) delete node.librarySiteId;
     updateNode(nodeId, activityNodeProps(ownedValues(activityNodeAdapter, definition)));
     return;
   }
@@ -354,6 +363,11 @@ const TRANSITION_LOCAL_FIELDS: readonly FieldPath[] = ['smd.inheritedGuards', 's
 /** A definition without the per-transition parts (what the library keeps). */
 export function withoutTransitionLocals(def: InteractionDefinition): InteractionDefinition {
   let out = def;
+  const attrs = def.extra?.attributes;
+  if (isRecord(attrs) && attrs.librarySiteId) {
+    const { librarySiteId: _site, ...shared } = attrs;
+    out = setField(out, 'extra.attributes', Object.keys(shared).length ? shared : undefined);
+  }
   for (const field of TRANSITION_LOCAL_FIELDS) out = setField(out, field, undefined);
   return out;
 }
@@ -412,7 +426,8 @@ export function shareStateMachineEdit(
     const was = before.edges.find((e) => e.id === element.id);
     const now = after.edges.find((e) => e.id === element.id);
     if (!was || !now) return after;
-    const shared = shareElementEdit(stateMachineTransitionAdapter, after.edges, library, was, now, (a, b) => a.id === b.id);
+    if (now.interaction?.behavior.attributes?.librarySiteId) return after;
+    const shared = shareElementEdit(stateMachineTransitionAdapter, after.edges.filter(e => !e.interaction?.behavior.attributes?.librarySiteId), library, was, now, (a, b) => a.id === b.id);
     if (!shared.updates.length && shared.library === library) return after;
     const edges = applyUpdates(stateMachineTransitionAdapter, after.edges, shared.updates);
     return withStateMachineLibrary({ ...after, edges }, library, shared.library);
@@ -452,7 +467,15 @@ export function applyStateMachineDefinition(
   rename: RenameState = renameStateInPlace,
 ): StateMachineDocument {
   const library = stateMachineLibrary(doc);
-  const onEdges = applyDefinition(stateMachineTransitionAdapter, doc.edges, library, definition);
+  const target = (definition.extra?.attributes as Raw | undefined)?.librarySiteId;
+  if (typeof target === 'string') {
+    // An exchange-linked edit is local. Publishing a shared behavior is handled
+    // by the exchange service, never by copying this call to sibling edges.
+    return { ...doc, edges: doc.edges.map(edge =>
+      edge.interaction?.behavior.attributes?.librarySiteId === target
+        ? stateMachineTransitionAdapter.write(edge, ownedValues(stateMachineTransitionAdapter, definition)) : edge) };
+  }
+  const onEdges = applyDefinition(stateMachineTransitionAdapter, doc.edges.filter(e => !e.interaction?.behavior.attributes?.librarySiteId), library, definition);
   const onNodes = applyDefinition(stateMachineStateAdapter, doc.nodes, onEdges.library, definition);
   let next: StateMachineDocument = { ...doc, edges: applyUpdates(stateMachineTransitionAdapter, doc.edges, onEdges.updates) };
   for (const { element, values } of onNodes.updates) {

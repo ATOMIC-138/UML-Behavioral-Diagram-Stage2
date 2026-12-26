@@ -12,6 +12,8 @@ import * as B from '../bdd/integration.mjs';
 import { definitionFromDraft, draftFromDefinition, list, MESSAGE_SORT_OPTIONS, opt, validateDefinition, type Draft } from './interactionDraft';
 import { listDeclaredOperations, listDeclaredSignals, useOptionalStructure } from './mns/structureContext';
 import { linkedDefinition, linkedUsage, publishInteraction } from '../shared/libraries/interaction';
+import { locateSite } from '../shared/libraries/interactionMigration';
+import { triggerLabels } from '../shared/libraries/condition';
 import { resolveOperation } from '../shared/libraries/operationLinks';
 import { SharedLibraryContext } from './sharedLibraryContext';
 import './interactionEditor.css';
@@ -25,6 +27,9 @@ export interface InteractionEditorProps {
   diagram: DiagramKind;
   /** What is being edited, e.g. "Transition e1". */
   elementLabel: string;
+  elementId?: string;
+  diagramId?: string;
+  typedEvents?: unknown[];
   /** The definition the element refers to (library entry overlaid with the element's own fields). */
   definition: InteractionDefinition | null;
   /** The document's interaction library (ids offered for linking). */
@@ -96,14 +101,20 @@ export function InteractionEditor(props: InteractionEditorProps) {
   const operationNames = useMemo(() => new Map(declaredOps.map(op => [op.id, op.name])), [declaredOps]);
   const namesRef = useRef(operationNames);
   namesRef.current = operationNames;
+  const [updateCondition, setUpdateCondition] = useState(false);
+  const [updateShared, setUpdateShared] = useState(false);
   const [sharedInteractionId, setSharedInteractionId] = useState('');
   const [sharedConditionId, setSharedConditionId] = useState('');
   useEffect(() => {
     const currentExchange = exchangeRef.current;
-    const current = definition && currentExchange ? linkedDefinition(currentExchange, definition) : definition;
+    const local = definition && currentExchange
+      ? locateSite(currentExchange, definition, diagram, props.elementId, props.diagramId) : definition;
+    const current = local && currentExchange ? linkedDefinition(currentExchange, local) : local;
     const linked = current && resolveOperation(current, namesRef.current);
-    const usage = definition && currentExchange ? linkedUsage(currentExchange, definition) : undefined;
+    const usage = local && currentExchange ? linkedUsage(currentExchange, local) : undefined;
+    setUpdateShared(false);
     setSharedInteractionId(typeof usage?.interactionId === 'string' ? usage.interactionId : '');
+    setUpdateCondition(false);
     setSharedConditionId(typeof usage?.conditionId === 'string' ? usage.conditionId : '');
     setBase(linked);
     setDraft(linked ? draftFromDefinition(linked) : null);
@@ -156,6 +167,7 @@ export function InteractionEditor(props: InteractionEditorProps) {
   };
 
   function loadSharedInteraction(id: string) {
+    setUpdateShared(false);
     setSharedInteractionId(id);
     if (!id) return;
     const row = shared?.library.interactions.find(item => item.id === id);
@@ -164,6 +176,7 @@ export function InteractionEditor(props: InteractionEditorProps) {
     const next = {
       ...row,
       id: current.id,
+      arguments: current.arguments, returnValue: current.returnValue, receiverRoleId: current.receiverRoleId,
       caller: current.caller,
       callee: current.callee,
       guard: current.guard,
@@ -183,10 +196,11 @@ export function InteractionEditor(props: InteractionEditorProps) {
   }
 
   function loadSharedCondition(id: string) {
+    setUpdateCondition(false);
     setSharedConditionId(id);
     const row = shared?.library.conditions.find(item => item.id === id);
     if (!row || !draft) return;
-    const triggers = (row.triggers as unknown[]).filter((item): item is string => typeof item === 'string');
+    const triggers = triggerLabels(row.triggers);
     const fields = draftFromDefinition({ id: draft.id, guard: row.guard as string | undefined, smd: { triggers } });
     setDraft({ ...draft, guard: fields.guard, triggers: fields.triggers });
   }
@@ -232,23 +246,30 @@ export function InteractionEditor(props: InteractionEditorProps) {
       const selectedCondition = sharedConditionId
         ? shared.library.conditions.find(item => item.id === sharedConditionId)
         : undefined;
-      const condTriggers = Array.isArray(selectedCondition?.triggers)
-        ? selectedCondition.triggers.filter((item): item is string => typeof item === 'string')
-        : [];
+      const condTriggers = triggerLabels(selectedCondition?.triggers);
       const nextTriggers = next.smd?.triggers ?? [];
       const condMatches = selectedCondition
         && (selectedCondition.guard ?? undefined) === (next.guard ?? undefined)
         && JSON.stringify(condTriggers) === JSON.stringify(nextTriggers);
-      const effectiveConditionId = condMatches ? sharedConditionId : undefined;
-      const published = publishInteraction(shared.library, next, diagram, elementLabel,
+      const effectiveConditionId = condMatches || updateCondition ? sharedConditionId : undefined;
+      if (!props.elementId) throw Error('No stable diagram element ID.');
+      const affected = shared.library.usages.filter(row =>
+        (updateShared && row.interactionId === sharedInteractionId) ||
+        (updateCondition && row.conditionId === sharedConditionId));
+      if (affected.length && !window.confirm('Update shared records for these uses?\n' +
+        affected.map(row => [row.name || row.id, ...(row.sites as Record<string,unknown>[]).map(site =>
+          [site.diagram || site.processId, site.element || site.token, site.id].join(' '))].join(' · ')).join('\n'))) return;
+      const published = publishInteraction(shared.library, next, diagram, props.elementId,
         sharedInteractionId || undefined, effectiveConditionId,
-        { updateInteraction: Boolean(sharedInteractionId) });
+        { updateInteraction: updateShared, updateCondition, conditionSource: sharedConditionId,
+          typedEvents: props.typedEvents, diagramId: props.diagramId, replaceBindings: true });
       const attributes = next.extra?.attributes as Record<string, unknown> | undefined;
       const extra = diagram === 'smd'
         ? { ...next.extra, attributes: { ...attributes, librarySiteId: published.siteId } }
         : { ...next.extra, librarySiteId: published.siteId };
-      props.onSave({ ...next, extra });
-      syncStructureBinding(next);
+      const resolved = linkedDefinition(published.library, { ...next, extra });
+      props.onSave(resolved);
+      syncStructureBinding(resolved);
       shared.onChange(published.library);
       props.onClose();
     } catch (error) {
@@ -258,6 +279,7 @@ export function InteractionEditor(props: InteractionEditorProps) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (shared && base && linkedUsage(shared.library, base)) return saveShared();
     const next = definitionFromDraft(base, draft, diagram);
     const problem = validateDefinition(next, diagram, idRequired);
     if (problem) return setError(problem);
@@ -307,10 +329,10 @@ export function InteractionEditor(props: InteractionEditorProps) {
   const prePost = (
     <>
       <Field label="Precode（前置程式碼）">
-        <input value={draft.pre} onChange={(e) => set('pre', e.target.value)} placeholder="e.g. i = 0" />
+        <textarea rows={2} value={draft.pre} onChange={(e) => set('pre', e.target.value)} placeholder="e.g. i = 0" />
       </Field>
       <Field label="Postcode（後置程式碼）">
-        <input value={draft.post} onChange={(e) => set('post', e.target.value)} placeholder="e.g. i++" />
+        <textarea rows={2} value={draft.post} onChange={(e) => set('post', e.target.value)} placeholder="e.g. i++" />
       </Field>
     </>
   );
@@ -648,14 +670,18 @@ export function InteractionEditor(props: InteractionEditorProps) {
           {shared && <>
             <select aria-label="Shared interaction" value={sharedInteractionId}
               onChange={event => loadSharedInteraction(event.target.value)}>
-              <option value="">New shared interaction</option>
+              <option value="">New shared interaction / independent copy</option>
               {shared.library.interactions.map(row => <option key={row.id} value={row.id}>{row.name || row.id}</option>)}
             </select>
+            {sharedInteractionId && <label><input type="checkbox" checked={updateShared}
+              onChange={event => setUpdateShared(event.target.checked)} /> Update shared behavior</label>}
             <select aria-label="Shared condition" value={sharedConditionId}
               onChange={event => loadSharedCondition(event.target.value)}>
               <option value="">Use local condition</option>
               {shared.library.conditions.map(row => <option key={row.id} value={row.id}>{row.name || row.id}</option>)}
             </select>
+            {sharedConditionId && <label><input type="checkbox" checked={updateCondition}
+              onChange={event => setUpdateCondition(event.target.checked)} /> Update shared condition</label>}
             <button type="button" onClick={saveShared}>Save to Shared Library</button>
           </>}
           <button type="submit" className="ie-primary">

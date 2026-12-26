@@ -141,19 +141,49 @@ export function exportRecords(library: Library, roots?: readonly string[]): Libr
   const result = structuredClone(library);
   for (const kind of collections) result[kind] = [];
   const indexed = index(library);
+  // Traverse usage headers and sites separately. A process only owns its own
+  // occurrences, while an explicit usage root includes all its sites.
   const visited = new Set<string>();
   const pending = [...roots];
+  const emitted = new Map<string, RecordData>();
   while (pending.length) {
-    const entry = indexed.get(pending.pop()!);
-    if (!entry || visited.has(entry.row.id)) continue;
-    visited.add(entry.row.id);
-    result[entry.kind].push(structuredClone(entry.row));
-    pending.push(...links(entry.row).map(link => link.target));
-    if (entry.kind === 'processes') {
+    const target = pending.pop()!;
+    if (visited.has(target)) continue;
+    visited.add(target);
+    const entry = indexed.get(target);
+    if (!entry) continue;
+    const { kind, row } = entry;
+    if (kind === 'usages') {
+      const { sites, ...header } = row;
+      let copy = emitted.get(row.id);
+      if (!copy) {
+        copy = { ...structuredClone(header), sites: [] };
+        emitted.set(row.id, copy);
+        result.usages.push(copy);
+        pending.push(...links(header).map(link => link.target));
+      }
+      if (target === row.id) pending.push(...(sites as RecordData[]).map(site => site.id).reverse());
+      else {
+        const site = (sites as RecordData[]).find(item => item.id === target)!;
+        (copy.sites as RecordData[]).push(structuredClone(site));
+        pending.push(...links(site).map(link => link.target));
+      }
+      continue;
+    }
+    if (emitted.has(row.id)) continue;
+    emitted.set(row.id, row);
+    result[kind].push(structuredClone(row));
+    pending.push(...links(row).map(link => link.target));
+    if (kind === 'processes') {
       for (const usage of library.usages) {
-        if ((usage.sites as RecordData[]).some(site => site.processId === entry.row.id)) pending.push(usage.id);
+        for (const site of usage.sites as RecordData[]) if (site.processId === row.id) pending.push(site.id);
       }
     }
+  }
+  for (const usage of result.usages) {
+    const original = indexed.get(usage.id)!.row.sites as RecordData[];
+    const ids = new Set((usage.sites as RecordData[]).map(site => site.id));
+    usage.sites = structuredClone(original.filter(site => ids.has(site.id)));
   }
   return result;
 }
@@ -325,7 +355,7 @@ export function splitUsage(library: Library, usageId: string, siteId: string,
       throw new Error('The process source changed. Refresh the occurrence anchor before editing this use.');
     }
     const delta = newId.length - (end - start);
-    next.sites = [{ ...site, token: newId, end: start + newId.length }];
+    next.sites = [{ ...site, token: newId, ordinal: 0, end: start + newId.length }];
     processes = processes.map(row => row.id === process.id ? { ...row,
       expression: expression.slice(0, start) + newId + expression.slice(end),
       references: (row.references as RecordData[]).map(ref =>
@@ -335,7 +365,9 @@ export function splitUsage(library: Library, usageId: string, siteId: string,
     library = { ...library, usages: library.usages.map(row => ({ ...row,
       sites: (row.sites as RecordData[]).map(item => item.processId === process.id &&
         typeof item.start === 'number' && typeof item.end === 'number' && item.start >= end
-        ? { ...item, start: item.start + delta, end: item.end + delta } : item),
+        ? { ...item, start: item.start + delta, end: item.end + delta,
+            ...(item.token === token && typeof item.ordinal === 'number' && item.ordinal > 0
+              ? { ordinal: item.ordinal - 1 } : {}) } : item),
     })) };
   }
   const usages = library.usages.map(row => row.id !== usageId ? row :
@@ -344,4 +376,20 @@ export function splitUsage(library: Library, usageId: string, siteId: string,
   const issues = libraryIssues(updated);
   if (issues.length) throw new Error(issues.join('\n'));
   return updated;
+}
+
+// Member 4 can supply additional protected IDs for parked or unopened views.
+// A split is allowed because the site identity moves with its bindings.
+export function removedSites(before: Library, after: Library, additional: readonly string[] = []) {
+  const retained = new Set(after.usages.flatMap(row => (row.sites as RecordData[]).map(site => site.id)));
+  return before.usages.flatMap(row => (row.sites as RecordData[]).filter(site =>
+    (site.diagram || site.processId || additional.includes(site.id)) && !retained.has(site.id)));
+}
+
+export function occurrenceImpact(library: Library, id: string) {
+  return library.usages.filter(u => [u.id,u.conditionId,u.interactionId].includes(id))
+    .flatMap(u => (u.sites as RecordData[]).map(site => ({
+      id: site.id, usageId: u.id, diagram: site.diagram, element: site.element,
+      diagramId: site.diagramId, processId: site.processId, token: site.token,
+    })));
 }

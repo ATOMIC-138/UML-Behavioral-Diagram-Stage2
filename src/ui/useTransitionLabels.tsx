@@ -13,6 +13,7 @@ import { drawEdges } from '../editor/geometry';
 import { projectToPolyline } from '../editor/transitionLabelGeometry';
 import type { useDiagramInteraction } from '../editor/useDiagramInteraction';
 import { updateNode } from '../editor/editorActions';
+import { triggerLabels } from '../shared/libraries/condition';
 import { reconcileHierarchyEdit } from '../model/hierarchyMetadata';
 import {
   DEFAULT_LABEL_ANCHOR,
@@ -133,7 +134,15 @@ export function useTransitionLabels({ doc, setDoc, editor, notify, isModifying }
       if (!edge) return prev;
       const label = definition.smd?.smdName || definition.name || edge.label;
       let next: StateMachineDocument;
-      if (definition.id) {
+      if ((definition.extra?.attributes as Record<string,unknown> | undefined)?.librarySiteId) {
+        const values = ownedValues(stateMachineTransitionAdapter, definition);
+        const updated = { ...stateMachineTransitionAdapter.write(edge, values), label,
+          sourceInteractionId: definition.id || undefined };
+        if (edge.triggerEvents && JSON.stringify(triggerLabels(edge.triggerEvents)) !== JSON.stringify(definition.smd?.triggers ?? [])) {
+          delete updated.triggerEvents;
+        }
+        next = { ...prev, edges: prev.edges.map(e => e.id === edgeId ? updated : e) };
+      } else if (definition.id) {
         const linked = prev.edges.map((e) => (e.id === edgeId ? { ...e, sourceInteractionId: definition.id, label } : e));
         // States of the same interaction are renamed through the editor's own update, so they are resized to fit.
         next = applyStateMachineDefinition({ ...prev, edges: linked }, definition, (d, id, label) => updateNode(d, id, { label }));
@@ -332,6 +341,9 @@ export function useTransitionLabels({ doc, setDoc, editor, notify, isModifying }
     () => {
       if (!doc || !editingEdge) return null;
       const definition = transitionDefinition(doc, editingEdge);
+      if (editingEdge.triggerEvents?.length) {
+        definition.smd = { ...definition.smd, triggers: triggerLabels(editingEdge.triggerEvents) };
+      }
       // An unlinked transition opens with an empty id: saving it then edits only this transition.
       return editingEdge.sourceInteractionId ? definition : { ...definition, id: '' };
     },
@@ -343,7 +355,7 @@ export function useTransitionLabels({ doc, setDoc, editor, notify, isModifying }
   const dialogs = (
     <div className="sm-transition-label-ui">
       <InteractionEditor
-        diagram="smd"
+        diagram="smd" typedEvents={editingEdge?.triggerEvents} elementId={editingEdge?.id} diagramId={typeof doc?.metadata?.modelId === 'string' ? doc.metadata.modelId : undefined}
         elementLabel={editingEdge ? `Transition ${editingEdge.id}` : ''}
         definition={editingDefinition}
         library={library}

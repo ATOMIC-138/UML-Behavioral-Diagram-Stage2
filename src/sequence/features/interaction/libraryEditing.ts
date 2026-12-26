@@ -25,7 +25,7 @@ export function updateLibraryFromSequence(library: Library, model: SequenceLayou
   if (definition.id !== usage.interactionId) throw new Error('Relinking a PA site requires an explicit library transaction.');
   if (scope === 'definition') {
     // Conditions and site bindings are not definition fields.
-    const { id, caller, callee, pre, post, guard, ...behavior } = definition;
+    const { id, caller, callee, pre, post, guard, arguments: _args, returnValue, receiverRoleId, ...behavior } = definition;
     return readLibrary({ ...library, interactions: library.interactions.map(row => row.id === id
       ? { ...row, ...behavior, id } : row) });
   }
@@ -36,7 +36,7 @@ export function updateLibraryFromSequence(library: Library, model: SequenceLayou
     // A new condition must not mutate the condition shared by other usage rows.
     if (definition.guard || (previousCondition?.triggers as unknown[] | undefined)?.length) {
       conditionId = crypto.randomUUID();
-      next = { ...next, conditions: [...next.conditions, { id: String(conditionId), guard: definition.guard ?? null, triggers: previousCondition?.triggers ?? [] }] };
+      next = { ...next, conditions: [...next.conditions, { ...previousCondition, id: String(conditionId), guard: definition.guard ?? null, triggers: previousCondition?.triggers ?? [] }] };
     } else conditionId = null;
   }
   // The SD use dialog does not expose wrappers; keep the original wrapper intact.
@@ -46,7 +46,7 @@ export function updateLibraryFromSequence(library: Library, model: SequenceLayou
   }
   const prior = interactionEditorDefinition(model, message, "use");
   const fields: Record<string, unknown> = {};
-  for (const key of ["name", "caller", "callee", "sd", "operationRefId", "signalRefId", "arguments", "returnValue"] as const) {
+  for (const key of ["name", "caller", "callee", "sd", "operationRefId", "signalRefId", "arguments", "returnValue", "receiverRoleId"] as const) {
     if (JSON.stringify(prior[key]) !== JSON.stringify(definition[key])) fields[key] = definition[key] ?? null;
   }
   next = readLibrary({ ...next, usages: next.usages.map(row => ({ ...row,

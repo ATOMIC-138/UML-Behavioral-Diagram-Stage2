@@ -72,7 +72,7 @@ export function useSequenceInteractionEditor(active = true): {
     request && view ? (
       <InteractionEditor
         key={scope}
-        diagram="sd"
+        diagram="sd" elementId={view.message.id} diagramId={request.model.diagramId}
         idRequired
         sequenceScope={{ value: scope, change: request.creating ? undefined : setScope }}
         elementLabel={request.creating ? 'New UML message' : `Message ${view.message.id}`}
@@ -84,7 +84,8 @@ export function useSequenceInteractionEditor(active = true): {
         managedSequenceSite={Boolean(view.message.siteId && sequenceLibraryLink(request.model))}
         onDelete={request.remove}
         onSave={(definition) => {
-          const save = scope === 'use' ? saveMessageUse : saveInteractionDefinition;
+          const localSite = definition.extra?.librarySiteId && !sequenceLibraryLink(request.model) && !request.creating;
+          const save = scope === 'use' || localSite ? saveMessageUse : saveInteractionDefinition;
           const next = save(request.model, view.message.id, definition);
           const link = sequenceLibraryLink(request.model);
           if (link && view.message.siteId && shared?.library.libraryId !== link.libraryId) throw new Error("Load the matching Process/Interaction Library before changing a linked use.");
@@ -93,7 +94,8 @@ export function useSequenceInteractionEditor(active = true): {
           if (library && next.meta) {
             next.meta.source = String(library.processes.find(row => row.id === link!.processId)!.expression);
           }
-          if (request.commit(next) && library) shared!.onChange(library);
+          if (!request.commit(next)) throw Error('Sequence edit was not committed.');
+          if (library) shared!.onChange(library);
         }}
       />
     ) : null;
@@ -162,7 +164,7 @@ export function useActivityInteractionEditor(active = true): {
   const dialog =
     request && view ? (
       <InteractionEditor
-        diagram="ad"
+        diagram="ad" elementId={view.node.id}
         actionUsage={view.input && { hasEntry: !!view.input.edgeId }}
         elementLabel={`${typeof view.node.type === 'string' ? view.node.type : 'node'} ${view.node.id}`}
         definition={view.definition}
@@ -171,7 +173,17 @@ export function useActivityInteractionEditor(active = true): {
         onClose={() => setRequest(null)}
         onSave={(definition) => {
           // A dialog opened on a diagram that has since been replaced must not write into it.
-          if (!request.isCurrent()) return;
+          if (!request.isCurrent()) throw Error('The Activity diagram has changed.');
+          if (typeof definition.extra?.librarySiteId === 'string' && request.saveAction && view.input) {
+            request.saveAction({ ...definition, librarySiteId: definition.extra.librarySiteId });
+            return;
+          }
+          if (definition.extra?.librarySiteId) {
+            const draft = request.prepareDraft();
+            saveActivityNodeDefinition(draft.doc, request.nodeId, definition, draft.updateNode);
+            request.commit(draft.doc);
+            return;
+          }
           if (request.saveAction && view.input) {
             const baseline = definitionFromDraft(view.definition, draftFromDefinition(view.definition), 'ad');
             const supported = ['name', 'operation', 'signature', 'behavior', 'arguments', 'returnValue', 'guard'];
