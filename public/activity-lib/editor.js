@@ -1927,7 +1927,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           '</select></label>' : '';
         if (kind === 'accept' || kind === 'interrupt') return exit + '<label>' +
           (kind === 'accept' ? '普通接收 ' : '中斷事件 ') + esc(event) + ' → ' + target +
-          (libraryChoices('interactions','data-event-edge="'+esc(edge.id)+'"',event) ||
+          (libraryChoices('interactions','data-event-edge="'+esc(edge.id)+'"',edge.handler.targetId ?? event) ||
           '<input data-event-edge="' + esc(edge.id) + '" value="' + esc(event) + '">')+'</label>';
         if (!['region', 'catch'].includes(kind)) return '';
         const title = kind === 'region' ? '區域條件 ID' : '例外型別';
@@ -2467,7 +2467,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           }
           for (const field of propsBox.querySelectorAll('[data-event-edge]')) {
             const edge = state.doc.edges.find(e => e.id === field.dataset.eventEdge);
-            if (edge.handler.event !== field.value.trim())
+            if ((edge.handler.targetId ?? edge.handler.event) !== field.value.trim())
               (context.options.handlerEvents ??= {})[edge.handler.sourceEdgeId || edge.id] = field.value.trim();
           }
           for (const field of propsBox.querySelectorAll('[data-handler-id]')) {

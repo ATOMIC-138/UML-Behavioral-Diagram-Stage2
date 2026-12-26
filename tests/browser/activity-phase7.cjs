@@ -193,6 +193,28 @@ async function compare7(p,{ad,action,capture,native,clearDiagram,semantics,saveP
     await evidence(p,'rebind-'+mode);
   }
   console.log('PASS e2 S1 to S2');
+  const {library}=structuredClone(station.context);
+  library.usages.forEach((usage,i)=>usage.sites.push({
+    id:'S'+(i+4),diagram:'AD',element:'n'+(i+1),localId:'iCancel'
+  }));
+  const pa='([interrupt[iCancel: iRecover . C]]: iCancel . C)';
+  assert.equal(await native(p,pa,{interactions:{},library,options:{regionConditions:{}}}),'');
+  assert.equal(await ad(p).locator('[data-event-edge]').inputValue(),'I1');
+  await ad(p).locator('[data-cmd=apply-handlers]').click();
+  await reopen(p,await saveProject(p));
+  for(const mode of ['smart','structured']){
+    await ad(p).locator('#fresh-layout').selectOption(mode);
+    const result=await fresh(p);
+    const h=result.edges.find(e=>e.kind==='interrupt').handler;
+    assert.equal(h.event,'iCancel');
+    assert.equal(h.targetId,'I1');
+    const trigger=result.nodes.find(n=>n.id===h.triggerNodeId);
+    assert.equal(trigger.usageId,'S5');
+    assert.equal(trigger.libraryBinding.conditionId,'C2');
+    assert.equal(await ad(p).locator('[data-event-edge]').inputValue(),'I1');
+    await evidence(p,'localEvent-'+mode);
+  }
+  console.log('PASS iCancel to I1 via S5 C2');
 }
 
 module.exports={phase7,compare7};

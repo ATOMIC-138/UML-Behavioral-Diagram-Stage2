@@ -143,3 +143,31 @@ it.each(['behavior','special'])('positive StationLab schema extension %s',kind=>
   else expect(second.specialAction.target).toBe('B2');
   round(doc,projection);
 });
+
+it.each(['I1','iCancel'])('keeps the second usage of repeated %s as the actual trigger',token=>{
+  const {library}=structuredClone(rows.find(r=>r.id==='8.2'&&r.arm==='B').p.context);
+  const source='([interrupt['+token+': iRecover . C]]: '+token+' . C)';
+  const context={interactions:{},library,options:{regionConditions:{}}};
+  for(const [index,usage] of library.usages.entries()){
+    usage.sites.push({diagram:'AD',element:'n'+(index+1),id:'S'+(index+4),localId:token});
+  }
+  const create=()=>generateActivityProjection({name:'Two sites',source,context},'smart',uml);
+  const {input,projection}=create();
+  const doc=model.prepare(input).doc;
+  const e=doc.edges.find(edge=>edge.kind==='interrupt');
+  expect(e.handler).toMatchObject({kind:'interrupt',targetId:'I1',triggerNodeId:'n2'});
+  const sites=doc.nodes.filter(n=>n.libraryBinding).map(n=>n.libraryBinding);
+  expect(sites).toMatchObject([{siteId:'S4',usageId:'U1',conditionId:'C1'},{siteId:'S5',usageId:'U2',conditionId:'C2'}]);
+  expect(doc.nodes.find(n=>n.id===e.handler.triggerNodeId).usageId).toBe('S5');
+  round(doc,projection);
+  context.options.handlerEvents={[e.id]:'other'};
+  expect(create).toThrow(/Event does not match usage S5/);
+  delete context.options.handlerEvents;
+  if(token==='iCancel'){
+    library.interactions.push({id:token,name:'Other'});
+    expect(create).toThrow(/Conflicting event identity/);
+    library.interactions.pop();
+  }
+  library.usages[1].sites.at(-1).localId='other';
+  expect(create).toThrow(/Invalid library site/);
+});
