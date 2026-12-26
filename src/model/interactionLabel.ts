@@ -7,7 +7,7 @@ import type { AugmentedInteraction, BehaviorRepresentationKind, LabelAnchor, Lab
  * `triggers` / `guard` / `effect` / `sourceText`. When no structured `interaction`
  * exists yet, those fields seed it so no existing label text is lost.
  */
-type Stage2LabelFields = 'triggers' | 'guard' | 'effect' | 'sourceText' | 'labelLineBreaks' | 'triggerEvents' | 'protocolContract';
+type Stage2LabelFields = 'triggers' | 'guard' | 'effect' | 'sourceText' | 'labelLineBreaks' | 'triggerEvents' | 'protocolContract' | 'sourceInteractionId';
 type EdgeLike =
   | (Pick<TransitionEdge, 'label' | 'interaction' | 'labelDisplayMode'> & Partial<Pick<TransitionEdge, Stage2LabelFields>>)
   | (Pick<VisibleEdge, 'label' | 'interaction' | 'labelDisplayMode'> & Partial<Pick<VisibleEdge, Stage2LabelFields>>);
@@ -29,7 +29,7 @@ export function resolveInteraction(edge: EdgeLike): AugmentedInteraction {
     return {
       condition: { triggers, ...(guard ? { localGuard: guard } : {}) },
       wrapper: {},
-      behavior: effect ? { name: effect } : {},
+      behavior: effect ? { name: effect } : edge.sourceInteractionId && guard && !triggers.length && !edge.triggerEvents?.length && edge.label?.trim() ? { name: edge.label.trim() } : {},
     };
   }
   return createDefaultInteraction(edge.sourceText?.trim() || edge.label);

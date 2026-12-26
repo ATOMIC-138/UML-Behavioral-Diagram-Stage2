@@ -188,8 +188,9 @@ describe('Revised PA checker-to-generator parity (48 probes)', () => {
 
   it('builds SMD compound entry state behavior attached to the leading owner state', () => {
     const smdDoc = JSON.parse(generateProcessDiagram(makeProject('entry(i1 >> i2 : i3 . C)', 'SMD'), 'state-machine').file);
-    const owner = smdDoc.nodes.find((n: { interaction?: string }) => n.interaction === 'i3');
-    expect(owner).toBeTruthy();
-    expect(owner.behaviors?.entry).toEqual(['i1 >> i2']);
+    const owner = smdDoc.nodes.find((n: { umlKind?: string }) => n.umlKind === 'state');
+    expect(owner).toMatchObject({ label: '', anonymous: true, behaviors: { entry: ['i1 >> i2'] } });
+    expect(smdDoc.edges.some((e: { target: string }) => e.target === owner.id)).toBe(true);
+    expect(smdDoc.edges.some((e: { source: string }) => e.source === owner.id)).toBe(true);
   });
 });
