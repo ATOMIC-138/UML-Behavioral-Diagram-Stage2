@@ -482,6 +482,7 @@ export function drawSelfMessage(
     y,
     label = "",
     side = "right",
+    returnX = x,
     loopWidth = 48,
     loopHeight = SELF_MESSAGE_LOOP_HEIGHT,
     asynchronous = false,
@@ -491,7 +492,7 @@ export function drawSelfMessage(
 ) {
   const doc = docOf(svg);
   const sign = side === "left" ? -1 : 1;
-  const bendX = x + sign * loopWidth;
+  const bendX = (sign > 0 ? Math.max(x, returnX) : Math.min(x, returnX)) + sign * loopWidth;
   const returnY = y + loopHeight;
 
   const group = createSvgElement(doc, "g", {
@@ -500,7 +501,7 @@ export function drawSelfMessage(
     "data-message-type": "self",
   });
 
-  const d = `M ${x} ${y} H ${bendX} V ${returnY} H ${x}`;
+  const d = `M ${x} ${y} H ${bendX} V ${returnY} H ${returnX}`;
   group.appendChild(
     createSvgElement(doc, "path", {
       d,
@@ -524,7 +525,7 @@ export function drawSelfMessage(
     );
   }
 
-  drawArrowhead(group, doc, x, returnY, -sign, !asynchronous && !reply);
+  drawArrowhead(group, doc, returnX, returnY, -sign, !asynchronous && !reply);
 
   if (label) {
     const lines = wrapTextLines(label, 34);
@@ -565,7 +566,7 @@ export function drawMessage(
     throw new Error(`Unsupported UML message type: ${type}`);
   }
   if (type === "self") {
-    return drawSelfMessage(svg, { id, x: fromX, y, label, side, interactive,
+    return drawSelfMessage(svg, { id, x: fromX, returnX: toX, y, label, side, interactive,
       asynchronous: underlyingType === "asynchronous", reply: underlyingType === "reply" });
   }
 
@@ -894,11 +895,29 @@ export function drawReference(svg, reference, geometry, options = {}) {
   return { group, bodyGroup, resizeHandle };
 }
 
-/**
- * Draw a folded-corner black-and-white UML Note box.
- */
+// Use the same metrics for canvas bounds and the folded outline. Preserve
+// explicit line breaks and split unbroken identifiers by Unicode code point.
+export function noteGeometry(note) {
+  const width = Math.max(48, note.width ?? 170);
+  const lines = [];
+  for (const line of wrapTextLines(note.text, Math.max(1, Math.floor((width - 24) / 7)))) {
+    let part = "";
+    for (const char of line) {
+      if (part && estimateTextWidth(part + char, 12) > width - 24) {
+        lines.push(part);
+        part = "";
+      }
+      part += char;
+    }
+    lines.push(part);
+  }
+  return { width, height: Math.max(note.height ?? 52, 15 * lines.length + 12), lines };
+}
+
+/** Draw a folded-corner note. Use the precomputed geometry when available. */
 export function drawNote(svg, note, geometry) {
-  const { x, y, width, height } = geometry;
+  const { x, y } = geometry;
+  const { width, height, lines } = geometry.lines ? geometry : noteGeometry({ ...geometry, text: note.text });
   const fold = 10;
   const doc = docOf(svg);
   const group = createSvgElement(doc, "g", {
@@ -924,7 +943,6 @@ export function drawNote(svg, note, geometry) {
     })
   );
 
-  const lines = wrapTextLines(note.text || "", Math.max(16, Math.floor((width - 20) / 7)));
   lines.forEach((line, i) => {
     const t = createSvgElement(doc, "text", {
       x: x + 10,
