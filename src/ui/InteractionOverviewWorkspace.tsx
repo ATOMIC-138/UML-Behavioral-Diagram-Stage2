@@ -174,6 +174,16 @@ export function InteractionOverviewWorkspace({
   useEffect(() => {
     if (ready) fit(doc);
   }, [ready]);
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
+  const pendingFit = useRef<Drawing | null>(null);
+  useEffect(() => {
+    if (isActive && ready && pendingFit.current) {
+      const next = pendingFit.current;
+      pendingFit.current = null;
+      requestAnimationFrame(() => fit(next));
+    }
+  }, [isActive, ready]);
   function clear() {
     select('');
     setSource('');
@@ -231,7 +241,12 @@ export function InteractionOverviewWorkspace({
       setDraft(incoming.source ?? '');
       setContext(incoming.context ?? '{}');
       setPanel(false);
-      requestAnimationFrame(() => fit(incoming));
+      const rect = svg.current?.getBoundingClientRect();
+      if (isActiveRef.current && rect?.width && rect?.height) {
+        requestAnimationFrame(() => fit(incoming));
+      } else {
+        pendingFit.current = incoming;
+      }
     },
     importJsonText(text) {
       try {
@@ -262,23 +277,25 @@ export function InteractionOverviewWorkspace({
     );
     clear();
   }
+  const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyHandler.current = (e: KeyboardEvent) => {
+    if (isEditableKeyboardTarget(e.target)) return;
+    if (e.key === 'Escape') clear();
+    if (e.key === 'Delete') remove();
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      ['z', 'y'].includes(e.key.toLowerCase())
+    ) {
+      e.preventDefault();
+      undo(e.shiftKey || e.key.toLowerCase() === 'y');
+    }
+  };
   useEffect(() => {
     if (!isActive || editing) return;
-    function key(e: KeyboardEvent) {
-      if (isEditableKeyboardTarget(e.target)) return;
-      if (e.key === 'Escape') clear();
-      if (e.key === 'Delete') remove();
-      if (
-        (e.ctrlKey || e.metaKey) &&
-        ['z', 'y'].includes(e.key.toLowerCase())
-      ) {
-        e.preventDefault();
-        undo(e.shiftKey || e.key.toLowerCase() === 'y');
-      }
-    }
+    const key = (e: KeyboardEvent) => keyHandler.current(e);
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  });
+  }, [isActive, editing]);
   function generate() {
     try {
       const generated = generateIOD(draft, context, definitions);

@@ -100,3 +100,18 @@ it('builds two shared definitions without touching unrelated processes', () => {
 it('rejects a bare action without a message record', () => {
   expect(() => generateIOD('ordinaryAction', '{}')).toThrow();
 });
+it('reports external definition source line and column accurately', () => {
+  const context = JSON.parse(sampleContext);
+  const input = JSON.stringify({
+    definitions: {
+      BadDef: {
+        kind: 'SD',
+        source: 'request .\n  unknownMsg . C',
+        context,
+      },
+    },
+  });
+  expect(() => generateIOD('ref BadDef', input)).toThrow(
+    'in definition "BadDef" at line 2, column 3',
+  );
+});

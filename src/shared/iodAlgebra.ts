@@ -59,10 +59,10 @@ export function generateIOD(
   const nodes: Node[] = [],
     flows: Flow[] = [];
   const named = new Map<string, { text: string; base: number }>();
-  // Report positions in the full source, not inside one equation body.
-  function at(offset: number) {
-    const before = source.slice(0, offset).split('\n');
-    return ` at line ${before.length}, column ${before.at(-1)!.length + 1}`;
+  // Report positions in the originating source (main input or external definition body).
+  function at(offset: number, originText = source, label?: string) {
+    const before = originText.slice(0, offset).split('\n');
+    return `${label ? ` in definition "${label}"` : ''} at line ${before.length}, column ${before.at(-1)!.length + 1}`;
   }
   let rootBase = 0;
   let root = source,
@@ -96,12 +96,17 @@ export function generateIOD(
     ({ text: root, base: rootBase } = named.get(name)!);
     named.delete(name);
   }
-  function parse(text: string, base: number) {
+  function parse(
+    text: string,
+    base: number,
+    originText = source,
+    originLabel?: string,
+  ) {
     const { ast, diagnostics } = parseExpression(text, 'sequence');
     if (!ast)
       throw Error(
         (diagnostics[0]?.message ?? 'Invalid expression') +
-          at(base + (diagnostics[0]?.span?.start.offset ?? 0)),
+          at(base + (diagnostics[0]?.span?.start.offset ?? 0), originText, originLabel),
       );
     return ast;
   }
@@ -124,10 +129,17 @@ export function generateIOD(
       )
         throw Error('Expected SD definition: ' + id);
       pending.add(id);
-      definitions[id] = inline(def.source, id, 0, {
-        ...rootContext,
-        ...def.context,
-      });
+      definitions[id] = inline(
+        def.source,
+        id,
+        0,
+        {
+          ...rootContext,
+          ...def.context,
+        },
+        def.source,
+        id,
+      );
       pending.delete(id);
     }
     const equation = named.get(id);
@@ -146,6 +158,8 @@ export function generateIOD(
     id: string,
     base: number,
     model = rootContext,
+    originText = source,
+    originLabel?: string,
   ): SequenceLayoutModel {
     const references: Record<string, unknown> = Object.create(null);
 
@@ -163,7 +177,7 @@ export function generateIOD(
             'Expected an SD interaction, found action or unknown message "' +
               a.name +
               '"' +
-              at(base + a.span.start.offset),
+              at(base + a.span.start.offset, originText, originLabel),
           );
       } else if (a.kind === 'WeakSequence')
         a.interactions.forEach((i) => {
@@ -173,7 +187,7 @@ export function generateIOD(
       else if ('branches' in a) a.branches.forEach(check);
       else if ('expression' in a) check(a.expression);
     }
-    check(parse(text, base));
+    check(parse(text, base, originText, originLabel));
     const raw = prettyToRaw({
       diagramId: id,
       algebra: text,
