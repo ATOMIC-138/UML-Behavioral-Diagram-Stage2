@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import fixture from '../../fixtures/rs-order-conversion.smd.json';
+import { migrateInteractions } from '../../src/shared/libraries/interactionMigration';
 import { emptyLibrary } from '../../src/shared/libraries/model';
 import { saveProcessRecord } from '../../src/shared/libraries/process';
 import { projectInput, refreshActivityReferences, resolveActivityReferences } from '../../src/activity/sharedSync';
@@ -283,4 +284,19 @@ it('refreshes a dependency reached only through a document-local call', () => {
     Check: { kind: 'AD', source: 'i2 . C', origin: 'Q' },
   });
   expect(targets(next)).toEqual(targets(p));
+});
+
+it('looks up shared references without binding an earlier drawing’s migrated sites', () => {
+  const { library } = migrateInteractions(initial(), { activity: {
+    nodes: [{ id: 'n1', type: 'action', interaction: 'i1' },
+            { id: 'previous-only', type: 'action', interaction: 'i2' }],
+  } });
+  const before = structuredClone(library);
+  const projection = generate(library);
+  expect(targets(projection).map(row => row[2])).toEqual(['P', 'P']);
+  expect(projection.graph.nodes.some(n => n.libraryBinding)).toBe(false);
+  expect(library).toEqual(before);
+  expect(library.usages.length).toBeGreaterThan(0);
+  // A caller that explicitly supplies the drawing library must still validate its sites.
+  expect(() => generate(library, source, {library})).toThrow(/Invalid library site/);
 });

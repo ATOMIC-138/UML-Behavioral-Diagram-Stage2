@@ -74,7 +74,12 @@ export function resolveActivityReferences(source:string, context:Context, librar
   const local = diagramCheckOptions({source,context,name:'Activity'}).definitions ?? {};
   const { definitions, reached } = resolveDependencies([source], local, library, '');
   // The checker projects only kind/source/origin. Keep richer document-local fields.
-  return reached.size ? {...context, definitions: {...definitions, ...context.definitions as Context}, library} : context;
+  if (!reached.size) return context;
+  // Looking up a ref in the project library does not adopt the previous drawing's sites.
+  return {
+    ...context, definitions: {...definitions, ...context.definitions as Context}, library,
+    ...(context.library === undefined ? { libraryReferencesOnly: true } : {}),
+  };
 }
 
 // Refresh bindings without rebuilding the edited graph from the original PA.

@@ -1,7 +1,7 @@
 import { readLibrary, libraryIssues, type RecordData } from '../shared/libraries/model';
 import { parseProcess, type ProcessNode } from '../conversion/processLanguage';
 import { saveProcessRecord } from '../shared/libraries/process';
-import { linkedDefinition } from '../shared/libraries/interaction';
+import type { InteractionDefinition } from '../shared/interaction/types';
 import type { ActivityEditorInput } from './semanticIntegration';
 
 type Context = Record<string, unknown>;
@@ -43,15 +43,29 @@ export function bindLibrary(input: ActivityEditorInput, context: Context, source
   for (const usage of lib.usages) {
     for (const site of usage.sites as RecordData[]) {
       const native = process && site.processId === process.id;
-      if (!native && (site.diagram !== 'AD' || site.processId !== undefined)) continue;
+      if (!native && (process || context.libraryReferencesOnly === true ||
+          String(site.diagram).toUpperCase() !== 'AD' || site.processId !== undefined ||
+          (site.diagramId && context.diagramId && site.diagramId !== context.diagramId))) continue;
+      // Older shared dialogs persisted "action a1" instead of the raw node ID.
+      const element = site.diagram === 'ad' ? String(site.element).replace(/^\S+\s+/, '') : site.element;
       const node = native ? input.nodes.filter(n => n.interaction === site.token)[Number(site.ordinal)]
-        : input.nodes.find(n => n.id === site.element);
+        : input.nodes.find(n => n.id === element);
       const span = occurrences.filter(n=>n.operator.text===site.token)[Number(site.ordinal)]?.operator.span;
       if (!node || node.libraryBinding || site.localId && site.localId!==node.interaction ||
           native && (!Number.isInteger(site.ordinal) || !span || site.start!==span.start.offset || site.end!==span.end.offset ||
           source.slice(Number(site.start), Number(site.end)) !== site.token)) throw Error('Invalid library site ' + site.id);
       node.usageId = site.id;
-      const role = (site.bindings as Context | undefined)?.roleId;
+      const bindings = site.bindings as Context | undefined;
+      if (typeof bindings?.name === 'string') node.label = bindings.name;
+      const invocation = node.invocation as Context | undefined;
+      if (invocation && bindings) {
+        for (const key of ['arguments', 'returnValue']) {
+          if (!Object.hasOwn(bindings, key)) continue;
+          if (bindings[key] == null) delete invocation[key];
+          else invocation[key] = structuredClone(bindings[key]);
+        }
+      }
+      const role = bindings?.receiverRoleId ?? bindings?.roleId;
       if (role && (node.invocation as Context)?.kind==='operation') (node.invocation as Context).receiverRoleId = role;
       node.libraryBinding = { libraryId: lib.libraryId, usageId: usage.id, siteId: site.id,
         interactionId: usage.interactionId, conditionId: usage.conditionId, bindings: site.bindings ?? null };
@@ -86,7 +100,9 @@ export function libraryContext(context: Context): Context {
   for (const usage of lib.usages) for (const site of usage.sites as RecordData[]) {
     if (site.processId !== context.processId || typeof site.token !== 'string') continue;
     const id = site.token;
-    const d = linkedDefinition(lib,{id,extra:{librarySiteId:site.id}});
+    // The builder indexes defaults by token. Apply site-specific values only after matching the ordinal.
+    const d = lib.interactions.find(row => row.id === usage.interactionId) as InteractionDefinition | undefined;
+    if (!d) throw Error('Missing interaction ' + usage.interactionId);
     const op = lib.structure.find(t=>t.id===d.operationRefId && t.kind==='operation');
     if (d.operationRefId && !op) throw Error('Invalid library operation');
     const definition = { ...d.ad, label:d.name ?? id, receiverTypeId:op ? op.ownerId : d.receiverTypeId, arguments:d.arguments, returnValue:d.returnValue,

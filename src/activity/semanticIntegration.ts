@@ -225,6 +225,8 @@ function inspectContext(value: unknown, source: string) {
   if (!isRecord(context)) activityError('INVALID_CONTEXT', '$.context', 'Interaction definitions must be a JSON object.');
   // A shared process can carry SD lifelines alongside its Activity interactions.
   const isContextField = (key: string) => nativeFields.has(key) || checkFields.has(key) ||
+    (key === 'libraryReferencesOnly' && context.libraryReferencesOnly === true &&
+      context.library !== undefined && context.processId === undefined) ||
     (key === 'participants' && Array.isArray(context.participants));
   const entries = context.interactions ?? Object.fromEntries(Object.entries(context)
     .filter(([key]) => !isContextField(key)));

@@ -96,6 +96,7 @@
       }
       lane = String(lane);
       if (!laneIds.has(lane)) {
+        if (lanesIn.length && lane !== '__unassigned') warnings.push('Unknown lane "' + lane + '" for ' + o.id);
         laneIds.add(lane);
         if (lane === '__main') lanes.push({ id: lane, name: '', implicit: true, order: Infinity, _i: lanes.length });
         else lanes.push({ id: lane, name: lane === '__unassigned' ? '(unassigned)' : lane, order: Infinity, _i: lanes.length });
@@ -103,7 +104,11 @@
       o.lane = lane;
       for (const k of ['x', 'y', 'width', 'height']) {
         const v = num(o[k]);
-        if (Number.isFinite(v)) o[k] = v; else delete o[k];
+        if (Number.isFinite(v) && (k === 'x' || k === 'y' || v > 0)) o[k] = v;
+        else {
+          if (o[k] != null) warnings.push('Invalid ' + k + ' on ' + o.id + ', using layout value');
+          delete o[k];
+        }
       }
       if (nodeIds.has(o.id)) { warnings.push(`Duplicate node id "${o.id}" ignored`); return; }
       nodeIds.add(o.id);
@@ -145,9 +150,18 @@
         return;
       }
       let id = String(pick(o, ['id']) ?? ('E' + (i + 1)));
+      if (edgeIds.has(id)) warnings.push('Duplicate edge id "' + id + '" renamed');
       while (edgeIds.has(id)) id += '_';
       edgeIds.add(id);
       o.id = id;
+      for (const field of ['sourcePort','targetPort']) {
+        const port = o[field];
+        if (port && (!['top','bottom','left','right'].includes(port.side) ||
+            (port.ratio != null && (!Number.isFinite(port.ratio) || port.ratio < 0 || port.ratio > 1)))) {
+          warnings.push('Invalid ' + field + ' on ' + id + ', routing again');
+          delete o[field];
+        }
+      }
       // label = guard (drawn at the source end); name = exception type / interrupt name
       const nativeLabel = src.meta?.commonGuards === true;
       const guard = nativeLabel ? o.label : pick(o, ['guard', 'label']);
@@ -186,8 +200,10 @@
       delete o.type; delete o.flowType; delete o.edgeType;
       const wps = pick(o, ['waypoints', 'points', 'bendpoints']);
       delete o.points; delete o.bendpoints;
-      o.waypoints = Array.isArray(wps) ? wps.map(p => Array.isArray(p) ? { x: +p[0], y: +p[1] } : { x: +p.x, y: +p.y })
+      o.waypoints = Array.isArray(wps) ? wps.map(p => Array.isArray(p) ? { x: +p[0], y: +p[1] } : { x: +p?.x, y: +p?.y })
         .filter(p => Number.isFinite(p.x) && Number.isFinite(p.y)) : [];
+      if (wps != null && (!Array.isArray(wps) || wps.length !== o.waypoints.length))
+        warnings.push('Invalid waypoints on ' + id + ', discarded invalid coordinates');
       if (Array.isArray(wps) && pick(e, ['points']) && o.waypoints.length >= 2 && !e.waypoints) {
         // a full polyline (endpoints included) was given
         o.waypoints = o.waypoints.slice(1, -1);
@@ -642,6 +658,16 @@
       doc.edges.forEach(e => {
         if (!e.sourcePort || !e.targetPort) routeEdge(doc, e);
       });
+      if (plainLanes(doc)) {
+        for (const n of doc.nodes) {
+          const lane = laneById(doc, n.lane);
+          if (n.x < lane.x || n.x + n.width > lane.x + lane.width || n.y < HEADER_H) {
+            warnings.push('Node ' + n.id + ' outside ' + n.lane + ', adjusted to fit');
+            constrainNode(doc, n);
+            updateEdgesForNode(doc,n.id);
+          }
+        }
+      }
       placeNotes(doc, false);
       syncLanes(doc);
     } else if (doc.nodes.some(n => Number.isFinite(n.x) && Number.isFinite(n.y))) {
@@ -860,12 +886,21 @@
   }
 
   // ======================================================= editing ops ----
-  function obstaclesFor(doc) { return doc.nodes; }
+  function obstaclesForEdge(doc, edge) {
+    // Region members are inside an endpoint, so the edge may pass through them.
+    const endpointRegions = [edge.from, edge.to].filter(id => regionById(doc, id));
+    if (!endpointRegions.length) return doc.nodes;
+    return doc.nodes.filter(n => !regionsOf(doc, n.id).some(id => endpointRegions.includes(id)));
+  }
   /** Automatic (obstacle-avoiding) route for one edge. */
-  function routeEdge(doc, edge) {
+  function routeEdge(doc, edge, neighbours) {
     const s = shapeById(doc, edge.from), t = shapeById(doc, edge.to);
     if (!s || !t) return edge;
     const opts = { selfLoop: edge.from === edge.to, sourcePort: edge.sourcePort, targetPort: edge.targetPort };
+    opts.checkGeometry = !edge.sourcePin && !edge.targetPin && !doc.meta.dataLayout &&
+      !regionById(doc,edge.from) && !regionById(doc,edge.to);
+    opts.neighbours = neighbours;
+    opts.width = doc.lanes.reduce((sum, l) => sum + l.width, 0);
     const sp = edge.sourcePin ? UML.pinPort(s, edge.sourcePin) : null;
     const tp = edge.targetPin ? UML.pinPort(t, edge.targetPin) : null;
     if (sp || tp) {
@@ -887,10 +922,7 @@
         opts.ports = [start, { ...end, side: 'top', ratio: (incoming.indexOf(edge) + 1) / (incoming.length + 1) }];
       }
     }
-    // members of a region that is an endpoint are inside it: not obstacles for this edge
-    const inside = new Set();
-    for (const id of [edge.from, edge.to]) if (regionById(doc, id)) for (const n of doc.nodes) if (regionsOf(doc, n.id).includes(id)) inside.add(n.id);
-    const obstacles = inside.size ? obstaclesFor(doc).filter(n => !inside.has(n.id)) : obstaclesFor(doc);
+    const obstacles = obstaclesForEdge(doc, edge);
     // Include other pins' labels in the routing obstacles for converging producer flows.
     const shapes = doc.meta.dataLayout && t.type === 'centralBuffer'
       ? obstacles.map(n => n === s || n === t ? n : UML.extentBox(n)) : obstacles;
@@ -905,11 +937,15 @@
    *  - manual edges (user-edited) keep their waypoints; only the waypoint next
    *    to the moved end follows, so the user's path is preserved.
    */
-  function updateEdgesForNode(doc, nodeId) {
+  function updateEdgesForNode(doc, nodeId, preview = false) {
     const ends = new Set([nodeId].concat(regionsOf(doc, nodeId)));
-    for (const e of doc.edges) {
-      if (!ends.has(e.from) && !ends.has(e.to)) continue;
-      if (!e.manual || !e.waypoints || !e.waypoints.length || e.from === e.to) { routeEdge(doc, e); continue; }
+    const connected = doc.edges.filter(e => ends.has(e.from) || ends.has(e.to));
+    const crowded = !preview && connected.length > 2 && plainLanes(doc);
+    for (const e of connected) {
+      if (!e.manual || !e.waypoints || !e.waypoints.length) {
+        routeEdge(doc, e, crowded ? nearbyPaths(doc,e) : undefined);
+        continue;
+      }
       const s = shapeById(doc, e.from), t = shapeById(doc, e.to);
       if (!s || !t) continue;
       const [sp, tp] = edgePorts(doc, e, s, t);
@@ -925,6 +961,113 @@
         const last = wps[wps.length - 1];
         if (side === 'left' || side === 'right') last.y = b.y; else last.x = b.x;
       }
+      if (!preview && plainLanes(doc)) repairManual(doc, e);
+    }
+  }
+
+  const pathHitsBox = AL.pathHitsBox;
+  const portAxis = port => ['left', 'right'].includes(port.side) ? 'x' : 'y';
+  const portSign = port => ['top', 'left'].includes(port.side) ? -1 : 1;
+
+  // Preserve every usable interior bend. Repair one end at a time, or
+  // constrain the common track when both stubs meet the same segment.
+  function repairManual(doc, edge) {
+    if (!edge.manual || edge.sourcePin || edge.targetPin) return true;
+    const s = nodeById(doc, edge.from), t = nodeById(doc, edge.to);
+    const { sourcePort: sp, targetPort: tp } = edge;
+    if (!s || !t || !sp || !tp) return true;
+    const pts = edgePoints(doc,edge);
+    if (pts.length < 2) return false;
+    const valid = p => AL.validTerminals(p,s,t,sp,tp);
+    if (valid(pts)) return true;
+    const a = pts[0], b = pts.at(-1), axis = portAxis(sp);
+    const accept = p => {
+      const clean = AL.simplifyPoints(p);
+      if (!valid(clean)) return false;
+      edge.waypoints = clean.slice(1,-1);
+      return true;
+    };
+    if (pts.length <= 4 && axis === portAxis(tp) && portSign(sp) !== portSign(tp)) {
+      const gap = (b[axis] - a[axis]) * portSign(sp);
+      if (gap >= 32) {
+        const stub = Math.min(16, gap / 2);
+        const distance = Math.max(stub, Math.min(gap - stub, (pts[1][axis] - a[axis]) * portSign(sp)));
+        const track = a[axis] + distance * portSign(sp);
+        if (accept([a,{...a,[axis]:track},{...b,[axis]:track},b])) return true;
+      }
+      // Stagger the two stubs when the boxes are side by side and there
+      // is no room for a single shared track between their facing ports.
+      const key = axis === 'x' ? 'y' : 'x', size = key === 'x' ? 'width' : 'height';
+      const [first,last] = s[key] < t[key] ? [s,t] : [t,s];
+      const end = first[key] + first[size];
+      if (end < last[key]) {
+        const mid = (end + last[key]) / 2;
+        const u = {...a,[axis]:a[axis] + portSign(sp)*16};
+        const v = {...b,[axis]:b[axis] + portSign(tp)*16};
+        if (accept([a,u,{...u,[key]:mid},{...v,[key]:mid},v,b])) return true;
+      }
+      if (gap >= 2 && gap < 32) {
+        const mid = (a[axis]+b[axis])/2;
+        if (accept([a,{...a,[axis]:mid},{...b,[axis]:mid},b])) return true;
+      }
+    }
+    for (const reverse of [false,true]) {
+      const path = reverse ? pts.slice().reverse() : pts;
+      const port = reverse ? tp : sp, key = portAxis(port);
+      const start = path[0], stub = {...start,[key]:start[key]+portSign(port)*16};
+      for (let i = 1; i < path.length; i++) {
+        const p = path[i];
+        for (const turn of [{x:stub.x,y:p.y},{x:p.x,y:stub.y}]) {
+          const joined = [start,stub,turn,...path.slice(i)];
+          if (accept(reverse ? joined.reverse() : joined)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function nearbyPaths(doc, edge) {
+    return doc.edges.filter(e => e !== edge).map(e => ({
+      path: edgePoints(doc,e),
+      incident: e.from === edge.from || e.from === edge.to || e.to === edge.from || e.to === edge.to,
+    }));
+  }
+
+  /** Reroute newly obstructed automatic edges using document coordinates at drag completion. */
+  function rerouteObstructedEdges(doc, previousNodes) {
+    const previousById = new Map(previousNodes.map(node => [node.id, node]));
+    const moved = doc.nodes.flatMap(node => {
+      const before = previousById.get(node.id);
+      if (!before || (before.x === node.x && before.y === node.y &&
+          before.width === node.width && before.height === node.height)) return [];
+      return [{ node, before, endpoints: new Set([node.id, ...regionsOf(doc, node.id)]) }];
+    });
+    if (!moved.length) return;
+
+    for (const edge of doc.edges) {
+      if (edge.manual) continue;
+      const oldPath = edgePoints(doc, edge);
+      const blockers = moved.filter(({ node, before, endpoints }) =>
+        !endpoints.has(edge.from) && !endpoints.has(edge.to) &&
+        pathHitsBox(oldPath, node) && !pathHitsBox(oldPath, before));
+      if (!blockers.length) continue;
+
+      const trial = routeEdge(doc, { ...edge }, nearbyPaths(doc,edge));
+      const newPath = edgePoints(doc, trial);
+      const source = nodeById(doc, edge.from), target = nodeById(doc, edge.to);
+      const covers = (box, n) => box.x <= n.x && box.y <= n.y &&
+        box.x + box.width >= n.x + n.width && box.y + box.height >= n.y + n.height;
+      // A face coinciding with the enclosing box is not an exposed port.
+      if (source && target && blockers.some(({node}) => covers(node,source) && covers(node,target))) continue;
+      if (source && target && !AL.validTerminals(newPath,source,target,trial.sourcePort,trial.targetPort)) continue;
+      // The router can return a fallback. Keep the original if the detour
+      // still hits a new blocker or would introduce another intersection.
+      if (blockers.some(({ node }) => pathHitsBox(newPath, node))) continue;
+      if (obstaclesForEdge(doc, edge).some(node => node.id !== edge.from && node.id !== edge.to &&
+          pathHitsBox(newPath, node) && !pathHitsBox(oldPath, node))) continue;
+      edge.sourcePort = trial.sourcePort;
+      edge.targetPort = trial.targetPort;
+      edge.waypoints = trial.waypoints;
     }
   }
 
@@ -948,7 +1091,7 @@
         n.x = hi < lo ? lane.x + (lane.width - n.width) / 2 : Math.min(Math.max(n.x, lo), hi);
       }
     }
-    updateEdgesForNode(doc, id);
+    updateEdgesForNode(doc, id, opts?.preview);
     return n;
   }
 
@@ -986,6 +1129,7 @@
     syncLanes(doc);
     applyLaneMap(doc, before);
     doc.edges.forEach(e => { if (e.from === e.to && !e.manual) routeEdge(doc, e); });
+    if (plainLanes(doc)) repairLaneRoutes(doc);
   }
   function moveLane(doc, id, delta) {
     const ids = sortedLanes(doc).map(l => l.id);
@@ -996,12 +1140,51 @@
     return true;
   }
 
+  function plainLanes(doc) {
+    return !isImplicit(doc) && !doc.meta.partitionView && !doc.meta.dataLayout &&
+      !doc.regions?.length && !doc.nodes.some(n => n.pins?.length || n.boundary);
+  }
+  const overlapY = (a,b) => a.y < b.y + b.height && b.y < a.y + a.height;
+  const overlapX = (a,b) => a.x < b.x + b.width && b.x < a.x + a.width;
+
+  // The longest chain of concurrent boxes in left-to-right order determines
+  // how far each box must stay from the right edge when compressing a lane.
+  function lanePacking(doc, id) {
+    const nodes = doc.nodes.filter(n => n.lane === id).sort((a,b) => b.x - a.x);
+    const space = new Map();
+    for (const n of nodes) {
+      let right = 8;
+      for (const [other, need] of space) if (overlapY(n,other)) right = Math.max(right, need + 8);
+      space.set(n, right + n.width);
+    }
+    return space;
+  }
   function minLaneWidth(doc, id) {
     const lane = laneById(doc,id);
     const caption = lane?.allocation ? lane.name + '  «allocate» ' + lane.target : lane?.name || '';
     let w = doc.meta.partitionView ? Math.min(440,Math.max(165,Math.ceil(AL.textWidth(caption) * 1.15 + 62))) : MIN_LANE_W;
     for (const n of doc.nodes) if (n.lane === id) w = Math.max(w, n.width + 16);
-    return w;
+    if (plainLanes(doc)) for (const need of lanePacking(doc,id).values()) w = Math.max(w, need + 8);
+    return Math.ceil(w);
+  }
+
+  // Reuse the mapped bends unless the new lane geometry invalidates them.
+  function repairLaneRoutes(doc) {
+    let safe = true;
+    for (const edge of doc.edges) {
+      const s = nodeById(doc,edge.from), t = nodeById(doc,edge.to);
+      if (!s || !t) continue;
+      const clear = () => {
+        const p = edgePoints(doc,edge);
+        return AL.validTerminals(p,s,t,edge.sourcePort,edge.targetPort) &&
+          !doc.nodes.some(n => n !== s && n !== t && pathHitsBox(p,n));
+      };
+      if (clear()) continue;
+      if (edge.manual) repairManual(doc,edge);
+      else routeEdge(doc,edge);
+      if (!clear()) safe = false;
+    }
+    return safe;
   }
   /** Changes the width of a lane; lanes to the right shift, nodes stay inside. */
   function resizeLane(doc, id, width) {
@@ -1009,6 +1192,9 @@
     const lane = laneById(doc, id);
     if (!lane) return;
     width = Math.max(minLaneWidth(doc, id), Math.round(width));
+    if (!Number.isFinite(width) || width === lane.width) return;
+    const simple = plainLanes(doc);
+    const saved = simple ? clone(doc) : null;
     const right = lane.x + lane.width;
     lane.width = width;
     syncLanes(doc);
@@ -1016,8 +1202,8 @@
     const delta = lane.x + width - right;
     for (const n of doc.nodes) {
       const cx = n.x + n.width / 2;
-      if (cx >= right) n.x += delta;
-      else if (n.lane === id && n.x + n.width > lane.x + width - 4) {
+      if (n.lane !== id && cx >= right) n.x += delta;
+      else if (!simple && n.lane === id && n.x + n.width > lane.x + width - 4) {
         n.x = lane.x + width - 4 - n.width;
         updateEdgesForNode(doc, n.id);
       }
@@ -1027,6 +1213,27 @@
       else if (p.x > lane.x + width && p.x < right) p.x = lane.x + width - 2;
     }
     for (const q of doc.notes || []) if (q.x + q.width / 2 >= right) q.x += delta;
+    if (!simple) return;
+    const placed = [];
+    for (const [n, need] of [...lanePacking(doc,id)].reverse()) {
+      let lo = lane.x + 4;
+      for (const p of placed) if (overlapY(p,n)) lo = Math.max(lo,p.x + p.width + 8);
+      const x = Math.max(lo, Math.min(n.x, lane.x + width - need));
+      if (n.x !== x) {
+        n.x = x;
+        updateEdgesForNode(doc,n.id);
+      }
+      placed.push(n);
+    }
+    if (!repairLaneRoutes(doc)) {
+      // Do not commit a compression that destroys a manually reserved channel.
+      for (const key of ['lanes','nodes','edges','notes']) {
+        doc[key]?.forEach((item,i) => Object.assign(item,saved[key][i]));
+      }
+      return false;
+    }
+    syncLanes(doc);
+    return true;
   }
 
   let seq = 0;
@@ -1087,9 +1294,32 @@
     node.x = cx - node.width / 2; node.y = cy - node.height / 2;
     doc.nodes.push(node);
     moveNode(doc, id, node.x, node.y);
+    if (plainLanes(doc)) {
+      constrainNode(doc,node);
+      // No previous footprint. Treat the insertion as arriving from outside.
+      rerouteObstructedEdges(doc,[{ ...node, x:-node.width-1, y:-node.height-1 }]);
+      syncLanes(doc);
+    }
     return node;
   }
-  function updateNode(doc, id, props) {
+  function constrainNode(doc, n) {
+    if (!plainLanes(doc)) return false;
+    const lane = laneById(doc,n.lane);
+    if (!lane) return false;
+    const old = [n.x,n.y,lane.width];
+    if (n.width + 8 > lane.width) resizeLane(doc,lane.id,n.width + 16);
+    n.x = Math.max(lane.x + 4, Math.min(n.x,lane.x + lane.width - n.width - 4));
+    n.y = Math.max(HEADER_H + 4,n.y);
+    const conflicts = doc.nodes.filter(p => p !== n && overlapX(n,p));
+    if (conflicts.some(p => overlapY(n,p))) {
+      const choices = conflicts.flatMap(p => [p.y - n.height - 12, p.y + p.height + 12])
+        .filter(y => y >= HEADER_H + 4 && !conflicts.some(p => overlapY({...n,y},p)));
+      n.y = choices.sort((a,b) => Math.abs(a-n.y) - Math.abs(b-n.y))[0];
+    }
+    return n.x !== old[0] || n.y !== old[1] || lane.width !== old[2];
+  }
+
+  function updateNode(doc, id, props, preview = false) {
     const n = nodeById(doc, id);
     if (!n) return null;
     const before = Object.assign({}, n);
@@ -1104,7 +1334,12 @@
       const lane = laneById(doc, props.lane);
       if (lane) n.x = lane.x + (lane.width - n.width) / 2;
     }
-    updateEdgesForNode(doc, id);
+    if (!preview && ['width','height','type','label','lane','orientation'].some(k => k in props)) constrainNode(doc,n);
+    updateEdgesForNode(doc, id, preview);
+    if (!preview && plainLanes(doc)) {
+      rerouteObstructedEdges(doc,[before]);
+      syncLanes(doc);
+    }
     shareInteraction(doc, id, before);
     return n;
   }
@@ -1173,7 +1408,11 @@
     if (index < 0 || index >= pts.length - 1) return null;
     const horizontal = Math.abs(pts[index].y - pts[index + 1].y) < 0.5;
     const axis = horizontal ? 'y' : 'x';
-    const STUB = 16;
+    // A terminal segment can be exactly the router's 16-unit margin.
+    // Reserving its entire length would collapse the dragged leg on simplify.
+    const length = Math.abs(horizontal ? pts[index + 1].x - pts[index].x : pts[index + 1].y - pts[index].y);
+    const ends = pts.length === 2 ? 2 : 1;
+    const STUB = length <= 16 * ends ? length / (ends + 1) : 16;
     const NRM = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
     let a = index, b = index + 1;
     if (b === pts.length - 1) {
@@ -1303,9 +1542,9 @@
     attachBoundaries, FORMAT, VERSION, EDGE_KINDS, REGION_KINDS, normalize, isImplicit, shapeById, regionById, noteById, regionsOf, toDrawing, handlerView,
     smartLayout, placeNotes, setPins, addRegion, updateRegion, setNodeRegion, deleteRegion, removeNodes,
     addNote, moveNote, updateNote, deleteNote, contentRight, hasLayout, prepare, autoLayout, serialize, syncLanes, sortedLanes,
-    contentHeight, laneById, nodeById, laneAtX, edgePoints, routeEdge, updateEdgesForNode,
-    moveNode, reorderLanes, moveLane, resizeLane, minLaneWidth, addLane, deleteLane,
+    contentHeight, laneById, nodeById, laneAtX, edgePoints, routeEdge, updateEdgesForNode, rerouteObstructedEdges,
+    moveNode, constrainNode, plainLanes, reorderLanes, moveLane, resizeLane, minLaneWidth, addLane, deleteLane,
     addNode, updateNode, updateNodeOnly, deleteNode, addEdge, deleteEdge, placeMissing,
-    beginSegmentDrag, dragSegment, endSegmentDrag, resetEdge, clone,
+    beginSegmentDrag, dragSegment, endSegmentDrag, repairManual, resetEdge, clone,
   };
 }));

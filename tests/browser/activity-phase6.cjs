@@ -139,9 +139,23 @@ async function editAndReject(p) {
   const before=await capture(p);
   assert.ok(before.edges.some(e=>e.manual));
   assert.deepEqual(before.activityBranches,edited.activityBranches);
-  const saved=await saveProject(p);
+  // Group C migrates legacy snapshots once. Check migration and idempotence
+  // before testing that invalid input never changes the shared library.
+  let saved=await saveProject(p);
+  if (JSON.parse(saved).sharedLibraries?.exchange === undefined) {
+    await reopen(p,saved);
+    const migrated=await saveProject(p);
+    const lib=JSON.parse(migrated).sharedLibraries.exchange;
+    const sites=lib.usages.flatMap(u=>u.sites);
+    assert.ok(sites.some(s=>s.legacy && s.diagram==='SD'));
+    assert.equal(new Set(sites.map(s=>s.id)).size,sites.length);
+    assert.deepEqual((await capture(p)).activityBranches,before.activityBranches);
+    assert.deepEqual((await capture(p)).edges,before.edges);
+    saved=migrated;
+  }
   await reopen(p,saved);
   const reopened=await capture(p);
+  assert.deepEqual(JSON.parse(await saveProject(p)).sharedLibraries,JSON.parse(saved).sharedLibraries);
   assert.deepEqual(reopened.activityBranches,before.activityBranches);
   assert.deepEqual(reopened.edges,before.edges);
   const original=reopened;

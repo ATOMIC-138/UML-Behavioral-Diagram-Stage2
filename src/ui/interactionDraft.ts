@@ -99,7 +99,7 @@ export function definitionFromDraft(base: InteractionDefinition, d: Draft, diagr
   const extra = { ...(base.extra ?? {}) };
   if (Object.keys(attributes).length) extra.attributes = attributes;
   else delete extra.attributes;
-  const triggers = list(d.triggers);
+  const triggers = splitArguments(d.triggers, true).filter(Boolean);
   const args = diagram === 'sd' ? splitArguments(d.args) : list(d.args);
   const def: InteractionDefinition = {
     ...base,
@@ -116,8 +116,8 @@ export function definitionFromDraft(base: InteractionDefinition, d: Draft, diagr
     arguments: args.length ? args : undefined,
     returnValue: opt(d.returnValue),
     guard: opt(d.guard),
-    pre: opt(d.pre),
-    post: opt(d.post),
+    pre: d.pre || undefined,
+    post: d.post || undefined,
     behavior: { reference: opt(d.reference), expression: opt(d.expression), specification: opt(d.specification) },
     smd: { ...base.smd, triggers: triggers.length ? triggers : undefined, smdName: opt(d.smdName) },
     sd: diagram === 'sd' || base.sd ? { ...base.sd, asyncKind: diagram === 'sd' ? signal ? 'signal' : undefined : base.sd?.asyncKind, messageSort: diagram === 'sd' ? sort : base.sd?.messageSort } : undefined,

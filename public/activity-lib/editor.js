@@ -165,6 +165,38 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       }
       HL.refresh(doc);
     }
+    if (change?.rerouteObstructions) {
+      const n = M.nodeById(doc, change.movedId || state.sel?.id);
+      if (n && M.plainLanes(doc)) {
+        const overlap = doc.nodes.some(b => b !== n && n.x < b.x + b.width && b.x < n.x + n.width &&
+          n.y < b.y + b.height && b.y < n.y + n.height);
+        if (overlap && !change.free) {
+          M.constrainNode(doc,n);
+          M.updateEdgesForNode(doc,n.id);
+          toast('節點重疊，已移到同泳道的鄰近空位。按住 Shift 拖曳可自由放置。', 5000);
+        } else if (overlap) toast('節點重疊，請檢查連線或按 Ctrl+Z 復原。', 5000);
+      }
+      M.rerouteObstructedEdges(doc, previous.nodes);
+    }
+    if (M.plainLanes(doc) && (change?.rerouteObstructions || change?.checkRoutes)) {
+      const quality = AL.computeMetrics(doc);
+      if (quality.sourcePenetrations || quality.targetPenetrations || quality.illegalDiagonals ||
+          quality.nodesOutsideLane || quality.edgeNodeIntersections) {
+        const prior = AL.computeMetrics(previous);
+        if (['sourcePenetrations','targetPenetrations','illegalDiagonals','nodesOutsideLane']
+          .some(k => quality[k] > prior[k]) || doc.edges.some(edge => {
+            if (edge.manual || !quality.edgeNodeIntersections) return false;
+            const p = M.edgePoints(doc,edge), old = previous.edges.find(e => e.id === edge.id);
+            return doc.nodes.some(n => n.id !== edge.from && n.id !== edge.to && AL.pathHitsBox(p,n) &&
+              !(old && AL.pathHitsBox(M.edgePoints(previous,old),M.nodeById(previous,n.id) || n)));
+          })) {
+          state.doc = previous;
+          validateSelection(); afterChange(); renderProps();
+          toast('此位置無可用的正交路徑，已還原。請保留端點空間或調整線段。', 5000);
+          return false;
+        }
+      }
+    }
     const changeKind = window.umlGraphicalEditing?.classifyEdit(
       previous, doc, activityBehavior, activityLayout,
     );
@@ -520,13 +552,14 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const g = frames.find(h => h.id === view?.currentId)?.geometry;
     const b = g ? { l: g.x, t: g.y, r: g.x + g.width, b: g.y + g.height } : drawingBounds(doc);
     const W = b.r - b.l, H = b.b - b.t;
-    const k = Math.max(0.2, Math.min(1.4, (rect.width - 40) / W, (rect.height - 40) / H));
+    const k = Math.min(1.4, Math.max(1,rect.width - 40) / W, Math.max(1,rect.height - 40) / H);
     state.view = { k, x: Math.max(20, (rect.width - W * k) / 2) - b.l * k, y: 20 - b.t * k };
     render();
   }
 
   // ----------------------------------------------------------- export --
   function snapshotForSave() {
+    flushInspector();
     const snapshot = M.serialize(M.clone(state.doc));
     return opts.semantic?.save ? opts.semantic.save(snapshot, state.projection) : snapshot;
   }
@@ -1017,7 +1050,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           }
           void cx;
         }
-        M.moveNode(doc, d.id, nx, ny);
+        M.moveNode(doc, d.id, nx, ny, { preview:true });
         if (dataMode()) M.attachBoundaries(doc);
         M.syncLanes(doc);
         requestRender();
@@ -1059,7 +1092,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         break;
       case 'resize':
         d.moved = true;
-        M.resizeLane(doc, d.id, d.startW + p.x - d.startX);
+        if (M.resizeLane(doc, d.id, d.startW + p.x - d.startX) === false)
+          toast('此寬度無法保留連線，已保留前一次有效寬度。');
         requestRender();
         break;
     }
@@ -1075,10 +1109,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       case 'node': {
         const movedNode = M.nodeById(doc, d.id);
         laneChanged = Boolean(movedNode && d.origLane !== undefined && movedNode.lane !== d.origLane);
-        if (d.moved) commit(d.before);
+        if (d.moved) {
+          if (M.plainLanes(doc)) M.updateEdgesForNode(doc,d.id);
+          commit(d.before, { rerouteObstructions: true, movedId: d.id, free: e.shiftKey });
+        }
         break;
       }
       case 'expansion':
+        if (d.moved) commit(d.before, { rerouteObstructions: true });
+        break;
       case 'note':
         if (d.moved) commit(d.before);
         break;
@@ -1089,14 +1128,18 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       }
       case 'seg': {
         const edge = doc.edges.find(x => x.id === d.id);
-        if (edge && d.info) { M.endSegmentDrag(edge, d.info); commit(d.before); }
+        if (edge && d.info) {
+          M.endSegmentDrag(edge, d.info);
+          if (M.plainLanes(doc)) M.repairManual(doc,edge);
+          commit(d.before,{checkRoutes:true});
+        }
         break;
       }
       case 'lane':
         if (d.moved) {
           const ids = doc.lanes.filter(l => l.id !== d.id).map(l => l.id);
           ids.splice(laneInsertIndex(d), 0, d.id);
-          if (ids.join('\u0001') !== doc.lanes.map(l => l.id).join('\u0001')) mutate(() => M.reorderLanes(doc, ids));
+          if (ids.join('\u0001') !== doc.lanes.map(l => l.id).join('\u0001')) mutate(() => M.reorderLanes(doc, ids), {checkRoutes:true});
         }
         break;
       case 'resize':
@@ -1150,7 +1193,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const n = M.nodeById(state.doc, state.sel.id);
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-      mutate(() => M.moveNode(state.doc, n.id, n.x + dx, n.y + dy));
+      mutate(() => M.moveNode(state.doc, n.id, n.x + dx, n.y + dy), { rerouteObstructions: true });
     }
   };
   // Draft commands and save retain priority over the editor's text-input guard.
@@ -1194,6 +1237,23 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   // ------------------------------------------------------ properties --
   let fieldBefore = null;
+  let pendingField = null, composing = false;
+  function validateField(field) {
+    if (field.type !== 'number') return;
+    const value = field.valueAsNumber;
+    if (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER ||
+        (['width','height'].includes(field.dataset.field) && value < 4))
+      throw Error('請先輸入有效數值，寬度及高度不可小於 4。');
+  }
+  function flushInspector() {
+    const field = pendingField;
+    if (!field || !field.isConnected) return;
+    if (composing) throw Error('請先完成文字輸入。');
+    validateField(field);
+    // Reuse the inspector transaction. Native change on a later blur is a no-op.
+    field.dispatchEvent(new Event('change', {bubbles:true}));
+    if (pendingField === field) throw Error('欄位尚未套用，請檢查輸入。');
+  }
   const opt = (v, t, cur) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(t)}</option>`;
   function semanticNode(id) {
     const projection = state.projection;
@@ -1655,6 +1715,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   function renderProps() {
     fieldBefore = null;
+    pendingField = null;
+    composing = false;
     const box = $('#props');
     const s = state.sel, doc = state.doc;
     if (!doc) return;
@@ -1906,6 +1968,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   propsBox.addEventListener('change',handlePartition);
   propsBox.addEventListener('click',handlePartition);
   propsBox.addEventListener('focusin', () => { fieldBefore = snapshot(); });
+  propsBox.addEventListener('compositionstart', () => { composing = true; });
+  propsBox.addEventListener('compositionend', () => { composing = false; });
   propsBox.addEventListener('input', e => {
     const f = e.target.dataset.field;
     const s = state.sel;
@@ -1913,8 +1977,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (partitionMode() || dataMode() || state.projection?.path === 'branches') return;
     if (synced() && s.kind === 'edge' && ['name', 'constraint', 'weight'].includes(f)) return;
     if (semanticProperty(s, f, e.target.value, e.target.dataset.pinId)) return;
-    // live preview for text
-    if (s.kind === 'node' && (f === 'label' || f === 'objectType' || f === 'state')) { M.updateNode(state.doc, s.id, { [f]: e.target.value }); afterChange(); }
+    if (e.target.matches('input:not([type=checkbox]),textarea')) pendingField = e.target;
+    // Text previews do not expand a lane on every keystroke.
+    if (s.kind === 'node' && (f === 'label' || f === 'objectType' || f === 'state')) { M.updateNode(state.doc, s.id, { [f]: e.target.value }, true); afterChange(); }
     if (s.kind === 'edge' && (f === 'label' || f === 'constraint' || f === 'name')) { const ed = state.doc.edges.find(x => x.id === s.id); ed[f] = e.target.value || undefined; requestRender(); }
     if (s.kind === 'lane' && f === 'name') { M.laneById(state.doc, s.id).name = e.target.value; requestRender(); }
     if (!synced() && s.kind === 'note' && f === 'text') { M.updateNote(state.doc, s.id, { text: e.target.value }); afterChange(); }
@@ -1937,6 +2002,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const s = state.sel;
     if (!f || !s) return;
     if (partitionMode() && f === 'lane' && s.kind === 'node') return partitionAction('assign','',e.target.value);
+    if (pendingField === e.target) {
+      try { validateField(e.target); }
+      catch (error) { toast(error.message,5000); return; }
+      pendingField = null;
+    }
     const doc = state.doc;
     const before = partitionMode() || dataMode() ? snapshot() : fieldBefore || snapshot();
     let val = e.target.value;
@@ -2151,7 +2221,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         }
         else if (n.boundary && ['collection', 'elementType'].includes(f)) n.boundary[f] = val.trim();
         else if (f === 'x' || f === 'y') M.moveNode(doc, s.id, f === 'x' ? +val : n.x, f === 'y' ? +val : n.y);
-        else if (f === 'width' || f === 'height') { n[f] = Math.max(4, +val || n[f]); M.updateEdgesForNode(doc, s.id); }
+        else if (f === 'width' || f === 'height') M.updateNode(doc, s.id, { [f]: Math.max(4, +val || n[f]) });
         else if (f === 'pins') {
           const base = e.target.dataset.base ?? e.target.defaultValue;
           if ((semanticNode(n.id) || dataMode()) && base !== (n.pins || []).map(pinLine).join('\n')) {
@@ -2202,7 +2272,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (f === 'sourcePin' || f === 'targetPin') M.resetEdge(doc, ed);
       } else if (s.kind === 'lane') {
         if (f === 'name') M.laneById(doc, s.id).name = val || '(unnamed)';
-        if (f === 'width') M.resizeLane(doc, s.id, +val);
+        if (f === 'width') {
+          if (M.resizeLane(doc, s.id, +val) === false) toast('無法保留連線，已還原寬度。');
+          else if (M.laneById(doc,s.id).width > +val) toast('已套用可容納同層節點的最小寬度。');
+        }
       } else if (s.kind === 'note') {
         M.updateNote(doc, s.id, { [f]: val });
       } else if (s.kind === 'region') {
@@ -2221,7 +2294,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         } else M.updateRegion(doc, s.id, { [f]: f === 'padding' ? Math.min(300, Math.max(0, +val || 0)) : val });
       }
     } catch (err) { toast(err.message, 5000); renderProps(); return; }
-    commit(before);
+    commit(before, { rerouteObstructions: s.kind === 'node' && ['x','y','lane','width','height','label','type','orientation'].includes(f) });
+    if (e.target.type === 'number' && (s.kind === 'lane' || s.kind === 'node')) {
+      const item = s.kind === 'lane' ? M.laneById(state.doc,s.id) : M.nodeById(state.doc,s.id);
+      if (Number.isFinite(item?.[f])) e.target.value = r1(item[f]);
+    }
     fieldBefore = snapshot();
     if (f.startsWith('pin-') && hasBoundPins(M.nodeById(doc,s.id)?.type)) renderProps();
     else if (dataMode() && f.startsWith('pin-')) refreshSemanticFields();
@@ -2430,7 +2507,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         break;
       }
       case 'connect-from': setMode('connect'); state.connectFrom = s.id; $('#mode-hint').textContent = '點擊終點節點（Esc 取消）'; render(); break;
-      case 'autosize': mutate(() => { const n = M.nodeById(doc, s.id); delete n.width; delete n.height; M.updateNode(doc, s.id, { type: n.type }); }); renderProps(); break;
+      case 'autosize': mutate(() => { const n = M.nodeById(doc, s.id); M.updateNode(doc, s.id, { type: n.type }); }, {rerouteObstructions:true}); renderProps(); break;
       case 'add-note': {
         const q = mutate(() => M.addNote(doc, { text: '註解', attachTo: s.id }));
         select('note', q.id); render(); focusField('text');
@@ -2640,6 +2717,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const a = doc.meta.autoMetrics;
     const rows = [
       ['箭頭交叉', 'crossings', 'lower'], ['箭頭穿過節點', 'edgeNodeIntersections', 'zero'], ['節點重疊', 'nodeOverlaps', 'zero'],
+      ['穿回來源', 'sourcePenetrations', 'zero'], ['穿回目標', 'targetPenetrations', 'zero'], ['斜線段', 'illegalDiagonals', 'zero'],
       ['節點超出泳道', 'nodesOutsideLane', 'zero'], ['向上箭頭（迴圈）', 'upwardEdges'], ['彎折數', 'bends', 'lower'],
       ['總線長', 'totalEdgeLength', 'lower'], ['跨泳道距離', 'laneSpan', 'lower'],
     ];
@@ -2752,7 +2830,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   function layoutOptions() { return { laneOrder: $('#opt-lanes').checked ? 'optimize' : 'keep' }; }
   function confirmDiscard() { return !isDirty() || confirm('目前有未儲存的變更，確定要放棄嗎？'); }
 
+  let lastSave = 0;
   async function save() {
+    try { flushInspector(); }
+    catch (error) { toast(error.message, 5000); return; }
+    const request = ++lastSave;
     const name = ST.safeName($('#doc-name').value || state.name);
     state.name = name;
     state.doc.meta.name = name;
@@ -2761,9 +2843,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     try {
       const data = snapshotForSave();
       const res = await ST.save(name, data);
-      if (state.documentId === documentId) markSaved(revision, name);
-      toast(`已儲存「${res.name}」到 ${res.where.join(' 與 ')}`);
-    } catch (err) { toast(err.message, 5000); }
+      if (destroyed || state.documentId !== documentId || request !== lastSave) return;
+      markSaved(revision, name);
+      if (isActive()) toast(`已儲存「${res.name}」到 ${res.where.join(' 與 ')}`);
+    } catch (err) {
+      if (!destroyed && state.documentId === documentId && request === lastSave) toast(err.message, 5000);
+    }
   }
 
   async function openDialog() {
@@ -3159,7 +3244,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       return { ...state.view, hierarchy: HU.captureView() };
     },
     restoreView,
-    markProjectSaved() { markSaved(); },
+    markProjectSaved() {
+      // A completed project save supersedes any pending browser-save callback.
+      lastSave++;
+      markSaved();
+    },
     exportProjectSnapshot() {
       if (HU.active()) throw new Error('Accept or reject the current Activity hierarchy edit before saving.');
       if (!state.doc) throw new Error('No Activity diagram is open.');

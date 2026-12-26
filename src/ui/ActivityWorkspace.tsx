@@ -29,6 +29,7 @@ import './activity.css';
 export interface ActivityWorkspaceProps {
   isActive?: boolean;
   onNewDocument?: () => void;
+  onInitialized?: (error: string | null | undefined) => void;
 }
 
 export interface ActivityWorkspaceHandle extends DiagramWorkspaceHandle {
@@ -38,7 +39,7 @@ export interface ActivityWorkspaceHandle extends DiagramWorkspaceHandle {
 }
 
 export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWorkspaceProps>(
-  function ActivityWorkspace({ isActive = true, onNewDocument }, ref) {
+  function ActivityWorkspace({ isActive = true, onNewDocument, onInitialized }, ref) {
     const rootRef = useRef<HTMLDivElement>(null);
     const [attempt, retry] = useState(0);
     const startup = useRef<Promise<void> | null>(null);
@@ -62,9 +63,10 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
 
     useEffect(() => {
       let cancelled = false;
+      onInitialized?.(undefined);
       failure.current = null;
       setLoadError(null);
-      startup.current = loadActivityEngine()
+      startup.current = Promise.resolve().then(loadActivityEngine)
         .then(() => {
           if (cancelled || !rootRef.current) return;
           if (typeof window.mountActivityEditor !== 'function') {
@@ -103,6 +105,7 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
               throw Error('Could not import the pending Activity diagram.');
             pendingImportRef.current = null;
           }
+          onInitialized?.(null);
         })
         .catch((err: unknown) => {
           if (!cancelled) {
@@ -111,11 +114,13 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
             setReady(false);
             instanceRef.current?.destroy();
             instanceRef.current = null;
+            onInitialized?.(failure.current.message);
           }
         });
 
       return () => {
         cancelled = true;
+        startup.current = null;
         instanceRef.current?.destroy();
         instanceRef.current = null;
       };
@@ -136,7 +141,9 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
       () => ({
         isReady: () => !!instanceRef.current,
         async whenReady() {
-          await startup.current;
+          const pending = startup.current;
+          await pending;
+          if (pending !== startup.current) throw Error('Activity startup was superseded.');
           if (!instanceRef.current) throw failure.current ?? Error('Activity workspace was closed.');
         },
         importJsonText: importDocument,
