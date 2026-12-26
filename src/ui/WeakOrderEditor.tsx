@@ -50,6 +50,6 @@ export function WeakOrderEditor({read,apply}:Props) {
       <button type="button" onClick={save}>確認動作相依</button>
       <button type="button" onClick={()=>setPlan(undefined)}>取消</button>
     </fieldset>}
-    <span role="status">{notice}</span>
+    <span aria-live="polite">{notice}</span>
   </div>;
 }
