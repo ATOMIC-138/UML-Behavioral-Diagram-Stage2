@@ -1,3 +1,4 @@
+import { verifyHandlerIdentity } from './handlerIdentity';
 import { activityCheck, weakGraph, verifyWeak, type WeakSequence } from './weakSequence';
 import { resolveActivityReferences } from './sharedSync';
 import { bindLibrary, checkLibraryGraph } from './libraryBindings';
@@ -247,7 +248,7 @@ function inspectContext(value: unknown, source: string) {
   }
   const opts = context.options;
   if (isRecord(opts) && isRecord(opts.regionConditions)) {
-    const allowed = ['handlerPinNames','regionConditions','handlerEvents','catchTargets','interruptExits','exceptionTypes',
+    const allowed = ['handlerIdentity','handlerPinNames','regionConditions','handlerEvents','catchTargets','interruptExits','exceptionTypes',
       'activityDeclaration','dataBindings'];
     const unknown = Object.keys(opts).find(key => !allowed.includes(key));
     if (unknown) activityError('UNSUPPORTED_CONTEXT', '$.context.options.' + unknown,
@@ -509,6 +510,10 @@ export function generateActivityProjection(
           }
         }
       }
+      if (context.options.handlerIdentity!==undefined &&
+          (context.library || context.processId || context.options.dataBindings || context.options.activityDeclaration))
+        throw Error('Local handler identities cannot override external bindings.');
+      verifyHandlerIdentity(input,source,context.options.handlerIdentity);
       assignInterruptExits(input, context.options.interruptExits);
       if (isRecord(context.options.handlerPinNames)) {
         for (const [id,name] of Object.entries(context.options.handlerPinNames)) {

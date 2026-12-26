@@ -1,3 +1,4 @@
+import {handlerIdentity,restorePlainIdentity} from '../../src/activity/handlerIdentity';
 import {it,expect} from 'vitest';
 import {handlerPlan,changeHandler} from '../../src/activity/handlerAuthoring';
 import {generateActivityProjection, verifyActivityPreview} from '../../src/activity/semanticIntegration';
@@ -58,4 +59,40 @@ it('deletes only the selected sibling and refuses a malformed replacement',()=>{
  expect(doc.edges.filter(e=>e.handler).map(e=>e.name)).toEqual(['B']);
  expect(()=>changeHandler(source,{...add,kind:'interrupt',event:' ]: i1'})).toThrow();
  expect(()=>changeHandler(source,{...add,body:'i1 seq'})).toThrow();
+});
+it('keeps local action and edge identity through creation, scope migration and deletion',()=>{
+  function step(source,prev){
+    const context=source.includes('catch')?{options:{regionConditions:{}}}:{};
+    const generate=()=>generateActivityProjection({source,context,name:'Scope'},'smart',uml);
+    let {input,projection}=generate();
+    if(prev){
+      const identity=handlerIdentity(prev,input,source);
+      if(projection.path==='handlers'){
+        context.options.handlerIdentity=identity;
+        ({input,projection}=generate());
+        const copy=structuredClone(identity);
+        copy.ids.n1=copy.ids.n2;
+        context.options.handlerIdentity=copy;
+        expect(generate).toThrow();
+        context.options.handlerIdentity=identity;
+      }else restorePlainIdentity(projection,identity);
+    }
+    const prepared=model.prepare(freshActivity(projection,'smart',uml)).doc;
+    const saved=restoreActivity(JSON.parse(JSON.stringify(saveActivity(model.serialize(prepared),projection))),uml);
+    const d=model.prepare(freshActivity(saved,'structured',uml)).doc;
+    verifyActivityPreview(d,saved);
+    return d;
+  }
+  const a=step('iA . iB . C');
+  const b=step('([catch["Fault": iFix . C]]: iA) . iB . C',a);
+  const c=step('iA . ([catch["Fault": iFix . C]]: iB) . C',b);
+  const d=step('iA . iB . C',c);
+  const identity=(doc,name)=>{const n=doc.nodes.find(n=>n.interaction===name);return [n.id,n.usageId];};
+  for(const v of [b,c,d]){
+    for(const name of ['iA','iB'])expect(identity(v,name)).toEqual(identity(a,name));
+    expect(v.edges.filter(e=>e.kind==='control').map(e=>e.id).sort()).toEqual(a.edges.map(e=>e.id).sort());
+  }
+  expect(identity(c,'iFix')).toEqual(identity(b,'iFix'));
+  expect(c.edges.find(e=>e.handler).targetPin).toEqual(b.edges.find(e=>e.handler).targetPin);
+  expect(()=>handlerIdentity(c,step('iA . iA . C'),'iA . iA . C')).toThrow(/Repeated/);
 });

@@ -2426,7 +2426,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         const options = context.options || {};
         if (state.doc.meta.sourceStale || old.stale || context.library || context.processId ||
             state.doc.hierarchies?.length || state.doc.notes?.length ||
-            Object.keys(options).some(k=>k!=='regionConditions' && Object.keys(options[k]||{}).length) ||
+            Object.keys(options).some(k=>k!=='regionConditions' && k!=='handlerIdentity' && Object.keys(options[k]||{}).length) ||
             Object.keys(options.regionConditions||{}).length ||
             state.doc.edges.some(e=>e.weight!=null || e.probability!=null))
           throw Error('請保留現有綁定。此圖含額外模型資料，請在來源程序中編輯結構。');
@@ -2438,8 +2438,18 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         });
         if (opts.semantic.handlerPlan(source).handlers.length) context.options={regionConditions:{}};
         else delete context.options;
-        const {input,projection}=opts.semantic.generate({name:state.name,source,context},'smart',UML);
+        let {input,projection}=opts.semantic.generate({name:state.name,source,context},'smart',UML);
         if (!['semantic','handlers','branches'].includes(projection.path)) throw Error('Unsupported handler projection');
+        if (projection.path!=='branches') {
+          const identity=opts.semantic.handlerIdentity(state.doc,input,source);
+          if (projection.path==='handlers') {
+            context.options.handlerIdentity=identity;
+            ({input,projection}=opts.semantic.generate({name:state.name,source,context},'smart',UML));
+          } else {
+            opts.semantic.restorePlainIdentity(projection,identity);
+            input=opts.semantic.draw(projection.document,source,context,'smart',UML);
+          }
+        }
         const {doc,warnings}=prepareInput(input);
         verifyProjectionWarnings(warnings,projection);
         opts.semantic.verifyPreview(doc,projection);

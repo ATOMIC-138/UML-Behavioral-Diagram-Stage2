@@ -110,7 +110,15 @@
     }
 
     // ---------------- model primitives ----------------
-    nextId(prefix) { return prefix + ++this.counters[prefix]; }
+    nextId(prefix) {
+      const key = prefix + ++this.counters[prefix];
+      const table = this.regionConditions && this.ctx.options.handlerIdentity?.ids;
+      if (!table || !Object.hasOwn(table,key)) return key;
+      const id = table[key];
+      if (typeof id !== 'string' || !/^(?:[ner][1-9]\d*|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.test(id))
+        fail('Invalid local handler ID');
+      return id;
+    }
 
     addNode(kind, label, props, scope) {
       const id = this.nextId('n');
