@@ -823,7 +823,12 @@ async function startup(p) {
     if(process.argv.includes('--startup')) await startup(p);
     else {
       await p.goto(url);
-      if(process.argv.includes('--compare7') || process.argv.includes('--phase7')) {
+      if(process.argv.includes('--phase71')){
+        const test=process.argv[process.argv.indexOf('--phase71')+1];
+        await require('./activity-phase71.cjs')[test](p,{
+          ad,action,capture,native,clearDiagram,semantics,saveProject,reopen,fresh,evidence,clickVisibleEdge
+        });
+      } else if(process.argv.includes('--compare7') || process.argv.includes('--phase7')) {
         const suite=require('./activity-phase7.cjs');
         await (process.argv.includes('--compare7')?suite.compare7:suite.phase7)(p,{
           ad,action,capture,native,clearDiagram,semantics,saveProject,reopen,fresh,evidence,clickVisibleEdge

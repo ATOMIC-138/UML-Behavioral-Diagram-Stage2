@@ -401,17 +401,28 @@ export function generateActivityProjection(
   }
   if (context.weakSequence !== undefined) {
     const {input} = weakGraph(source, context.weakSequence as WeakSequence);
-    if (context.options || context.library || context.processId || directFlows.length || legacyReason)
+    if (context.options || directFlows.length || (Array.isArray(context.notes) && context.notes.length) ||
+        (!!context.library !== !!context.processId))
       throw Error('Weak sequence requires plain actions and an explicit occurrence table.');
     for (const node of input.nodes) {
       if (typeof node.interaction !== 'string') continue;
       const definition = entries[node.interaction];
       if (definition == null) continue;
       if (typeof definition === 'string') node.label = definition;
-      else if (isRecord(definition) && Object.keys(definition).every(k=>k==='label' || k==='kind' && definition.kind==='action')) {
+      else if (isRecord(definition)) {
+        const op = definition.kind === 'operationCall';
+        const keys = ['label','from','to','caller','callee','kind'];
+        const operationFields = ['operation','signature','operationRefId','receiverRoleId','receiverTypeId','arguments','returnValue'];
+        if (op) keys.push(...operationFields);
+        if ((!op && definition.kind && definition.kind!=='action') ||
+            Object.keys(definition).some(k=>definition[k] != null && !keys.includes(k)))
+          throw Error('Unsupported weak action definition: ' + node.interaction);
+        if (op) node.invocation = {kind:'operation', ...Object.fromEntries(operationFields
+          .filter(k=>definition[k]!=null).map(k=>[k,definition[k]]))};
         if (typeof definition.label === 'string') node.label = definition.label;
       } else throw Error('Unsupported weak action definition: ' + node.interaction);
     }
+    bindLibrary(input,context,source);
     const projection: DataProjection = {path:'data',source,contextKey:contextIdentity(context),graph:dataGraph(input)};
     return {input:freshData(projection,layout),projection};
   }

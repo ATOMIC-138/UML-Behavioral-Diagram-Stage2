@@ -1,3 +1,4 @@
+import { WeakOrderEditor } from './WeakOrderEditor';
 import { generateIOD } from '../shared/iodAlgebra';
 import { arrange } from '../shared/iodLayout';
 import type { Drawing } from '../shared/interactionOverview';
@@ -195,6 +196,9 @@ export function ProcessInspector({ initialTarget, loadCurrent, onIOD, onGenerate
         <select id="process-target-select" value={target} onChange={e => { setTarget(e.target.value as ProcessTarget); setResult(null); setDefinition(''); }}>
           {(['SD','SMD','AD','IOD'] as const).map(t => <option key={t}>{t}</option>)}
         </select>
+        {target==='AD' && <WeakOrderEditor read={()=>({
+          source,context:resolveActivityReferences(source,contextText.trim()?JSON.parse(contextText):project?.context??{},library,processId)
+        })} apply={ctx=>{setContextText(JSON.stringify(ctx,null,2));setResult(null);setNotice('');}}/>}
         <button type="button" onClick={check}>Check</button>
         <button type="button" onClick={generate}>Generate preview</button>
       </div>

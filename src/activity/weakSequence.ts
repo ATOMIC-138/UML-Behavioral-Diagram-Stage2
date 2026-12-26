@@ -1,3 +1,4 @@
+import { verifyOrder } from './weakPlan';
 import { parseProcess, type ProcessNode } from '../conversion/processLanguage';
 
 import type { ProcessCheck } from '../conversion/processCompatibility';
@@ -7,7 +8,7 @@ import type { ActivityEditorInput } from './semanticIntegration';
 // Participant overlap alone does not authorize ordering an entire interaction.
 export interface WeakSequence {
   source: string;
-  sites: { token: string; participants: string[] }[];
+  sites: { siteId?:string; token: string; participants: string[] }[];
   dependencies: [number, number][];
 }
 
@@ -111,7 +112,13 @@ export function weakGraph(source: string, binding: WeakSequence) {
 // This only adapts AD generation with an explicit table. It does not alter
 // the parser's capabilities or enable cross-diagram conversion.
 export function activityCheck(result: ProcessCheck, context: Record<string,unknown>): ProcessCheck {
-  if (result.target !== 'AD' || context.weakSequence === undefined || !result.validSyntax) return result;
+  if (result.target !== 'AD' || !result.validSyntax) return result;
+  if (context.weakSequence === undefined) {
+    if (!result.diagnostics.some(d=>d.code==='PROCESS_UNSUPPORTED' && d.text==='seq')) return result;
+    return {...result,diagnostics:result.diagnostics.map(d=>d.code==='PROCESS_UNSUPPORTED' && d.text==='seq'
+      ? {...d,message:'AD seq needs occurrence dependencies. 請先使用「設定 seq 弱序」確認每個動作的參與者及相依關係。'}
+      : d)};
+  }
   const diagnostics = result.diagnostics.filter(d => !(d.code === 'PROCESS_UNSUPPORTED' && d.text === 'seq'));
   if (diagnostics.some(d => d.severity !== 'warning')) return result;
   weakGraph(result.source, context.weakSequence as WeakSequence);
@@ -123,12 +130,15 @@ export function activityCheck(result: ProcessCheck, context: Record<string,unkno
 export function verifyWeak(input: ActivityEditorInput, source: string, context: Record<string,unknown>) {
   if (context.weakSequence === undefined) return;
   const {input:expected} = weakGraph(source, context.weakSequence as WeakSequence);
+  verifyOrder(source,context);
+  const sites = (context.weakSequence as WeakSequence).sites;
   const nodes = new Map(input.nodes.map(n=>[n.id,n]));
   const edges = new Map(input.edges.map(e=>[e.id,e]));
   if (input.nodes.length !== expected.nodes.length || input.edges.length !== expected.edges.length ||
-    expected.nodes.some(n=>{
+    expected.nodes.some((n,i)=>{
       const v=nodes.get(n.id);
-      return !v || v.type!==n.type || v.interaction!==n.interaction || v.usageId!==n.usageId;
+      return !v || v.type!==n.type || v.interaction!==n.interaction || v.usageId!==(sites[i]?.siteId ?? n.usageId) ||
+        (sites[i]?.siteId !== undefined && (v.libraryBinding as {siteId?:string})?.siteId !== sites[i].siteId);
     }) || expected.edges.some(e=>{
       const v=edges.get(e.id);
       return !v || v.kind!==e.kind || v.from!==e.from || v.to!==e.to;
