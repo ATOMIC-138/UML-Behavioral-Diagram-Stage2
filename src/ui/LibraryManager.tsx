@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import stationExample from '../../examples/group-c-libraries/LibraryExample.json';
-import { saveProcessRecord } from '../shared/libraries/process';
+import { saveSharedProcess } from './saveSharedProcess';
 import { downloadFile } from '../shared/download';
 import { occurrenceImpact, removedSites, collections, exportRecords, libraryIssues, mergeLibrary, previewImport, readLibrary, splitUsage, usesOf,
   type Collection, type Library, type RecordData } from '../shared/libraries/model';
@@ -81,7 +81,7 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
     if (selected !== null && !liveRow) throw new Error('The selected record is no longer available.');
     if (selected !== null && row.id !== selected) throw new Error('An existing record ID is immutable.');
     if (selected === null && library[kind].some(entry => entry.id === row.id)) throw new Error('That ID already exists.');
-    const next = kind === 'processes' ? saveProcessRecord(library, row) : readLibrary({ ...library, [kind]: [
+    const next = kind === 'processes' ? saveSharedProcess(library, row) : readLibrary({ ...library, [kind]: [
       ...library[kind].map(entry => entry.id === selected ? row : entry), ...(selected === null ? [row] : []),
     ] });
     const issues = libraryIssues(protectSites(next));
