@@ -15,7 +15,7 @@ export interface ParsedSignature {
 const SIGNATURE = /^\s*(?:([\p{L}_][\p{L}\p{N}_.]*)\s*\.\s*)?([\p{L}_][\p{L}\p{N}_]*)\s*\((.*)\)\s*(?::\s*(.+?))?\s*$/su;
 
 /** Splits on top-level `,` or `;` (the process-algebra form `D.h(In: x; Out: y)`), ignoring nested brackets and quotes. */
-export function splitArguments(text: string): string[] {
+export function splitArguments(text: string, triggerList = false): string[] {
   const out: string[] = [];
   let depth = 0;
   let quote: string | null = null;
@@ -30,9 +30,9 @@ export function splitArguments(text: string): string[] {
       continue;
     }
     if (ch === '"' || ch === "'") quote = ch;
-    else if ('([{<'.includes(ch)) depth++;
-    else if (')]}>'.includes(ch)) depth--;
-    else if ((ch === ',' || ch === ';') && depth === 0) {
+    else if ((triggerList ? '([{' : '([{<').includes(ch)) depth++;
+    else if ((triggerList ? ')]}' : ')]}>').includes(ch)) depth--;
+    else if ((ch === ',' || (!triggerList && ch === ';')) && depth === 0) {
       out.push(current.trim());
       current = '';
       continue;

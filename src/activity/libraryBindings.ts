@@ -36,15 +36,19 @@ export function bindLibrary(input: ActivityEditorInput, context: Context, source
   for (const usage of lib.usages) {
     for (const site of usage.sites as RecordData[]) {
       const native = process && site.processId === process.id;
-      if (!native && (site.diagram !== 'AD' || site.processId !== undefined)) continue;
+      if (!native && (process || String(site.diagram).toUpperCase() !== 'AD' || site.processId !== undefined ||
+          (site.diagramId && context.diagramId && site.diagramId !== context.diagramId))) continue;
+      // Older shared dialogs persisted "action a1" instead of the raw node ID.
+      const element = site.diagram === 'ad' ? String(site.element).replace(/^\S+\s+/, '') : site.element;
       const node = native ? input.nodes.filter(n => n.interaction === site.token)[Number(site.ordinal)]
-        : input.nodes.find(n => n.id === site.element);
+        : input.nodes.find(n => n.id === element);
       const span = occurrences.filter(n=>n.operator.text===site.token)[Number(site.ordinal)]?.operator.span;
       if (!node || node.libraryBinding || site.localId && site.localId!==node.interaction ||
           native && (!Number.isInteger(site.ordinal) || !span || site.start!==span.start.offset || site.end!==span.end.offset ||
           source.slice(Number(site.start), Number(site.end)) !== site.token)) throw Error('Invalid library site ' + site.id);
       node.usageId = site.id;
-      const role = (site.bindings as Context | undefined)?.roleId;
+      const bindings = site.bindings as Context | undefined;
+      const role = bindings?.receiverRoleId ?? bindings?.roleId;
       if (role && (node.invocation as Context)?.kind==='operation') (node.invocation as Context).receiverRoleId = role;
       node.libraryBinding = { libraryId: lib.libraryId, usageId: usage.id, siteId: site.id,
         interactionId: usage.interactionId, conditionId: usage.conditionId, bindings: site.bindings ?? null };

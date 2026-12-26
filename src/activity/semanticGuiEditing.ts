@@ -64,11 +64,15 @@ function propertyCommands(document: ActivitySemanticDocument, edit: ActivityProp
   const node = document.nodes.find(item => item.id === edit.nodeId);
   if (edit.type === 'action-input') {
     const current = actionInput(document, edit.nodeId);
-    const definition = sharedAction(edit.value);
+    // A project-site binding must not rename the shared native action on sibling nodes.
+    const definition = sharedAction(edit.value.librarySiteId ? current.definition : edit.value);
     const values = actionValues(edit.value);
     const commands: ActivityEdit[] = [];
     if (JSON.stringify([definition, values]) !== JSON.stringify([sharedAction(current.definition), actionValues(current)])) {
       commands.push({ type: 'set-action-input', usageId: current.occurrence.usageId, definition, values });
+    }
+    if (edit.value.librarySiteId && edit.value.name !== current.definition.name) {
+      commands.push({ type: 'set-occurrence-label', usageId: current.occurrence.usageId, label: edit.value.name });
     }
     if (current.edgeId) {
       commands.push(...propertyCommands(document, { type: 'guard', edgeId: current.edgeId, value: edit.value.guard ?? '' }));
@@ -113,7 +117,13 @@ export function editActivityProperty(
   }
   verifyActivityPreview(drawing, projection);
   const commands = propertyCommands(projection.document, edit);
-  if (!commands.length) return null;
+  const siteId = edit.type === 'action-input' && edit.value.librarySiteId;
+  if (!commands.length && !siteId) return null;
+  if (!commands.length && edit.type === 'action-input') {
+    const doc = structuredClone(drawing);
+    doc.nodes.find(node => node.id === edit.nodeId)!.librarySiteId = siteId;
+    return { doc, projection };
+  }
   const updated = applyActivityTransaction(projection.document, commands, { mode: 'complete' });
   if (!updated.ok) {
     if (edit.type === 'pin-name' && !edit.value.trim() && updated.error.code === 'INVALID_PIN') {
@@ -158,6 +168,7 @@ export function editActivityProperty(
     }
   }
   const doc = editor.prepare(candidate);
+  if (siteId && edit.type === 'action-input') doc.nodes.find(node => node.id === edit.nodeId)!.librarySiteId = siteId;
   const next = { ...projection, document: updated.document };
   verifyActivityPreview(doc, next);
   return { doc, projection: next };

@@ -2,7 +2,7 @@ import type { InteractionDefinition } from '../shared/interaction/types';
 import type { ActivitySemanticDocument, ActivityInteractionDefinition, ActivityOccurrence } from './semanticDocument';
 
 export type ActionValues = Pick<InteractionDefinition, 'arguments' | 'returnValue'>;
-export type ActionInput = ActivityInteractionDefinition & ActionValues & { guard?: string };
+export type ActionInput = ActivityInteractionDefinition & ActionValues & { guard?: string; librarySiteId?: string };
 
 export function sharedAction(def: InteractionDefinition): ActivityInteractionDefinition {
   const { id, name, operation, signature, behavior } = def;

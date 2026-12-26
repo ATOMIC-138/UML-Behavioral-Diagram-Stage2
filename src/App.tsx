@@ -21,6 +21,7 @@ import { StructureProvider, SharedBlockDefinitionWorkspace, SharedInternalBlockW
 import type { StructureHandle } from './ui/mns/structureContext';
 import { collectBehaviorEvidence } from './ui/mns/behaviorEvidence';
 
+import { migrateInteractions } from './shared/libraries/interactionMigration';
 import { migrateProcessRegistry } from './shared/libraries/process';
 import { projectOperationLinks } from './shared/libraries/operationLinks';
 import { SharedLibraryContext } from './ui/sharedLibraryContext';
@@ -195,11 +196,13 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     (shared,diagrams) => {
       const restoreStructure = structureRef.current?.prepareStructureSnapshot?.(shared?.structure);
       const hadExchange = shared?.exchange !== undefined;
-      const nextLibrary = hadExchange ? projectOperationLinks(readLibrary(shared.exchange), shared.structure) : migrateProcessRegistry(emptyLibrary(),diagrams['state-machine']);
+      const base = hadExchange ? readLibrary(shared.exchange) : migrateProcessRegistry(emptyLibrary(),diagrams['state-machine']);
+      const migrated = hadExchange ? base : migrateInteractions(base, diagrams).library;
+      const nextLibrary = projectOperationLinks(migrated, shared?.structure);
       return () => {
         restoreStructure?.();
         hadExchangeRef.current = hadExchange;
-        libraryEditedRef.current = false;
+        libraryEditedRef.current = migrated !== base;
         setLibrary(nextLibrary);
         setPendingLibrary(null);
       };

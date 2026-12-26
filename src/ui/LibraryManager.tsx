@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import stationExample from '../../examples/group-c-libraries/LibraryExample.json';
 import { saveProcessRecord } from '../shared/libraries/process';
 import { downloadFile } from '../shared/download';
-import { collections, exportRecords, libraryIssues, mergeLibrary, previewImport, readLibrary, splitUsage, usesOf,
+import { occurrenceImpact, removedSites, collections, exportRecords, libraryIssues, mergeLibrary, previewImport, readLibrary, splitUsage, usesOf,
   type Collection, type Library, type RecordData } from '../shared/libraries/model';
 
 const labels: Record<Collection, string> = {
@@ -20,6 +20,8 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [siteId, setSiteId] = useState('');
+  const [pre, setPre] = useState('');
+  const [post, setPost] = useState('');
   const [conditionId, setConditionId] = useState('');
   // Track live records across undo/redo until the user starts a draft.
   const [localDraft, setDraft] = useState<string | null>(null);
@@ -47,6 +49,9 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
 
   function edit(row: RecordData) {
     setSiteId('');
+    const wrapper = row.wrapper as { pre?:string; post?:string } | null;
+    setPre(wrapper?.pre ?? '');
+    setPost(wrapper?.post ?? '');
     setConditionId(typeof row.conditionId === 'string' ? row.conditionId : '');
     setSelected(row.id);
     setDraft(null);
@@ -64,6 +69,13 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
     setDraft(JSON.stringify({ id: crypto.randomUUID(), ...(kind === 'processes' ? { name: 'NewProcess' } : {}), ...fields[kind] }, null, 2));
   }
 
+  function protectSites(next: Library) {
+    const removed = removedSites(library,next);
+    if (removed.length) throw Error('Reassign or unlink these occurrences first: ' +
+      removed.map(s => [s.diagram || s.processId, s.element || s.token, s.id].join(' ')).join(', '));
+    return next;
+  }
+
   function save() {
     const row: RecordData = JSON.parse(draft);
     if (selected !== null && !liveRow) throw new Error('The selected record is no longer available.');
@@ -72,7 +84,7 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
     const next = kind === 'processes' ? saveProcessRecord(library, row) : readLibrary({ ...library, [kind]: [
       ...library[kind].map(entry => entry.id === selected ? row : entry), ...(selected === null ? [row] : []),
     ] });
-    const issues = libraryIssues(next);
+    const issues = libraryIssues(protectSites(next));
     if (issues.length) throw new Error(issues.join('\n'));
     onChange(next);
     edit(row);
@@ -81,7 +93,7 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
   function remove() {
     if (!selected) return;
     const next = { ...library, [kind]: library[kind].filter(row => row.id !== selected) };
-    const issues = libraryIssues(next);
+    const issues = libraryIssues(protectSites(next));
     if (issues.length) throw new Error(issues.join('\n'));
     if (window.confirm('Delete this library record?')) {
       onChange(next);
@@ -111,6 +123,8 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
         <button type="button" onClick={() => download(false)}>Export all</button>
         <button type="button" onClick={() => attempt(() => onPending(readLibrary(stationExample)))}>Preview Station example</button>
       </div>
+      {library.usages.some(u => (u.sites as RecordData[]).some(s => s.legacyConflict)) &&
+        <p role="status">Legacy differences preserved. Filter the Interaction Usage Table by legacyConflict to review.</p>}
       <ul aria-label="Library records">
         {filtered.map(row => <li key={row.id}>
           <button type="button" onClick={() => edit(row)}>{row.name || row.id}</button>{' '}
@@ -125,6 +139,8 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
           <button type="button" disabled={!selected} onClick={() => attempt(remove)}>Delete record</button>
           <button type="button" disabled={!selected} onClick={() => download(true)}>Export with dependencies</button>
         </div>
+        {selected && occurrenceImpact(library, selected).map(site =>
+          <div key={site.id}>Occurrence {site.id} · {String(site.diagram || site.processId || '')} {String(site.diagramId || '')} {String(site.element || site.token || '')}</div>)}
         {selected && usesOf(library, selected).map(({ kind: usedIn, row }) =>
           <button type="button" key={row.id} onClick={() => { setKind(usedIn); edit(row); }}>
             Used by {row.name || row.id}
@@ -142,9 +158,11 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
           <option value="">No condition</option>
           {library.conditions.map(row => <option key={row.id} value={row.id}>{row.name || row.id}</option>)}
         </select>
+        <label>Pre-code<textarea value={pre} onChange={e=>setPre(e.target.value)} /></label>
+        <label>Post-code<textarea value={post} onChange={e=>setPost(e.target.value)} /></label>
         <button type="button" disabled={!siteId} onClick={() => attempt(() => {
           onChange(splitUsage(library, selectedUsage.id, siteId,
-            { conditionId: conditionId || null, wrapper: selectedUsage.wrapper }));
+            { conditionId: conditionId || null, wrapper: pre || post ? { ...(pre ? {pre} : {}), ...(post ? {post} : {}) } : null }));
           setSiteId('');
           setSelected(null);
           setDraft(null);
@@ -167,7 +185,7 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
           </>}
         </li>)}</ul>
         <button type="button" onClick={() => attempt(() => {
-          onChange(mergeLibrary(library, pending, decisions));
+          onChange(protectSites(mergeLibrary(library, pending, decisions)));
           onPending(null);
         })}>Commit import</button>
         <button type="button" onClick={() => { onPending(null); setMessage(''); }}>Cancel import</button>
