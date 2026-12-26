@@ -118,11 +118,9 @@ async function editAndReject(p) {
   const label=ad(p).locator('textarea[data-field=label]');
   await label.fill('Pack amended order');
   await label.press('Tab');
-  const point=await ad(p).locator('.edge-hit[data-id="'+edge.id+'"]').evaluate(path=>{
-    const p=path.getPointAtLength(path.getTotalLength()*0.6).matrixTransform(path.getScreenCTM());
-    return [p.x,p.y];
-  });
-  await p.mouse.click(...point);
+  // Blur redraws the SVG. Let Playwright wait for the new path to be stable
+  // and receive pointer events, then verify the edited edge by ID.
+  await ad(p).locator('.edge-hit[data-id="'+edge.id+'"]').click();
   const guard=ad(p).locator('input[data-field=label]');
   await guard.fill('[ready]');
   await guard.press('Tab');
@@ -151,7 +149,7 @@ async function editAndReject(p) {
   await inspector.locator('summary').first().click();
   await inspector.locator('details summary').click();
   const invalid={...meta.context,objectFlows:[{from:'i1',fromPin:'bad',to:'i2',toPin:'bad'}]};
-  for (const bad of ['i1 seq (i2 par i3)','(opt[ok]: i1 . C)','(ignore[i1]: i2 . C)','i1 alt i2 >> i3','ref Missing','i1 . i2 . C']) {
+  for (const bad of ['i1 seq i2','i1 seq (i2 par i3)','(opt[ok]: i1 . C)','(ignore[i1]: i2 . C)','i1 alt i2 >> i3','ref Missing','i1 . i2 . C']) {
     const ctx=bad==='i1 . i2 . C'?invalid:meta.context;
     const reason=await native(p,bad,ctx);
     console.log('Rejected',bad,reason);
@@ -171,6 +169,20 @@ async function editAndReject(p) {
   await inspector.locator('summary').first().click();
   const rebuilt=await fresh(p);
   assert.deepEqual(rebuilt.activityBranches,before.activityBranches);
+  assert.deepEqual(semantics(rebuilt),semantics(before));
+  assert.deepEqual(rebuilt.nodes.map(n=>[n.id,n.usageId,n.interaction,n.pins]),
+    before.nodes.map(n=>[n.id,n.usageId,n.interaction,n.pins]));
+  assert.deepEqual(rebuilt.edges.map(e=>[e.id,e.from,e.to,e.sourcePin,e.targetPin]),
+    before.edges.map(e=>[e.id,e.from,e.to,e.sourcePin,e.targetPin]));
+  assert.equal(rebuilt.nodes.find(n=>n.id===node.id).label,'Pack amended order');
+  assert.equal(rebuilt.edges.find(e=>e.id===edge.id).label,'[ready]');
+  assert.equal(rebuilt.meta.source.processAlgebra,source);
+  assert.deepEqual(rebuilt.meta.source.context,doc.meta.source.context);
+  if(process.env.GHIP_CAPTURE_DIR) {
+    fs.mkdirSync(process.env.GHIP_CAPTURE_DIR,{recursive:true});
+    fs.writeFileSync(require('node:path').join(process.env.GHIP_CAPTURE_DIR,'branch-regeneration.json'),
+      JSON.stringify({doc,edited,before,reopened,rebuilt},null,2));
+  }
   assert.ok(!rebuilt.edges.some(e=>e.manual));
   assert.equal(rebuilt.meta.sourceStale,true);
   await action(p,'fit');
@@ -179,6 +191,90 @@ async function editAndReject(p) {
   assert.match(svg,/ready/);
   assert.deepEqual(JSON.parse(await saveProject(p)).sharedLibraries,JSON.parse(saved).sharedLibraries);
   console.log('PASS branch edits, route, project, fresh and rejected inputs');
+}
+async function retargetAndRegenerate(p) {
+  await p.getByText('Activity Diagram',{exact:true}).first().click();
+  await ad(p).locator('#doc-status[data-projection-path]').waitFor({state:'attached'});
+  const source=expressions[4];
+  assert.equal(await native(p,source),'');
+  const original=await capture(p);
+  const id=token=>original.nodes.find(n=>n.interaction===token).id;
+  const incoming=token=>original.edges.find(e=>e.to===id(token)).id;
+  const selected=incoming('i2'), other=incoming('i1');
+  // Compare by stable identity. The renderer may enumerate target paths in a different order.
+  const ends=d=>d.edges.map(e=>[e.id,e.from,e.to,e.label]).sort((a,b)=>a[0].localeCompare(b[0]));
+  const node=d=>d.nodes.find(n=>n.id===id('i2'));
+  const point=await ad(p).locator('.node-hit[data-id="'+id('i2')+'"]').boundingBox();
+  const x=point.x+point.width/2,y=point.y+point.height/2;
+  await p.mouse.move(x,y);
+  await p.mouse.down();
+  await p.mouse.move(x+24,y+32,{steps:8});
+  await p.mouse.up();
+  const moved=await capture(p);
+  assert.notEqual(node(moved).y,node(original).y);
+  assert.deepEqual(moved.activityBranches,original.activityBranches);
+  assert.equal(moved.meta.sourceStale,original.meta.sourceStale);
+  await reopen(p,await saveProject(p));
+  assert.equal(node(await capture(p)).y,node(moved).y);
+  const reset=await fresh(p);
+  assert.deepEqual(reset.activityBranches,original.activityBranches);
+  assert.notEqual(node(reset).y,node(moved).y);
+  await ad(p).locator('.edge-hit[data-id="'+selected+'"]').click();
+  await ad(p).locator('select[data-field=branchTarget]').selectOption(id('i1'));
+  const edited=await capture(p);
+  assert.equal(edited.edges.find(e=>e.id===selected).to,id('i1'));
+  assert.equal(edited.edges.find(e=>e.id===other).to,id('i2'));
+  assert.notDeepEqual(ends(edited),ends(original));
+  await reopen(p,await saveProject(p));
+  const reopened=await capture(p);
+  assert.deepEqual(ends(reopened),ends(edited));
+  for(const mode of ['smart','structured']){
+    await ad(p).locator('#fresh-layout').selectOption(mode);
+    const regenerated=await fresh(p);
+    assert.deepEqual(regenerated.activityBranches,edited.activityBranches);
+    assert.deepEqual(ends(regenerated),ends(edited));
+    assert.deepEqual(regenerated.meta.source.context,original.meta.source.context);
+    assert.equal(regenerated.meta.sourceStale,true);
+    assert.match(await capture(p,'export-svg'),/Pack order/);
+    console.log('PASS target',mode,JSON.stringify({from:ends(original),to:ends(regenerated),
+      participants:regenerated.meta.source.context.participants,actions:regenerated.activityBranches.graph.nodes}));
+  }
+  // Independent negative control. An empty workspace cannot reuse the prior semantic graph.
+  await clearDiagram(p);
+  assert.equal(await native(p,source),'');
+  assert.deepEqual(ends(await capture(p)),ends(original));
+  console.log('PASS diagram position restored then discarded, stale PA negative control');
+  // Change the source in the native PA dialog. Do not confuse this with reverse compilation.
+  for (const pa of [expressions[3],source,expressions[3]]) {
+    assert.equal(await native(p,pa),'');
+    const authored=await capture(p);
+    const count=pa===source?3:2;
+    assert.equal(authored.nodes.filter(n=>n.interaction).length,count);
+    await reopen(p,await saveProject(p));
+    const reloaded=await capture(p);
+    assert.equal(reloaded.meta.source.processAlgebra,pa);
+    assert.deepEqual(ends(await fresh(p)),ends(authored));
+    await clearDiagram(p);
+    assert.equal(await native(p,reloaded.meta.source.processAlgebra,reloaded.meta.source.context),'');
+    assert.deepEqual(ends(await capture(p)),ends(authored));
+    console.log('PASS branch count from updated PA',count);
+  }
+  assert.equal(await native(p,'i1 . i2 . i3 . C'),'');
+  const linear=await capture(p);
+  const actionId=token=>linear.nodes.find(n=>n.interaction===token).id;
+  const edge=linear.edges.find(e=>e.from===actionId('i1') && e.to===actionId('i2'));
+  await clickVisibleEdge(p,edge.id);
+  await ad(p).locator('select[data-field=to]').selectOption(actionId('i3'));
+  const redirected=await capture(p);
+  assert.equal(redirected.edges.find(e=>e.id===edge.id).to,actionId('i3'));
+  await reopen(p,await saveProject(p));
+  const current=await capture(p);
+  assert.deepEqual(ends(current),ends(redirected));
+  const rebuilt=await fresh(p);
+  assert.deepEqual(ends(rebuilt),ends(redirected));
+  assert.deepEqual(rebuilt.activitySemantic.document,redirected.activitySemantic.document);
+  assert.equal(rebuilt.meta.sourceStale,true);
+  console.log('PASS reconnect control flow',JSON.stringify(ends(rebuilt)));
 }
 async function advanced(p) {
   await p.getByText('Activity Diagram',{exact:true}).first().click();
@@ -718,6 +814,7 @@ async function startup(p) {
       else if(process.argv.includes('--upgraded')) await upgradedSamples(p);
       else if(process.argv.includes('--decision')) await decisionFlow(p);
       else if(process.argv.includes('--references')) await nestedReferences(p);
+      else if(process.argv.includes('--regeneration')) await retargetAndRegenerate(p);
       else if(process.argv.includes('--edit')) await editAndReject(p);
       else if(process.argv.includes('--advanced')) await advanced(p);
       else if(process.argv.includes('--special')) await special(p);
