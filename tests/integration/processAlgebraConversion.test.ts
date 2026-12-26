@@ -5,6 +5,7 @@ import { backend } from '../../src/editor/backend';
 import { formatTransitionLabel } from '../../src/editor/umlGeometry';
 import { loadActivityLib } from '../activity/loadActivityLib.js';
 import { readProcessAlgebra } from '../../src/conversion/source';
+import { splitProcessEquations } from '../../src/conversion/processDocument';
 import { detectDiagramKind } from '../../src/shared/diagramContract';
 import { parseImportedJson, serializeLayout } from '../../src/sequence/persistence/storage.js';
 import { computeInitialLayout } from '../../src/sequence/layout/layoutEngine.js';
@@ -88,6 +89,73 @@ describe('Process Algebra in the unified workspace', () => {
       expect(output.nodes).toContainEqual(expect.objectContaining({ type: 'call', ref: 'Prepare' }));
     }
     expect(input).toEqual(before);
+  });
+
+  const definitionKind = (kind: ConvertibleDiagramKind) =>
+    ({ 'state-machine': 'SMD', sequence: 'SD', activity: 'AD' } as const)[kind];
+
+  function namedUses(document: ReturnType<typeof reopenDocument>, kind: ConvertibleDiagramKind, name: string) {
+    if (kind === 'sequence') return document.references.filter((ref: { targetDiagramId: string }) => ref.targetDiagramId === name);
+    if (kind === 'state-machine') return document.nodes.filter((node: { submachine?: { id: string } }) => node.submachine?.id === name);
+    return document.nodes.filter((node: { type: string; ref?: string }) => node.type === 'call' && node.ref === name);
+  }
+
+  function expectNamedDefinition(conversion: DiagramConversion, kind: ConvertibleDiagramKind) {
+    const saved = reopenDocument(conversion);
+    expect(detectDiagramKind(saved)).toBe(kind);
+    expect(namedUses(saved, kind, 'Prepare')).toHaveLength(1);
+    if (kind === 'sequence') {
+      expect(saved.interactionDefinitions.Prepare.messages).toEqual([expect.objectContaining({ interaction: 'i1' })]);
+      expect(interactions(saved, kind)).not.toContain('i1');
+    }
+    const reopened = readProcessAlgebra(conversion.name, saved.meta)!;
+    expect(reopened).not.toBeNull();
+    const equations = splitProcessEquations(reopened.source);
+    expect(equations.filter(eq => eq.name === 'Prepare')).toHaveLength(1);
+    expect(equations.find(eq => eq.name === 'Prepare')?.body).toContain('i1');
+    return reopened;
+  }
+
+  it.each(directions)('resolves a context-only reference from %s to %s and back', (from, to) => {
+    const input = {
+      ...project, source: 'ref Prepare',
+      context: { ...project.context, definitions: { Prepare: { kind: definitionKind(from), source: 'i1 . C' } } },
+    };
+    const before = structuredClone(input);
+    const reopened = expectNamedDefinition(convertDiagram(input, from, to), to);
+    expectNamedDefinition(convertDiagram(reopened, to, from), from);
+    expect(input).toEqual(before);
+  });
+
+  it.each(directions)('resolves only reachable nested definitions and avoids entry collisions from %s to %s', (from, to) => {
+    const kind = definitionKind(from);
+    const input = {
+      ...project, source: '(ref Process) >> (ref Process) >> (i3 . C)',
+      context: { ...project.context, definitions: {
+        Process: { kind, source: 'ref Prepare >> (i2 . C)' },
+        Prepare: { kind, source: 'i1 . C' },
+        Unused: { kind, source: 'ref Missing' },
+      } },
+    };
+    const before = structuredClone(input);
+    const converted = convertDiagram(input, from, to);
+    const saved = reopenDocument(converted);
+    expect(namedUses(saved, to, 'Process')).toHaveLength(2);
+    const equations = splitProcessEquations(readProcessAlgebra(converted.name, saved.meta)!.source);
+    expect(equations.map(eq => eq.name)).toEqual(['Process_', 'Process', 'Prepare']);
+    expect(equations[1].body).toContain('ref Prepare');
+    expect(equations[2].body).toContain('i1');
+    if (to === 'sequence') {
+      expect(Object.keys(saved.interactionDefinitions).sort()).toEqual(['Prepare', 'Process']);
+      expect(saved.interactionDefinitions.Process.references[0].targetDiagramId).toBe('Prepare');
+    }
+    expect(input).toEqual(before);
+  });
+
+  it.each(directions)('prefers an explicit definition and still rejects a truly missing reference from %s to %s', (from, to) => {
+    const context = { ...project.context, definitions: { Prepare: { kind: definitionKind(from), source: 'ref Missing' } } };
+    expectNamedDefinition(convertDiagram({ ...project, source: 'System = ref Prepare\nPrepare = i1 . C', context }, from, to), to);
+    expect(() => convertDiagram({ ...project, source: 'ref Missing', context }, from, to)).toThrow(/SEMANTIC_UNDEFINED_REFERENCE/);
   });
 
   it('keeps only the explicit guard when other alternatives omit theirs or use a dash', () => {

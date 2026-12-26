@@ -86,15 +86,18 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
     if (!(allowSame && from === 'state-machine' && to === 'state-machine') && record(project.context.smdRecords).mode === 'authoredPaths')
       throw new Error('Editor-authored SMD paths describe a transition relation, not an executable process. Cross-diagram translation requires behavioral PA.');
     validateConversionContext(project);
+    // Resolve recorded definitions for cross-diagram conversions as well as previews.
+    // Keep preview-only compatibility checks separate from the conversion grammar.
+    const referenceOptions = checkOptions ?? diagramCheckOptions(project);
     // The native Pretty editors allow one bare expression. The shared converter expects named equations.
     const source = project.source.trim();
     let equations = source;
     if (!/^\p{L}[\p{L}\p{N}_]*\s*=|^_[\p{L}\p{N}_]*\s*=/u.test(source)) {
       let entry = 'Process';
-      while (checkOptions?.definitions && Object.hasOwn(checkOptions.definitions, entry)) entry += '_';
+      while (referenceOptions.definitions && Object.hasOwn(referenceOptions.definitions, entry)) entry += '_';
       equations = `${entry} = ${source}`;
     }
-    const expanded = checkOptions ? expandRecordedReferences(equations, checkOptions) : equations;
+    const expanded = expandRecordedReferences(equations, referenceOptions);
     if (allowSame && from === 'state-machine' && to === 'state-machine') {
       let parsed: { name: string; body: Behavior; definitions: Map<string, Behavior> };
       const analysis = analyzeSource(expanded);
