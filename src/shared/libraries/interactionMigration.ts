@@ -81,6 +81,8 @@ export function migrateInteractions(initial: Library, drawings: Drawings) {
   const ad = drawings.activity as (ActivityDocLike & {edges?: RecordData[]}) | undefined;
   if (Array.isArray(ad?.nodes)) {
     const definitions = activityLibrary(ad);
+    // The Activity editor serializes guards in edge.label, with or without brackets.
+    const isEditorSnapshot = drawings.activity?.format === 'activity-diagram-layout';
     const semantic = (drawings.activity?.activitySemantic as {document?: ActivitySemanticDocument} | undefined)?.document;
     for (const node of ad.nodes) {
       if (node.libraryBinding || (!node.interaction && !['action','call','send','accept','acceptTime'].includes(String(node.type)))) continue;
@@ -90,7 +92,9 @@ export function migrateInteractions(initial: Library, drawings: Drawings) {
         const { guard, label } = incoming[0];
         const explicit = typeof guard === 'string' ? guard.trim() : '';
         const text = explicit || (typeof label === 'string' ? label.trim() : '');
-        const expression = text.startsWith('[') && text.endsWith(']') ? text.slice(1, -1).trim() : explicit;
+        const expression = text.startsWith('[') && text.endsWith(']')
+          ? text.slice(1, -1).trim()
+          : isEditorSnapshot ? text : explicit;
         if (expression) local.guard = expression;
       }
       if (semantic?.nodes.some(item => item.id === node.id && item.kind === 'action')) {

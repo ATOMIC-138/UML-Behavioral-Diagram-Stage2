@@ -41,6 +41,18 @@ it.each([
   expect(library.conditions.map(c=>c.guard)).toEqual(guard ? [guard] : []);
 });
 
+it.each(['count > 0', '[count > 0]'])('PR46: migrate a saved Activity guard %s', guard => {
+  const { doc } = model.prepare({
+    nodes: [{ id: 'decision', type: 'decision' }, { id: 'action', type: 'action', interaction: 'i1' }],
+    edges: [{ from: 'decision', to: 'action', guard }],
+  });
+  const snapshot = model.serialize(doc);
+  expect(snapshot.edges[0].label).toBe(guard);
+  expect(snapshot.edges[0].guard).toBeUndefined();
+  const { library } = migrateInteractions(emptyLibrary(), { activity: snapshot });
+  expect(library.conditions.map(condition => condition.guard)).toEqual(['count > 0']);
+});
+
 it('PR46: unchecked rename stays local, survives reopen, and can revert to shared name',()=>{
   const lib=readLibrary(example);
   const update=(current,name)=>publishInteraction(current,{...local('S3'),name},'ad','n3','I1','C1').library;
