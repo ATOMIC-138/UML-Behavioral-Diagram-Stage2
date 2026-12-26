@@ -247,7 +247,7 @@ function inspectContext(value: unknown, source: string) {
   }
   const opts = context.options;
   if (isRecord(opts) && isRecord(opts.regionConditions)) {
-    const allowed = ['regionConditions','handlerEvents','catchTargets','interruptExits','exceptionTypes',
+    const allowed = ['handlerPinNames','regionConditions','handlerEvents','catchTargets','interruptExits','exceptionTypes',
       'activityDeclaration','dataBindings'];
     const unknown = Object.keys(opts).find(key => !allowed.includes(key));
     if (unknown) activityError('UNSUPPORTED_CONTEXT', '$.context.options.' + unknown,
@@ -261,7 +261,7 @@ function inspectContext(value: unknown, source: string) {
   } else if (isRecord(opts) && opts.dataBindings && Object.keys(opts).length === 1) {
     legacyReason = 'Local Activity data bindings';
   } else if (isRecord(opts) && isRecord(opts.regionConditions)) {
-    for (const key of ['handlerEvents','interruptExits','catchTargets','exceptionTypes']) {
+    for (const key of ['handlerPinNames','handlerEvents','interruptExits','catchTargets','exceptionTypes']) {
       if (opts[key] !== undefined && !isRecord(opts[key]))
         activityError('INVALID_CONTEXT', '$.context.options.' + key, 'Expected a handler mapping for ' + key);
     }
@@ -510,6 +510,16 @@ export function generateActivityProjection(
         }
       }
       assignInterruptExits(input, context.options.interruptExits);
+      if (isRecord(context.options.handlerPinNames)) {
+        for (const [id,name] of Object.entries(context.options.handlerPinNames)) {
+          const edge=input.edges.find(e=>e.id===id && isRecord(e.handler) && e.handler.kind==='catch');
+          const owner=[...input.nodes,...(Array.isArray(input.regions)?input.regions:[])].find(n=>isRecord(n) && n.id===edge?.to);
+          const pin=isRecord(owner) && Array.isArray(owner.pins) &&
+            owner.pins.find(p=>p.id===edge?.targetPin && p.role==='exception' && p.dir==='in');
+          if (!edge || !pin || typeof name!=='string' || !name.trim()) throw Error('Invalid handler input pin ' + id);
+          pin.name=name.trim();
+        }
+      }
       if (Object.hasOwn(context.options,'activityDeclaration') || Object.hasOwn(context.options,'dataBindings')) {
         bindHandlerData(input, context.options);
       }

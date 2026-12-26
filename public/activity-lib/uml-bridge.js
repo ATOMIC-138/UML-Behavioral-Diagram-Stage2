@@ -322,6 +322,9 @@
       if (pe.kind === 'interrupt' && e.interruptRegionId) pe.interruptRegionId = e.interruptRegionId;
       if (pe.kind === 'exception' && e.targetPin) pe.targetPin = e.targetPin;
       if (e.label) pe.guard = e.label;
+      const position = e.guardPosition;
+      if (pe.guard && Number.isFinite(position?.x) && Number.isFinite(position?.y))
+        pe.guardPosition = {x:position.x,y:position.y,anchor:'middle'};
       if (e.constraint) pe.constraint = e.constraint;
       if (e.kind === 'object' && e.selectionBehavior) pe.selectionBehavior = { ...e.selectionBehavior };
       if (e.kind === 'object' && e.transformationBehavior) pe.transformationBehavior = { ...e.transformationBehavior };

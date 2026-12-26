@@ -235,7 +235,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   function activityBehavior(doc) {
     return JSON.stringify([
       doc.nodes.map(({ x, y, width, height, ...node }) => node),
-      doc.edges.map(({ waypoints, manual, sourcePort, targetPort, ...edge }) => edge),
+      doc.edges.map(({ waypoints, manual, sourcePort, targetPort, guardPosition, ...edge }) => edge),
       (doc.regions || []).map(({ padding, ...region }) => region),
       ...(state.projection?.path === 'semantic' ? [] : [(doc.notes || []).map(({ x, y, width, height, ...note }) => note)]),
       doc.lanes.map(({ id, name, implicit }) => [id, name, implicit]).sort(),
@@ -462,6 +462,21 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       `<g class="hits">${hitMarkup(shown, frames)}</g>` +
       `<g class="lane-ui">${laneUiMarkup(doc)}</g>` +
       `<g class="overlay">${overlayMarkup(shown)}</g></g>`;
+    // Only the selected edge offers a label drag handle. The transparent
+    // geometry belongs to the editor overlay and never enters SVG export.
+    if (state.sel?.kind === 'edge' && state.mode === 'select' && !view && !doc.hierarchies?.length) {
+      const label = Array.from(svg.querySelectorAll('[data-guard-edge]'))
+        .find(g => g.dataset.guardEdge === state.sel.id);
+      if (label) {
+        const box = label.getBBox();
+        const hit = document.createElementNS('http://www.w3.org/2000/svg','rect');
+        const fields = {x:box.x-3,y:box.y-3,width:box.width+6,height:box.height+6,
+          fill:'transparent',stroke:'#1479cc','stroke-dasharray':'3 3',cursor:'move',
+          'data-move-guard':state.sel.id,'pointer-events':'all'};
+        for (const [key,value] of Object.entries(fields)) hit.setAttribute(key,String(value));
+        svg.querySelector('.overlay').appendChild(hit);
+      }
+    }
     svg.setAttribute('class', 'mode-' + state.mode + (state.drag && state.drag.type === 'pan' ? ' panning' : ''));
     $('#zoom-label').textContent = Math.round(v.k * 100) + '%';
     $$('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
@@ -913,6 +928,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (e.button !== 0 && e.button !== 1) return;
     clearTimeout(focusTimer);
     svg.focus({ preventScroll: true });
+    if (e.button === 0 && e.target.hasAttribute('data-move-guard')) {
+      const id = e.target.dataset.moveGuard;
+      const box = e.target.getBBox();
+      state.drag = {type:'guard',id,before:snapshot(),start:toDiagram(e),
+        x:box.x+box.width/2,y:box.y+box.height/2};
+      svg.setPointerCapture(e.pointerId);
+      state.lastDown = null;
+      return;
+    }
     const t = infoAt(e);
     if (e.button === 0 && HU.pointerDown(t)) { state.lastDown = null; return; }
     const p = toDiagram(e);
@@ -1014,6 +1038,16 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       return;
     }
     switch (d.type) {
+      case 'guard': {
+        const dx = p.x - d.start.x, dy = p.y - d.start.y;
+        const edge = doc.edges.find(row => row.id === d.id);
+        if (edge && (d.moved || Math.hypot(dx,dy) > 2)) {
+          edge.guardPosition = {x:d.x+dx,y:d.y+dy,anchor:'middle'};
+          d.moved = true;
+          requestRender();
+        }
+        break;
+      }
       case 'expansion':
         d.moved = true;
         for (const n of d.members) M.moveNode(doc, n.id, n.x + p.x - d.start.x, n.y + p.y - d.start.y);
@@ -1106,6 +1140,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const doc = state.doc;
     let laneChanged = false;
     switch (d.type) {
+      case 'guard':
+        if (e.type === 'pointercancel') state.doc = JSON.parse(d.before.doc);
+        else if (d.moved) commit(d.before);
+        break;
       case 'node': {
         const movedNode = M.nodeById(doc, d.id);
         laneChanged = Boolean(movedNode && d.origLane !== undefined && movedNode.lane !== d.origLane);
@@ -1934,7 +1972,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         const siblings=doc.edges.filter(e=>e.handler?.kind==='catch' && e.from===edge.from);
         const picker=kind==='catch' && siblings.length>1 ? '<label>Handler<select data-catch="'+esc(edge.id)+'">'+
           siblings.map(e=>opt(e.to,shapeName(doc,e.to)+' · '+e.targetPin,edge.to)).join('')+'</select></label>' : '';
-        return picker+`<label>${title} · ${esc(edge.from)} → ${target}
+        const owner=kind==='catch' && (M.nodeById(doc,edge.to)||M.regionById(doc,edge.to));
+        const inputPin=owner && owner.pins?.find(p=>p.id===edge.targetPin);
+        const names=inputPin?'<label>例外輸入 Pin 名稱<input data-handler-pin="'+esc(edge.id)+'" value="'+esc(inputPin.name||'')+'"></label>':'';
+        return names+picker+`<label>${title} · ${esc(edge.from)} → ${target}
           ${libraryChoices(kind==="region"?"conditions":"structure",'data-handler-id="'+esc(edge.id)+'"',conditionId ?? edge.name,t=>kind==="region" || t.recordFamily==="definitions") || `<input type="text" data-handler-id="${esc(edge.id)}" value="${esc(conditionId ?? edge.name)}">`}</label>`;
       }).join('');
       h = `<h2>巢狀區域與處理器</h2><div class="btn-row">${controls}</div>${fields}
@@ -1947,6 +1988,30 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     }
     if (dataMode() && !HU.active() && (!s || (s.kind === 'node' && M.nodeById(doc,s.id)?.parameterId)))
       h += parameterCreator();
+    const source = state.projection?.source;
+    if (source && opts.semantic?.handlerPlan && !HU.active() && !state.projection.stale &&
+        ['handlers','semantic','branches'].includes(state.projection.path)) {
+      try {
+        const {scopes,handlers} = opts.semantic.handlerPlan(source);
+        const selector = (index, row) => opt(String(index), row, null);
+        const actions = (index, row) => {
+          const existing = index >= 0;
+          const kind = row?.kind || 'catch';
+          const choices = scopes.map((scope,i)=>selector(i, (i+1)+' · '+scope.text)).join('');
+          return '<fieldset data-handler-row="'+index+'"><legend>' +
+            (existing ? '處理器 '+(index+1) : '新增處理器') + '</legend>' +
+            '<label>種類<select data-h-kind>'+['catch','interrupt','accept'].map(k=>opt(k,k,kind)).join('')+'</select></label>'+
+            '<label>事件或例外型別<input data-h-event value="'+esc(row?.event || '')+'"></label>'+
+            '<label>處理內容（PA）<input data-h-body value="'+esc(row?.body || '')+'" placeholder="iRecover . C"></label>'+
+            '<label>保護範圍<select data-h-scope>'+(existing ? opt('-1','保留原範圍','-1') : '')+choices+'</select></label>'+
+            '<button data-cmd="handler-structure" data-op="'+(existing?'replace':'add')+'">'+(existing?'修改':'建立')+'</button>'+
+            (existing?'<button data-cmd="handler-structure" data-op="remove">刪除</button>':'')+'</fieldset>';
+        };
+        if (scopes.length) h += '<details data-handler-tools><summary>新增與編輯處理器</summary>'+
+          '<p>依所選範圍更新 PA 並重新排版。圖形識別碼可能重建。</p>'+
+          handlers.map((r,i)=>actions(i,r)).join('')+actions(-1)+'</details>';
+      } catch { /* Legacy inputs may not have a revised AST. */ }
+    }
     box.innerHTML = h;
     if (partitionMode() && s?.kind === 'lane' && state.projection.graph.plan.parts.some(p => p.id === s.id && p.objectId)) {
       box.querySelector('[data-field=name]').disabled = true;
@@ -2354,6 +2419,43 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   propsBox.addEventListener('click', e => {
     const cmd = e.target.dataset && e.target.dataset.cmd;
     const s = state.sel;
+    if (cmd === 'handler-structure') {
+      try {
+        const old = state.projection;
+        const context = JSON.parse(old.contextKey);
+        const options = context.options || {};
+        if (state.doc.meta.sourceStale || old.stale || context.library || context.processId ||
+            state.doc.hierarchies?.length || state.doc.notes?.length ||
+            Object.keys(options).some(k=>k!=='regionConditions' && Object.keys(options[k]||{}).length) ||
+            Object.keys(options.regionConditions||{}).length ||
+            state.doc.edges.some(e=>e.weight!=null || e.probability!=null))
+          throw Error('請保留現有綁定。此圖含額外模型資料，請在來源程序中編輯結構。');
+        const row=e.target.closest('[data-handler-row]');
+        const read=k=>row.querySelector('[data-h-'+k+']').value;
+        const source=opts.semantic.changeHandler(old.source,{
+          index:Number(row.dataset.handlerRow),action:e.target.dataset.op,kind:read('kind'),
+          event:read('event'),body:read('body'),scope:Number(read('scope'))
+        });
+        if (opts.semantic.handlerPlan(source).handlers.length) context.options={regionConditions:{}};
+        else delete context.options;
+        const {input,projection}=opts.semantic.generate({name:state.name,source,context},'smart',UML);
+        if (!['semantic','handlers','branches'].includes(projection.path)) throw Error('Unsupported handler projection');
+        const {doc,warnings}=prepareInput(input);
+        verifyProjectionWarnings(warnings,projection);
+        opts.semantic.verifyPreview(doc,projection);
+        for (const layout of ['smart','structured']) {
+          const result=prepareInput(opts.semantic.fresh(projection,layout,UML));
+          verifyProjectionWarnings(result.warnings,projection);
+          opts.semantic.verifyPreview(result.doc,projection);
+        }
+        commit(snapshot(),{doc,projection,fresh:true});
+        state.sel=null;
+        renderProps();
+        render();
+        toast('已更新處理器與程序。');
+      } catch (error) { toast(error.message,5000); }
+      return;
+    }
     if (s && (cmd === 'bind-selection' || cmd === 'clear-selection')) {
       const read = key => propsBox.querySelector('[data-selection="' + key + '"]').value;
       const target = read('owner');
@@ -2470,6 +2572,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
             if ((edge.handler.targetId ?? edge.handler.event) !== field.value.trim())
               (context.options.handlerEvents ??= {})[edge.handler.sourceEdgeId || edge.id] = field.value.trim();
           }
+          const names={};
+          for (const field of propsBox.querySelectorAll('[data-handler-pin]')) {
+            if (field.value.trim()) names[field.dataset.handlerPin]=field.value.trim();
+          }
+          if (Object.keys(names).length) context.options.handlerPinNames=names;
+          else delete context.options.handlerPinNames;
           for (const field of propsBox.querySelectorAll('[data-handler-id]')) {
             const edge = state.doc.edges.find(e => e.id === field.dataset.handlerId);
             const value = field.value.trim();
@@ -2502,7 +2610,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
                 M.resetEdge(doc,edge);
               }
               const target = M.nodeById(doc, edge.to) || M.regionById(doc, edge.to);
-              target.pins.find(pin => pin.id === edge.targetPin).type = next.name;
+              const owner = input.nodes.find(n=>n.id===next.to) || input.regions.find(r=>r.id===next.to);
+              const pin = target.pins.find(pin => pin.id === edge.targetPin);
+              pin.type = next.name;
+              pin.name = owner.pins.find(p=>p.id===next.targetPin).name;
             }
           }
           const updated = withHandlerAnnotations(projection, doc);

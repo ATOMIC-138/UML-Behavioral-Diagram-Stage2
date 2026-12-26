@@ -113,8 +113,23 @@ function revisedChain(source: string, context: Record<string, unknown> = {}): Ac
         return { type: 'par', branches, guards: [] };
       case 'fork': return {type:'fork',branches};
       case 'join': return {type:'join',cond:node.details?.[0]?.text ?? ''};
-      case 'region': return node.attributes?.length === 1 && node.attributes[0].text === 'activityFinal' ?
-        {type:'group',attrs:[{kind:'activityFinal'}],body:branches[0]} : null;
+      case 'region': {
+        if (node.attributes?.length !== 1 || branches.length !== 1) return null;
+        const attr=node.attributes[0], kind=attr.text;
+        if (kind==='activityFinal') return {type:'group',attrs:[{kind}],body:branches[0]};
+        if (kind!=='interrupt' && kind!=='accept' && kind!=='catch') return null;
+        if (!attr.bodies.length || attr.bodies.length!==attr.values.length) return null;
+        const handlers: {event:string;body:ActivityAst}[]=[];
+        for (const [i,child] of attr.bodies.entries()) {
+          const body=lower(child);
+          if (!body) return null;
+          const raw=attr.values[i].text;
+          const event=kind==='catch' && raw.startsWith('"') ? JSON.parse(raw) : raw;
+          handlers.push({event,body});
+        }
+        supportedChain=true;
+        return {type:'group',attrs:[{kind,handlers}],body:branches[0]};
+      }
       default: return null;
     }
   }

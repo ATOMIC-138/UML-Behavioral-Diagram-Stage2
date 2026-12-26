@@ -1,3 +1,4 @@
+import { handlerPlan, changeHandler } from '../activity/handlerAuthoring';
 import { WeakOrderEditor } from './WeakOrderEditor';
 /** Unified Activity Diagram workspace (Groups Q&T Stage 1 3813259 + scoped mount + UI bugfixes). */
 import { SharedLibraryContext } from './sharedLibraryContext';
@@ -81,6 +82,7 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
             semantic: {
               shared:()=>sharedRef.current, projectInput, proposeReferences, contextIdentity,
               resolveActivityReferences, refreshActivityReferences,
+              handlerPlan, changeHandler,
               generate: generateActivityProjection, draw: drawSemanticActivity, verifyPreview: verifyActivityPreview,
               partitionExample, objectExample, editPartitions, changePartition,
               structuralParts: () => {
