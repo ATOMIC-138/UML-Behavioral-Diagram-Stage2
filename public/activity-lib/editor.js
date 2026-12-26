@@ -1540,6 +1540,33 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     ).join('')+'</fieldset>';
   }
 
+  // Data projections already store the actual edge, protected region and usage.
+  // A single selection updates all three so the normal transaction validator can
+  // reject invalid endpoints without leaving an intermediate interrupt behind.
+  function interruptBindingField(doc, edge) {
+    if (!dataMode() || !['control','interrupt'].includes(edge.kind)) return '';
+    const current = edge.kind === 'interrupt'
+      ? JSON.stringify([edge.interruptRegionId, edge.triggerUsageId]) : '';
+    const choices = [];
+    for (const region of doc.regions || []) {
+      if (region.kind !== 'interruptible') continue;
+      const inside = new Set(region.members);
+      for (const member of inside) {
+        for (const child of M.regionById(doc, member)?.members || []) inside.add(child);
+      }
+      if (!inside.has(edge.from) || inside.has(edge.to)) continue;
+      for (const n of doc.nodes) {
+        if (!inside.has(n.id) || !n.interaction) continue;
+        const usage = n.usageId || n.id;
+        choices.push(opt(JSON.stringify([region.id, usage]),
+          [region.id, n.label || n.interaction, usage].join(' · '), current));
+      }
+    }
+    if (!choices.length && !current) return '';
+    return '<label>中斷區域與觸發位置<select data-field="interruptBinding">' +
+      opt('', '普通出口', current) + choices.join('') + '</select></label>';
+  }
+
   function expansionFields(doc, node) {
     if (!dataMode()) return '';
     return M.expansionBindings(doc, node.id).map(row => {
@@ -1812,6 +1839,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const loop = state.projection?.path === 'branches' && state.projection.graph.branches
         .find(g => g.kind === 'loop' && g.operands[0].entryEdgeId === e.id);
       h = `<h2>連線 ${esc(e.id)}</h2>
+        ${interruptBindingField(doc, e)}
         <div class="row"><label>起點</label>${endpointField('from')}</div>
         <div class="row"><label>${targetGroup?.kind === 'fork' ? 'Fork 目標（交換）' : '終點'}</label>${endpointField('to')}</div>
         <div class="row"><label>類型</label><select data-field="kind">${EDGE_KIND_NAMES.map(([v, t]) => opt(v, t, e.kind || 'control')).join('')}</select></div>
@@ -2016,6 +2044,24 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (val) join.combinedForkId = val;
       else delete join.combinedForkId;
       commit(snapshot(), { doc: draft });
+      renderProps();
+      return;
+    }
+    if (dataMode() && s.kind === 'edge' && f === 'interruptBinding') {
+      const draft = structuredClone(doc);
+      const edge = draft.edges.find(row => row.id === s.id);
+      if (val) {
+        const [regionId, usage] = JSON.parse(val);
+        const trigger = draft.nodes.find(n => n.interaction && (n.usageId || n.id) === usage);
+        if (!trigger) return renderProps();
+        trigger.usageId ??= trigger.id;
+        Object.assign(edge, {kind:'interrupt', interruptRegionId:regionId, triggerUsageId:usage});
+      } else {
+        edge.kind = 'control';
+        delete edge.interruptRegionId;
+        delete edge.triggerUsageId;
+      }
+      commit(before, {doc:draft});
       renderProps();
       return;
     }

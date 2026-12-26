@@ -823,7 +823,13 @@ async function startup(p) {
     if(process.argv.includes('--startup')) await startup(p);
     else {
       await p.goto(url);
-      if(process.argv.includes('--mixed')) await require('./activity-mixed.cjs')(p,{ad,action,capture,saveProject,reopen,fresh,clickVisibleEdge});
+      if(process.argv.includes('--compare7') || process.argv.includes('--phase7')) {
+        const suite=require('./activity-phase7.cjs');
+        await (process.argv.includes('--compare7')?suite.compare7:suite.phase7)(p,{
+          ad,action,capture,native,clearDiagram,semantics,saveProject,reopen,fresh,evidence,clickVisibleEdge
+        });
+      }
+      else if(process.argv.includes('--mixed')) await require('./activity-mixed.cjs')(p,{ad,action,capture,saveProject,reopen,fresh,clickVisibleEdge});
       else if(process.argv.includes('--guards')) await require('./activity-guards.cjs')(p,{ad,action,capture,saveProject,reopen,fresh,clickVisibleEdge});
       else if(process.argv.includes('--upgraded')) await upgradedSamples(p);
       else if(process.argv.includes('--decision')) await decisionFlow(p);
