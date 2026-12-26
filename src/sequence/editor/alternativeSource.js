@@ -1,34 +1,59 @@
-﻿import { parseProcess } from '../../conversion/processLanguage';
+import { parseProcess } from '../../conversion/processLanguage';
 import { updateFragment } from './editorState.js';
 
-// A single flat alternative has an unambiguous operand-to-source mapping.
-// Shared IUT anchors require a library transaction, never an offset-only edit.
-export function alternativeSource(before, after, behavior) {
-  const meta = before.meta;
-  if (!meta?.source || meta.sourceStale || meta.context?.libraryLink || meta.context?.sourceMap ||
-      before.fragments.length !== 1 || after.fragments.length !== 1) return;
-  const [frame] = before.fragments;
-  if (frame.type !== 'alt' || !frame.operands?.length) return;
-  const guards = after.fragments[0].operands?.map(op => op.guard ?? '');
-  if (guards?.length !== frame.operands.length || guards.every((g,i) => g === frame.operands[i].guard)) return;
-  if (behavior(updateFragment(before, frame.id, { operandGuards: guards })) !== behavior(after)) return;
+// Match the source by occurrence, not by an interaction name that may repeat.
+function nodes(root, kind) {
+  return [...(root.kind === kind ? [root] : []), ...root.children.flatMap(child => nodes(child, kind))];
+}
 
-  function matches(ast, values) {
-    return ast?.kind === 'alt' && ast.children.length === values.length &&
-      ast.children.every((child, i) => {
-        const op = frame.operands[i];
-        const message = before.messages.find(m => m.id === op.messageIds?.[0]);
-        return child.kind === 'interaction' && op.messageIds?.length === 1 &&
-          message?.interaction === child.operator.text && ast.guards[i].text === (values[i] || '-');
-      });
+export function alternativeSource(before, after, behavior, publish) {
+  const meta = before.meta;
+  if (!meta?.source || meta.sourceStale || meta.context?.sourceMap) return;
+  const linked = meta.context?.libraryLink;
+  if (linked && !publish) return;
+  const frames = before.fragments.filter(frame => frame.type === 'alt');
+  const changed = frames.filter(frame => {
+    const next = after.fragments.find(f => f.id === frame.id);
+    return frame.operands?.some((op,i) => (op.guard ?? '') !== (next?.operands?.[i]?.guard ?? ''));
+  });
+  if (changed.length !== 1) return;
+  const frame = changed[0];
+  const guards = after.fragments.find(f => f.id === frame.id)?.operands?.map(op => op.guard ?? '');
+  if (guards?.length !== frame.operands.length ||
+      behavior(updateFragment(before, frame.id, { operandGuards: guards })) !== behavior(after)) return;
+
+  const parsed = parseProcess(meta.source);
+  if (!parsed.ast || parsed.diagnostics.length) return;
+  const expected = structuredClone(parsed.ast);
+  const alternatives = nodes(expected, 'alt');
+  const leaves = nodes(expected, 'interaction');
+  if (alternatives.length !== frames.length || leaves.length !== before.messages.length) return;
+  const index = frames.indexOf(frame);
+  const ast = alternatives[index];
+  if (ast.guards?.length !== guards.length || ast.children.length !== guards.length) return;
+  const edits = [];
+  for (const [i, op] of frame.operands.entries()) {
+    const ids = nodes(ast.children[i], 'interaction').map(child => before.messages[leaves.indexOf(child)].id);
+    if (!ids.length || JSON.stringify(ids) !== JSON.stringify(op.messageIds)) return;
+    const {text, span} = ast.guards[i];
+    const old = text === '-' ? '' : text;
+    if (old !== (op.guard ?? '')) return;
+    if (old === guards[i]) continue;
+    // An omitted guard has no replaceable range.
+    if (!text || meta.source.slice(span.start.offset, span.end.offset) !== text) return;
+    edits.push({start:span.start.offset, end:span.end.offset, value:guards[i] || '-'});
   }
+  if (!linked && leaves.some((n,i) => n.operator.text !== before.messages[i].interaction)) return;
   let source = meta.source;
-  const { ast } = parseProcess(source);
-  if (!matches(ast, frame.operands.map(op => op.guard))) return;
-  for (let i = guards.length - 1; i >= 0; i--) {
-    const { start, end } = ast.guards[i].span;
-    source = source.slice(0, start.offset) + (guards[i] || '-') + source.slice(end.offset);
+  for (const {start,end,value} of edits.slice().reverse()) {
+    source = source.slice(0,start) + value + source.slice(end);
   }
-  const parsed = parseProcess(source);
-  if (!parsed.diagnostics.length && matches(parsed.ast, guards)) return source;
+  const next = parseProcess(source);
+  if (!next.ast || next.diagnostics.length) return;
+  // Permit only the intended guard changes, including in nested expressions.
+  const shape = root => JSON.stringify(root, (key,value) => key === 'span' ? undefined : value);
+  ast.guards.forEach((guard,i) => { if (guards[i] !== (frame.operands[i].guard ?? '')) guard.text = guards[i] || '-'; });
+  if (shape(expected) !== shape(next.ast)) return;
+  if (linked && !publish(before, source, edits, leaves.map(n => n.operator.span.start.offset))) return;
+  return source;
 }

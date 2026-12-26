@@ -54,8 +54,11 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
     if (allowSame && to === 'activity' && project.context.library) {
       project = { ...project, context: resolveActivityReferences(project.source, project.context) };
     }
-    const checkOptions = allowSame ? { ...diagramCheckOptions(project), ...syntax } : undefined;
-    if (checkOptions) {
+    // Cross-diagram conversion also needs the caller's named definitions. In
+    // particular, keep context-only `ref Prepare` definitions available to the
+    // semantic converter after the source has been normalized.
+    const checkOptions = { ...diagramCheckOptions(project), ...(allowSame ? syntax : {}) };
+    if (allowSame) {
       // A library process has its own usage sites. Its caller's interaction
       // table is not a declaration of the callee's local names.
       if (to === 'activity' && project.context.library && project.context.processId)
@@ -97,7 +100,7 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
       while (referenceOptions.definitions && Object.hasOwn(referenceOptions.definitions, entry)) entry += '_';
       equations = `${entry} = ${source}`;
     }
-    const expanded = expandRecordedReferences(equations, referenceOptions);
+    const expanded = expandRecordedReferences(equations, checkOptions);
     if (allowSame && from === 'state-machine' && to === 'state-machine') {
       let parsed: { name: string; body: Behavior; definitions: Map<string, Behavior> };
       const analysis = analyzeSource(expanded);

@@ -8,6 +8,23 @@
   color: #183044;
   font: 13px system-ui;
 }
+.iod dialog {
+  border: 1px solid #c7d3de;
+  border-radius: 8px;
+  color: inherit;
+  max-width: min(32rem, 90vw);
+}
+.iod dialog::backdrop {
+  background: rgb(24 48 68 / 35%);
+}
+.iod dialog label {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.iod dialog textarea {
+  max-width: 100%;
+}
 .iod nav,
 .iod footer {
   display: flex;

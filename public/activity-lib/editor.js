@@ -183,18 +183,26 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (quality.sourcePenetrations || quality.targetPenetrations || quality.illegalDiagonals ||
           quality.nodesOutsideLane || quality.edgeNodeIntersections) {
         const prior = AL.computeMetrics(previous);
+        const newHit = edge => {
+          if (!quality.edgeNodeIntersections) return false;
+          const path = M.edgePoints(doc, edge);
+          const old = previous.edges.find(e => e.id === edge.id);
+          return doc.nodes.some(n => {
+            if (n.id === edge.from || n.id === edge.to || !AL.pathHitsBox(path, n)) return false;
+            const beforeNode = M.nodeById(previous, n.id);
+            return !old || !beforeNode || !AL.pathHitsBox(M.edgePoints(previous, old), beforeNode);
+          });
+        };
         if (['sourcePenetrations','targetPenetrations','illegalDiagonals','nodesOutsideLane']
-          .some(k => quality[k] > prior[k]) || doc.edges.some(edge => {
-            if (edge.manual || !quality.edgeNodeIntersections) return false;
-            const p = M.edgePoints(doc,edge), old = previous.edges.find(e => e.id === edge.id);
-            return doc.nodes.some(n => n.id !== edge.from && n.id !== edge.to && AL.pathHitsBox(p,n) &&
-              !(old && AL.pathHitsBox(M.edgePoints(previous,old),M.nodeById(previous,n.id) || n)));
-          })) {
+          .some(k => quality[k] > prior[k]) ||
+            doc.edges.some(edge => !edge.manual && newHit(edge))) {
           state.doc = previous;
           validateSelection(); afterChange(); renderProps();
           toast('此位置無可用的正交路徑，已還原。請保留端點空間或調整線段。', 5000);
           return false;
         }
+        if (doc.edges.some(edge => edge.manual && newHit(edge)))
+          toast('保留手動路徑。連線穿過節點，請移動線段或按 Ctrl+Z 復原。', 5000);
       }
     }
     const changeKind = window.umlGraphicalEditing?.classifyEdit(
@@ -403,10 +411,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         for (let i = 0; i + 1 < pts.length; i++) {
           const a = pts[i], b = pts[i + 1];
           const len = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-          if (len < 8) continue;
+          // Keep short legs draggable without drawing a full-size grip over the bend.
+          if (len < 2) continue;
+          const size = len < 8 ? len : 10;
           const h = Math.abs(a.y - b.y) < 0.5;
           const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-          s += `<rect class="seg-handle ${h ? 'h' : 'v'}" data-kind="seg" data-id="${esc(e.id)}" data-index="${i}" x="${mx - 5}" y="${my - 5}" width="10" height="10"><title>${h ? '上下' : '左右'}拖曳移動此段</title></rect>`;
+          s += `<rect class="seg-handle ${h ? 'h' : 'v'}" data-kind="seg" data-id="${esc(e.id)}" data-index="${i}" x="${mx - size / 2}" y="${my - size / 2}" width="${size}" height="${size}"><title>${h ? '上下' : '左右'}拖曳移動此段</title></rect>`;
         }
       }
     }
@@ -829,7 +839,9 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         return [...commands, { type: 'create-node', node }];
       })) return;
     } else {
-      id = mutate(() => M.addNode(state.doc, { ...position, label: '新活動', type: 'action' })).id;
+      const added = mutate(() => M.addNode(state.doc, { ...position, label: '新活動', type: 'action' }), { checkRoutes: true });
+      if (!state.doc.nodes.includes(added)) return;
+      id = added.id;
     }
     if (view && view.currentId !== null) HU.resetView();
     select('node', id);
@@ -889,7 +901,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         const edge = M.addEdge(doc, from, to, props);
         return [{ type: 'create-edge', edge: { kind: props.kind, id, ...endpoints(edge) } }];
       })) return;
-    } else id = mutate(() => M.addEdge(state.doc, from, to)).id;
+    } else {
+      const edge = mutate(() => M.addEdge(state.doc, from, to), { checkRoutes: true });
+      if (!state.doc.edges.includes(edge)) return;
+      id = edge.id;
+    }
     select('edge', id);
     toast('已新增連線');
   }
@@ -1103,7 +1119,18 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const d = state.drag;
     if (!d) return;
     state.drag = null;
+    // A drag (even one later undone) cannot be the first click of a double click.
+    if (d.moved || d.info || e.type === 'pointercancel') state.lastDown = null;
     const doc = state.doc;
+    // The preview mutates the live document. A cancelled pointer must
+    // neither commit that preview nor complete a pending connection.
+    if (e.type === 'pointercancel' && M.plainLanes(doc)) {
+      if (d.before) restoreHistoryDocument(d.before);
+      validateSelection();
+      render();
+      renderProps();
+      return;
+    }
     let laneChanged = false;
     switch (d.type) {
       case 'node': {
@@ -2804,6 +2831,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   function applyInput(res, name, quiet, loadOpts) {
     HU.reset();
     HU.resetView();
+    state.lastDown = null;
     state.doc = res.doc;
     state.projection = res.projection ?? null;
     state.name = name || (res.doc.meta && res.doc.meta.name) || 'untitled';
