@@ -86,7 +86,13 @@ export function migrateInteractions(initial: Library, drawings: Drawings) {
       if (node.libraryBinding || (!node.interaction && !['action','call','send','accept','acceptTime'].includes(String(node.type)))) continue;
       const local = activityNodeDefinition(ad,node);
       const incoming = ad.edges?.filter(e => e.to === node.id);
-      if (incoming?.length === 1 && typeof incoming[0].guard === 'string') local.guard = incoming[0].guard;
+      if (incoming?.length === 1) {
+        const { guard, label } = incoming[0];
+        const explicit = typeof guard === 'string' ? guard.trim() : '';
+        const text = explicit || (typeof label === 'string' ? label.trim() : '');
+        const expression = text.startsWith('[') && text.endsWith(']') ? text.slice(1, -1).trim() : explicit;
+        if (expression) local.guard = expression;
+      }
       if (semantic?.nodes.some(item => item.id === node.id && item.kind === 'action')) {
         // A saved semantic edit supersedes the original PA import context.
         const current = actionInput(semantic,node.id);

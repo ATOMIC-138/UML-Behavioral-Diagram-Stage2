@@ -106,10 +106,20 @@ with sync_playwright() as pw:
     message.dblclick()
     expect(dialog.get_by_label('Shared interaction')).to_have_value(lib['interactions'][0]['id'])
     expect(dialog.get_by_label('Guard（守衛條件）')).to_have_value('retry')
+    expect(dialog.get_by_label('Update shared behavior')).not_to_be_checked()
+    dialog.get_by_label('Name / Message label').fill('Read left sensor')
     dialog.get_by_label('Guard（守衛條件）').fill('retryAgain')
     dialog.get_by_role('button', name='Save interaction').click()
     expect(dialog).to_be_hidden()
-    after = exchange()
+    renamed = save()
+    after = renamed['sharedLibraries']['exchange']
+    assert after['interactions'] == lib['interactions']
+    assert after['usages'][1]['sites'][0]['bindings']['name'] == 'Read left sensor'
+    ready()
+    open_data(renamed)
+    message.dblclick()
+    expect(dialog.get_by_label('Name / Message label')).to_have_value('Read left sensor')
+    print('PASS local rename after reopening with shared behavior unchanged', flush=True)
     assert after['usages'][0] == lib['usages'][0]
     assert after['usages'][1]['sites'][0]['id'] == lib['usages'][1]['sites'][0]['id']
     assert after['conditions'][-1]['guard'] == 'retryAgain'

@@ -1,7 +1,7 @@
 import { readLibrary, libraryIssues, type RecordData } from '../shared/libraries/model';
 import { parseProcess, type ProcessNode } from '../conversion/processLanguage';
 import { saveProcessRecord } from '../shared/libraries/process';
-import { linkedDefinition } from '../shared/libraries/interaction';
+import type { InteractionDefinition } from '../shared/interaction/types';
 import type { ActivityEditorInput } from './semanticIntegration';
 
 type Context = Record<string, unknown>;
@@ -48,6 +48,15 @@ export function bindLibrary(input: ActivityEditorInput, context: Context, source
           source.slice(Number(site.start), Number(site.end)) !== site.token)) throw Error('Invalid library site ' + site.id);
       node.usageId = site.id;
       const bindings = site.bindings as Context | undefined;
+      if (typeof bindings?.name === 'string') node.label = bindings.name;
+      const invocation = node.invocation as Context | undefined;
+      if (invocation && bindings) {
+        for (const key of ['arguments', 'returnValue']) {
+          if (!Object.hasOwn(bindings, key)) continue;
+          if (bindings[key] == null) delete invocation[key];
+          else invocation[key] = structuredClone(bindings[key]);
+        }
+      }
       const role = bindings?.receiverRoleId ?? bindings?.roleId;
       if (role && (node.invocation as Context)?.kind==='operation') (node.invocation as Context).receiverRoleId = role;
       node.libraryBinding = { libraryId: lib.libraryId, usageId: usage.id, siteId: site.id,
@@ -83,7 +92,9 @@ export function libraryContext(context: Context): Context {
   for (const usage of lib.usages) for (const site of usage.sites as RecordData[]) {
     if (site.processId !== context.processId || typeof site.token !== 'string') continue;
     const id = site.token;
-    const d = linkedDefinition(lib,{id,extra:{librarySiteId:site.id}});
+    // The builder indexes defaults by token. Apply site-specific values only after matching the ordinal.
+    const d = lib.interactions.find(row => row.id === usage.interactionId) as InteractionDefinition | undefined;
+    if (!d) throw Error('Missing interaction ' + usage.interactionId);
     const op = lib.structure.find(t=>t.id===d.operationRefId && t.kind==='operation');
     if (d.operationRefId && !op) throw Error('Invalid library operation');
     const definition = { ...d.ad, label:d.name ?? id, receiverTypeId:op ? op.ownerId : d.receiverTypeId, arguments:d.arguments, returnValue:d.returnValue,

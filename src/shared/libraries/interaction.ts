@@ -33,7 +33,7 @@ export function linkedDefinition(library: Library, local: InteractionDefinition)
       inheritedSources: local.smd?.inheritedSources ?? site.inheritedSources as string[] | undefined },
   };
   if (bindings.roleId) result.receiverRoleId = bindings.roleId;
-  for (const key of ['caller','callee','arguments','returnValue','receiverRoleId'] as const) {
+  for (const key of ['name','caller','callee','arguments','returnValue','receiverRoleId'] as const) {
     if (Object.hasOwn(bindings,key)) Object.assign(result, { [key]: bindings[key] });
   }
   return result;
@@ -71,6 +71,10 @@ export function publishInteraction(library: Library, definition: InteractionDefi
     : options?.updateCondition ? library.conditions.map(row => row.id === conditionId ? condition : row) : library.conditions;
 
   const bindings: Record<string,unknown> = { ...prior?.bindings as Record<string,unknown> };
+  // Keep a local label only while it differs from the linked behavior.
+  const sharedName = interactions.find(row => row.id === interactionId)?.name;
+  if (!selectedInteraction || options?.updateInteraction || definition.name === sharedName) delete bindings.name;
+  else if (definition.name !== undefined) bindings.name = definition.name;
   for (const [key,value] of Object.entries({caller, callee, arguments: args, returnValue, receiverRoleId})) {
     if (value !== undefined) bindings[key] = value;
     else if (options?.replaceBindings || Object.hasOwn(definition,key)) delete bindings[key];
