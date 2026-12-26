@@ -187,7 +187,7 @@
     if (e.route === 'loopExit') {
       const top = pb ? pb.outer[1] : b.y - b.h / 2;
       const band = bandLimits(index, a.y - a.h / 2, top, [{ x: a.x, y: a.y }, { x: b.x, y: b.y }]);
-      const gx = band.r + 22;
+      const gx = Math.max(band.r + 22, a.x + (ctx.labelRoom || 0));
       const start = hport(a, a.y, 'right');
       if (b.shape === 'diamond' && Math.abs(b.y - a.y) > 1 && b.x > gx) {
         return simplify([start, [gx, a.y], [gx, b.y], hport(b, b.y, 'left')]);
@@ -311,13 +311,26 @@
     return best && best.at;
   }
 
+  // The downward text starts 7 units right of the decision. Leave another
+  // 9 for the white outline, line thickness and font measurement variation.
+  function loopLabelRoom(edge) {
+    if (!edge) return 0;
+    return Math.max(textWidth(edge.guard || '', AD.STYLE.labelSize),
+      textWidth(edge.constraint || '', AD.STYLE.labelSize)) + 16;
+  }
+
   /** Route every edge without points; record lightning positions. */
   function routeAll(model, bypassPoints) {
     const index = indexOf(model);
     const backCount = new Map();
+    const bodyLabels = new Map();
+    for (const edge of model.edges) {
+      if (edge.guard && edge.route !== 'loopExit') bodyLabels.set(edge.source, edge);
+    }
     for (const e of model.edges) {
       if (!e.points || e.points.length < 2) {
         const ctx = {};
+        if (e.route === 'loopExit') ctx.labelRoom = loopLabelRoom(bodyLabels.get(e.source));
         if (e.route === 'loopBack') { ctx.backIndex = backCount.get(e.target) || 0; backCount.set(e.target, ctx.backIndex + 1); }
         if (e.route === 'bypass' && bypassPoints && bypassPoints.has(e.bypass)) ctx.bypassX = bypassPoints.get(e.bypass).x;
         e.points = routeEdge(index, e, ctx);
@@ -359,5 +372,5 @@
     return { l, r, t, b };
   }
 
-  AD.geometry = { shapeOf, vport, hport, portToward, routeEdge, routeAll, autoRoute, bounds, boxOf, indexOf, bandLimits, clamp };
+  AD.geometry = { shapeOf, vport, hport, portToward, routeEdge, routeAll, autoRoute, bounds, boxOf, indexOf, bandLimits, clamp, loopLabelRoom };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
