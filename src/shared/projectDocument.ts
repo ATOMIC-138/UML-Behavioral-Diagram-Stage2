@@ -9,6 +9,7 @@ export const PROJECT_KINDS = ['state-machine', 'sequence', 'activity', ...OPTION
 export type ProjectKind = (typeof PROJECT_KINDS)[number];
 type DiagramSnapshot = Record<string, unknown>;
 type ProjectWorkspaces = Record<ProjectKind, DiagramWorkspaceHandle>;
+type PrepareSharedLibraries = (sharedLibraries: ProjectDocument['sharedLibraries'], diagrams: ProjectDocument['diagrams']) => () => void;
 
 interface ProjectDocument {
   format: typeof PROJECT_FORMAT;
@@ -94,11 +95,7 @@ export function saveSession(session: Session, ...args: Parameters<typeof snapsho
   return { text: JSON.stringify(project, null, 2), next };
 }
 
-export function prepareProject(
-  value: unknown,
-  workspaces: ProjectWorkspaces,
-  prepareSharedLibraries?: (sharedLibraries: Record<string, unknown> | undefined, diagrams: ProjectDocument['diagrams']) => () => void,
-) {
+export function decodeProjectFile(value: unknown) {
   if (isRecord(value) && value.version === 1 && ['views', 'revisions', 'parked'].some(k => Object.hasOwn(value, k))) {
     throw new Error('舊版專案含有命名視圖資料。請選擇原始的 v2 專案，避免遺失視圖。');
   }
@@ -106,6 +103,14 @@ export function prepareProject(
   const session = decoded?.session ?? emptySession();
   const project = readProject(decoded ? decoded.native : value);
   session.sharedLibraries = project.sharedLibraries as Session['sharedLibraries'];
+  return { session, project };
+}
+
+export function prepareDecodedProject(
+  { session, project }: ReturnType<typeof decodeProjectFile>,
+  workspaces: ProjectWorkspaces,
+  prepareSharedLibraries?: PrepareSharedLibraries,
+) {
   const restoreShared = prepareSharedLibraries ? prepareSharedLibraries(project.sharedLibraries, project.diagrams) : null;
   // Check historical drawings with the same native parsers. Discard their
   // restore closures, so a bad archived drawing never replaces live work.
@@ -143,4 +148,8 @@ export function prepareProject(
       apply.forEach((restore) => restore());
     },
   };
+}
+
+export function prepareProject(value: unknown, workspaces: ProjectWorkspaces, prepareSharedLibraries?: PrepareSharedLibraries) {
+  return prepareDecodedProject(decodeProjectFile(value), workspaces, prepareSharedLibraries);
 }

@@ -31,6 +31,9 @@
     return serverOk;
   }
 
+  // Serialize the remote writes, not just their UI callbacks. Keep local
+  // snapshots synchronous even while a previous PUT is in flight.
+  const writes = new Map();
   async function save(name, data) {
     name = safeName(name);
     const text = JSON.stringify(data, null, 2);
@@ -39,13 +42,19 @@
     if (store) {
       try { store.setItem(PREFIX + name, text); store.setItem(LAST, name); where.push('瀏覽器'); } catch (e) { /* quota */ }
     }
-    if (await hasServer()) {
-      const r = await fetch('api/diagrams/' + encodeURIComponent(name), {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: text,
-      });
-      if (!r.ok) throw new Error('伺服器儲存失敗：' + r.status);
-      where.push('伺服器 data/' + name + '.json');
-    }
+    const previous = writes.get(name) || Promise.resolve();
+    const write = previous.catch(() => {}).then(async () => {
+      if (await hasServer()) {
+        const r = await fetch('api/diagrams/' + encodeURIComponent(name), {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: text,
+        });
+        if (!r.ok) throw new Error('伺服器儲存失敗：' + r.status);
+        where.push('伺服器 data/' + name + '.json');
+      }
+    });
+    writes.set(name, write);
+    try { await write; }
+    finally { if (writes.get(name) === write) writes.delete(name); }
     if (!where.length) throw new Error('無法儲存（瀏覽器儲存空間不可用）');
     return { name, where };
   }

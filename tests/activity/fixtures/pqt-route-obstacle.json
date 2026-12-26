@@ -1,0 +1,103 @@
+{
+  "name": "manual-crossing-obstacle",
+  "lanes": [
+    {
+      "id": "L0",
+      "name": "Main",
+      "width": 540,
+      "order": 0
+    },
+    {
+      "id": "L1",
+      "name": "Review",
+      "width": 460,
+      "order": 1
+    }
+  ],
+  "nodes": [
+    {
+      "id": "A",
+      "x": 48,
+      "y": 190,
+      "lane": "L0",
+      "width": 104,
+      "height": 44,
+      "label": "A",
+      "type": "action"
+    },
+    {
+      "id": "B",
+      "x": 370,
+      "y": 190,
+      "lane": "L0",
+      "width": 104,
+      "height": 44,
+      "label": "B",
+      "type": "action"
+    },
+    {
+      "id": "C",
+      "x": 215,
+      "y": 370,
+      "lane": "L0",
+      "width": 104,
+      "height": 44,
+      "label": "C",
+      "type": "action"
+    },
+    {
+      "id": "D",
+      "x": 400,
+      "y": 370,
+      "lane": "L0",
+      "width": 104,
+      "height": 44,
+      "label": "D",
+      "type": "action"
+    },
+    {
+      "id": "E",
+      "x": 680,
+      "y": 375,
+      "lane": "L1",
+      "width": 104,
+      "height": 44,
+      "label": "E",
+      "type": "action"
+    },
+    {
+      "id": "F",
+      "x": 690,
+      "y": 125,
+      "lane": "L1",
+      "width": 104,
+      "height": 44,
+      "label": "F",
+      "type": "action"
+    }
+  ],
+  "edges": [
+    {
+      "id": "ab",
+      "from": "A",
+      "to": "B",
+      "kind": "control",
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "left",
+        "ratio": 0.5
+      },
+      "waypoints": [],
+      "manual": false
+    },
+    {
+      "id": "ef",
+      "from": "E",
+      "to": "F",
+      "kind": "control"
+    }
+  ]
+}
