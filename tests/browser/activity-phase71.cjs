@@ -14,6 +14,8 @@ const weakCases=[
 async function weak(p,helpers) {
   const {ad,action,capture,native,saveProject,reopen,fresh,evidence,clearDiagram}=helpers;
   await p.getByText('Activity Diagram',{exact:true}).first().click();
+  // Wait until the editor, including the file input listener, is mounted.
+  await ad(p).locator('#doc-status[data-projection-path]').waitFor({state:'attached'});
   const inspector=p.locator('.process-inspector:has(#process-target-select)');
   await inspector.locator('summary').first().click();
   await inspector.locator('details summary').click();
