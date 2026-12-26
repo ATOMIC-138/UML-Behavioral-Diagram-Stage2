@@ -1,3 +1,4 @@
+import { verifyWeak } from './weakSequence';
 import { checkLibraryGraph } from './libraryBindings';
 import { validateEntries, validateInputs, validateSpecial } from './semanticRoles';
 import { validateConditional } from './semanticConditional';
@@ -220,6 +221,7 @@ export function editData(previous: DataProjection, input: ActivityEditorInput): 
       !previous.graph.edges.some(e=>e.from===old.id || e.to===old.id)) &&
       next.boundary.regionId === old.boundary.regionId, 'Cannot reassign a boundary');
   }
+  verifyWeak(graph, previous.source, JSON.parse(previous.contextKey));
   checkLibraryGraph(graph, JSON.parse(previous.contextKey));
   return { ...previous, graph };
 }
@@ -230,6 +232,7 @@ export function startLocalData(input: ActivityEditorInput): DataProjection {
 
 export function freshData(p: DataProjection, layout: ActivityLayoutMode): ActivityEditorInput {
   const graph = dataGraph(p.graph);
+  verifyWeak(graph, p.source, JSON.parse(p.contextKey));
   checkLibraryGraph(graph, JSON.parse(p.contextKey));
   check(contextIdentity(graph) === contextIdentity(p.graph), 'Invalid data graph');
   return { ...graph, meta: { ...graph.meta, dataLayout: layout, source: { processAlgebra: p.source, context: JSON.parse(p.contextKey) } } };

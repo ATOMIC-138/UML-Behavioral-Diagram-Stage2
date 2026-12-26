@@ -10,6 +10,7 @@ import { sequenceDocument } from './sequenceDocument';
 import { record, validateConversionContext } from './source';
 import { checkProcessDocument, diagramCheckOptions, expandRecordedReferences } from './processDocument';
 import { formatProcessDiagnostic, type CheckOptions } from './processCompatibility';
+import { activityCheck } from '../activity/weakSequence';
 import { resolveActivityReferences } from '../activity/sharedSync';
 import { projectionEngine } from '#activity-projection';
 import { saveActivity } from '../activity/semanticPersistence';
@@ -60,7 +61,7 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
       // table is not a declaration of the callee's local names.
       if (to === 'activity' && project.context.library && project.context.processId)
         checkOptions.interactions = undefined;
-      const checked = checkProcessDocument(project.source, targetType, checkOptions);
+      const checked = activityCheck(checkProcessDocument(project.source, targetType, checkOptions), project.context);
       // Recorded documents may use the earlier program grammar, whose operator
       // precedence predates the revised language. Its converter validates that
       // grammar and its target rules before building any output.

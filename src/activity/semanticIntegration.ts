@@ -1,3 +1,4 @@
+import { activityCheck, weakGraph, verifyWeak, type WeakSequence } from './weakSequence';
 import { resolveActivityReferences } from './sharedSync';
 import { bindLibrary, checkLibraryGraph } from './libraryBindings';
 import { sharedAction, actionValues } from './semanticActionParameters';
@@ -224,7 +225,7 @@ function inspectContext(value: unknown, source: string) {
   const context = isRecord(value) ? resolveActivityReferences(source, value) : value ?? {};
   if (!isRecord(context)) activityError('INVALID_CONTEXT', '$.context', 'Interaction definitions must be a JSON object.');
   // A shared process can carry SD lifelines alongside its Activity interactions.
-  const isContextField = (key: string) => nativeFields.has(key) || checkFields.has(key) ||
+  const isContextField = (key: string) => key === 'weakSequence' || nativeFields.has(key) || checkFields.has(key) ||
     (key === 'libraryReferencesOnly' && context.libraryReferencesOnly === true &&
       context.library !== undefined && context.processId === undefined) ||
     (key === 'participants' && Array.isArray(context.participants));
@@ -387,7 +388,7 @@ export function generateActivityProjection(
   const checkOptions = diagramCheckOptions({ ...project, context });
   // Native definitions are optional display overrides. The Inspector supplies
   // its own accepted check (including its existing declared-name constraints).
-  const checked = options.checked ?? checkProcessDocument(source, 'AD', { ...checkOptions, interactions: undefined });
+  const checked = activityCheck(options.checked ?? checkProcessDocument(source, 'AD', { ...checkOptions, interactions: undefined }), context);
   if (checked.target !== 'AD' || checked.source !== source) {
     activityError('INCOMPATIBLE_PA', '$.accepted', 'The accepted Activity expression does not match this request.');
   }
@@ -397,6 +398,22 @@ export function generateActivityProjection(
       Array.isArray(context.externalProcesses) && context.externalProcesses.includes(d.text));
   if (!checked.compatible && (checked.validSyntax || options.checked || errors.some(d => d.code === 'PROCESS_MIXED_CHAIN_OPERATORS')) && !legacyBareReference) {
     activityError('INCOMPATIBLE_PA', '$.accepted', errors.map(formatProcessDiagnostic).join(' '));
+  }
+  if (context.weakSequence !== undefined) {
+    const {input} = weakGraph(source, context.weakSequence as WeakSequence);
+    if (context.options || context.library || context.processId || directFlows.length || legacyReason)
+      throw Error('Weak sequence requires plain actions and an explicit occurrence table.');
+    for (const node of input.nodes) {
+      if (typeof node.interaction !== 'string') continue;
+      const definition = entries[node.interaction];
+      if (definition == null) continue;
+      if (typeof definition === 'string') node.label = definition;
+      else if (isRecord(definition) && Object.keys(definition).every(k=>k==='label' || k==='kind' && definition.kind==='action')) {
+        if (typeof definition.label === 'string') node.label = definition.label;
+      } else throw Error('Unsupported weak action definition: ' + node.interaction);
+    }
+    const projection: DataProjection = {path:'data',source,contextKey:contextIdentity(context),graph:dataGraph(input)};
+    return {input:freshData(projection,layout),projection};
   }
   const equations = splitProcessEquations(source);
   const root = checked.ast;
@@ -661,6 +678,7 @@ export function verifyActivityPreview(input: ActivityEditorInput, projection: Ac
   if (projection.path === 'legacy') return;
   if (projection.path === 'partitions') return verifyPartitions(input,projection);
   if (projection.path === 'data') {
+    verifyWeak(input, projection.source, JSON.parse(projection.contextKey));
     checkLibraryGraph(input, JSON.parse(projection.contextKey));
     const source = input.meta?.source;
     if (!isRecord(source) || source.processAlgebra !== projection.source ||

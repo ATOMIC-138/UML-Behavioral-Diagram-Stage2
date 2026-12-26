@@ -9,6 +9,7 @@ import type { ConvertibleDiagramKind, DiagramConversion } from '../conversion/co
 import type { DiagramProcessAlgebra } from '../shared/diagramContract';
 import type { Library } from '../shared/libraries/model';
 import { saveProcessRecord } from '../shared/libraries/process';
+import { activityCheck } from '../activity/weakSequence';
 import { resolveActivityReferences } from '../activity/sharedSync';
 import { loadActivityEngine } from '../activity/loadActivityEngine';
 import { useOptionalStructure } from './mns/structureContext';
@@ -103,7 +104,8 @@ export function ProcessInspector({ initialTarget, loadCurrent, onIOD, onGenerate
   }
   function check() {
     try {
-      const next = checkProcessDocument(source, target, options());
+      const opts = options();
+      const next = activityCheck(checkProcessDocument(source, target, opts), opts as Record<string, unknown>);
       setResult(next); setDefinition(''); setNotice('');
       return next;
     } catch (e) {
