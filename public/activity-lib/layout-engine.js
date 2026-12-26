@@ -248,6 +248,97 @@
    */
   function layout(input, options) {
     const opt = Object.assign({}, DEFAULTS, options || {});
+    const start = now();
+    const pool = {};
+    const first = place(input, opt, pool);
+    // The layered score ignores ports and shared runs. Compare actual routes,
+    // reusing the lane shortlist. Bound the extra work on large diagrams.
+    if (!opt.crossingReduction || first.edges.length < 2 || first.edges.length > 96 ||
+        first.nodes.length > 96) return first;
+    const original = routeQuality(first);
+    if (!original.crossings) return first;
+
+    const baseline = place(input, { ...opt, crossingReduction: false }, pool);
+    const control = routeQuality(baseline);
+    let best = first, score = original;
+    const consider = (doc, q) => {
+      if (q.crossings >= original.crossings || q.crossings > score.crossings ||
+          q.bends > original.bends + Math.max(2, Math.floor(original.bends * 0.15)) ||
+          q.length > original.length * 1.15 || q.shared > original.shared + 2 * opt.trackSpacing ||
+          !safePlacement(doc)) return;
+      if (q.crossings === score.crossings && (q.shared > score.shared ||
+          (q.shared === score.shared && q.bends >= score.bends))) return;
+      best = doc;
+      score = q;
+    };
+    if (control.crossings < original.crossings) {
+      consider(baseline, control);
+      // Reversing lane order does not mirror the order *within* each lane.
+      // A different orientation can avoid the extra shared runs of a fallback.
+      if (opt.laneOrder !== 'keep' && first.lanes.length > 1) {
+        const reverse = place(input, opt, pool, pool.first.slice().reverse());
+        consider(reverse, routeQuality(reverse));
+        // Try a few more orders only when the safer choice still loses.
+        const retry = (settings, order) => {
+          if (score.crossings <= control.crossings && score.shared <= original.shared) return;
+          const trial = place(input, settings, pool, order);
+          consider(trial, routeQuality(trial));
+        };
+        const raw = { ...opt, crossingReduction: false };
+        retry(opt, pool.control);
+        retry(opt, pool.control.slice().reverse());
+        retry(raw, pool.first);
+        retry(raw, pool.control.slice().reverse());
+        retry({ ...opt, maxSweeps: 0 }, pool.first);
+      }
+    }
+    best.layout.timeMs = Math.round((now() - start) * 10) / 10;
+    return best;
+  }
+
+  function routeQuality(doc) {
+    const byId = new Map(doc.nodes.map(n => [n.id, n]));
+    const lines = [];
+    const total = { crossings: 0, bends: 0, length: 0, shared: 0 };
+    for (const e of doc.edges) {
+      const points = edgePolyline(e, byId.get(e.from), byId.get(e.to));
+      measurePath(points, lines, total);
+      lines.push(points);
+    }
+    return total;
+  }
+
+  function measurePath(points, lines, total = { crossings: 0, bends: 0, length: 0, shared: 0 }) {
+    total.bends += points.length - 2;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i];
+      total.length += Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+      for (const other of lines) {
+        for (let j = 1; j < other.length; j++) {
+          const c = other[j - 1], d = other[j];
+          if (segmentsCross(a, b, c, d)) total.crossings++;
+          else total.shared += sharedLength(a, b, c, d);
+        }
+      }
+    }
+    return total;
+  }
+
+  function safePlacement(doc) {
+    const q = computeMetrics(doc);
+    if (q.nodeOverlaps || q.nodesOutsideLane || q.edgeNodeIntersections ||
+        q.illegalDiagonals || q.sourcePenetrations || q.targetPenetrations) return false;
+    const byId = new Map(doc.nodes.map(n => [n.id, n]));
+    const width = doc.lanes.reduce((w, lane) => w + lane.width, 0);
+    return doc.edges.every(e => {
+      const s = byId.get(e.from), t = byId.get(e.to);
+      const path = edgePolyline(e, s, t);
+      return validTerminals(path, s, t, e.sourcePort, e.targetPort) &&
+        path.every(p => p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= doc.lanes[0].height);
+    });
+  }
+
+  function place(input, opt, pool, fixed) {
     const t0 = now();
 
     // ---------------------------------------------------- 1. analysis --
@@ -498,7 +589,11 @@
 
     let candidates = [inputPerm];
     let searchInfo = { method: 'keep', candidatesEvaluated: 1 };
-    if (opt.laneOrder !== 'keep' && nLanes > 2) {
+    if (fixed) candidates = [fixed];
+    else if (pool.candidates) {
+      candidates = pool.candidates;
+      searchInfo.method = pool.method;
+    } else if (opt.laneOrder !== 'keep' && nLanes > 2) {
       let ranked = [];
       if (nLanes <= opt.exhaustiveLaneLimit) {
         // exhaustive enumeration (Heap's algorithm) of the linear-arrangement cost
@@ -530,12 +625,16 @@
         if (candidates.length > opt.laneCandidates) break;
       }
     }
+    if (!pool.candidates) {
+      pool.candidates = candidates;
+      pool.method = searchInfo.method;
+    }
     let best = null;
     for (const perm of candidates) {
       const r = evaluate(perm);
       if (!best || r.score < best.score) best = r;
     }
-    if (opt.laneOrder !== 'keep' && nLanes > 2) {
+    if (!fixed && opt.laneOrder !== 'keep' && nLanes > 2) {
       // hill climbing with the real objective (full crossing reduction)
       for (let round = 0; round < 3; round++) {
         let improved = false;
@@ -550,6 +649,7 @@
       searchInfo.candidatesEvaluated = evalCache.size;
     }
     const perm = best.perm;
+    if (!fixed) pool[opt.crossingReduction ? 'first' : 'control'] = perm;
     const laneRank = rankOf(perm);
     const order = best.order;
 
@@ -640,13 +740,16 @@
 
     // ------------------------------------------------ 8. edge routing --
     const portsStart = new Array(edges.length), portsEnd = new Array(edges.length);
-    const blockedRow = (e, fromX, toX) => {
+    const blockedRow = (e, fromX, toX, actual = false) => {
       // is there another element of the same layer between fromX and toX?
       const lay = order[el[e].layer];
       const lo = Math.min(fromX, toX), hi = Math.max(fromX, toX);
       for (const o of lay) {
         if (o === e) continue;
-        const half = el[o].w / 2 + 4;
+        // The initial estimate reserves space for virtual columns. For
+        // an assigned port test only actual interiors, allowing tangency.
+        if (actual && el[o].real < 0) continue;
+        const half = actual ? nodes[o].w / 2 : el[o].w / 2 + 4;
         if (x[o] + half > lo && x[o] - half < hi) return true;
       }
       return false;
@@ -793,7 +896,10 @@
       if (e.self || chains[k].length !== 2 || !isHorizontalSide(portsStart[k].side)) return;
       const tip = portX(e.a, portsStart[k]);
       const dx = portX(e.b, portsEnd[k]) - tip;
-      if (portsStart[k].side === 'left' ? dx >= 0 : dx <= 0) {
+      const backwards = portsStart[k].side === 'left' ? dx >= 0 : dx <= 0;
+      // A spread target port can be behind a neighbour even if the target
+      // centre was clear when assignPorts chose the diamond's side.
+      if (backwards || blockedRow(e.a, tip, tip + dx, true)) {
         portsStart[k] = { side: 'bottom', ratio: 0.5 };
         displaced.add(e.a);
       }
@@ -924,6 +1030,34 @@
         timeMs: Math.round((now() - t0) * 10) / 10,
       },
     };
+    // After a side exit was rejected, parallel arrows from the same tip
+    // can share a long trunk. Align one with a free slot on the bar and
+    // let its sibling turn earlier, keeping a visible vertical stub.
+    if (displaced.size) {
+      for (const v of displaced) {
+        const pair = result.edges.filter(e => e.from === nodes[v].id && e.sourcePort.side === 'bottom');
+        if (pair.length !== 2 || pair[0].to !== pair[1].to ||
+            pair.some(e => e.targetPort.side !== 'top' || e.waypoints.length !== 2)) continue;
+        const target = outNodes.find(n => n.id === pair[0].to);
+        if (shapeOf(target.type) !== 'bar') continue;
+        const start = portPoint(outNodes[v], pair[0].sourcePort);
+        const ratio = (start.x - target.x) / target.width;
+        if (ratio < 0.1 || ratio > 0.9) continue;
+        const distance = e => Math.abs(portPoint(target, e.targetPort).x - start.x);
+        const [direct, branch] = pair.sort((a, b) => distance(a) - distance(b));
+        if (result.edges.some(e => e !== direct && e.to === target.id &&
+            e.targetPort.side === 'top' && distance(e) < opt.portSpacing)) continue;
+        const y = Math.min(branch.waypoints[0].y, start.y + 16);
+        const trial = { ...result, edges: result.edges.map(e => {
+          if (e === direct) return { ...e, targetPort: { side: 'top', ratio }, waypoints: [] };
+          if (e === branch) return { ...e, waypoints: e.waypoints.map(p => ({ ...p, y })) };
+          return e;
+        }) };
+        const a = routeQuality(result), b = routeQuality(trial);
+        if (b.crossings <= a.crossings && b.bends < a.bends && b.length <= a.length &&
+            b.shared < a.shared && safePlacement(trial)) result.edges = trial.edges;
+      }
+    }
     return result;
   }
 
@@ -1350,7 +1484,7 @@
   }
 
   return {
-    DEFAULTS, layout, routeEdge, choosePorts, computeMetrics,
+    DEFAULTS, layout, routeEdge, choosePorts, computeMetrics, measurePath,
     portPoint, edgePolyline, orthogonalize, simplifyPoints, segmentHitsBox, pathHitsBox, validTerminals,
     nodeSize, setNodeSizer, normType, shapeOf, TYPES, wrapLabel, textWidth, LINE_HEIGHT, FONT_SIZE,
     _assignTracks: assignTracks,
