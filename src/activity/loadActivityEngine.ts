@@ -26,6 +26,8 @@ export interface ActivityEditorOptions {
   editInteraction?: (request: ActivityInteractionEditRequest) => void;
   semantic?: {
     shared?: () => { library:import('../shared/libraries/model').Library; onChange:(library:import('../shared/libraries/model').Library)=>void } | null;
+    resolveActivityReferences?:typeof import('./sharedSync').resolveActivityReferences;
+    refreshActivityReferences?:typeof import('./sharedSync').refreshActivityReferences;
     projectInput?:typeof import('./sharedSync').projectInput;
     proposeReferences?:typeof import('./sharedSync').proposeReferences;
     contextIdentity?:typeof import('./semanticDocument').contextIdentity;
@@ -118,7 +120,10 @@ function appendScript(src: string): Promise<void> {
       script.dataset.loaded = '1';
       resolve();
     };
-    script.onerror = () => reject(new Error(`Failed to load Activity script: ${src}`));
+    script.onerror = () => {
+      script.remove();
+      reject(new Error('Failed to load Activity script: ' + src));
+    };
     document.head.appendChild(script);
   });
 }
@@ -137,7 +142,12 @@ export function loadActivityEngine(): Promise<void> {
     loadPromise = SCRIPT_ORDER.reduce<Promise<void>>(
       (chain, relPath) => chain.then(() => appendScript(`${base}${relPath}`)),
       Promise.resolve(),
-    ).catch((err) => {
+    ).then(() => {
+      if (typeof window.mountActivityEditor !== 'function') {
+        document.querySelector('script[data-activity-src$="activity-lib/editor.js"]')?.remove();
+        throw Error('Activity editor entry point was not registered.');
+      }
+    }).catch((err) => {
       loadPromise = null;
       throw err;
     });

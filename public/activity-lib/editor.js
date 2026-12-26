@@ -223,7 +223,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const byId = new Map(doc.edges.map(e => [e.id, e]));
     const edges = projection.graph.edges.map(e => {
       const current = byId.get(e.id);
-      return { ...e, weight: current?.weight, probability: current?.probability };
+      const next = { ...e, weight: current?.weight, probability: current?.probability };
+      if (e.loopBounds && current?.loopBounds) {
+        if (e.constraint === UML.PrettyAD.loopBoundLabel(e.loopBounds) && !current.constraint) delete next.constraint;
+        next.loopBounds = { ...current.loopBounds };
+      }
+      return next;
     });
     return { ...projection, graph: { ...projection.graph, edges } };
   }
@@ -280,6 +285,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!list.some(o => o.id === s.id)) state.sel = null;
   }
   function afterChange() {
+    // A commit or history restore can reuse the same id at the same coordinates.
+    resetClickSequence();
     M.syncLanes(state.doc);
     requestRender();
     scheduleMetrics();
@@ -527,6 +534,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     else if (v) applyView();
   }
   function restoreView(work) {
+    resetClickSequence();
     if (work) HU.restoreView(work.display);
     state.sel = state.hover = state.connectFrom = null;
     pendingView = { camera: work?.camera ?? null };
@@ -885,10 +893,17 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     select('edge', id);
     toast('已新增連線');
   }
+  let focusTimer;
+  function resetClickSequence() {
+    state.lastDown = null;
+    clearTimeout(focusTimer);
+  }
   function focusField(name) {
-    setTimeout(() => {
+    clearTimeout(focusTimer);
+    const selection = state.sel;
+    focusTimer = setTimeout(() => {
       // A user may have focused an Inspector field since the double-click.
-      if (destroyed || propsBox.contains(document.activeElement)) return;
+      if (destroyed || state.sel !== selection || propsBox.contains(document.activeElement)) return;
       const f = $(`#props [data-field="${name}"]`);
       if (f) { f.focus(); if (f.select) f.select(); }
     }, 30);
@@ -896,6 +911,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
 
   svg.addEventListener('pointerdown', e => {
     if (e.button !== 0 && e.button !== 1) return;
+    clearTimeout(focusTimer);
     svg.focus({ preventScroll: true });
     const t = infoAt(e);
     if (e.button === 0 && HU.pointerDown(t)) { state.lastDown = null; return; }
@@ -1478,6 +1494,29 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     return '<select '+field+'>'+opt('','—',value)+lib[group].filter(filter).map(row=>
       opt(row.id,(row.name || '')+' · '+row.id,value)).join('')+'</select>';
   }
+  function addExpansionPair(doc,r,n) {
+      for (const dir of ['in', 'out']) {
+        const elementType = n.pins?.find(p => p.dir === dir)?.type || 'Object';
+        M.addNode(doc, { type: 'object', label: '', lane: n.lane, x: n.x, y: n.y,
+          boundary: { regionId: r.id, dir, collection: dir === 'in' ? 'inputs' : 'outputs', elementType } });
+      }
+  }
+
+  function specialFields(n) {
+    if (!opts.semantic?.actions || n.type !== 'action' || n.invocation || n.libraryBinding ||
+        !(dataMode() || (!state.projection && !state.doc.meta.source))) return '';
+    const a = n.specialAction;
+    return '<details data-special><summary>特殊動作與 Pin 綁定</summary>' +
+      (n.interaction ? '' : '<label>互動 ID<input data-special-id></label>') +
+      '<label>動作<select data-special-kind>' + opts.semantic.actions.specialKinds.map(kind =>
+        opt(kind,kind,a?.kind)).join('') + '</select></label>' +
+      '<label>目標<input data-special-target value="'+esc(a?.target || '')+'"></label>' +
+      '<label>具型別的 Pin<select data-special-pin>' + opt('','無（clearVariableValue）',a?.pinId) +
+      (n.pins || []).filter(pin=>pin.type).map(pin =>
+        opt(pin.id,pin.dir+' · '+pin.name+' : '+pin.type,a?.pinId)).join('') + '</select></label>' +
+      '<button data-cmd="bind-special">套用特殊動作</button></details>';
+  }
+
   function callFields(n) {
     if (!dataMode()) return n.ref ? '<p>Process · '+esc(n.ref)+'</p>' : '';
     if (n.ref) {
@@ -1726,6 +1765,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         ${actionLike && !isObj ? `<div class="row"><label>關鍵字</label><input type="text" data-field="keyword" value="${esc(n.keyword || '')}" placeholder="例如 «iterative»"></div>` : ''}
         ${opts.semantic?.actions?.fields(n, esc, opt) || ''}
         ${callFields(n)}
+        ${specialFields(n)}
         ${n.specialAction ? '<label>'+esc(n.specialAction.kind)+' · Target<input data-field="specialTarget" value="'+esc(n.specialAction.target)+'"></label>' : ''}
         ${actionLike ? pinFields(n, semantic || dataMode() || hasBoundPins(n.type)) : ''}
         <div class="row"><label>泳道</label><select data-field="lane">${doc.lanes.map(l => opt(l.id, l.implicit ? '（無泳道）' : l.name, n.lane)).join('')}</select></div>
@@ -1808,8 +1848,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         <div class="row"><label>額外邊距</label><input type="number" min="0" max="300" data-field="padding" value="${r.padding || 0}"></div>`
           : `<div class="row"><label>類型</label><select data-field="kind">${opt('interruptible', '可中斷區域 Interruptible', r.kind)}${opt('structured', '結構化節點 «structured»', r.kind)}</select></div>`}
         <div class="row"><label>標籤</label><input type="text" data-field="label" value="${esc(r.label || '')}"></div>
-        ${dataMode() && r.kind==='expansion' ? '<button data-cmd="add-boundary" data-dir="in">新增輸入集合</button>'+
-          '<button data-cmd="add-boundary" data-dir="out">新增輸出集合</button>'+
+        ${dataMode() && r.kind==='expansion' ? (r.unbound
+          ? '<button data-cmd="add-expansion-pair">建立輸入與輸出集合</button>'
+          : '<button data-cmd="add-boundary" data-dir="in">新增輸入集合</button>'+
+          '<button data-cmd="add-boundary" data-dir="out">新增輸出集合</button>')+
           '<button data-cmd="wrap-structured">建立外層結構化節點</button>' : ''}
         ${structured ? '<div class="row"><label>父節點</label><select data-field="structuredParent">' +
           opt('', '頂層', parent?.id || '') + doc.regions.filter(p=>p.kind==='structured' && p.id!==r.id && !M.regionsOf(doc,p.id).includes(r.id))
@@ -1849,7 +1891,13 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       const fields = doc.edges.filter(edge => edge.handler).map(edge => {
         const { kind, event, conditionId } = edge.handler;
         const target = esc(shapeName(doc, edge.to));
-        if (kind === 'accept' || kind === 'interrupt') return '<label>' +
+        const region = kind === 'interrupt' && doc.regions.find(r=>r.id===edge.interruptRegionId);
+        const choices = region && doc.edges.filter(e=>e.id===edge.id || (e.kind==='control' && !e.handler &&
+          region.members.includes(e.from) && !region.members.includes(e.to)));
+        const exit = choices?.length > 1 ? '<label>中斷出口<select data-handler-exit="'+esc(edge.handler.sourceEdgeId || edge.id)+'">'+
+          choices.map(e=>opt(e.id,e.id+' · '+shapeName(doc,e.from)+' → '+shapeName(doc,e.to),edge.id)).join('')+
+          '</select></label>' : '';
+        if (kind === 'accept' || kind === 'interrupt') return exit + '<label>' +
           (kind === 'accept' ? '普通接收 ' : '中斷事件 ') + esc(event) + ' → ' + target +
           (libraryChoices('interactions','data-event-edge="'+esc(edge.id)+'"',event) ||
           '<input data-event-edge="' + esc(edge.id) + '" value="' + esc(event) + '">')+'</label>';
@@ -2105,11 +2153,16 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (s.kind === 'node') {
         const n = M.nodeById(doc, s.id);
         const specialPins = hasBoundPins(n.type);
-        if (dataMode() && f==='processRef' && n.ref) {
+        if (f==='label' && (state.projection?.path==='branches' || dataMode()) && n.type==='action') {
+          M.updateNodeOnly(doc, s.id, {label:val});
+        } else if (dataMode() && f==='processRef' && n.ref) {
           const ctx=JSON.parse(state.projection.contextKey);
           const scope=ctx.library?.processes.find(p=>p.id===ctx.processId)?.scope ?? '';
-          const target=ctx.library?.processes.find(p=>p.name===val && (p.scope ?? '')===scope);
-          M.updateNodeOnly(doc,n.id,{ref:val,label:val,...(target ? {targetProcessId:target.id} : {})});
+          // An explicit local definition can shadow an unscoped library process.
+          const target=ctx.library?.processes.find(p=>p.name===val && (p.scope ?? '')===scope &&
+            (ctx.processId || p.id===ctx.definitions?.[val]?.origin));
+          M.updateNodeOnly(doc,n.id,{ref:val,label:val,targetProcessId:target?.id,
+            ...(n.invocation && {interaction:val,invocation:{...n.invocation,reference:val}})});
         } else if (dataMode() && f==='operationChoice' && val) {
           const op=JSON.parse(state.projection.contextKey).library.structure.find(o=>o.id===val);
           const a={...n.invocation,operationRefId:op.id,operation:op.name,receiverTypeId:op.ownerId};
@@ -2310,6 +2363,21 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       } catch (err) { toast(err.message, 5000); }
       return;
     }
+    if (cmd === 'bind-special' && s?.kind === 'node' && !HU.active()) {
+      try {
+        const node = M.nodeById(state.doc,s.id);
+        const value = key => propsBox.querySelector('[data-special-'+key+']').value.trim();
+        const interaction = node.interaction || value('id');
+        const pinId = value('pin');
+        const specialAction = {kind:value('kind'), target:value('target'), usageId:node.id,
+          libraryId:interaction, ...(pinId && {pinId})};
+        const patch = doc => M.updateNodeOnly(doc,s.id,{interaction,specialAction});
+        if (dataMode()) mutate(()=>patch(state.doc));
+        else if (!state.projection && !state.doc.meta.source) editLocalData(patch);
+        renderProps();
+      } catch (error) { toast(error.message,5000); }
+      return;
+    }
     if (cmd === 'apply-action' && s?.kind === 'node') {
       try {
         const node = M.nodeById(state.doc, s.id);
@@ -2345,10 +2413,16 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           for (const field of propsBox.querySelectorAll('[data-catch]')) {
             (context.options.catchTargets ??= {})[field.dataset.catch]=field.value;
           }
+          for (const field of propsBox.querySelectorAll('[data-handler-exit]')) {
+            const sourceId = field.dataset.handlerExit;
+            const exits = context.options.interruptExits ??= {};
+            if (sourceId === field.value) delete exits[sourceId];
+            else exits[sourceId] = field.value;
+          }
           for (const field of propsBox.querySelectorAll('[data-event-edge]')) {
             const edge = state.doc.edges.find(e => e.id === field.dataset.eventEdge);
             if (edge.handler.event !== field.value.trim())
-              (context.options.handlerEvents ??= {})[edge.id] = field.value.trim();
+              (context.options.handlerEvents ??= {})[edge.handler.sourceEdgeId || edge.id] = field.value.trim();
           }
           for (const field of propsBox.querySelectorAll('[data-handler-id]')) {
             const edge = state.doc.edges.find(e => e.id === field.dataset.handlerId);
@@ -2362,11 +2436,17 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           projection.collapsed = [...collapsed];
           const doc = structuredClone(state.doc);
           doc.meta.source = input.meta.source;
-          for (const edge of doc.edges.filter(e => e.handler)) {
+          for (const edge of doc.edges) {
             const next = input.edges.find(e => e.id === edge.id);
+            if (!next.handler && !edge.handler) continue;
+            edge.kind = next.kind;
             edge.handler = next.handler;
+            edge.interruptRegionId = next.interruptRegionId;
+            edge.name = next.name;
+            if (!next.handler) continue;
             if (['accept','interrupt'].includes(edge.handler.kind)) {
-              M.nodeById(doc, edge.from).label = input.nodes.find(n=>n.id===edge.from).label;
+              const trigger = edge.handler.triggerNodeId || edge.from;
+              M.nodeById(doc, trigger).label = input.nodes.find(n=>n.id===trigger).label;
             }
             if (edge.kind === 'exception') {
               edge.name = next.name;
@@ -2449,9 +2529,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         if (def?.kind!=='AD' || !def.source) return toast('Missing process');
         try {
           const process=context.library?.processes.find(p=>p.id===M.nodeById(doc,s.id)?.targetProcessId);
-          const child=M.prepare(process ? opts.semantic.generate({name:ref,source:def.source,
-            context:{library:context.library,processId:process.id,interactions:{}}},'smart',UML).input :
-            UML.fromProcessAlgebra(def.source,{interactions:context.interactions || {}},'smart')).doc;
+          const childProject = process ? opts.semantic.projectInput(context.library,process.id) :
+            {source:def.source,context:{interactions:context.interactions || {},definitions:context.definitions,
+              ...(context.library && !context.processId && {library:context.library})}};
+          const child=M.prepare(opts.semantic.generate({...childProject,name:ref},'smart',UML).input).doc;
           const dialog=document.createElement('dialog');
           const history=[];
           function preview(current,model) {
@@ -2473,7 +2554,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
             const next=context.library.processes.find(p=>p.id===call.targetProcessId);
             const button=document.createElement('button');
             button.textContent=call.ref+' ('+call.targetProcessId+')';
-            button.disabled=!next || current?.id===next.id || history.some(([p])=>p.id===next.id);
+            button.disabled=!next || current?.id===next.id || history.some(([p])=>p?.id===next.id);
             if(button.disabled) button.title='循環或不存在的流程參照';
             button.onclick=()=>{
               try {
@@ -2493,6 +2574,17 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         return;
       }
       case 'edit-interrupt': return interruptInspector(false);
+      case 'add-expansion-pair': {
+        if (!dataMode() || s.kind!=='region') return;
+        const draft = structuredClone(doc);
+        const owner = M.regionById(draft,s.id);
+        if (!owner.unbound) return;
+        delete owner.unbound;
+        addExpansionPair(draft,owner,M.nodeById(draft,owner.members[0]));
+        commit(snapshot(),{doc:draft});
+        renderProps(); render();
+        return;
+      }
       case 'add-boundary': {
         if (!dataMode() || s.kind!=='region') return;
         const draft = structuredClone(doc);
@@ -2513,11 +2605,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         const n = M.nodeById(doc, s.id);
         const region = mutate(() => {
           const r = M.addRegion(doc, { kind: 'expansion', mode: 'iterative', members: [n.id] });
-          for (const dir of ['in', 'out']) {
-            const elementType = n.pins?.find(p => p.dir === dir)?.type || 'Object';
-            M.addNode(doc, { type: 'object', label: '', lane: n.lane, x: n.x, y: n.y,
-              boundary: { regionId: r.id, dir, collection: dir === 'in' ? 'inputs' : 'outputs', elementType } });
-          }
+          addExpansionPair(doc,r,n);
           return r;
         });
         select('region', region.id); render();
@@ -2830,7 +2918,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!['handlers', 'branches', 'data', 'partitions'].includes(state.projection?.path) && !synced()) return toast('此圖缺少同步語意，請使用一般排版。', 5000);
     try {
       const layout = $('#fresh-layout').value;
-      const input = opts.semantic.fresh(state.projection, layout, UML);
+      const projection = dataMode() && opts.semantic.refreshActivityReferences
+        ? opts.semantic.refreshActivityReferences(state.projection, opts.semantic.shared?.()?.library)
+        : state.projection;
+      const input = opts.semantic.fresh(projection, layout, UML);
       // Handler scope is regenerated from PA. Ordinary Accept bindings belong to the occurrence.
       if (state.projection.path === 'handlers') {
         for (const node of input.nodes.filter(n => n.type === 'accept' && !n.handlerTrigger)) {
@@ -2846,12 +2937,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       if (layout === 'structured' && state.projection.path !== 'branches') {
         for (const edge of doc.edges) M.resetEdge(doc, edge);
       }
-      verifyProjectionWarnings(warnings, state.projection);
-      opts.semantic.verifyPreview(doc, state.projection);
+      verifyProjectionWarnings(warnings, projection);
+      opts.semantic.verifyPreview(doc, projection);
       doc.meta.name = state.name;
       if (state.doc.meta.sourceStale) doc.meta.sourceStale = true;
       doc.meta.layoutState = layout === 'smart' ? 'auto' : 'structured';
-      commit(snapshot(), { doc, keepState: true, fresh: true });
+      commit(snapshot(), { doc, projection, keepState: true, fresh: true });
       validateSelection();
       renderProps();
       fit();
@@ -2977,6 +3068,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     let projection;
     try {
       if (opts.semantic) {
+        context = opts.semantic.resolveActivityReferences?.(source, context, opts.semantic.shared?.()?.library) ?? context;
         const targets = opts.semantic.structuralParts?.();
         if (targets && (context.options?.partitionBindings || source.includes('swimlanes'))) {
           context = structuredClone(context);
@@ -3007,6 +3099,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     return { ok: true };
   }
   $('#pa-load').addEventListener('click', () => {
+    $('#pa-error').textContent = '';
     let context = {};
     const raw = $('#pa-context').value.trim();
     if (raw) {
@@ -3188,6 +3281,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     },
     destroy() {
       destroyed = true;
+      resetClickSequence();
       HU.destroy();
       clearTimeout(toastTimer);
       clearTimeout(metricsTimer);

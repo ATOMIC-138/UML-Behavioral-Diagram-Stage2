@@ -1,0 +1,784 @@
+{
+  "format": "activity-diagram-layout",
+  "version": 2,
+  "meta": {
+    "dataLayout": "structured",
+    "source": {
+      "processAlgebra": "((i1 . C) alt [yes,else] (i2 . C)) >> ((i3 . C) alt [ok,else] (i4 . C))",
+      "context": {
+        "interactions": {
+          "i1": {
+            "label": "Check order",
+            "outputs": [
+              "first : Order",
+              "second : Order"
+            ]
+          },
+          "i2": {
+            "label": "Check stock",
+            "outputs": [
+              "stock : Order"
+            ]
+          }
+        },
+        "options": {
+          "dataBindings": {
+            "edges": [
+              {
+                "decisionInput": true,
+                "from": "left",
+                "id": "extra",
+                "to": "n3"
+              },
+              {
+                "from": "supply",
+                "id": "ordinary",
+                "to": "n3"
+              }
+            ],
+            "nodes": [
+              {
+                "id": "left",
+                "label": "left",
+                "type": "object"
+              },
+              {
+                "id": "right",
+                "label": "right",
+                "type": "object"
+              },
+              {
+                "id": "supply",
+                "label": "supply",
+                "type": "object"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "layoutState": "structured",
+    "name": "pa-t1-basic-sequential-flow",
+    "sourceStale": true,
+    "savedAt": "2026-12-25T16:05:29.147Z"
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "implicit": true,
+      "order": 0,
+      "name": "",
+      "width": 686,
+      "x": 0,
+      "height": 710
+    }
+  ],
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "action",
+      "interaction": "i1",
+      "label": "Check order",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n1.out.first",
+          "name": "first",
+          "dir": "out",
+          "type": "Order",
+          "side": "right",
+          "offset": -12
+        },
+        {
+          "id": "n1.out.second",
+          "name": "second",
+          "dir": "out",
+          "type": "Order",
+          "side": "right",
+          "offset": 12
+        }
+      ],
+      "width": 99,
+      "height": 40,
+      "x": 203.242,
+      "y": 222
+    },
+    {
+      "id": "n2",
+      "type": "action",
+      "interaction": "i2",
+      "label": "Check stock",
+      "lane": "main",
+      "pins": [
+        {
+          "id": "n2.out.stock",
+          "name": "stock",
+          "dir": "out",
+          "type": "Order",
+          "side": "right",
+          "offset": 0
+        }
+      ],
+      "width": 99,
+      "height": 40,
+      "x": 438.794,
+      "y": 222
+    },
+    {
+      "id": "n3",
+      "type": "decision",
+      "lane": "main",
+      "label": "",
+      "width": 28,
+      "height": 28,
+      "x": 396,
+      "y": 142
+    },
+    {
+      "id": "n4",
+      "type": "merge",
+      "lane": "main",
+      "label": "",
+      "width": 28,
+      "height": 28,
+      "x": 396,
+      "y": 314
+    },
+    {
+      "id": "n5",
+      "type": "action",
+      "interaction": "i3",
+      "label": "i3",
+      "lane": "main",
+      "width": 96,
+      "height": 40,
+      "x": 290,
+      "y": 474
+    },
+    {
+      "id": "n6",
+      "type": "action",
+      "interaction": "i4",
+      "label": "i4",
+      "lane": "main",
+      "width": 96,
+      "height": 40,
+      "x": 434,
+      "y": 474
+    },
+    {
+      "id": "n7",
+      "type": "decision",
+      "lane": "main",
+      "decisionInputBehavior": "classify(order)",
+      "label": "",
+      "width": 28,
+      "height": 28,
+      "x": 442.024,
+      "y": 394
+    },
+    {
+      "id": "n8",
+      "type": "merge",
+      "lane": "main",
+      "label": "",
+      "width": 28,
+      "height": 28,
+      "x": 396,
+      "y": 566
+    },
+    {
+      "id": "n9",
+      "type": "initial",
+      "lane": "main",
+      "label": "",
+      "width": 18,
+      "height": 18,
+      "x": 194,
+      "y": 63
+    },
+    {
+      "id": "n10",
+      "type": "connector",
+      "label": "C",
+      "lane": "main",
+      "continuation": true,
+      "width": 24,
+      "height": 24,
+      "x": 398,
+      "y": 646
+    },
+    {
+      "id": "left",
+      "type": "object",
+      "label": "left",
+      "lane": "main",
+      "width": 90,
+      "height": 36,
+      "x": 260,
+      "y": 54
+    },
+    {
+      "id": "right",
+      "type": "object",
+      "label": "right",
+      "lane": "main",
+      "width": 90,
+      "height": 36,
+      "x": 398,
+      "y": 54
+    },
+    {
+      "id": "supply",
+      "type": "object",
+      "label": "supply",
+      "lane": "main",
+      "width": 90,
+      "height": 36,
+      "x": 536,
+      "y": 54
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n3",
+      "to": "n1",
+      "kind": "control",
+      "label": "[yes]",
+      "waypoints": [
+        {
+          "x": 410,
+          "y": 184
+        },
+        {
+          "x": 252.742,
+          "y": 184
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e2",
+      "from": "n3",
+      "to": "n2",
+      "kind": "control",
+      "label": "[else]",
+      "waypoints": [
+        {
+          "x": 410,
+          "y": 184
+        },
+        {
+          "x": 488.294,
+          "y": 184
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e3",
+      "from": "n1",
+      "to": "n4",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 252.742,
+          "y": 276
+        },
+        {
+          "x": 410,
+          "y": 276
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e4",
+      "from": "n2",
+      "to": "n4",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 488.294,
+          "y": 276
+        },
+        {
+          "x": 410,
+          "y": 276
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e5",
+      "from": "n7",
+      "to": "n5",
+      "kind": "control",
+      "label": "[ok]",
+      "waypoints": [
+        {
+          "x": 456.024,
+          "y": 436
+        },
+        {
+          "x": 338,
+          "y": 436
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e6",
+      "from": "n7",
+      "to": "n6",
+      "kind": "control",
+      "label": "[else]",
+      "waypoints": [
+        {
+          "x": 456.024,
+          "y": 436
+        },
+        {
+          "x": 482,
+          "y": 436
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e7",
+      "from": "n5",
+      "to": "n8",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 338,
+          "y": 528
+        },
+        {
+          "x": 410,
+          "y": 528
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e8",
+      "from": "n6",
+      "to": "n8",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 482,
+          "y": 528
+        },
+        {
+          "x": 410,
+          "y": 528
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e9",
+      "from": "n4",
+      "to": "n7",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 410,
+          "y": 356
+        },
+        {
+          "x": 456.024,
+          "y": 356
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e10",
+      "from": "n9",
+      "to": "n3",
+      "kind": "control",
+      "waypoints": [
+        {
+          "x": 203,
+          "y": 128
+        },
+        {
+          "x": 410,
+          "y": 128
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "e11",
+      "from": "n8",
+      "to": "n10",
+      "kind": "control",
+      "waypoints": [],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "extra",
+      "from": "n1",
+      "to": "n7",
+      "kind": "object",
+      "decisionInput": true,
+      "sourcePin": "n1.out.second",
+      "waypoints": [
+        {
+          "x": 382,
+          "y": 254
+        },
+        {
+          "x": 382,
+          "y": 356
+        },
+        {
+          "x": 456.024,
+          "y": 356
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "right",
+        "ratio": 0.8,
+        "out": 10,
+        "pin": "n1.out.second"
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    },
+    {
+      "id": "ordinary",
+      "from": "supply",
+      "to": "n3",
+      "kind": "object",
+      "waypoints": [
+        {
+          "x": 581,
+          "y": 104
+        },
+        {
+          "x": 410,
+          "y": 104
+        }
+      ],
+      "manual": false,
+      "sourcePort": {
+        "side": "bottom",
+        "ratio": 0.5
+      },
+      "targetPort": {
+        "side": "top",
+        "ratio": 0.5
+      }
+    }
+  ],
+  "regions": [],
+  "notes": [],
+  "activityData": {
+    "version": 1,
+    "graph": {
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "interaction": "i1",
+          "label": "Check order",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n1.out.first",
+              "name": "first",
+              "dir": "out",
+              "type": "Order",
+              "side": "right",
+              "offset": -12
+            },
+            {
+              "id": "n1.out.second",
+              "name": "second",
+              "dir": "out",
+              "type": "Order",
+              "side": "right",
+              "offset": 12
+            }
+          ]
+        },
+        {
+          "id": "n2",
+          "type": "action",
+          "interaction": "i2",
+          "label": "Check stock",
+          "lane": "main",
+          "pins": [
+            {
+              "id": "n2.out.stock",
+              "name": "stock",
+              "dir": "out",
+              "type": "Order",
+              "side": "right",
+              "offset": 0
+            }
+          ]
+        },
+        {
+          "id": "n3",
+          "type": "decision",
+          "lane": "main"
+        },
+        {
+          "id": "n4",
+          "type": "merge",
+          "lane": "main"
+        },
+        {
+          "id": "n5",
+          "type": "action",
+          "interaction": "i3",
+          "label": "i3",
+          "lane": "main"
+        },
+        {
+          "id": "n6",
+          "type": "action",
+          "interaction": "i4",
+          "label": "i4",
+          "lane": "main"
+        },
+        {
+          "id": "n7",
+          "type": "decision",
+          "lane": "main",
+          "decisionInputBehavior": "classify(order)"
+        },
+        {
+          "id": "n8",
+          "type": "merge",
+          "lane": "main"
+        },
+        {
+          "id": "n9",
+          "type": "initial",
+          "lane": "main"
+        },
+        {
+          "id": "n10",
+          "type": "connector",
+          "label": "C",
+          "lane": "main",
+          "continuation": true
+        },
+        {
+          "id": "left",
+          "type": "object",
+          "label": "left",
+          "lane": "main"
+        },
+        {
+          "id": "right",
+          "type": "object",
+          "label": "right",
+          "lane": "main"
+        },
+        {
+          "id": "supply",
+          "type": "object",
+          "label": "supply",
+          "lane": "main"
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n3",
+          "to": "n1",
+          "kind": "control",
+          "label": "[yes]"
+        },
+        {
+          "id": "e2",
+          "from": "n3",
+          "to": "n2",
+          "kind": "control",
+          "label": "[else]"
+        },
+        {
+          "id": "e3",
+          "from": "n1",
+          "to": "n4",
+          "kind": "control"
+        },
+        {
+          "id": "e4",
+          "from": "n2",
+          "to": "n4",
+          "kind": "control"
+        },
+        {
+          "id": "e5",
+          "from": "n7",
+          "to": "n5",
+          "kind": "control",
+          "label": "[ok]"
+        },
+        {
+          "id": "e6",
+          "from": "n7",
+          "to": "n6",
+          "kind": "control",
+          "label": "[else]"
+        },
+        {
+          "id": "e7",
+          "from": "n5",
+          "to": "n8",
+          "kind": "control"
+        },
+        {
+          "id": "e8",
+          "from": "n6",
+          "to": "n8",
+          "kind": "control"
+        },
+        {
+          "id": "e9",
+          "from": "n4",
+          "to": "n7",
+          "kind": "control"
+        },
+        {
+          "id": "e10",
+          "from": "n9",
+          "to": "n3",
+          "kind": "control"
+        },
+        {
+          "id": "e11",
+          "from": "n8",
+          "to": "n10",
+          "kind": "control"
+        },
+        {
+          "id": "extra",
+          "from": "n1",
+          "to": "n7",
+          "kind": "object",
+          "decisionInput": true,
+          "sourcePin": "n1.out.second"
+        },
+        {
+          "id": "ordinary",
+          "from": "supply",
+          "to": "n3",
+          "kind": "object"
+        }
+      ],
+      "regions": [],
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": ""
+        }
+      ],
+      "notes": []
+    }
+  }
+}

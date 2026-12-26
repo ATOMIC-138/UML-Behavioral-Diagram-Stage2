@@ -18,9 +18,9 @@
  * Depends on the shared UMLLayoutCore loaded by the host.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('../../src/shared/layout/core.js'));
+  if (typeof module === 'object' && module.exports && root === module.exports) module.exports = factory(require('../../src/shared/layout/core.js'));
   else root.ActivityLayout = factory(root.UMLLayoutCore);
-}(typeof self !== 'undefined' ? self : this, function (core) {
+}(typeof self !== 'undefined' ? self : (this || globalThis), function (core) {
   'use strict';
 
   const DEFAULTS = {

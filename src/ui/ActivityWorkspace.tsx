@@ -1,6 +1,6 @@
 /** Unified Activity Diagram workspace (Groups Q&T Stage 1 3813259 + scoped mount + UI bugfixes). */
 import { SharedLibraryContext } from './sharedLibraryContext';
-import { projectInput, proposeReferences } from '../activity/sharedSync';
+import { projectInput, proposeReferences, resolveActivityReferences, refreshActivityReferences } from '../activity/sharedSync';
 import { contextIdentity } from '../activity/semanticDocument';
 import { useContext, forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { loadActivityEngine, type ActivityEditorInstance } from '../activity/loadActivityEngine';
@@ -29,16 +29,21 @@ import './activity.css';
 export interface ActivityWorkspaceProps {
   isActive?: boolean;
   onNewDocument?: () => void;
-  onInitialized?: (error: string | null) => void;
+  onInitialized?: (error: string | null | undefined) => void;
 }
 
 export interface ActivityWorkspaceHandle extends DiagramWorkspaceHandle {
+  isReady(): boolean;
+  whenReady(): Promise<void>;
   importGeneratedPreview(text: string, filename: string, projection: ActivityProjection): void;
 }
 
 export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWorkspaceProps>(
   function ActivityWorkspace({ isActive = true, onNewDocument, onInitialized }, ref) {
     const rootRef = useRef<HTMLDivElement>(null);
+    const [attempt, retry] = useState(0);
+    const startup = useRef<Promise<void> | null>(null);
+    const failure = useRef<Error | null>(null);
     const instanceRef = useRef<ActivityEditorInstance | null>(null);
     const pendingImportRef = useRef<{ text: string; filename: string; projection?: ActivityProjection } | null>(null);
     const isActiveRef = useRef(isActive);
@@ -58,8 +63,10 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
 
     useEffect(() => {
       let cancelled = false;
-      Promise.resolve()
-        .then(loadActivityEngine)
+      onInitialized?.(undefined);
+      failure.current = null;
+      setLoadError(null);
+      startup.current = Promise.resolve().then(loadActivityEngine)
         .then(() => {
           if (cancelled || !rootRef.current) return;
           if (typeof window.mountActivityEditor !== 'function') {
@@ -72,6 +79,7 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
             editInteraction: interactions.editInteraction,
             semantic: {
               shared:()=>sharedRef.current, projectInput, proposeReferences, contextIdentity,
+              resolveActivityReferences, refreshActivityReferences,
               generate: generateActivityProjection, draw: drawSemanticActivity, verifyPreview: verifyActivityPreview,
               partitionExample, objectExample, editPartitions, changePartition,
               structuralParts: () => {
@@ -93,25 +101,30 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
 
           if (pendingImportRef.current) {
             const { text, filename, projection } = pendingImportRef.current;
+            if (!instance.importJsonText(text, filename, projection))
+              throw Error('Could not import the pending Activity diagram.');
             pendingImportRef.current = null;
-            instance.importJsonText(text, filename, projection);
           }
           onInitialized?.(null);
         })
         .catch((err: unknown) => {
           if (!cancelled) {
-            const message = err instanceof Error ? err.message : String(err);
-            setLoadError(message);
-            onInitialized?.(message);
+            failure.current = err instanceof Error ? err : new Error(String(err));
+            setLoadError(failure.current.message);
+            setReady(false);
+            instanceRef.current?.destroy();
+            instanceRef.current = null;
+            onInitialized?.(failure.current.message);
           }
         });
 
       return () => {
         cancelled = true;
+        startup.current = null;
         instanceRef.current?.destroy();
         instanceRef.current = null;
       };
-    }, []);
+    }, [attempt]);
 
     const canvas = () => rootRef.current?.querySelector<SVGSVGElement>('svg#canvas') ?? null;
     function importDocument(text: string, filename: string, projection?: ActivityProjection) {
@@ -126,6 +139,13 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
     useImperativeHandle(
       ref,
       () => ({
+        isReady: () => !!instanceRef.current,
+        async whenReady() {
+          const pending = startup.current;
+          await pending;
+          if (pending !== startup.current) throw Error('Activity startup was superseded.');
+          if (!instanceRef.current) throw failure.current ?? Error('Activity workspace was closed.');
+        },
         importJsonText: importDocument,
         importGeneratedPreview: importDocument,
         markProjectSaved() { instanceRef.current?.markProjectSaved?.(); },
@@ -303,7 +323,9 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
             />
             <div id="mode-hint" hidden />
             <div id="toast" role="status" aria-live="polite" />
-            {loadError && <div className="act-load-error">活動圖引擎載入失敗：{loadError}</div>}
+            {loadError && <div className="act-load-error">活動圖引擎載入失敗：{loadError}
+              <button type="button" onClick={() => retry(n => n + 1)}>Retry Activity</button>
+            </div>}
           </div>
 
           <aside id="sidebar">

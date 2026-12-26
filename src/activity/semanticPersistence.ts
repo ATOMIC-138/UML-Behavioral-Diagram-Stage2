@@ -1,4 +1,3 @@
-import { bindLibrary } from './libraryBindings';
 import { validFlow } from './semanticFlowRates';
 import { validateSelectionOwners } from './semanticSelection';
 import { freshPartitions, type PartitionProjection } from './semanticPartitions';
@@ -189,7 +188,7 @@ export function restoreActivity(snapshot: ActivityEditorInput, engine?: Activity
     const { projection } = generateActivityProjection({
       name: 'Handlers', source: origin.processAlgebra, context: origin.context,
     }, 'smart', engine);
-    if (projection.path === 'handlers') applyHandlerAnnotations(projection.graph.edges, snapshot.edges);
+    if (projection.path === 'handlers') applyHandlerAnnotations(projection.graph.edges, snapshot.edges, engine);
     if (projection.path !== 'handlers' || !Array.isArray(data.collapsed) ||
         contextIdentity(data.graph) !== contextIdentity(projection.graph)) {
       throw Error('Invalid handler bindings.');
@@ -225,9 +224,9 @@ export function freshActivity(projection: ActivityProjection | null, layout: Act
     return input;
   }
   if (projection?.path === 'handlers') {
-    const input = engine.fromProcessAlgebra(projection.source, JSON.parse(projection.contextKey), layout);
-    bindLibrary(input, JSON.parse(projection.contextKey), projection.source);
-    applyHandlerAnnotations(input.edges, projection.graph.edges);
+    const { input } = generateActivityProjection({name:'Handlers',source:projection.source,
+      context:JSON.parse(projection.contextKey)}, layout, engine);
+    applyHandlerAnnotations(input.edges, projection.graph.edges, engine);
     verifyActivityPreview(input, projection);
     return input;
   }

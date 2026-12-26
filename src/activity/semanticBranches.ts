@@ -1,3 +1,4 @@
+import { splitProcessEquations, checkProcessDocument } from '../conversion/processDocument';
 import { validateLoop } from './semanticLoop';
 import { validateCombined } from './semanticCombined';
 import { exchangeMembers, parallelChanges, remapMembers } from './semanticParallel';
@@ -101,6 +102,7 @@ export function validateBranchChange(base: Graph, next: Graph) {
   const expected = remapMembers(base, changes);
   for (const node of expected.nodes) {
     const edited = next.nodes.find(n => n.id === node.id);
+    if (node.kind === 'action' && typeof edited?.label === 'string') node.label = edited.label;
     if (node.kind === 'join') {
       node.joinSpec = edited?.joinSpec;
       if (edited?.combinedForkId !== undefined) node.combinedForkId = edited.combinedForkId;
@@ -174,14 +176,24 @@ export function freshBranches(projection: BranchProjection, layout: ActivityLayo
     if (behavior !== undefined) computations.set(node.id, behavior);
   }
   const context = JSON.parse(projection.contextKey);
-  let input = engine.fromProcessAlgebra(projection.source, context, layout, undefined, computations);
+  const equations = splitProcessEquations(projection.source);
+  let source = projection.source;
+  if (equations.length) {
+    const { ast } = checkProcessDocument(source, 'AD', { definitions: context.definitions });
+    const entry = ast && equations.find(eq => eq.start <= ast.span.start.offset && eq.start + eq.body.length >= ast.span.end.offset);
+    if (!entry) throw Error('Missing branch entry equation');
+    source = entry.body;
+  }
+  let input = engine.fromProcessAlgebra(source, context, layout, undefined, computations);
   if (projection.strictSequences !== undefined &&
     contextIdentity(projection.strictSequences) !== contextIdentity(input.strictSequences))
     throw Error('Invalid strict sequence source binding.');
   const base = branchGraph(input, input.branchGroups as BranchGroup[]);
   const changes = validateBranchChange(base, projection.graph);
-  if (changes.size) input = engine.fromProcessAlgebra(projection.source, context, layout, changes, computations);
+  if (changes.size) input = engine.fromProcessAlgebra(source, context, layout, changes, computations);
+  if (equations.length) input.meta = { ...input.meta, source: { processAlgebra: projection.source, context } };
   for (const n of input.nodes) {
+    if (n.type === 'action') n.label = projection.graph.nodes.find(node => node.id === n.id)?.label;
     if (n.type === 'join') {
       const join = projection.graph.nodes.find(node => node.id === n.id);
       n.joinSpec = join?.joinSpec;

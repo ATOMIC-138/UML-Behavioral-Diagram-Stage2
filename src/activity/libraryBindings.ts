@@ -12,6 +12,13 @@ export function bindLibrary(input: ActivityEditorInput, context: Context, source
   if (issues.length) throw Error(issues.join(', '));
   const process = lib.processes.find(p => p.id === context.processId);
   if (context.processId !== undefined && process?.expression !== source) throw Error('Invalid library process');
+  if (!process) {
+    for (const call of input.nodes) {
+      if (!call.ref) continue;
+      const id = (context.definitions as Record<string, Context> | undefined)?.[call.ref]?.origin;
+      if (id && lib.processes.some(p=>p.id===id && p.name===call.ref && !p.scope)) call.targetProcessId = id;
+    }
+  }
   const occurrences: ProcessNode[] = [];
   function visit(n:ProcessNode) {
     if (n.kind==='interaction') occurrences.push(n);
@@ -36,7 +43,8 @@ export function bindLibrary(input: ActivityEditorInput, context: Context, source
   for (const usage of lib.usages) {
     for (const site of usage.sites as RecordData[]) {
       const native = process && site.processId === process.id;
-      if (!native && (process || String(site.diagram).toUpperCase() !== 'AD' || site.processId !== undefined ||
+      if (!native && (process || context.libraryReferencesOnly === true ||
+          String(site.diagram).toUpperCase() !== 'AD' || site.processId !== undefined ||
           (site.diagramId && context.diagramId && site.diagramId !== context.diagramId))) continue;
       // Older shared dialogs persisted "action a1" instead of the raw node ID.
       const element = site.diagram === 'ad' ? String(site.element).replace(/^\S+\s+/, '') : site.element;
