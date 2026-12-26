@@ -156,6 +156,7 @@ describe('Process Algebra in the unified workspace', () => {
     const context = { ...project.context, definitions: { Prepare: { kind: definitionKind(from), source: 'ref Missing' } } };
     expectNamedDefinition(convertDiagram({ ...project, source: 'System = ref Prepare\nPrepare = i1 . C', context }, from, to), to);
     expect(() => convertDiagram({ ...project, source: 'ref Missing', context }, from, to)).toThrow(/SEMANTIC_UNDEFINED_REFERENCE/);
+  });
   it.each(directions)('keeps a context-only ref definition through Convert To (%s → %s)', (from, to) => {
     const input = {
       ...project,
