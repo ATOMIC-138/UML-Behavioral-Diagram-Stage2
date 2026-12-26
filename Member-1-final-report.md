@@ -4,7 +4,7 @@
 
 **Both Member 1 identity defects have been corrected.** The PA editor retains the identity of a picked definition through editing, selective rename and reopening. Migrated conflicts require an explicit decision. These corrections build on the tested Phase 1 and 2 workflows. Context-only conversion remains a separate converter issue.
 
-This review covers the uncommitted Phase 1 and 2 work and subsequent identity corrections on `review/group-c-process-library`. Evidence sources are TaskLibraries--C.docx §§2–4 and the integration, migration and acceptance sections, UML-Software-Review-Dec26.html, Member-1-audit.md, Member-1-phase1.md and Member-1-phase2.md. The assignment specifies group responsibilities. Individual boundaries here follow the supplied Member 1 role and the original implementation.
+This review covers the integrated Phase 1 and 2 work and subsequent identity corrections on `review/group-c-process-library`. Evidence sources are TaskLibraries--C.docx §§2–4 and the integration, migration and acceptance sections, UML-Software-Review-Dec26.html, Member-1-audit.md, Member-1-phase1.md and Member-1-phase2.md. The assignment specifies group responsibilities. Individual boundaries here follow the supplied Member 1 role and the original implementation.
 
 ## Upstream and integration
 
@@ -12,9 +12,33 @@ This review covers the uncommitted Phase 1 and 2 work and subsequent identity co
 |---|---|
 | Original Member 1, member1/feature/process-library | `ec50ac2398d7b9afa48614fe4377df3633765f04` |
 | Common ancestor with original work | `c4dd535f3022973e0b1056a28a6bf4e908298204` |
-| Local HEAD, fetched origin/main, FETCH_HEAD and GitHub refs/heads/main | `2ac9c6d1d7dd888ba91a813e2bac41e21ab42944` |
+| Pre-PR baseline | `2ac9c6d1d7dd888ba91a813e2bac41e21ab42944` |
+| First parent, review/group-c-process-library and safety/member1-d8eccfa | `d8eccfa3a235e4092e923ea6a557b278d77d4e4c` |
+| Second parent, upstream main at PR #48 | `1a634e3b02b42ac002055732013c1705fd2b07f5` |
+| Local merge on integration/member1-pr48 | `461a5b425dbfab58e7b703f7d51cf6f833d484ee` |
 
-Fetched only origin main with `git fetch --no-tags origin main:refs/remotes/origin/main` and independently checked `git ls-remote origin refs/heads/main`. The upstream repository is ATOMIC-138/UML-Behavioral-Diagram-Stage2. At review time `git rev-list --left-right --count HEAD...origin/main` returned 0 and 0. The committed tree comparison was empty. **No incoming files overlap the local work.** This does not mean the corrections are on GitHub. They remain unstaged locally. No merge, rebase, checkout, commit or push was performed.
+## Integrated acceptance on December 26
+
+Both histories are retained. The local merge passed acceptance. No push or pull request was made.
+
+- App.tsx uses one librarySession for the inspector and manager. The deferred restore installs the validated PA draft and migration results only after successful project restoration. Invalid and cancelled opens preserve both editors. A confirmed replacement resets manager drafts even when IDs repeat.
+- LibraryManager.tsx retains the per-record drafts and stale-edit guards from 42b7d4f and routes process saves through saveSharedProcess. Unsaved manager JSON stays local to the editing session. The project persists the PA draft separately.
+- ProcessInspector.tsx keeps native Activity generation and uses sharedSync.ts for both checking and generation. Saved owners resolve within their scope. Standalone drafts use the global scope. Incompatible selected or nested IDs are rejected before a homonym can replace them. PA and IOD retain explicit cross-scope bindings. Save a compatible scoped owner before projecting its scoped calls.
+- Activity refresh tests first require rejection of silent reassignment and ambiguous deletion, then explicitly authorize fixture changes and run the original refresh assertions. Each rejected edit compares the entire shared payload with only the exact typed draft fields changed. Restoring the inputs also passes the original full equality check.
+
+| Integrated check | Result |
+|---|---|
+| Vitest with the command below | 2,312 passed in 183 files, 179.88 s |
+| Supplementary Node tests | 8 of 8 files passed |
+| TypeScript and production build | Passed, 593 modules. Vite warned about chunks above 500 kB. |
+| Chrome, Member 1 and project | process-identity.mjs, process-workspace.mjs, iod-process-library.mjs, iod.mjs and task6-project.mjs passed |
+| Chrome, upstream | activity-library-drafts.cjs, activity-phase6.cjs (default, --startup, --references and --edit) and member2_interactions.py passed |
+| Chrome, combined regression | member1-pr48.mjs passed with simultaneous drafts, rejected scoped generation, invalid and cancelled opens, same-ID replacement and return |
+| Git | Cached whitespace check passed. No unmerged paths. Both parent hashes verified. |
+
+To repeat the combined case, open Activity with global and sales definitions named Pay and a separate Ship record. Leave incomplete JSON in Ship. Insert sales Pay into an unsaved PA draft and save the project. Generate AD and verify the scope diagnostic, unchanged drawing and preserved pick. Open a project with duplicate process IDs, then cancel a valid replacement. Both drafts must survive. Accept a replacement with the same IDs and different Ship and PA content. Verify the new content, then reopen the first save and check its PA pick.
+
+### Earlier integration context
 
 The original branch diverged before integration. Its ID binding, guarded edits, migration, draft and graph traversal ideas were adapted to the integrated exchange. Applying its old App, IOD or independent store wholesale would conflict with later work.
 
@@ -66,7 +90,7 @@ The original reproduction used saved Foo = ref Bar and Bar = i1 . C, with browse
 
 **Remaining boundaries.** Explicit selections retain IDs. Plain typed references without anchors still use the caller's scope. Replacing a selected token can require reinsertion. For incompatible same-name references the name-based non-IOD preview rejects mixed targets instead of choosing one silently. The separate AD editor retains its own scope rules. When a repeated edit would make different targets indistinguishable, restore the previous calls or insert them explicitly. Resolve requires a matching named library record. Import or create that record first if missing. Resolution binds an occurrence and does not merge conflicting bodies.
 
-### 3. Converter handoff · Context-only references
+### 3. Converter handoff · Context-only references (pre-PR matrix)
 
 Using fixtures/rs-order-conversion.smd.json and readProcessAlgebra, set the source to `ref Prepare` and add `"definitions":{"Prepare":{"kind":"SD","source":"i1 . C"}}` to its existing context. Use the source editor's kind for each run. Generate in that editor, save and reopen, then use Convert To and Open Converted Diagram for both other targets. The final review repeated the API matrix directly.
 
@@ -78,7 +102,7 @@ Using fixtures/rs-order-conversion.smd.json and readProcessAlgebra, set the sour
 
 All six returned SEMANTIC_UNDEFINED_REFERENCE. All six equation controls with Prepare and System defined together succeeded. Pre-expanding `Process = ref Prepare` via diagramCheckOptions and expandRecordedReferences produced six outputs containing Prepare. Name presence alone cannot prove stable use identity.
 
-In src/conversion/convertDiagram.ts:51,70,128, cross-conversion passes false for allowSame, which also disables reference expansion. The converter owner should separate context resolution from preview-only fallback, expand only reachable definitions for analysis, retain the original recording and use IDs, protect equation names and keep target diagnostics. Test six directions, nested references, cycles, shadowing, missing targets and round trips. Member 1 supplies scoped records and ID assertions. No conversion changes were made.
+In src/conversion/convertDiagram.ts (see the allowSame guard at line 57 after PR #48), cross-conversion passes false for allowSame, which also disables reference expansion. The converter owner should separate context resolution from preview-only fallback, expand only reachable definitions for analysis, retain the original recording and use IDs, protect equation names and keep target diagnostics. Test six directions, nested references, cycles, shadowing, missing targets and round trips. Member 1 supplies scoped records and ID assertions. The merge retains PR #48's Activity preview changes without further converter edits. The six-direction matrix was not rerun after integration.
 
 ## Manual demonstration
 
@@ -96,7 +120,7 @@ In src/conversion/convertDiagram.ts:51,70,128, cross-conversion passes false for
 7. Enter an unfinished expression ending in `>> (` and context text `{"unfinished":`. Switch to **Internal Block Diagram**, save the project, reload, reopen and switch back to **State Machine**. Expand PA and verify both unfinished fields. Cancel a different project open and compare another save.
 8. For repeatable legacy and isolation demonstrations run `node tests/browser/process-workspace.mjs <local-URL>` with Chrome and playwright-core available. It seeds a model-specific registry and saved definitions, repeats migration, checks conflict and missing-target messages, copies a cycle, tests malformed inputs and opens another project with the same model ID. Inspect **Process migration report** on a conflicting import. Run `node tests/browser/process-identity.mjs <local-URL>` for the two corrected acceptance cases.
 
-## Verification record
+## Historical verification before PR #48
 
 | Run | Result |
 |---|---|
@@ -110,9 +134,15 @@ In src/conversion/convertDiagram.ts:51,70,128, cross-conversion passes false for
 
 Both former negative probes now have permanent coverage in tests/shared/processIdentity.test.ts and tests/browser/process-identity.mjs. This report supersedes earlier readiness assessments.
 
-## Exact recommended commit contents
+## Integrated file manifest relative to 1a634e3
 
-Include the 13 implementation files, seven test files and one report below (21 paths). New files are untracked and need explicit inclusion.
+The 21 paths below came from d8eccfa. The merge reconciled App.tsx, ProcessInspector.tsx and LibraryManager.tsx and added five further differences relative to upstream, for 26 paths total. Verify with `git diff --name-only 1a634e3 HEAD`.
+
+    src/activity/sharedSync.ts
+    tests/activity/member1Integration.test.ts
+    tests/activity/referenceRefresh.test.js
+    tests/browser/activity-phase6.cjs
+    tests/browser/member1-pr48.mjs
 
 **Shared code and application**
 
