@@ -1,6 +1,7 @@
 // Run from the project root with Playwright and Chrome. Set CHROME_PATH or CHECK_DIR if needed.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const {pathToFileURL} = require('node:url');
+const {checkMigration, matchFixtureCanvas} = require('./view-project-comparison.cjs');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || require.resolve('playwright', {
  paths: [process.cwd(),path.dirname(process.execPath)]
 }));
@@ -23,7 +24,7 @@ fs.mkdirSync(dir,{recursive:true});
   p.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});
   p.on('dialog',d=>d.accept());
   p.setDefaultTimeout(4600);
-  await p.goto(server.resolvedUrls.local[0]);
+  await p.goto(server.resolvedUrls.local[0],{timeout:30000});
   await l('svg.diagram-canvas [data-node-id]').first().waitFor();
   await l('.activity-workspace #canvas .hits').first().waitFor({state:'attached'});
   await delay(400);
@@ -98,7 +99,10 @@ fs.mkdirSync(dir,{recursive:true});
   assert.notDeepEqual(changed.views[0].camera,start.views[0].camera);
   assert.deepEqual({...changed.views[0],camera:start.views[0].camera},start.views[0]);
   await p.close();await init();await load(path.join(dir,'changed.json'));
-  assert.deepEqual(await save('changed-reopened'),changed);
+  const migrated=await save('changed-reopened');
+  await checkMigration(server,'changed',changed,migrated);
+  await p.close();await init();await load(path.join(dir,'changed-reopened.json'));
+  assert.deepEqual(await save('changed-stable'),migrated);
   console.log('PASS update, rename, delete on three IDs after reopening');
   await l('.nv-trigger').click();
   await open('細節');await delay(300);
@@ -158,8 +162,13 @@ fs.mkdirSync(dir,{recursive:true});
   await load(path.join(dir,'legacy.json'));assert.equal((await save('legacy-again')).version,1);
   const example=path.resolve(process.env.SAMPLE_PATH||'examples/named-views/final/Final.project.json');
   await load(example);
+  const fixture=JSON.parse(fs.readFileSync(example,'utf8'));
+  await matchFixtureCanvas(p,'.smd-frame svg.diagram-canvas',fixture.diagrams[smd].camera,()=>load(example));
   const roundtrip=await save('roundtrip');
-  assert.deepEqual(roundtrip,JSON.parse(fs.readFileSync(example,'utf8')));
+  await checkMigration(server,'Final',fixture,roundtrip);
+  const matched=p.viewportSize();
+  await p.close();await init();await p.setViewportSize(matched);await load(path.join(dir,'roundtrip.json'));
+  assert.deepEqual(await save('roundtrip-stable'),roundtrip);
   assert.deepEqual(errors,[]);console.log('PASS');
  } catch(e) {console.error(e);process.exitCode=1;if(p&&!p.isClosed()){console.log(await l('.nv-panel,.nv-dialog,.global-banner').allTextContents());await shot('failure')}}
  finally {await b?.close();await server.close()}

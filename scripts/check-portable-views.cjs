@@ -1,6 +1,7 @@
 // Run from the project root with Playwright and Chrome. Set CHROME_PATH or CHECK_DIR if needed.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const {pathToFileURL} = require('node:url');
+const {checkMigration, matchFixtureCanvas} = require('./view-project-comparison.cjs');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || require.resolve('playwright', {
  paths: [process.cwd(),path.dirname(process.execPath)]
 }));
@@ -23,7 +24,7 @@ fs.mkdirSync(dir,{recursive:true});
   p.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});
   p.on('dialog',d=>d.accept());
   p.setDefaultTimeout(4600);
-  await p.goto(server.resolvedUrls.local[0]);
+  await p.goto(server.resolvedUrls.local[0],{timeout:30000});
   await l('svg.diagram-canvas [data-node-id]').first().waitFor();
   await l('.activity-workspace #canvas .hits').first().waitFor({state:'attached'});
   await delay(400);
@@ -114,15 +115,19 @@ fs.mkdirSync(dir,{recursive:true});
   await server.listen();
   b=await chromium.launch({executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
   await fresh();await load(source);
+  await matchFixtureCanvas(p,'.activity-workspace #canvas',project.diagrams.activity.camera,()=>load(source));
   const original=await save('original-project');
-  assert.deepEqual(original,project);
+  await checkMigration(server,'Presentation',project,original);
+  const matched=p.viewportSize();
+  await fresh();await p.setViewportSize(matched);await load(path.join(dir,'original-project.json'));
+  assert.deepEqual(await save('stable'),original);
   const ad=await exported('a-layout','AD');
   await tab('Sequence Diagram');const sd=await exported('q-second','SD');
   await tab('State Machine Diagram');const smd=await exported('s-focus','SMD');
   await fresh();await importFile(ad);await shot('locate');
   await locate(file({...project,projectId:'unrelated'},'wrong.project.json'));
   await modal().locator('[role=alert]').waitFor();
-  await locate(source);await confirm('開啟專案與視圖');
+  await locate(path.join(dir,'original-project.json'));await confirm('開啟專案與視圖');
   assert.equal(await l('#activity-root').textContent(),'聚焦 · Processing');
   assert.equal(await l('.activity-workspace .hierarchy-collapsed-label').count(),1);
   assert.equal(await l('.activity-workspace .node-hit').count(),2);
@@ -137,7 +142,7 @@ fs.mkdirSync(dir,{recursive:true});
   assert.deepEqual(third.diagrams['state-machine'].display,smd.view.display);
   await history('eq-view');const edits=await history('eq-edited');await history('s-overview');
   for(const k of ['interaction-overview','block-definition','internal-block']) assert.deepEqual(edits.diagrams[k],project.diagrams[k]);
-  assert.deepEqual(edits.sharedLibraries,project.sharedLibraries);
+  assert.deepEqual(edits.sharedLibraries,original.sharedLibraries);
   console.log('PASS clean profile, embedded definitions, current/stale/absent equations and other diagrams');
   await fresh();await load(path.join(dir,'eq-edited.json'));await history('eq-view');await history('eq-edited');
   await fresh();await load(source);

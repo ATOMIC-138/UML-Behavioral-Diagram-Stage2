@@ -1,6 +1,7 @@
 // Run from the project root with Playwright and Chrome. Set CHROME_PATH or CHECK_DIR if needed.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const {pathToFileURL} = require('node:url');
+const {checkMigration} = require('./view-project-comparison.cjs');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || require.resolve('playwright', {
  paths: [process.cwd(),path.dirname(process.execPath)]
 }));
@@ -23,7 +24,7 @@ fs.mkdirSync(dir,{recursive:true});
   p.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});
   p.on('dialog',d=>d.accept());
   p.setDefaultTimeout(4600);
-  await p.goto(server.resolvedUrls.local[0]);
+  await p.goto(server.resolvedUrls.local[0],{timeout:30000});
   await l('svg.diagram-canvas [data-node-id]').first().waitFor();
   await l('.activity-workspace #canvas .hits').first().waitFor({state:'attached'});
   await delay(400);
@@ -139,7 +140,11 @@ fs.mkdirSync(dir,{recursive:true});
   for (const key of ['lanes','regions','notes']) assert.deepEqual(d1[key],d2[key]);
   await restart('Orders');
   const afterDetail=await measure();assert.deepEqual(afterDetail,detail);
-  const again=await save('reopened');assert.deepEqual(again,project);
+  const again=await save('reopened');
+  await checkMigration(server,'Orders',project,again);
+  await restart('reopened');
+  assert.deepEqual(await save('stable'),again);
+  assert.deepEqual(await measure(),detail);
   await shot('02');
   await open(0,true);
   const afterOverview=await measure();assert.deepEqual(afterOverview,overview);
