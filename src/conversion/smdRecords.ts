@@ -450,7 +450,7 @@ function synchronizeExistingRecords(previous: StateMachineDocument, next: StateM
  * claim of execution-equivalence or a cross-diagram behavioral translation.
  * Coordinates and node/edge lists are never embedded in the source records.
  */
-function authorTopology(previous: StateMachineDocument, next: StateMachineDocument, records: SmdRecords): StateMachineDocument | undefined {
+function authorTopology(previous: StateMachineDocument, next: StateMachineDocument, records: SmdRecords, inferred = false): StateMachineDocument | undefined {
   const sourceBeforeEdit = previous.meta?.source;
   if (!sourceBeforeEdit) return;
   const elements = [...next.regions, ...next.nodes];
@@ -488,8 +488,21 @@ function authorTopology(previous: StateMachineDocument, next: StateMachineDocume
   const model: SmdRecords = { version: 1, mode: 'authoredPaths', states, usages,
     original: records.original ?? { source: sourceBeforeEdit, records } };
   // Original source spans no longer describe the newly authored expression.
-  const context = { ...next.meta?.context, smdRecords: model, protocol: next.meta?.protocol === true };
+  const context: Record<string, unknown> = { ...next.meta?.context, smdRecords: model, protocol: next.meta?.protocol === true };
   delete (context as Record<string, unknown>).sourceMap;
+  if (inferred) {
+    // Bare PA can name an occurrence before a library entry exists. The newly
+    // authored path needs a definition for its retained explicit identity.
+    const library = readInteractionLibrary(context);
+    const missing = next.edges.filter(edge => edge.sourceInteractionId && !Object.hasOwn(library, edge.sourceInteractionId));
+    if (missing.length) {
+      const raw = record(context.interactions);
+      const entries = Object.hasOwn(context, 'interactions') ? { ...raw } :
+        Object.fromEntries(Object.keys(library).map(id => [id, (context as Record<string, unknown>)[id]]));
+      for (const edge of missing) entries[edge.sourceInteractionId!] = { label: edge.label ?? edge.sourceInteractionId };
+      Object.assign(context, { interactions: entries });
+    }
+  }
   const project: DiagramProcessAlgebra = { name: next.meta?.name ?? 'State machine', source, context };
   // Install the new source only if the actual parser and projector accept it.
   try {
@@ -514,6 +527,10 @@ function authorTopology(previous: StateMachineDocument, next: StateMachineDocume
 
 export function synchronizeSmdRecords(previous: StateMachineDocument, next: StateMachineDocument): StateMachineDocument | undefined {
   const records = readRecords(previous.meta?.context ?? {});
-  if (!records || previous.meta?.sourceStale || previous.meta?.source !== next.meta?.source) return;
+  if (previous.meta?.sourceStale || previous.meta?.source !== next.meta?.source) return;
+  if (!records) {
+    if (previous.metadata?.smdInferredProjection !== true) return;
+    return authorTopology(previous, next, { version: 1, states: {}, usages: {} }, true);
+  }
   return synchronizeExistingRecords(previous, next) ?? authorTopology(previous, next, records);
 }

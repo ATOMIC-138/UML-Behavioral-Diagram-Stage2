@@ -4,6 +4,7 @@ import type { ExternalEdgeInput, ExternalNodeInput, ExternalRegionInput, Pseudos
 import { behaviorExpression, canContinue, stateContentOwner, type Behavior } from './behavior';
 import { interaction, string } from './source';
 import { dataGraph } from '../activity/semanticData';
+import { readInteractionLibrary } from '../shared/interaction/library';
 
 type NodeKind = 'action' | 'call' | 'accept' | 'initial' | 'complete' | 'terminate' | 'decision' | 'merge' | 'fork' | 'join' | 'pseudostate';
 interface FlowNode {
@@ -48,6 +49,10 @@ export function flowDocument(
   project: DiagramProcessAlgebra, body: Behavior, definitions: ReadonlyMap<string, Behavior>, target: 'state-machine' | 'activity', directSmdProjection = false,
 ) {
   const smd = target === 'state-machine';
+  // The direct PA preview is the D/E projector. Legacy cross-diagram conversion
+  // has a separate contract and must retain its established action-node mapping.
+  const inferredSmd = smd && directSmdProjection;
+  const library = inferredSmd ? readInteractionLibrary(project.context) : {};
   const nodes: FlowNode[] = [];
   const edges: (ExternalEdgeInput & { id: string; kind?: 'control' | 'interrupt'; name?: string; loopBounds?: LoopBounds })[] = [];
   const regions: FlowRegion[] = [];
@@ -74,16 +79,18 @@ export function flowDocument(
     });
     return id;
   }
-  function attach(incoming: Exit[], targetId: string, guard?: string) {
+  function attach(incoming: Exit[], targetId: string, guard?: string, transition?: Partial<ExternalEdgeInput>) {
     for (const { from, guard: previousGuard, kind, name, loopBounds } of incoming) {
       const condition = previousGuard && guard && previousGuard !== guard
         ? `(${previousGuard}) && (${guard})`
         : previousGuard ?? guard;
       edges.push({
+        ...transition,
         id: `e${edges.length + 1}`,
         source: from,
         target: targetId,
         ...(condition ? { guard: condition } : {}),
+        ...(transition?.interaction ? { interaction: { ...transition.interaction, condition: { ...transition.interaction.condition, localGuard: condition } } } : {}),
         ...(kind ? { kind } : {}),
         ...(name ? { name } : {}),
         ...(loopBounds ? { loopBounds } : {}),
@@ -177,7 +184,7 @@ export function flowDocument(
         let owner = nodes.find((item) => item.kind === 'action' && item.interaction === ownerKey && item.regionId === scope);
         if (!owner) {
           const context = interaction(project.context, ownerKey);
-          const id = add('action', scope, { label: context.label ?? ownerKey, interaction: ownerKey, ownerPlaceholder: true });
+          const id = add('action', scope, { label: inferredSmd ? '' : context.label ?? ownerKey, interaction: ownerKey, ownerPlaceholder: true });
           owner = nodes.find((item) => item.id === id)!;
         }
         attach(incoming.filter(({ from }) => from !== owner!.id), owner.id);
@@ -195,14 +202,17 @@ export function flowDocument(
         if ((context.kind && context.kind !== 'action' && !(reference && context.kind === 'call')) || context.inputs || context.outputs) {
           throw new Error(`Interaction ${key} uses unsupported diagram-specific semantics.`);
         }
+        const def = Object.hasOwn(library, key) ? library[key] : undefined;
         const label = node.kind === 'reference'
           ? (node.metadata?.behavior.name ?? context.label ?? node.target)
           : (target === 'state-machine' ? node.metadata?.behavior.smdName : undefined) ??
-            node.metadata?.behavior.name ?? context.label ?? node.name;
+            (inferredSmd ? def?.smd?.smdName : undefined) ?? node.metadata?.behavior.name ?? context.label ?? node.name;
         const ownerPlaceholder = nodes.find((item) => item.kind === 'action' && item.ownerPlaceholder && item.interaction === key && item.regionId === scope);
         let id = ownerPlaceholder?.id;
         if (!id) id = add(reference ? 'call' : 'action', scope, {
-          label, interaction: key, reference, pre: node.metadata?.wrapper?.pre, post: node.metadata?.wrapper?.post,
+          label: inferredSmd && !reference ? '' : label, interaction: key, reference,
+          pre: inferredSmd && !reference ? undefined : node.metadata?.wrapper?.pre,
+          post: inferredSmd && !reference ? undefined : node.metadata?.wrapper?.post,
         });
         else if (ownerPlaceholder) ownerPlaceholder.ownerPlaceholder = false;
         const guard = node.metadata?.condition?.guard ?? string(context.guard);
@@ -212,7 +222,32 @@ export function flowDocument(
           attach(exits, choice);
           exits = [{ from: choice }];
         }
-        attach(ownerPlaceholder ? exits.filter(({ from }) => from !== id) : exits, id, guard);
+        // The generated state is the anonymous continuation of this occurrence,
+        // not the operation itself. Keep the existing graph endpoints and guard
+        // placement; only move ordinary action information onto its incoming edge.
+        // References remain actual submachine states, not ordinary interactions.
+        let transition: Partial<ExternalEdgeInput> | undefined;
+        if (inferredSmd && !reference) {
+          const pre = node.metadata?.wrapper?.pre ?? def?.pre;
+          const post = node.metadata?.wrapper?.post ?? def?.post;
+          // Legacy normalization uses the bare identifier as an implicit
+          // specification; it is not a separate effect overriding the library name.
+          const parsedSpecification = node.metadata?.behavior.specification;
+          const specification = (parsedSpecification !== key ? parsedSpecification : undefined) ?? def?.behavior?.specification;
+          const triggers = def?.smd?.triggers;
+          const effect = [pre, specification, post].filter(Boolean).join('; ') || undefined;
+          transition = { label, sourceInteractionId: key, triggers, effect };
+          // Keep the structured representations when supplied, including wrapper
+          // order; a plain name plus guard needs no synthetic UML trigger.
+          if (pre || post || specification || def?.signature || def?.behavior?.reference || def?.behavior?.expression || def?.smd?.inheritedGuards?.length || triggers?.length) {
+            transition.interaction = {
+              condition: { triggers: triggers ?? [], inheritedGuards: def?.smd?.inheritedGuards, inheritedSources: def?.smd?.inheritedSources },
+              wrapper: { precode: pre, postcode: post },
+              behavior: { name: specification ?? label, smdName: node.metadata?.behavior.smdName ?? def?.smd?.smdName, signature: def?.signature, paRef: def?.behavior?.reference, paExpression: def?.behavior?.expression },
+            };
+          }
+        }
+        attach(ownerPlaceholder ? exits.filter(({ from }) => from !== id) : exits, id, guard, transition);
         return canContinue(node, definitions) ? [{ from: id }] : [];
       }
       case 'alternative': {
@@ -232,10 +267,10 @@ export function flowDocument(
         if (smd) {
           // An orthogonal composite enters each region through its initial
           // pseudostate and completes when every region reaches its final.
-          const composite = region(scope, 'Parallel');
+          const composite = region(scope, inferredSmd ? undefined : 'Parallel');
           attach(incoming, composite);
           node.items.forEach((item, index) => {
-            const branch = region(composite, `Branch ${index + 1}`, 'orthogonal-region');
+            const branch = region(composite, inferredSmd ? undefined : `Branch ${index + 1}`, 'orthogonal-region');
             const entry = add('initial', branch);
             const leave = visit(item, [{ from: entry }], branch);
             attach(leave, add('complete', branch));
@@ -263,12 +298,13 @@ export function flowDocument(
     const nodesWithOutgoingEdges = new Set(edges.map(({ source }) => source));
     const smNodes: ExternalNodeInput[] = nodes.map((node) => {
       const { id, label, regionId, interaction: name, post } = node;
-      const common = { id, label, regionId, interaction: name };
+      const common = { id, label, regionId, ...(inferredSmd ? {} : { interaction: name }) };
       switch (node.kind) {
         case 'action':
         case 'call':
           return {
             ...common, umlKind: node.reference ? 'submachine' : 'state', behaviors: node.behaviors,
+            ...(inferredSmd && !node.reference ? { label: '', anonymous: true } : {}),
             ...(node.reference ? { submachine: { id: node.reference, displayName: node.reference } } : {}),
             // A terminating submachine has no transition on which to show its post.
             ...(post && !nodesWithOutgoingEdges.has(id) ? { behaviors: { exit: [post] } } : {}),
@@ -290,8 +326,10 @@ export function flowDocument(
       const post = nodesById.get(edge.source)?.post;
       const pre = nodesById.get(edge.target)?.pre;
       // A shared transition finishes the source action before preparing the target.
-      let effect = post || pre;
-      if (post && pre) {
+      let effect = edge.effect || post || pre;
+      if (edge.effect && (post || pre)) {
+        effect = [post, edge.effect, pre].filter(Boolean).join('; ');
+      } else if (post && pre) {
         const lastPostLine = post.trimEnd().split('\n').at(-1) ?? '';
         // Separate the snippets on a new line if the post may end with a line comment.
         let separator = lastPostLine.endsWith(';') ? ' ' : '; ';
@@ -300,7 +338,7 @@ export function flowDocument(
       }
       return effect ? { ...edge, effect } : edge;
     });
-    return { ...openExternalGraph({ nodes: smNodes, edges: smEdges, regions, meta }).doc, format: 'state-machine-diagram' };
+    return { ...openExternalGraph({ nodes: smNodes, edges: smEdges, regions, meta, ...(inferredSmd ? { metadata: { smdInferredProjection: true } } : {}) }).doc, format: 'state-machine-diagram' };
   }
 
   const activity = {

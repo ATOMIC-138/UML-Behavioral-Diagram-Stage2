@@ -168,7 +168,7 @@ export function formatBehaviorLines(behaviors?: StateBehaviors): string[] {
 }
 
 export function formatTransitionLabel(
-  edge: Pick<TransitionEdge, 'label' | 'triggers' | 'triggerEvents' | 'guard' | 'effect' | 'sourceText' | 'protocolContract'>,
+  edge: Pick<TransitionEdge, 'label' | 'triggers' | 'triggerEvents' | 'guard' | 'effect' | 'sourceText' | 'protocolContract' | 'sourceInteractionId'>,
   options?: { preferSource?: boolean },
 ): string {
   const preferSource = options?.preferSource ?? true;
@@ -179,7 +179,8 @@ export function formatTransitionLabel(
   const typedTriggers = formatTypedEventLabels(edge.triggerEvents);
   const triggerPart = typedTriggers?.length ? typedTriggers.join(', ') : edge.triggers?.filter(Boolean).join(', ') ?? '';
   const guardPart = edge.guard ? `[${edge.guard}]` : '';
-  const effectPart = edge.effect ? `/ ${edge.effect}` : '';
+  const boundName = edge.sourceInteractionId && edge.guard && !triggerPart && !edge.effect ? edge.label?.trim() : undefined;
+  const effectPart = edge.effect ? `/ ${edge.effect}` : boundName ? `/ ${boundName}` : '';
   const composed = [triggerPart, guardPart, effectPart].filter(Boolean).join(' ');
   return [composed || edge.sourceText || edge.label || '', protocolText].filter(Boolean).join(' · ');
 }
