@@ -17,6 +17,7 @@ const sources = [
   'i1', 'i1 >> i2 >> i3', 'i1 . i2 . C', 'i1 alt[g1,g2] i2',
   'i1 alt[g1,g2] i2 alt[g3] i3', '(loop(2,4)[ok]: i1 . C)', '(["Check"]: i1 . C)',
   '([expansion[parallel]]: i1 . C)', '([interrupt[i2:i3 . C]]: i1 . C)', 'ref Prepare',
+  'i1 par i2', 'i1 par i2 par i3', 'i1 par (i2 par i3)',
 ];
 function project(source) {
   const context = structuredClone(fixture.meta.context);

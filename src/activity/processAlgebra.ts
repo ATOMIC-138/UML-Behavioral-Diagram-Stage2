@@ -108,7 +108,9 @@ function revisedChain(source: string, context: Record<string, unknown> = {}): Ac
         supportedChain = true;
         return { type: 'alt', branches, guards };
       }
-      case 'par': return { type: 'par', branches, guards: [] };
+      case 'par':
+        supportedChain = true;
+        return { type: 'par', branches, guards: [] };
       case 'fork': return {type:'fork',branches};
       case 'join': return {type:'join',cond:node.details?.[0]?.text ?? ''};
       case 'region': return node.attributes?.length === 1 && node.attributes[0].text === 'activityFinal' ?
