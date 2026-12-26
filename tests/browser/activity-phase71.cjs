@@ -408,6 +408,17 @@ async function firm(p,h){
        assert.equal(x.name,'request');assert.equal(x.type,'Request');
      });
    },
+   name:async t=>{
+     const a=await t.load('i1 . i2 . C',context),e=incoming(a,'i2');
+     await t.edge(e.id);
+     await t.field('input[data-field=name]','approvalRoute');
+     await t.trip('ordinary-edge-name',a,await t.get(),d=>{
+       const changed=getEdge(d,e.id);
+       assert.equal(changed.name,'approvalRoute');
+       assert.deepEqual([changed.from,changed.to,changed.label],[e.from,e.to,e.label]);
+     });
+     assert.match(await h.capture(p,'export-svg'),/approvalRoute/);
+   },
    weight:async t=>{
      const a=await t.load(alt,context),e=incoming(a,'i1');
      await clickGuard(t,e);await t.field('input[data-field=weight]','batchSize + 1');
