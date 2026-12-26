@@ -403,10 +403,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         for (let i = 0; i + 1 < pts.length; i++) {
           const a = pts[i], b = pts[i + 1];
           const len = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-          if (len < 8) continue;
+          // Keep short legs draggable without drawing a full-size grip over the bend.
+          if (len < 2) continue;
+          const size = len < 8 ? len : 10;
           const h = Math.abs(a.y - b.y) < 0.5;
           const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-          s += `<rect class="seg-handle ${h ? 'h' : 'v'}" data-kind="seg" data-id="${esc(e.id)}" data-index="${i}" x="${mx - 5}" y="${my - 5}" width="10" height="10"><title>${h ? '上下' : '左右'}拖曳移動此段</title></rect>`;
+          s += `<rect class="seg-handle ${h ? 'h' : 'v'}" data-kind="seg" data-id="${esc(e.id)}" data-index="${i}" x="${mx - size / 2}" y="${my - size / 2}" width="${size}" height="${size}"><title>${h ? '上下' : '左右'}拖曳移動此段</title></rect>`;
         }
       }
     }
@@ -1103,6 +1105,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     const d = state.drag;
     if (!d) return;
     state.drag = null;
+    // A drag (even one later undone) cannot be the first click of a double click.
+    if (d.moved || d.info || e.type === 'pointercancel') state.lastDown = null;
     const doc = state.doc;
     let laneChanged = false;
     switch (d.type) {
@@ -2804,6 +2808,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   function applyInput(res, name, quiet, loadOpts) {
     HU.reset();
     HU.resetView();
+    state.lastDown = null;
     state.doc = res.doc;
     state.projection = res.projection ?? null;
     state.name = name || (res.doc.meta && res.doc.meta.name) || 'untitled';

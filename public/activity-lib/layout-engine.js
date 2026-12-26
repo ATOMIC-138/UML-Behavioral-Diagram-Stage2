@@ -786,8 +786,46 @@
     straighten();
     assignPorts();
     straightenChains();
+    // The target centre is only an estimate. A port on a wide target may
+    // actually be behind the side tip of a diamond on the preceding row.
+    const displaced = new Set();
+    edges.forEach((e, k) => {
+      if (e.self || chains[k].length !== 2 || !isHorizontalSide(portsStart[k].side)) return;
+      const tip = portX(e.a, portsStart[k]);
+      const dx = portX(e.b, portsEnd[k]) - tip;
+      if (portsStart[k].side === 'left' ? dx >= 0 : dx <= 0) {
+        portsStart[k] = { side: 'bottom', ratio: 0.5 };
+        displaced.add(e.a);
+      }
+    });
+    // Free the bottom port if a sibling has a clear route to an unused side.
+    const movedSide = new Set();
+    for (const v of displaced) {
+      const used = new Set();
+      edges.forEach((e, k) => { if (!e.self && e.a === v) used.add(portsStart[k].side); });
+      edges.forEach((e, k) => {
+        if (e.self || e.a !== v || portsStart[k].side !== 'bottom') return;
+        const end = chains[k].length === 2 ? portX(e.b, portsEnd[k]) : x[chains[k][1]];
+        const side = end < x[v] ? 'left' : 'right';
+        const port = { side, ratio: 0.5 };
+        if (used.has(side) || Math.abs(end - x[v]) <= nodes[v].w / 2 + 6) return;
+        if (blockedRow(v, portX(v, port), end)) return;
+        portsStart[k] = port;
+        used.add(side);
+        movedSide.add(k);
+      });
+    }
+    // Existing tracks absorb half-unit rounding. With no track, an offset
+    // between ports needs its own elbow to keep both terminal legs vertical.
+    const needsTrack = (c, i) => {
+      const dx = Math.abs(c[i] - c[i + 1]);
+      if (dx !== 0.5) return dx > 0.5;
+      return Math.abs(c[0] - c[c.length - 1]) >= 0.5 &&
+        !c.some((x, j) => j > 0 && Math.abs(x - c[j - 1]) > 0.5);
+    };
     // columns of every chain + horizontal segments per channel
     const channelSegs = range(Math.max(nLayers - 1, 0)).map(() => []);
+    const straight = channelSegs.map(() => new Set());
     const cols = new Array(edges.length);
     edges.forEach((e, k) => {
       if (e.self) return;
@@ -795,15 +833,20 @@
       const c = ch.map(id => x[id]);
       c[0] = isHorizontalSide(portsStart[k].side) ? c[1] : portX(e.a, portsStart[k]);
       c[c.length - 1] = portX(e.b, portsEnd[k]);
+      if (movedSide.has(k)) c[0] = c[1];
       cols[k] = c;
       for (let i = 0; i + 1 < ch.length; i++) {
-        if (Math.abs(c[i] - c[i + 1]) > 0.5) {
+        if (needsTrack(c, i)) {
           channelSegs[el[ch[i]].layer].push({ k, i, from: c[i], to: c[i + 1], lo: Math.min(c[i], c[i + 1]), hi: Math.max(c[i], c[i + 1]) });
+        } else {
+          const through = straight[el[ch[i]].layer];
+          through.add(c[i]);
+          through.add(c[i + 1]);
         }
       }
     });
     // track assignment: order overlapping segments so that verticals do not cross them
-    const trackCount = channelSegs.map(segs => assignTracks(segs));
+    const trackCount = channelSegs.map((segs, l) => assignTracks(segs, opt.crossingReduction, straight[l]));
 
     // y coordinates
     const rowH = range(nLayers).map(() => 0);
@@ -839,7 +882,7 @@
       const pts = [S];
       if (isHorizontalSide(portsStart[k].side)) pts.push({ x: c[1], y: S.y });
       for (let i = 0; i + 1 < ch.length; i++) {
-        if (Math.abs(c[i] - c[i + 1]) <= 0.5) continue;
+        if (!needsTrack(c, i)) continue;
         const l = el[ch[i]].layer;
         const seg = channelSegs[l].find(s => s.k === k && s.i === i);
         const y = Math.round(trackY(l, seg.track) * 2) / 2;
@@ -925,7 +968,7 @@
    * so that the vertical legs of one segment do not cut through the other.
    * Returns the number of tracks used.
    */
-  function assignTracks(segs) {
+  function assignTracks(segs, reduce, straight) {
     const n = segs.length;
     if (!n) return 0;
     const margin = 6;
@@ -966,6 +1009,37 @@
       for (let j = 0; j < n; j++) if (placedTrack[j] >= 0 && overlap(segs[i], segs[j])) busy.add(placedTrack[j]);
       while (busy.has(t)) t++;
       placedTrack[i] = t; segs[i].track = t; maxT = Math.max(maxT, t + 1);
+    }
+    // A tie between two tracks can force a cycle and extra crossings.
+    // Reorder whole rows only. Keep boundary tracks (short stubs) and rows
+    // with shared columns (collinear runs) at their original heights.
+    if (reduce && maxT >= 4) {
+      const rows = range(maxT).map(() => []);
+      const uses = new Map();
+      for (const s of segs) {
+        rows[s.track].push(s);
+        for (const x of [s.from, s.to]) uses.set(x, (uses.get(x) || 0) + 1);
+      }
+      const locked = row => row.some(s => uses.get(s.from) > 1 || uses.get(s.to) > 1 ||
+        straight.has(s.from) || straight.has(s.to));
+      for (const step of [1, -1]) {
+        const start = step > 0 ? 1 : maxT - 2;
+        for (let i = start + step; i > 0 && i < maxT - 1; i += step) {
+          if (locked(rows[i])) continue;
+          let delta = 0, best = i, bestDelta = 0;
+          for (let j = i - step; j > 0 && j < maxT - 1 && !locked(rows[j]); j -= step) {
+            for (const a of rows[i]) for (const b of rows[j]) {
+              delta += step * (costAbove(a, b) - costAbove(b, a));
+            }
+            if (delta < bestDelta) { best = j; bestDelta = delta; }
+          }
+          if (best !== i) {
+            const [row] = rows.splice(i, 1);
+            rows.splice(best, 0, row);
+          }
+        }
+      }
+      rows.forEach((row, i) => { for (const s of row) s.track = i; });
     }
     return maxT;
   }
