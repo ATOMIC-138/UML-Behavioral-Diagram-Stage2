@@ -1,3 +1,4 @@
+import { activationEdges, projectedGuardIds, publicationInk } from "./staticPresentation.js";
 import { drawRegions } from "../shared/coregion.js";
 /**
  * Single unified UML 2.5.1 rendering pipeline for LayoutModel.
@@ -10,6 +11,8 @@ import { drawRegions } from "../shared/coregion.js";
 
 import {
   PAPER,
+  SELF_MESSAGE_LOOP_HEIGHT,
+  noteGeometry,
   SUPPORTED_FRAGMENT_OPERATORS,
   SUPPORTED_MESSAGE_TYPES,
   createSvgElement,
@@ -226,8 +229,33 @@ export function renderSequenceModel(svg, model, options = {}) {
     }
   }
 
+  const resolvedActivations = [];
+  for (const act of activations) {
+    const x = lifelineXById.get(act.lifeline);
+    if (x === undefined) continue;
+    const startMsg = act.startMessageId ? messageById.get(act.startMessageId) : null;
+    const endMsg = act.endMessageId ? messageById.get(act.endMessageId) : null;
+    const startY = startMsg ? startMsg.y : act.startY;
+    let endY = endMsg ? endMsg.y : act.endY;
+    if (!Number.isFinite(startY) || !Number.isFinite(endY)) continue;
+    if (startMsg && endMsg && startMsg.id === endMsg.id && resolveMessageType(startMsg) === "self") {
+      endY += SELF_MESSAGE_LOOP_HEIGHT;
+    }
+    if (endY < startY + 16) endY = startY + 16;
+    resolvedActivations.push({
+      act,
+      x,
+      startY,
+      endY,
+      level: Number.isFinite(act.level) ? act.level : 0,
+      width: Number.isFinite(act.width) ? act.width : 12,
+    });
+  }
+  resolvedActivations.sort((a, b) => a.level - b.level);
+
   const annotations = annotationBoxes(model);
-  const legacyNotes = notes.filter(n => !annotations.has(geometryKey({ kind: "annotation", id: n.id })));
+  const legacyNotes = notes.filter(n => !annotations.has(geometryKey({ kind: "annotation", id: n.id })))
+    .map(n => ({ ...n, ...noteGeometry(n) }));
   // Compute canvas dimensions
   const maxX = Math.max(
     960,
@@ -242,6 +270,7 @@ export function renderSequenceModel(svg, model, options = {}) {
   const maxY = Math.max(
     540,
     ...messages.map((m) => m.y + 110),
+    ...resolvedActivations.map(a => a.endY + 24),
     ...fragments.map((f) => f.y + f.height + 60),
     ...references.map((r) => r.y + r.height + 60),
     ...Array.from(annotations.values(), b => b.y + b.height + 60),
@@ -344,29 +373,6 @@ export function renderSequenceModel(svg, model, options = {}) {
   // 2. Execution Specifications (Activation Bars)
   const activationLayer = createSvgElement(doc, "g", { class: "dsd-layer-activations" });
   const compactActivationLayer = createSvgElement(doc, 'g', { class: 'dsd-layer-compact-activations' });
-  const resolvedActivations = [];
-  for (const act of activations) {
-    const x = lifelineXById.get(act.lifeline);
-    if (x === undefined) continue;
-    const startMsg = act.startMessageId ? messageById.get(act.startMessageId) : null;
-    const endMsg = act.endMessageId ? messageById.get(act.endMessageId) : null;
-    const startY = startMsg ? startMsg.y : act.startY;
-    let endY = endMsg ? endMsg.y : act.endY;
-    if (!Number.isFinite(startY) || !Number.isFinite(endY)) continue;
-    if (startMsg && endMsg && startMsg.id === endMsg.id && resolveMessageType(startMsg) === "self") {
-      endY += 28;
-    }
-    if (endY < startY + 16) endY = startY + 16;
-    resolvedActivations.push({
-      act,
-      x,
-      startY,
-      endY,
-      level: Number.isFinite(act.level) ? act.level : 0,
-      width: Number.isFinite(act.width) ? act.width : 12,
-    });
-  }
-  resolvedActivations.sort((a, b) => a.level - b.level);
   for (const item of resolvedActivations) {
     const a = item.act;
     const chain = a.parentFragmentId ? hierarchy.chain(a.parentFragmentId) :
@@ -525,6 +531,26 @@ export function renderSequenceModel(svg, model, options = {}) {
 
   // 5. Messages (all 8 UML 2.5.1 arrow types)
   const msgLayer = createSvgElement(doc, "g", { class: "dsd-layer-messages" });
+  svg.appendChild(msgLayer);
+
+  // 6. UML Notes on top
+  const noteLayer = createSvgElement(doc, "g", { class: "dsd-layer-notes" });
+  for (const note of legacyNotes) {
+    const view = presentation(hierarchy.chain(note.parentFragmentId));
+    if (!view) continue;
+    const group = drawNote(noteLayer, note, note);
+    applyPresentation(group, view);
+    if (!view.transform) elements.notes.set(note.id, group);
+  }
+  svg.appendChild(noteLayer);
+  drawRegions(model, svg, doc, createSvgElement, id => presentation(hierarchy.messageChain(id)), interactive);
+  renderFeatures(model, { svg, doc, elements, interactive, hierarchy, presentation, createSvgElement,
+    activationLayer, compactActivationLayer });
+
+  // Reserve the original SVG layer order above, then resolve endpoints once
+  // all visible execution rectangles (including occurrence spans) exist.
+  const edge = activationEdges(activationLayer, compactActivationLayer);
+  const inherited = projectedGuardIds(model);
   for (const msg of messages) {
     const view = presentation(hierarchy.messageChain(msg.id));
     if (!view) continue;
@@ -547,6 +573,16 @@ export function renderSequenceModel(svg, model, options = {}) {
     }
 
     const effectiveType = fromX === toX && type !== "found" && type !== "lost" ? "self" : type;
+    const centers = [fromX, toX];
+    const dir = effectiveType === "self" ? (msg.side === "left" ? -1 : 1) : Math.sign(toX - fromX);
+    if (type !== "found") fromX = edge(msg.sender, fromX, msg.y, dir, view.transform);
+    if (effectiveType === "self") {
+      toX = edge(msg.receiver, toX, msg.y + SELF_MESSAGE_LOOP_HEIGHT, dir, view.transform);
+    } else if (!["lost", "create", "destroy"].includes(type)) {
+      toX = edge(msg.receiver, toX, msg.y, -dir, view.transform);
+    }
+    // Overlapping supplied bars cannot accommodate an arrow. Keep its original direction.
+    if (effectiveType !== "self" && (toX - fromX) * dir <= 0) [fromX, toX] = centers;
     const targetHeaderWidth = headerWidths.get(msg.receiver) ?? DEFAULT_HEADER_MIN_WIDTH;
 
     const group = drawMessage(msgLayer, {
@@ -556,7 +592,7 @@ export function renderSequenceModel(svg, model, options = {}) {
       fromX,
       toX,
       y: msg.y,
-      label: messageLabel(msg),
+      label: messageLabel(inherited.has(msg.id) ? { ...msg, guard: undefined } : msg),
       side: msg.side === "left" ? "left" : "right",
       targetHeaderWidth,
       interactive,
@@ -564,27 +600,7 @@ export function renderSequenceModel(svg, model, options = {}) {
     applyPresentation(group, view);
     if (!view.transform) elements.messages.set(msg.id, group);
   }
-  svg.appendChild(msgLayer);
-
-  // 6. UML Notes on top
-  const noteLayer = createSvgElement(doc, "g", { class: "dsd-layer-notes" });
-  for (const note of legacyNotes) {
-    const view = presentation(hierarchy.chain(note.parentFragmentId));
-    if (!view) continue;
-    const group = drawNote(noteLayer, note, {
-      x: note.x,
-      y: note.y,
-      width: note.width,
-      height: note.height,
-    });
-    applyPresentation(group, view);
-    if (!view.transform) elements.notes.set(note.id, group);
-  }
-  svg.appendChild(noteLayer);
-  drawRegions(model, svg, doc, createSvgElement, id => presentation(hierarchy.messageChain(id)), interactive);
-  renderFeatures(model, { svg, doc, elements, interactive, hierarchy, presentation, createSvgElement,
-    activationLayer, compactActivationLayer });
-
+  if (!interactive) publicationInk(svg);
   return elements;
 }
 
