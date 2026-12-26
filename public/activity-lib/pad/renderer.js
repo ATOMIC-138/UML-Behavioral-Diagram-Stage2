@@ -202,16 +202,51 @@
     return out;
   }
 
+  // Return the midpoints of the portions of a leg that sibling branches don't use.
+  function unsharedMidpoints([x, y], [u, v], siblings) {
+    const length = Math.hypot(u - x, v - y);
+    if (!length) return [];
+    const dx = (u - x) / length, dy = (v - y) / length;
+    const tolerance = 0.01; // Routes are rounded to two decimal places.
+    const onLine = ([px, py]) => Math.abs((px - x) * dy - (py - y) * dx) < tolerance;
+    const along = ([px, py]) => (px - x) * dx + (py - y) * dy;
+    const overlaps = [];
+    for (const { points } of siblings) {
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i];
+        if (!onLine(a) || !onLine(b)) continue;
+        const start = along(a), end = along(b);
+        const left = Math.max(0, Math.min(start, end));
+        const right = Math.min(length, Math.max(start, end));
+        if (right - left > tolerance) overlaps.push([left, right]);
+      }
+    }
+    const midpoints = [];
+    const addGap = (start, end) => {
+      if (end - start <= tolerance) return;
+      const middle = (start + end) / 2;
+      midpoints.push([x + middle * dx, y + middle * dy]);
+    };
+    let cursor = 0;
+    for (const [start, end] of overlaps.sort((a, b) => a[0] - b[0])) {
+      addGap(cursor, start);
+      cursor = Math.max(cursor, end);
+    }
+    addGap(cursor, length);
+    return midpoints;
+  }
+
   // Keep one guard on a shared exit. Move other guards beside a distinct
   // segment, without changing the route (including hand-placed waypoints).
-  function placeGuards(model, labels) {
+  function placeGuards(model, labels, headings) {
     const occupied = new Set();
     const guards = model.edges.filter(e => e.guard).sort((a, b) => a.points.length - b.points.length);
     const boxes = [];
-    const box = l => {
-      const w = textWidth(l.text, STYLE.labelSize);
+    const box = (l, size = STYLE.labelSize) => {
+      const w = textWidth(l.text, size) * (l.bold ? 1.08 : 1);
       const x = l.x - (l.anchor === 'end' ? w : l.anchor === 'middle' ? w / 2 : 0);
-      return { l: x - 3, r: x + w + 3, t: l.y - 10, b: l.y + 10 };
+      const halfHeight = size / 2 + 4;
+      return { l: x - 3, r: x + w + 3, t: l.y - halfHeight, b: l.y + halfHeight };
     };
     for (const list of labels.values()) for (const label of list) boxes.push(box(label));
     let bounds;
@@ -222,6 +257,7 @@
       if (!occupied.has(key)) { occupied.add(key); continue; }
       if (!bounds) {
         bounds = G.bounds(model);
+        for (const heading of headings) boxes.push(box(heading, heading.size));
         for (const node of model.nodes) boxes.push(G.boxOf(node, false));
         for (const note of model.notes) boxes.push({ l: note.x-note.w/2, r: note.x+note.w/2, t: note.y-note.h/2, b: note.y+note.h/2 });
         for (const e of model.edges) {
@@ -234,23 +270,26 @@
         }
       }
       const pts = edge.points;
+      const siblings = model.edges.filter(e => e !== edge && e.source === edge.source);
       // Prefer parallel legs beyond the first turn, then the turning segment.
       const legs = pts.slice(1).map((_, i) => i).slice(1);
       legs.sort((a,b) => a % 2 - b % 2);
       search: for (const i of legs) {
-        const [x,y] = pts[i], [u,v] = pts[i+1];
+        const [x,y] = pts[i], [u] = pts[i+1];
         const vertical = x === u;
         const side = Math.sign(vertical ? x-pts[0][0] : y-pts[0][1]) || 1;
-        for (const dir of [side, -side]) {
-          const candidate = vertical
-            ? { ...label, x: x + dir*7, y: (y+v)/2, anchor: dir > 0 ? 'start' : 'end' }
-            : { ...label, x: (x+u)/2, y: y + dir*13, anchor: 'middle' };
-          const b = box(candidate);
-          if (b.l < bounds.l || b.r > bounds.r || b.t < bounds.t || b.b > bounds.b) continue;
-          if (boxes.some(a => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b)) continue;
-          Object.assign(label, candidate);
-          boxes.push(b);
-          break search;
+        for (const [mx, my] of unsharedMidpoints(pts[i], pts[i + 1], siblings)) {
+          for (const dir of [side, -side]) {
+            const candidate = vertical
+              ? { ...label, x: mx + dir * 7, y: my, anchor: dir > 0 ? 'start' : 'end' }
+              : { ...label, x: mx, y: my + dir * 13, anchor: 'middle' };
+            const b = box(candidate);
+            if (b.l < bounds.l || b.r > bounds.r || b.t < bounds.t || b.b > bounds.b) continue;
+            if (boxes.some(a => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b)) continue;
+            Object.assign(label, candidate);
+            boxes.push(b);
+            break search;
+          }
         }
       }
     }
@@ -313,6 +352,11 @@
     const id = `pad-${++serial}`;
     const W = m.width, H = m.height;
     const parts = [];
+    const headings = [];
+    const headingText = (x, y, value, style) => {
+      headings.push({ x, y, text: value, size: STYLE.fontSize, ...style });
+      return text(x, y, value, style);
+    };
     parts.push(`<svg xmlns="http://www.w3.org/2000/svg" ${attrs({ width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': options.title || 'UML activity diagram', 'font-family': STYLE.fontFamily, 'data-renderer': 'pretty-activity-diagrams' })}>`);
     if (options.title) parts.push(`<title>${AD.text.escapeXml(options.title)}</title>`);
     parts.push(`<defs><marker ${attrs({ id: `${id}-arrow`, viewBox: '0 0 12 10', markerWidth: 12, markerHeight: 10, refX: 11, refY: 5, orient: 'auto', markerUnits: 'userSpaceOnUse' })}><path ${attrs({ d: 'M1 1L11 5L1 9', fill: 'none', stroke: STYLE.stroke, 'stroke-width': STYLE.strokeWidth, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })}/></marker></defs>`);
@@ -327,7 +371,7 @@
       const strip = heading ? `<rect ${attrs({x:p.x,y:p.y,width:p.w,height:p.headerH,fill})}/>` : '';
       parts.push(`<g ${attrs({ 'data-partition': p.id, 'data-allocation':p.target })}>${title}${strip}<rect ${attrs({ x: p.x, y: p.y, width: p.w, height: p.h, fill: 'none', stroke: STYLE.stroke, 'stroke-width': STYLE.strokeWidth })}/>` +
         `<path ${attrs({ d: `M${fmt(p.x)} ${fmt(p.y + p.headerH)}H${fmt(p.x + p.w)}`, ...line })}/>` +
-        text(p.kind === 'row' ? p.labelX : p.x + p.w / 2, p.y + Math.min(p.headerH, 30) / 2, p.label, { bold: true, anchor:p.kind === 'row' ? 'start' : 'middle', halo:p.kind === 'row' }) + '</g>');
+        headingText(p.kind === 'row' ? p.labelX : p.x + p.w / 2, p.y + Math.min(p.headerH, 30) / 2, p.label, { bold: true, anchor:p.kind === 'row' ? 'start' : 'middle', halo:p.kind === 'row' }) + '</g>');
     }
     parts.push('</g>');
 
@@ -353,7 +397,7 @@
           'Test: '+loop.test.join(',')+'  Body: '+loop.body.join(',') :
           'Body: '+loop.body.join(',')+'  Test: '+loop.test.join(',')),style);
       }
-      if (r.label) out += text(r.x + 12, r.y + 13, (r.loop?'«loop» ':r.conditional?'«conditional» ':'')+r.label, { size: STYLE.keywordSize, anchor: 'start' });
+      if (r.label) out += headingText(r.x + 12, r.y + 13, (r.loop?'«loop» ':r.conditional?'«conditional» ':'')+r.label, { size: STYLE.keywordSize, anchor: 'start' });
       const owner = { x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h };
       for (const pin of r.pins || []) {
         const g = pinGeometry(owner, pin);
@@ -365,7 +409,7 @@
 
     // edges
     const labels = new Map(m.edges.map(e => [e, edgeLabels(e)]));
-    placeGuards(m, labels);
+    placeGuards(m, labels, headings);
     const labelParts = [];
     parts.push('<g data-layer="edges">');
     for (const e of m.edges) {

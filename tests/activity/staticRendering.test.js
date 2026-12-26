@@ -18,6 +18,49 @@ it('separates shared guard anchors without moving manual waypoints', () => {
   expect(JSON.stringify(m)).toBe(original);
 });
 
+function guardedBranches(firstRoute, guard = '[B]') {
+  return {
+    nodes: [
+      { id: 'decision', kind: 'decision', x: 100, y: 80 },
+      { id: 'a', kind: 'action', label: 'A', x: firstRoute.at(-1)[0], y: 285 },
+      { id: 'b', kind: 'action', label: 'B', x: 410, y: 365 },
+    ],
+    edges: [
+      { id: 'branch-a', kind: 'control', source: 'decision', target: 'a', guard: '[A]', points: firstRoute },
+      { id: 'branch-b', kind: 'control', source: 'decision', target: 'b', guard,
+        points: [[100, 94], [100, 150], [260, 150], [260, 250], [330, 250], [330, 300], [410, 300], [410, 345]] },
+    ],
+  };
+}
+
+it.each([250, 210])('places a moved guard after the shared route ends at y=%s', splitY => {
+  const model = guardedBranches([[100, 94], [100, 150], [260, 150], [260, splitY], [120, splitY], [120, 265]]);
+  const original = JSON.stringify(model);
+  const svg = bridge.exportSVG(model);
+  const [, x, y] = svg.match(/<text x="([^"]+)" y="([^"]+)"[^>]*>\[B\]<\/text>/);
+  expect(Number(x)).toBeGreaterThan(260);
+  expect(Number(y) - ad.STYLE.labelSize * 0.35).toBeGreaterThan(splitY + 10);
+  if (splitY === 210) expect(Number(y)).toBeLessThan(250);
+  expect(JSON.stringify(model)).toBe(original);
+});
+
+it.each(['region', 'partition'])('keeps a moved guard clear of a %s heading', kind => {
+  const guard = '[Branch B]';
+  const model = guardedBranches([[100, 94], [100, 265]], guard);
+  if (kind === 'region') {
+    model.regions = [{ id: 'area', kind: 'interruptible', label: 'Work area', x: 270, y: 187, w: 195, h: 215 }];
+  } else {
+    model.partitions = [{ id: 'lane', kind: 'row', label: 'Work area', labelX: 282, x: 270, y: 185, w: 195, h: 215 }];
+  }
+  const svg = bridge.exportSVG(model);
+  const [, guardX, guardY, anchor] = svg.match(/<text x="([^"]+)" y="([^"]+)"[^>]*text-anchor="([^"]+)"[^>]*>\[Branch B\]<\/text>/);
+  const [, headingX, headingY] = svg.match(/<text x="([^"]+)" y="([^"]+)"[^>]*>Work area<\/text>/);
+  const width = ad.text.textWidth(guard, ad.STYLE.labelSize);
+  const right = Number(guardX) + (anchor === 'end' ? 0 : anchor === 'middle' ? width / 2 : width);
+  expect(Number(guardY)).toBeGreaterThan(150);
+  expect(right <= Number(headingX) || Math.abs(Number(guardY) - Number(headingY)) >= ad.STYLE.labelSize).toBe(true);
+});
+
 it.each(['Loop with bounds and guard', 'Interrupt around a loop'])('clears automatic exits and preserves manual points: %s', name => {
   const ex = bridge.examples().find(e => e.name === name);
   const m = ad.renderFromProcessAlgebra(ex.pa, ex.context).model;
