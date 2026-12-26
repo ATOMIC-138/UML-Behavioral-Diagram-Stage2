@@ -1,3 +1,6 @@
+import { generateIOD } from '../shared/iodAlgebra';
+import { arrange } from '../shared/iodLayout';
+import type { Drawing } from '../shared/interactionOverview';
 import { useEffect, useRef, useState } from 'react';
 import { checkProcessDocument, diagramCheckOptions, processGenerationContext } from '../conversion/processDocument';
 import { formatProcessDiagnostic, type CheckOptions, type ProcessCheck, type ProcessTarget } from '../conversion/processCompatibility';
@@ -13,11 +16,12 @@ import { useOptionalStructure } from './mns/structureContext';
 const kinds: Record<Exclude<ProcessTarget, 'IOD'>, ConvertibleDiagramKind> = {
   SD: 'sequence', SMD: 'state-machine', AD: 'activity',
 };
-export function ProcessInspector({ initialTarget, loadCurrent, onGenerated, library, onLibraryChange }: {
+export function ProcessInspector({ initialTarget, loadCurrent, onIOD, onGenerated, library, onLibraryChange }: {
   initialTarget: ProcessTarget;
   library: Library;
   onLibraryChange: (library: Library) => void;
   loadCurrent: () => DiagramProcessAlgebra | null | undefined;
+  onIOD?: (drawing: Drawing) => Promise<void>;
   onGenerated: (result: DiagramConversion) => void;
 }) {
   const [processId, setProcessId] = useState('');
@@ -119,13 +123,22 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated, libr
   }
   async function generate() {
     const checked = check();
-    if (!checked?.compatible || target === 'IOD') return;
+    if (!checked?.compatible) return;
     try {
       const model = {
         name: project?.name ?? 'Process', source, context: contextText.trim() ? JSON.parse(contextText) as Record<string, unknown> : project?.context ?? {},
       };
       const opts = options();
       const syntax = { allowRecordedPrecedence: opts.allowRecordedPrecedence };
+      if (target === 'IOD') {
+        if (!onIOD) throw Error('IOD workspace unavailable');
+        const context = processGenerationContext(model.context, opts, libraryDefinitions());
+        const drawing = generateIOD(source, JSON.stringify(context));
+        if (!window.ActivityUML) await loadActivityEngine();
+        await onIOD(arrange(drawing));
+        setNotice('Generated an editable IOD. Undo restores the previous drawing.');
+        return;
+      }
       if (target === 'AD') {
         if (!window.ActivityUML) await loadActivityEngine();
         if (!window.ActivityUML) throw new Error('Activity diagram engine is unavailable.');
@@ -181,7 +194,7 @@ export function ProcessInspector({ initialTarget, loadCurrent, onGenerated, libr
           {(['SD','SMD','AD','IOD'] as const).map(t => <option key={t}>{t}</option>)}
         </select>
         <button type="button" onClick={check}>Check</button>
-        <button type="button" disabled={target === 'IOD'} onClick={generate}>Generate preview</button>
+        <button type="button" onClick={generate}>Generate preview</button>
       </div>
       <details>
         <summary>Model records, definitions and IOD boundaries</summary>

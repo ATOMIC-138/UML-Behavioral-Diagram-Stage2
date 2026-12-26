@@ -361,9 +361,9 @@
   }
 
   /** Inner SVG markup (no <svg> wrapper, no background) drawn by the PrettyAD renderer. */
-  function drawingMarkup(model, completed = false) {
+  function drawingMarkup(model, { completed = false, interactiveHeaders = true } = {}) {
     const m = Object.assign({}, model, { width: 1, height: 1 });
-    const svg = AD.renderer.renderSVG(m, {fragment:true, completed});
+    const svg = AD.renderer.renderSVG(m, { fragment: true, completed, interactiveHeaders });
     let inner = svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'));
     inner = inner.replace(/<rect x="0" y="0" width="1" height="1" fill="#fff"\/>/, '');
     return inner;
@@ -380,7 +380,7 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${x0} ${y0} ${W} ${H}" ` +
       `font-family="${esc(AD.STYLE.fontFamily)}" role="img" aria-label="${esc(title || 'UML activity diagram')}">` +
       (title ? `<title>${esc(title)}</title>` : '') +
-      `<rect x="${x0}" y="${y0}" width="${W}" height="${H}" fill="#fff"/>${drawingMarkup(done, true)}</svg>`;
+      `<rect x="${x0}" y="${y0}" width="${W}" height="${H}" fill="#fff"/>${drawingMarkup(done, { completed: true, interactiveHeaders: false })}</svg>`;
   }
 
   // =============================================================== import --

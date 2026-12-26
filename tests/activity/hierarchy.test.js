@@ -154,6 +154,49 @@ test('nested serialization and the conversion interface preserve mixed flow fiel
 });
 
 
+test('conversionData resolves native region endpoints and detaches nested members and pins', () => {
+ const input = graph(['A','B','C','X'], [
+  ['A','B'], ['B','C'], ['X','unit','objectFlow'], ['producer','X','objectFlow']
+ ], {X:'object'});
+ input.regions = [
+  {id:'unit', kind:'structured', members:['nested'], pins:[{id:'in', dir:'in', type:'Order'}]},
+  {id:'nested', kind:'structured', members:['B','C']},
+  {id:'producer', kind:'structured', members:['A'], pins:[{id:'out', dir:'out', type:'Order'}]}
+ ];
+ input.edges[2].targetPin = 'in';
+ input.edges[3].sourcePin = 'out';
+ const {doc, warnings} = M.prepare(input);
+ assert.deepEqual(warnings, []);
+ const h = H.create(doc,'X');
+ assert.equal(H.validateDocument(doc).ok, true);
+ const before = structuredClone(doc);
+ const data = H.conversionData(doc);
+ const ports = H.get(data,h.id).interface;
+ assert.deepEqual(ports.inputs.map(e=>[e.id,e.from,e.type]), [['e3','producer','object']]);
+ assert.deepEqual(ports.outputs.map(e=>[e.id,e.to,e.type]), [['e2','unit','object']]);
+ assert.deepEqual(data.edges, doc.edges);
+ assert.deepEqual(data.regions, doc.regions);
+ const byId = new Map(data.regions.map(r=>[r.id,r]));
+ const source = byId.get(ports.inputs[0].from);
+ const target = byId.get(ports.outputs[0].to);
+ assert.equal(source.pins[0].id, data.edges[3].sourcePin);
+ assert.equal(target.pins[0].id, data.edges[2].targetPin);
+ assert.deepEqual(byId.get(target.members[0]).members, ['B','C']);
+ target.pins[0].type = 'Changed';
+ byId.get('nested').members.pop();
+ assert.deepEqual(doc, before);
+});
+
+test('conversionData preserves the existing shape without native regions', () => {
+ const doc = chain();
+ H.create(doc,'A');
+ doc.meta.processAlgebraSynchronized = true;
+ const expected = {nodes: doc.nodes, edges: doc.edges, hierarchies: doc.hierarchies, processAlgebraSynchronized: true};
+ assert.deepEqual(H.conversionData(doc), expected);
+ doc.regions = [];
+ assert.deepEqual(H.conversionData(doc), expected);
+});
+
 test('saved hierarchy validation rejects malformed forests beyond individual regions',()=>{
  const make=(id,memberNodes,parentId=null)=>({id,entryNode:memberNodes[0],memberNodes,parentId});
  const cases=[

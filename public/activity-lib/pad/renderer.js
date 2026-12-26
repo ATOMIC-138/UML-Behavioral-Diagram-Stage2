@@ -211,6 +211,48 @@
     return out;
   }
 
+  // Return the midpoints of the portions of a leg that sibling branches don't use.
+  function unsharedMidpoints([x, y], [u, v], siblings) {
+    const length = Math.hypot(u - x, v - y);
+    if (!length) return [];
+    const dx = (u - x) / length, dy = (v - y) / length;
+    const tolerance = 0.01; // Routes are rounded to two decimal places.
+    const onLine = ([px, py]) => Math.abs((px - x) * dy - (py - y) * dx) < tolerance;
+    const along = ([px, py]) => (px - x) * dx + (py - y) * dy;
+    const overlaps = [];
+    for (const { points } of siblings) {
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i];
+        if (!onLine(a) || !onLine(b)) continue;
+        const start = along(a), end = along(b);
+        const left = Math.max(0, Math.min(start, end));
+        const right = Math.min(length, Math.max(start, end));
+        if (right - left > tolerance) overlaps.push([left, right]);
+      }
+    }
+    const midpoints = [];
+    const addGap = (start, end) => {
+      if (end - start <= tolerance) return;
+      const middle = (start + end) / 2;
+      midpoints.push([x + middle * dx, y + middle * dy]);
+    };
+    let cursor = 0;
+    for (const [start, end] of overlaps.sort((a, b) => a[0] - b[0])) {
+      addGap(cursor, start);
+      cursor = Math.max(cursor, end);
+    }
+    addGap(cursor, length);
+    return midpoints;
+  }
+
+  const partitionHeading = p => [p.kind === 'row' ? p.labelX : p.x + p.w / 2, p.y + Math.min(p.headerH, 30) / 2, p.label, { bold: true, anchor:p.kind === 'row' ? 'start' : 'middle', halo:p.kind === 'row' }];
+  const regionHeading = r => [r.x + 12, r.y + 13, (r.loop?'«loop» ':r.conditional?'«conditional» ':'')+r.label, { size: STYLE.keywordSize, anchor: 'start' }];
+
+  // Reserve the actual heading, including text extending past a narrow strip.
+  function headingBox([x, y, value, { anchor, size = STYLE.fontSize }]) {
+    return labelBox({ x, y, anchor }, { width: textWidth(value || '', size)*1.1, halfHeight: size });
+  }
+
   function longestSegment(points) {
     let best = -1, segment;
     for (let i = 1; i < points.length; i++) {
@@ -251,8 +293,9 @@
     for (const q of model.notes)
       boxes.push({l:q.x-q.w/2, r:q.x+q.w/2, t:q.y-q.h/2, b:q.y+q.h/2});
     for (const p of model.partitions)
-      boxes.push({l:p.x, r:p.x+p.w, t:p.y, b:p.y+p.headerH});
+      boxes.push(headingBox(partitionHeading(p)), {l:p.x, r:p.x+p.w, t:p.y, b:p.y+p.headerH});
     for (const r of model.regions) {
+      if (r.label) boxes.push(headingBox(regionHeading(r)));
       const header = r.clauseLines ? 24+36*r.clauseLines.length : r.loop ? 56 : r.label ? 25 : 0;
       if (header) boxes.push({l:r.x, r:r.x+Math.max(r.w,24+textWidth(r.label||'',STYLE.keywordSize)), t:r.y, b:r.y+header});
       const owner = {x:r.x+r.w/2, y:r.y+r.h/2, w:r.w, h:r.h};
@@ -352,7 +395,24 @@
       const shared = s => outgoing.some(a => a.edge !== edge &&
         ((s.l===s.r && a.l===a.r && s.l===a.l && Math.min(s.b,a.b)>Math.max(s.t,a.t)) ||
          (s.t===s.b && a.t===a.b && s.t===a.t && Math.min(s.r,a.r)>Math.max(s.l,a.l))));
-      if (!shared(segments[0])) {
+      // A bend can split a long segment partway through. Prefer its free
+      // interval over a distant approach, subject to the same collision checks.
+      if (shared(segments[0])) {
+        const peers = [...new Set(outgoing.map(s => s.edge))].filter(e => e !== edge);
+        // In a fan-out, favour the spaced target approaches for wrapped text.
+        const splitRank = peers.length === 1 ? 0 : 25;
+        for (const s of segments) {
+          if (!shared(s)) continue;
+          for (const [x,y] of unsharedMidpoints([s.x,s.y], [s.u,s.v], peers)) {
+            for (const size of variants) for (const side of [outward,-outward]) {
+              const pos = s.x === s.u
+                ? {x:x+side*8,y,anchor:side>0?'start':'end'}
+                : {x,y:y-side*(size.halfHeight+2),anchor:'middle'};
+              tryAt(pos,size,splitRank + (size === variants.at(-1) ? 0 : 10));
+            }
+          }
+        }
+      } else {
         // Preserve clear two-arm layouts, allowing the label's padding (but
         // not its glyphs) to touch its own initial segment.
         tryAt(original,full,0);
@@ -465,11 +525,11 @@
     for (const p of m.partitions) {
       const heading = ['row','group','dimension'].includes(p.kind);
       const title = p.fullLabel ? '<title>' + AD.text.escapeXml(p.fullLabel) + '</title>' : '';
-      const fill = p.kind === 'row' ? '#e6f4f1' : '#e9eff8';
+      const fill = options.interactiveHeaders ? (p.kind === 'row' ? '#e6f4f1' : '#e9eff8') : '#fff';
       const strip = heading ? `<rect ${attrs({x:p.x,y:p.y,width:p.w,height:p.headerH,fill})}/>` : '';
       parts.push(`<g ${attrs({ 'data-partition': p.id, 'data-allocation':p.target })}>${title}${strip}<rect ${attrs({ x: p.x, y: p.y, width: p.w, height: p.h, fill: 'none', stroke: STYLE.stroke, 'stroke-width': STYLE.strokeWidth })}/>` +
         `<path ${attrs({ d: `M${fmt(p.x)} ${fmt(p.y + p.headerH)}H${fmt(p.x + p.w)}`, ...line })}/>` +
-        text(p.kind === 'row' ? p.labelX : p.x + p.w / 2, p.y + Math.min(p.headerH, 30) / 2, p.label, { bold: true, anchor:p.kind === 'row' ? 'start' : 'middle', halo:p.kind === 'row' }) + '</g>');
+        text(...partitionHeading(p)) + '</g>');
     }
     parts.push('</g>');
 
@@ -495,7 +555,7 @@
           'Test: '+loop.test.join(',')+'  Body: '+loop.body.join(',') :
           'Body: '+loop.body.join(',')+'  Test: '+loop.test.join(',')),style);
       }
-      if (r.label) out += text(r.x + 12, r.y + 13, (r.loop?'«loop» ':r.conditional?'«conditional» ':'')+r.label, { size: STYLE.keywordSize, anchor: 'start' });
+      if (r.label) out += text(...regionHeading(r));
       const owner = { x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h };
       for (const pin of r.pins || []) {
         const g = pinGeometry(owner, pin);
