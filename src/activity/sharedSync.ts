@@ -3,7 +3,7 @@ import type { DataProjection } from './semanticData';
 import { checkProcess, type ProcessDefinition } from '../conversion/processCompatibility';
 import { checkLibraryGraph, libraryContext, exportProcessBindings } from './libraryBindings';
 import { contextIdentity } from './semanticDocument';
-import { bindProcess } from '../shared/libraries/process';
+import { bindProcess, type PickedReference } from '../shared/libraries/process';
 import { readLibrary, libraryIssues, type Library, type RecordData } from '../shared/libraries/model';
 import type { ActivityEditorInput } from './semanticIntegration';
 
@@ -57,6 +57,17 @@ function resolveDependencies(sources: string[], local: Definitions, library: Lib
       pending.push(body);
     }
   }
+  // Name discovery alone cannot validate a stored call. A PA/IOD link may
+  // legally cross scopes, but this AD projection can only follow its own scope.
+  for (const record of library.processes) {
+    if (!reached.has(record.id)) continue;
+    for (const ref of record.references as RecordData[]) {
+      const target = library.processes.find(p => p.id === ref.targetProcessId);
+      if (!target || target.name !== ref.token || (target.scope ?? '') !== scope ||
+          definitions[String(ref.token)]?.origin !== target.id)
+        throw Error('Invalid process reference in ' + record.name + ': ' + ref.token);
+    }
+  }
   return { definitions, reached };
 }
 
@@ -80,6 +91,41 @@ export function resolveActivityReferences(source:string, context:Context, librar
     ...context, definitions: {...definitions, ...context.definitions as Context}, library,
     ...(context.library === undefined ? { libraryReferencesOnly: true } : {}),
   };
+}
+
+// The inspector may have ID-bound calls even before a draft is saved. AD can
+// represent an owner's scope, or unscoped references for a standalone draft.
+export function resolveActivityDraft(source: string, context: Context, library: Library,
+  ownerId: string, picks: PickedReference[]): Context {
+  const owner = library.processes.find(p => p.id === ownerId);
+  const saved = owner?.expression === source && !picks.length;
+  const refs = (owner?.references ?? []) as RecordData[];
+  if (refs.some(ref => ref.targetProcessId === null))
+    throw Error('Resolve pending process references before generation.');
+  const resolved = resolveActivityReferences(source, context, library, saved ? ownerId : undefined);
+  if ((refs.length || picks.length) && resolved.library !== undefined &&
+      (resolved.library as Library).libraryId !== library.libraryId)
+    throw Error('The selected process belongs to a different library.');
+  const definitions = resolved.definitions as Definitions | undefined;
+  const scope = saved ? owner?.scope ?? '' : '';
+  const pending = [...refs, ...picks];
+  const seen = new Set<string>();
+  while (pending.length) {
+    const ref = pending.pop()!;
+    const name = String(ref.token);
+    const definition = definitions?.[name];
+    if (!saved && !definition && refs.includes(ref)) continue; // Removed from the draft.
+    const target = library.processes.find(p => p.id === ref.targetProcessId);
+    if (!target || target.name !== name || (target.scope ?? '') !== scope ||
+        (saved ? resolved.processId !== ownerId : definition?.origin !== target.id) ||
+        definition?.source !== target.expression)
+      throw Error('Activity cannot preserve the selected scope or target for ref ' + name + '.');
+    if (!seen.has(target.id)) {
+      seen.add(target.id);
+      pending.push(...target.references as RecordData[]);
+    }
+  }
+  return resolved;
 }
 
 // Refresh bindings without rebuilding the edited graph from the original PA.
