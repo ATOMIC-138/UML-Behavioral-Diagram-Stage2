@@ -218,6 +218,12 @@ describe('recursive and ambiguous paths (review follow-up)', () => {
     expect(s.hiddenConnectors).toEqual([]);
     // The stored end keeps the general feature's ID, so it is still valid for plain Sensors.
     expect(lib.ibdContexts[0].connectors[0].source).toEqual({ roleId: 'R1', portPath: ['P1'] });
+    expect(B.projectIBD(lib, 'IBD1').connectors).toContainEqual({
+      id: 'wire1',
+      name: '',
+      source: B.occurrenceId('R1', [data2.id]),
+      target: B.occurrenceId('R3', ['P2']),
+    });
     expect(scene(updateFeature(lib, 'R1', { typeId: 'B2' })).connectors[0].ends[0].key).toBe('R1/P1');
   });
 
@@ -267,6 +273,14 @@ describe('recursive and ambiguous paths (review follow-up)', () => {
     const s = generateIbd(toIbdModel(lib), setExpanded(setExpanded(view(lib), 'R1', true), `R1/${owner.id}`, true));
     expect(s.parts.find((p) => p.key === `R1/${owner.id}`)!.recursive).toBe(true);
     expect(s.connectors.find((c) => c.connector.id === 'IBD1::wire1')!.ends[1]).toMatchObject({ key: `R1/${owner.id}`, exact: false });
+  });
+
+  it('rejects a degenerate self-connector between an inherited port and its redefiner', () => {
+    let lib = fresh();
+    const data2 = addPort(lib, 'B4', 'data2', 'I1');
+    lib = B.editFeature(data2.lib, { type: 'update', id: data2.id, patch: { redefinedIds: ['P1'] } });
+    lib = updateFeature(lib, 'R1', { typeId: 'B4' });
+    expect(() => addConnector(lib, 'B1', ['R1', 'P1'], ['R1', data2.id], 'IBD1', 'self')).toThrow(/Dangling IBD connector/);
   });
 });
 
