@@ -27,6 +27,7 @@ import { readProcessWorkspace, refreshDraft, snapshotDraft, type ProcessDraft } 
 import { projectOperationLinks } from './shared/libraries/operationLinks';
 import { SharedLibraryContext } from './ui/sharedLibraryContext';
 import { ProjectLibraryManager } from './ui/ProjectLibraryManager';
+import { projectCanvases } from './shared/libraries/occurrences';
 import { collections, emptyLibrary, isLibrary, readLibrary, type Library } from './shared/libraries/model';
 
 const hasLibraryData = (lib: Library) => collections.some(k => lib[k].length > 0);
@@ -508,6 +509,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
             }}
           />}
           <ProjectLibraryManager key={JSON.stringify([session.projectId, library.libraryId, librarySession])}
+            readCanvases={() => projectCanvases(session, kind => kind === 'activity'
+              ? actRef.current?.inspectDrawing() : workspaces[kind].current?.exportProjectSnapshot?.())}
             library={library} onChange={changeLibrary}
             pending={pendingLibrary} onPending={setPendingLibrary} />
         </div>

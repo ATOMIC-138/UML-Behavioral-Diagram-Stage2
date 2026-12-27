@@ -36,6 +36,7 @@ export interface ActivityWorkspaceProps {
 }
 
 export interface ActivityWorkspaceHandle extends DiagramWorkspaceHandle {
+  inspectDrawing(): Record<string, unknown> | undefined;
   isReady(): boolean;
   whenReady(): Promise<void>;
   importGeneratedPreview(text: string, filename: string, projection: ActivityProjection): void;
@@ -144,6 +145,7 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
       ref,
       () => ({
         isReady: () => !!instanceRef.current,
+        inspectDrawing: () => instanceRef.current?.exportProjectSnapshot(false),
         async whenReady() {
           const pending = startup.current;
           await pending;

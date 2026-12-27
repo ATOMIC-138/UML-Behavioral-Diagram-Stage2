@@ -583,8 +583,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   // ----------------------------------------------------------- export --
-  function snapshotForSave() {
-    flushInspector();
+  function snapshotForSave(flush = true) {
+    if (flush) flushInspector();
     const snapshot = M.serialize(M.clone(state.doc));
     return opts.semantic?.save ? opts.semantic.save(snapshot, state.projection) : snapshot;
   }
@@ -3466,10 +3466,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       lastSave++;
       markSaved();
     },
-    exportProjectSnapshot() {
+    exportProjectSnapshot(flush = true) {
       if (HU.active()) throw new Error('Accept or reject the current Activity hierarchy edit before saving.');
       if (!state.doc) throw new Error('No Activity diagram is open.');
-      const snapshot = snapshotForSave();
+      const snapshot = snapshotForSave(flush);
       snapshot.meta.name = state.name;
       return snapshot;
     },

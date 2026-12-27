@@ -65,7 +65,7 @@ export interface ActivityEditorInstance {
   readView(): { x: number; y: number; k: number; hierarchy: import('../shared/namedViews/types').Display['activity'] };
   restoreView(work: ActivityView): void;
   markProjectSaved?: () => void;
-  exportProjectSnapshot: () => Record<string, unknown>;
+  exportProjectSnapshot: (flush?: boolean) => Record<string, unknown>;
   prepareProjectSnapshot: (snapshot: Record<string, unknown>) => (work?: ActivityView) => void;
   refreshLibrary?: () => void;
   refreshPartitionTargets?: () => void;
