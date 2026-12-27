@@ -1,3 +1,4 @@
+import { weakControl } from './weakControl';
 import { parseProcess, type ProcessNode } from '../conversion/processLanguage';
 import { readLibrary, type RecordData } from '../shared/libraries/model';
 import type { WeakSequence } from './weakSequence';
@@ -60,6 +61,11 @@ export function weakPlan(source: string, context: Context) {
   const sites: WeakSequence['sites'] = [];
   let hasWeak = false;
   function visit(n: ProcessNode): number[] {
+    const control=weakControl(n,source);
+    if (control) {
+      if (paths.has(n)) throw Error('Weak ordering needs local control boundaries outside calls.');
+      return control.actions.flatMap(visit);
+    }
     if (n.attributes?.length || n.guards?.length || n.details?.length || n.reference)
       throw Error('Weak ordering needs explicit occurrence boundaries for ' + n.kind);
     if (n.kind === 'interaction') {
@@ -116,7 +122,8 @@ export function confirmOrder(plan: ReturnType<typeof weakPlan>, values: string[]
 export function verifyOrder(source: string, context: Context) {
   const binding = context.weakSequence as WeakSequence;
   const plan = weakPlan(source,context);
-  if (plan.sites.some(({siteId,participants,callPath,processId,libraryId,usageId},i) =>
+  if (!Array.isArray(binding?.sites) || binding.sites.length!==plan.sites.length ||
+      binding.sites.some(site=>!Array.isArray(site?.participants)) || plan.sites.some(({siteId,participants,callPath,processId,libraryId,usageId},i) =>
       siteId !== binding.sites[i]?.siteId ||
       JSON.stringify(callPath)!==JSON.stringify(binding.sites[i]?.callPath) ||
       // Older site-only tables omit all three IDs. Missing usageId must not

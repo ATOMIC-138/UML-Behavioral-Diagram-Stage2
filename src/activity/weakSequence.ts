@@ -1,3 +1,4 @@
+import { weakControl, type WeakControl } from './weakControl';
 import { verifyOrder, weakOperands } from './weakPlan';
 import type { ProcessNode } from '../conversion/processLanguage';
 
@@ -18,9 +19,17 @@ export function weakGraph(source: string, binding: WeakSequence, context:Record<
       !Array.isArray(binding.dependencies)) throw Error('Missing or stale dependency table');
   const sites: {id:string; token:string; start:number; end:number; participants:string[]}[] = [];
   const allowed = new Set<string>(), arcs = new Set<string>();
+  const controls=new Map<number, {control:WeakControl; members:number[]}>();
   let weak = 0;
   let exposed: number | undefined;
   function visit(n: ProcessNode): number[] {
+    const control=weakControl(n,source);
+    if (control) {
+      if (paths.has(n)) throw Error('Weak ordering needs local control boundaries outside calls.');
+      const members=control.actions.flatMap(visit);
+      controls.set(members[0],{control,members});
+      return members;
+    }
     if (n.attributes?.length || n.details?.length || n.guards?.length || n.reference)
       throw Error('Unsupported weak operand annotations');
     if (n.kind === 'group' && n.children.length === 1) return visit(n.children[0]);
@@ -84,32 +93,92 @@ export function weakGraph(source: string, binding: WeakSequence, context:Record<
     input.nodes.push({id, type, lane:'main'});
     return id;
   }
-  function link(from: string, to: string) {
-    input.edges.push({id:'e' + input.edges.length, kind:'control', from, to});
+  function link(from:string, to:string, data:Record<string,unknown>={}) {
+    input.edges.push({id:'e'+input.edges.length,kind:'control',from,to,...data});
   }
-  const incoming = sites.map(() => 0);
-  const outgoing = sites.map(() => 0);
-  const pairs = [...arcs].map(a => a.split(',').map(Number));
-  for (const [i,j] of pairs) {
+
+  // A choice produces one token. Never synchronize mutually exclusive arms.
+  // For an initial choice with a single dependent successor, an unrelated
+  // arm starts in parallel with that successor. The bypass into the merge
+  // supplies the token that would otherwise come from the selected action.
+  const bypass=new Set<number>();
+  const connections=[...arcs].map(a=>a.split(',').map(Number));
+  for (const {control,members} of controls.values()) {
+    if (control.kind!=='alt') continue;
+    const arms=new Set(members);
+    if (connections.some(([,b])=>arms.has(b))) continue;
+    const targets=new Set(connections.filter(([a])=>arms.has(a)).map(([,b])=>b));
+    if (targets.size!==1) continue;
+    const [target]=targets;
+    for (const index of members)
+      if (!arcs.has(index+','+target)) bypass.add(index);
+  }
+  const owner=sites.map((_,i)=>i);
+  const entry=sites.map(s=>s.id), exit=[...entry];
+  const exits=new Map<string,string>();
+  for (const [i,{control,members}] of controls) {
+    const decision=add('d'+i,'decision'), merge=add('m'+i,'merge');
+    if (control.kind==='alt') {
+      entry[i]=decision;
+      exit[i]=merge;
+      members.forEach((index,k)=>{
+        owner[index]=i;
+        const guard={label:'['+control.labels[k]+']'};
+        if (bypass.has(index)) {
+          const split=add('b'+index,'fork');
+          link(decision,split,guard);
+          link(split,merge);
+          link(split,sites[index].id);
+          link(sites[index].id,add('end'+index,'flowFinal'));
+        } else {
+          link(decision,sites[index].id,guard);
+          link(sites[index].id,merge);
+        }
+      });
+    } else {
+      entry[i]=merge;
+      exit[i]=decision;
+      link(merge,decision);
+      link(decision,sites[i].id,{label:'['+control.label+']',
+        ...(control.bounds && {loopBounds:control.bounds})});
+      link(sites[i].id,merge);
+      exits.set(decision,'[else]');
+    }
+  }
+  const units=sites.map((_,i)=>i).filter(i=>owner[i]===i);
+  const incoming=sites.map(()=>0), outgoing=sites.map(()=>0);
+  const pairs=new Map<string,[number,number]>();
+  for (const [a,b] of connections) {
+    const i=owner[a], j=owner[b];
+    if (pairs.has(i+','+j)) continue;
+    for (const left of controls.get(i)?.members??[i])
+      for (const right of controls.get(j)?.members??[j])
+        if (!bypass.has(left) && !arcs.has(left+','+right))
+          throw Error('Weak ordering needs branch-specific dependencies. A global barrier is unsafe.');
+    pairs.set(i+','+j,[i,j]);
     outgoing[i]++;
     incoming[j]++;
   }
-  const starts = sites.map((s,i) => incoming[i] > 1 ? add('j'+i,'join') : s.id);
-  const ends = sites.map((s,i) => outgoing[i] > 1 ? add('f'+i,'fork') : s.id);
-  const roots = sites.filter((_,i) => incoming[i] === 0);
-  const init = add('start','initial');
-  const entry = roots.length > 1 ? add('startFork','fork') : init;
-  if (entry !== init) link(init,entry);
-  roots.forEach(r => link(entry,r.id));
-  sites.forEach(({id},i) => {
-    if (starts[i] !== id) link(starts[i],id);
-    if (ends[i] !== id) link(id,ends[i]);
+  function connect(from:string,to:string) {
+    const label=exits.get(from);
+    link(from,to,label?{label}:{});
+  }
+  const starts=entry.map((id,i)=>incoming[i]>1?add('j'+i,'join'):id);
+  const ends=exit.map((id,i)=>outgoing[i]>1?add('f'+i,'fork'):id);
+  const roots=units.filter(i=>incoming[i]===0);
+  const init=add('start','initial');
+  const first=roots.length>1?add('startFork','fork'):init;
+  if (first!==init) link(init,first);
+  roots.forEach(i=>link(first,entry[i]));
+  for (const i of units) {
+    if (starts[i]!==entry[i]) link(starts[i],entry[i]);
+    if (ends[i]!==exit[i]) connect(exit[i],ends[i]);
     if (i===exposed) {
-      input.nodes.push({id:'return', type:'connector', lane:'main', label:'C', continuation:true});
-      link(id,'return');
-    } else if (outgoing[i] === 0) link(id,add('end'+i,'flowFinal'));
-  });
-  for (const [i,j] of pairs) link(ends[i],starts[j]);
+      input.nodes.push({id:'return',type:'connector',lane:'main',label:'C',continuation:true});
+      connect(exit[i],'return');
+    } else if (outgoing[i]===0) connect(exit[i],add('end'+i,'flowFinal'));
+  }
+  for (const [i,j] of pairs.values()) connect(ends[i],starts[j]);
   return {ast, sites, input};
 }
 
@@ -146,6 +215,8 @@ export function verifyWeak(input: ActivityEditorInput, source: string, context: 
         (sites[i]?.siteId !== undefined && (v.libraryBinding as {siteId?:string})?.siteId !== sites[i].siteId);
     }) || expected.edges.some(e=>{
       const v=edges.get(e.id);
-      return !v || v.kind!==e.kind || v.from!==e.from || v.to!==e.to;
+      return !v || v.kind!==e.kind || v.from!==e.from || v.to!==e.to ||
+        (e.label!==undefined && v.label!==e.label) ||
+        JSON.stringify(v.loopBounds)!==JSON.stringify(e.loopBounds);
     })) throw Error('Weak sequence changed. Update its occurrence table and regenerate.');
 }

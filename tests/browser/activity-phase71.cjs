@@ -2,6 +2,10 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const weakCases=[
+ ['(i1 alt[x,else] i2) seq i3',['p','q','p'],['02']],
+ ['i1 seq (i2 alt[x,y] i3)',['p','p','p'],['01','02']],
+ ['i1 seq (loop(2,4)[ok]: i2 . C)',['p','p'],['01']],
+ ['(i1 alt[x,y] i2) seq (i3 par i4)',['p','p','p','r'],['02','12']],
  ['i1 seq i2',['p','p'],['01']],
  ['i1 seq (i2 par i3)',['p,q','p','r'],['01']],
  ['(i1 par i2) seq i3',['p','r','p'],['02']],
@@ -49,6 +53,15 @@ async function weak(p,helpers) {
         for(const [j] of table.sites.entries())if(i!==j&&seen.has('a'+j))reach.push(String(i)+j);
       }
       assert.deepEqual(reach,want);
+      if(source.includes('loop(2,4)')){
+        assert.deepEqual(d.edges.find(e=>e.label==='[ok]').loopBounds,{min:2,max:4});
+        assert.ok(d.edges.some(e=>e.label==='[else]'));
+      }
+      if(source.includes('alt[')){
+        assert.equal(d.nodes.filter(n=>n.type==='decision').length,1);
+        assert.equal(d.nodes.filter(n=>n.type==='merge').length,1);
+        assert.equal(d.nodes.filter(n=>n.type==='join').length,0);
+      }
       if(ctx){
         const returns=d.nodes.filter(n=>n.type==='connector' && n.label==='C' && n.continuation);
         assert.equal(returns.length,1);
@@ -79,7 +92,7 @@ async function weak(p,helpers) {
     if(!await inspector.locator('textarea').first().isVisible())await inspector.locator('summary').first().click();
     if(!await inspector.locator('textarea').nth(1).isVisible())await inspector.locator('details summary').click();
   }
-  for(const source of ['i1 seq (ref Prepare)','i1 seq (i2 alt[x,y] i3)','i1 seq (loop(2,4)[ok]: i2 . C)']){
+  for(const source of ['i1 seq (ref Prepare)','i1 seq (i2 alt[x,y] (i3 . 0))','i1 seq (loop(2,4)[ok]: i2 . 0)']){
     const ctx={definitions:{Prepare:{kind:'AD',source:'ref Inner'},Inner:{kind:'AD',source:'i2 . 0'}}};
     const before=await capture(p);
     assert.ok(await native(p,source,ctx));
@@ -94,6 +107,20 @@ async function weak(p,helpers) {
     assert.deepEqual(after.edges,before.edges);
     console.log('SAFE',source,reason);
   }
+  await clearDiagram(p);
+  assert.equal(await native(p,'fork(i1,i2)',{}),'');
+  const checkFork=d=>{
+    assert.deepEqual(d.nodes.map(n=>n.type).sort(),['action','action','fork','initial']);
+    assert.equal(d.edges.length,3);
+  };
+  checkFork(await capture(p));
+  await reopen(p,await saveProject(p));
+  for(const mode of ['smart','structured']){
+    await ad(p).locator('#fresh-layout').selectOption(mode);
+    checkFork(await fresh(p));
+    await evidence(p,'open-fork-'+mode);
+  }
+  console.log('PASS open fork, no implicit continuation or synchronization');
 }
 
 function tools71(p,h){

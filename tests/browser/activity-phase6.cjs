@@ -6,7 +6,17 @@ const url = process.env.GHIP_ACTIVITY_URL || 'http://127.0.0.1:5193/';
 const ad = p => p.locator('.activity-workspace');
 const upload = (p,file) => p.getByLabel('Open File (Smart)').setInputFiles(file);
 const action = (p,key) => ad(p).locator('[data-action="'+key+'"]').first().click();
+// Space only the automated export clicks. No retry, timeout or assertion
+// changes. --burst-downloads retains the original stress schedule.
+const lastExport=new WeakMap();
+async function paceExport(p) {
+  if (!process.argv.includes('--decision') || process.argv.includes('--burst-downloads')) return;
+  const wait=150-(performance.now()-(lastExport.get(p)??-Infinity));
+  if(wait>0) await new Promise(resolve=>setTimeout(resolve,wait));
+  lastExport.set(p,performance.now());
+}
 const capture = async (p,key='export-json') => {
+  await paceExport(p);
   const [download] = await Promise.all([p.waitForEvent('download'),action(p,key)]);
   const text = fs.readFileSync(await download.path(),'utf8');
   return key==='export-svg' ? text : JSON.parse(text);
@@ -79,6 +89,7 @@ async function matrix(p) {
   assert.deepEqual(failures,[]);
 }
 async function saveProject(p) {
+  await paceExport(p);
   const [download]=await Promise.all([p.waitForEvent('download'),p.getByText('Save Project',{exact:true}).click()]);
   return fs.readFileSync(await download.path());
 }

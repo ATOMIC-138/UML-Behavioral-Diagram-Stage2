@@ -71,8 +71,8 @@ for(const source of ['i1 par i1','i1 par 0','ref Prepare par i1','fork(i1,i2) >>
    });
  });
 }
-it.each(['common','native'])('%s diagnoses open fork without synthesizing a join',route=>{
- const p=inputFor('fork(i1,i2)');
+it.each(['common','native'])('%s rejects open continuation arms without synthesizing a join',route=>{
+ const p=inputFor('fork(i1 . C,i2 . C)');
  expect(checkProcessDocument(p.source,'AD').compatible).toBe(true);
  expect(()=>route==='common'?generateProcessDiagram(p,'activity'):generateActivityProjection(p,'smart',uml)).toThrow(/unsynchronised fork/);
 });
@@ -141,6 +141,6 @@ for(const [source,values,want] of [
    expect(()=>weakGraph(source,context.weakSequence,context)).toThrow();
  }
 });
-it.each(['i1 seq (i2 alt[x,y] i3)','i1 seq (loop(2,4)[ok]: i2 . C)','i1 seq ref R','i1 seq (i2 . 0)'])('does not invent conditional events for %s',source=>{
+it.each(['i1 seq (i2 alt[x,y] (i3 . 0))','i1 seq (loop(2,4)[ok]: i2 . 0)','i1 seq ref R','i1 seq (i2 . 0)'])('does not invent conditional events for %s',source=>{
  expect(()=>weakPlan(source,{definitions:{R:{kind:'AD',source:'ref R'}}})).toThrow();
 });

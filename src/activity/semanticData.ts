@@ -51,7 +51,7 @@ export function dataGraph(input: ActivityEditorInput) {
     check(e.probability === undefined || isProbability(e.probability), 'Invalid edge probability');
     check(validFlow(e) && (e.rateKind === undefined || e.kind === 'object'), 'Invalid object flow rate');
     return fields<Row>({kind: 'control', ...normalizeTransformationEdge(e)},
-      'from to kind interruptRegionId triggerUsageId triggerEdgeId decisionInput sourcePin targetPin label name constraint weight probability conditionId rateKind rate units selectionBehavior transformationBehavior');
+      'from to kind interruptRegionId triggerUsageId triggerEdgeId decisionInput sourcePin targetPin label name constraint loopBounds weight probability conditionId rateKind rate units selectionBehavior transformationBehavior');
   });
   for (const r of (input.regions ?? []) as Region[]) {
     check(r.conditional === undefined || (r.kind === 'structured' && r.loop === undefined &&
