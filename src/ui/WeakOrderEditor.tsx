@@ -17,7 +17,10 @@ export function WeakOrderEditor({read,apply}:Props) {
       const next = weakPlan(source,context);
       const stored = context.weakSequence as ReturnType<typeof confirmOrder> | undefined;
       setValues(next.sites.map((s,i) =>
-        (stored?.source === source ? stored.sites?.[i]?.participants ?? s.participants : s.participants).join(', ')));
+        (stored?.source === source &&
+          JSON.stringify(stored.sites?.[i]?.callPath)===JSON.stringify(s.callPath) &&
+          stored.sites?.[i]?.siteId===s.siteId && stored.sites?.[i]?.usageId===s.usageId &&
+          stored.sites?.[i]?.processId===s.processId && stored.sites?.[i]?.libraryId===s.libraryId ? stored.sites?.[i]?.participants ?? s.participants : s.participants).join(', ')));
       setPlan(next);
       setNotice('');
     } catch(e) { setPlan(undefined); setNotice((e as Error).message); }
@@ -28,7 +31,7 @@ export function WeakOrderEditor({read,apply}:Props) {
       if (!plan || JSON.stringify(weakPlan(source,context)) !== JSON.stringify(plan))
         throw Error('Source changed. Read the occurrences again.');
       const weakSequence = confirmOrder(plan,values);
-      weakGraph(source,weakSequence);
+      weakGraph(source,weakSequence,context);
       apply({...context,weakSequence});
       setPlan(undefined);
       setNotice('已套用至輸入資料。請執行生成。');
@@ -39,7 +42,7 @@ export function WeakOrderEditor({read,apply}:Props) {
     {plan && <fieldset style={{maxHeight:260,overflow:'auto'}}>
       <legend>整個動作的相依關係</legend>
       <p>請輸入每次使用的參與者 ID，以逗號分隔。同一 ID 的動作依 seq 排序。請確認這符合模型。</p>
-      {plan.sites.map((s,i)=><label key={i}>{i+1} · {s.token} {s.siteId}
+      {plan.sites.map((s,i)=><label key={i}>{i+1} · {s.callPath?.map(key=>{const [name,offset]=JSON.parse(key);return name+'@'+offset+' / ';})}{s.token} {s.siteId}
         <input data-weak-site={i} value={values[i]} onChange={e=>{
           setValues(values.map((v,k)=>i===k?e.target.value:v)); setNotice('');
         }}/>

@@ -1,5 +1,5 @@
-import { verifyOrder } from './weakPlan';
-import { parseProcess, type ProcessNode } from '../conversion/processLanguage';
+import { verifyOrder, weakOperands } from './weakPlan';
+import type { ProcessNode } from '../conversion/processLanguage';
 
 import type { ProcessCheck } from '../conversion/processCompatibility';
 import type { ActivityEditorInput } from './semanticIntegration';
@@ -8,13 +8,12 @@ import type { ActivityEditorInput } from './semanticIntegration';
 // Participant overlap alone does not authorize ordering an entire interaction.
 export interface WeakSequence {
   source: string;
-  sites: { siteId?:string; token: string; participants: string[] }[];
+  sites: { siteId?:string; usageId?:string; processId?:string; libraryId?:string; callPath?:string[]; token: string; participants: string[] }[];
   dependencies: [number, number][];
 }
 
-export function weakGraph(source: string, binding: WeakSequence) {
-  const {ast,diagnostics} = parseProcess(source);
-  if (!ast || diagnostics.length) throw Error('Invalid process');
+export function weakGraph(source: string, binding: WeakSequence, context:Record<string,unknown>={}) {
+  const {root,ast,paths} = weakOperands(source,context);
   if (!binding || binding.source !== source || !Array.isArray(binding.sites) ||
       !Array.isArray(binding.dependencies)) throw Error('Missing or stale dependency table');
   const sites: {id:string; token:string; start:number; end:number; participants:string[]}[] = [];
@@ -26,7 +25,7 @@ export function weakGraph(source: string, binding: WeakSequence) {
     if (n.kind === 'group' && n.children.length === 1) return visit(n.children[0]);
     if (n.kind === 'interaction' && !n.children.length) {
       const i = sites.length, site = binding.sites[i];
-      if (!site || site.token !== n.operator.text || !Array.isArray(site.participants) ||
+      if (!site || JSON.stringify(site.callPath)!==JSON.stringify(paths.get(n)) || site.token !== n.operator.text || !Array.isArray(site.participants) ||
           !site.participants.length || new Set(site.participants).size !== site.participants.length ||
           site.participants.some(p => typeof p !== 'string' || !p.trim() || p !== p.trim()))
         throw Error('Missing participant or mismatched occurrence');
@@ -46,7 +45,7 @@ export function weakGraph(source: string, binding: WeakSequence) {
     }
     return groups.flat();
   }
-  visit(ast);
+  visit(root);
   if (!weak || sites.length !== binding.sites.length) throw Error('Expected a weak expression and exact site list');
   for (const pair of binding.dependencies) {
     if (!Array.isArray(pair) || pair.length!==2 || !pair.every(Number.isInteger) || !allowed.has(pair.join(',')))
@@ -121,7 +120,7 @@ export function activityCheck(result: ProcessCheck, context: Record<string,unkno
   }
   const diagnostics = result.diagnostics.filter(d => !(d.code === 'PROCESS_UNSUPPORTED' && d.text === 'seq'));
   if (diagnostics.some(d => d.severity !== 'warning')) return result;
-  weakGraph(result.source, context.weakSequence as WeakSequence);
+  weakGraph(result.source, context.weakSequence as WeakSequence,context);
   return {...result, diagnostics, compatible:true};
 }
 
@@ -129,7 +128,7 @@ export function activityCheck(result: ProcessCheck, context: Record<string,unkno
 // operand spans, repeated occurrences and every arc on restore and model edits.
 export function verifyWeak(input: ActivityEditorInput, source: string, context: Record<string,unknown>) {
   if (context.weakSequence === undefined) return;
-  const {input:expected} = weakGraph(source, context.weakSequence as WeakSequence);
+  const {input:expected} = weakGraph(source, context.weakSequence as WeakSequence,context);
   verifyOrder(source,context);
   const sites = (context.weakSequence as WeakSequence).sites;
   const nodes = new Map(input.nodes.map(n=>[n.id,n]));

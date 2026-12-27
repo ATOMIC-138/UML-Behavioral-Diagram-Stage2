@@ -100,4 +100,60 @@ async function traversal(p,h){
    assert.fail('No editable segment');
  }});
 }
-module.exports={conditional,traversal};
+
+async function scopes(p,h){
+ await p.getByText('Activity Diagram',{exact:true}).first().click();
+ await h.ad(p).locator('#doc-status[data-projection-path]').waitFor({state:'attached'});
+ p.setDefaultTimeout(8000);
+ const project=JSON.parse((await h.saveProject(p)).toString());
+ const lib=structuredClone(require('../../examples/group-c-libraries/LibraryExample.json'));
+ const owner=lib.processes[1];
+ const source=owner.expression='i1 seq i2 seq i1';
+ Object.assign(lib.usages[0].sites[1],{start:14,end:16});
+ Object.assign(lib.usages[1].sites[0],{start:7,end:9});
+ lib.processes.push({...owner,id:'P3',scope:'other'});
+ for(const u of lib.usages)u.sites.push(...u.sites.map(s=>({...s,id:s.id+'b',processId:'P3'})));
+ project.sharedLibraries.exchange=lib;
+ const inspector=p.locator('.process-inspector:has(#process-target-select)');
+ async function open(data){
+   await p.getByLabel('Open File (Smart)').setInputFiles({name:'scopes.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+   await p.getByText(/Opened project "scopes.json"/).waitFor();
+   if(!await inspector.evaluate(el=>el.open))await inspector.locator('summary').first().click();
+   await inspector.locator('#process-target-select').selectOption('AD');
+ }
+ await open(project);
+ const select=inspector.locator('select').filter({has:p.locator('option[value=P3]')}).first();
+ const prepare=inspector.getByText('設定 seq 弱序',{exact:true});
+ const fields=inspector.locator('[data-weak-site]');
+ await select.selectOption('P2');
+ await prepare.click();
+ await fields.first().fill('unsaved-draft');
+ await select.selectOption('P3');
+ assert.equal(await fields.count(),0);
+ await prepare.click();
+ assert.ok(!(await fields.first().inputValue()).includes('unsaved-draft'));
+ for(const [i,v] of ['left','right','left'].entries())await fields.nth(i).fill(v);
+ await inspector.getByText('確認動作相依',{exact:true}).click();
+ const text=inspector.locator('textarea').nth(1);
+ const ctx=JSON.parse(await text.inputValue());
+ assert.deepEqual(Object.keys(ctx),['weakSequence']);
+ assert.deepEqual(ctx.weakSequence.sites.map(s=>s.siteId),['S1b','S2b','S3b']);
+ const saved=JSON.parse((await h.saveProject(p)).toString());
+ assert.deepEqual(saved.sharedLibraries.exchange,lib);
+ assert.equal(saved.sharedLibraries.processWorkspace.draft.processId,'P3');
+ await p.reload({waitUntil:'domcontentloaded'});
+ await open(saved);
+ assert.deepEqual(JSON.parse(await text.inputValue()).weakSequence,ctx.weakSequence);
+ const [popup]=await Promise.all([p.context().waitForEvent('page'),inspector.getByText('Generate preview',{exact:true}).click()]);
+ try{
+   await h.ad(popup).locator('#doc-status[data-projection-path=data]').waitFor({state:'attached'});
+   const d=await h.capture(popup);
+   assert.deepEqual(d.nodes.filter(n=>n.libraryBinding).map(n=>n.usageId),['S1b','S2b','S3b']);
+ }finally{await popup.close()}
+ await select.selectOption('P2');
+ assert.ok(!(await text.inputValue()).includes('weakSequence'));
+ await open(project);
+ assert.ok(!(await text.inputValue()).includes('S1b'));
+ console.log('PASS same-name scopes, draft restore, preview IDs and project switch',source);
+}
+module.exports={conditional,traversal,scopes};

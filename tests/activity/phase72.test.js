@@ -102,3 +102,44 @@ it.each(['unknown','ambiguous','outside'])('rejects %s traversal bindings',kind=
  if(kind==='ambiguous')p.context.options.dataBindings.interruptBindings[0].triggerUsageId='S1';
  expect(()=>generateActivityProjection(p,'smart',uml)).toThrow();
 });
+import {weakPlan,confirmOrder} from '../../src/activity/weakPlan';
+import {weakGraph} from '../../src/activity/weakSequence';
+
+for(const [source,values,want] of [
+ ['i1 seq (ref Prepare)',['p','p','r'],['01']],
+ ['ref Prepare seq ref Prepare',['p','q','q','p'],['03','12']],
+ ['i1 seq (i2 >> i3)',['p','p','q'],['01','02','12']],
+])it.each(['native','common'])('%s retains all and only reachable pairs in '+source,route=>{
+ const context={definitions:{Prepare:{kind:'AD',source:'ref Inner'},Inner:{kind:'AD',source:'i2 par i3'}}};
+ const plan=weakPlan(source,context);
+ context.weakSequence=confirmOrder(plan,values);
+ const project={source,context,name:'Order'};
+ const check=d=>{
+   const reach=[];
+   for(const [i] of plan.sites.entries()){
+     const seen=new Set(['a'+i]);
+     for(const n of seen)for(const e of d.edges)if(e.from===n)seen.add(e.to);
+     for(const [j] of plan.sites.entries())if(i!==j&&seen.has('a'+j))reach.push(String(i)+j);
+   }
+   expect(reach).toEqual(want);
+ };
+ const {input,projection}=route==='native'?generateActivityProjection(project,'smart',uml):(()=>{
+   const input=JSON.parse(generateProcessDiagram(project,'activity').file);
+   return {input,projection:restoreActivity(input,uml)};
+ })();
+ const doc=model.prepare(input).doc;
+ check(doc);
+ const saved=restoreActivity(JSON.parse(JSON.stringify(saveActivity(model.serialize(doc),projection))),uml);
+ for(const mode of ['smart','structured']){
+   const fresh=model.prepare(freshActivity(saved,mode,uml)).doc;
+   check(fresh);verifyActivityPreview(fresh,saved);
+ }
+ if(source.startsWith('ref'))expect(plan.sites[0].callPath).not.toEqual(plan.sites[2].callPath);
+ if(source.includes('ref')){
+   context.definitions.Inner.source='i2 >> i3';
+   expect(()=>weakGraph(source,context.weakSequence,context)).toThrow();
+ }
+});
+it.each(['i1 seq (i2 alt[x,y] i3)','i1 seq (loop(2,4)[ok]: i2 . C)','i1 seq ref R','i1 seq (i2 . 0)'])('does not invent conditional events for %s',source=>{
+ expect(()=>weakPlan(source,{definitions:{R:{kind:'AD',source:'ref R'}}})).toThrow();
+});

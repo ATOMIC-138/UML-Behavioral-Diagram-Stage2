@@ -249,7 +249,20 @@ export function ProcessInspector({ initialTarget, loadCurrent, onIOD, onGenerate
           const definition = library.processes.find(row => row.id === id);
           setProcessId(id);
           setProcessName(definition?.name ?? '');
-          if (!definition) return;
+          if (!definition) {
+            if (target==='AD') {
+              try {
+                const base={...(contextText.trim()?JSON.parse(contextText):project?.context??{})};
+                if (base.weakSequence) {
+                  delete base.weakSequence;
+                  setContextText(JSON.stringify(base,null,2));
+                  setNotice('Confirm dependencies for the new process.');
+                }
+              } catch { /* Preserve unfinished JSON edits. */ }
+              setResult(null);
+            }
+            return;
+          }
           setPicks([]);
           setProject(null);
           setSource(String(definition.expression));
@@ -310,9 +323,14 @@ export function ProcessInspector({ initialTarget, loadCurrent, onIOD, onGenerate
         <select id="process-target-select" value={target} onChange={e => { setTarget(e.target.value as ProcessTarget); setResult(null); setDefinition(''); }}>
           {(['SD','SMD','AD','IOD'] as const).map(t => <option key={t}>{t}</option>)}
         </select>
-        {target==='AD' && <WeakOrderEditor read={()=>({
+        {target==='AD' && <WeakOrderEditor key={JSON.stringify([library.libraryId,processId,source,picks,contextText])} read={()=>({
           source,context:resolveActivityDraft(source,contextText.trim()?JSON.parse(contextText):project?.context??{},library,processId,picks)
-        })} apply={ctx=>{setContextText(JSON.stringify(ctx,null,2));setResult(null);setNotice('');}}/>}
+        })} apply={ctx=>{
+          // Resolved definitions and the active library are preview-only.
+          const base=contextText.trim()?JSON.parse(contextText):project?.context??{};
+          setContextText(JSON.stringify({...base,weakSequence:ctx.weakSequence},null,2));
+          setResult(null);setNotice('');
+        }}/>}
         <button type="button" onClick={check}>Check</button>
         <button type="button" onClick={generate}>Generate preview</button>
       </div>

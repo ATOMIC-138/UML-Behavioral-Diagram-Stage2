@@ -401,7 +401,7 @@ export function generateActivityProjection(
     activityError('INCOMPATIBLE_PA', '$.accepted', errors.map(formatProcessDiagnostic).join(' '));
   }
   if (context.weakSequence !== undefined) {
-    const {input} = weakGraph(source, context.weakSequence as WeakSequence);
+    const {input} = weakGraph(source, context.weakSequence as WeakSequence,context);
     if (context.options || directFlows.length || (Array.isArray(context.notes) && context.notes.length) ||
         (!!context.library !== !!context.processId))
       throw Error('Weak sequence requires plain actions and an explicit occurrence table.');

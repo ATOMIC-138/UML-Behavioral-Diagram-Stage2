@@ -6,9 +6,36 @@ type Context = Record<string,unknown>;
 const row = (value: unknown): Context =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Context : {};
 
-export function weakPlan(source: string, context: Context) {
+// Only expand local, unconditional actions for ordering. Keep every
+// call site distinct. Shared references need per-invocation IUT identity.
+export function weakOperands(source:string, context:Context) {
+  const paths = new Map<ProcessNode, string[]>();
   const {ast, diagnostics} = parseProcess(source);
   if (!ast || diagnostics.length) throw Error('Check the process syntax first.');
+  let budget = 1024;
+  function expand(node:ProcessNode, path:string[], active:string[]):ProcessNode {
+    if (--budget<0 || active.length>32) throw Error('Weak ordering expansion limit exceeded.');
+    if (node.kind==='ref' && node.reference && !node.attributes?.length &&
+        !node.guards?.length && !node.details?.length) {
+      const name=node.reference.text;
+      const def=row(row(context.definitions)[name]);
+      if (context.library || def.kind!=='AD' || typeof def.source!=='string' ||
+          Object.keys(def).some(k=>!['kind','source'].includes(k)) || active.includes(name))
+        throw Error('Weak ordering requires a non-recursive local action definition for '+name);
+      const body=parseProcess(def.source);
+      if (!body.ast || body.diagnostics.length) throw Error('Weak ordering cannot parse '+name);
+      const key=JSON.stringify([name,node.reference.span.start.offset,def.source]);
+      return expand(body.ast,[...path,key],[...active,name]);
+    }
+    const result={...node, children:node.children.map(child=>expand(child,path,active))};
+    if (path.length) paths.set(result,path);
+    return result;
+  }
+  return {ast, root:expand(ast,[],[]),paths};
+}
+
+export function weakPlan(source: string, context: Context) {
+  const {root,paths}=weakOperands(source,context);
   const library = context.library && context.processId ? readLibrary(context.library) : undefined;
   if (library && !library.processes.some(p => p.id === context.processId && p.expression === source))
     throw Error('Reload the selected process. The expression has changed.');
@@ -35,7 +62,9 @@ export function weakPlan(source: string, context: Context) {
         bindings.callee ?? record.callee ?? def.callee ?? def.to]
         .filter((id): id is string => typeof id === 'string' && !!id.trim());
       const index = sites.length;
-      sites.push({token, participants:[...new Set(ids)], ...(match && {siteId:String(match.site.id)})});
+      sites.push({token, participants:[...new Set(ids)], ...(paths.has(n) && {callPath:paths.get(n)}),
+        ...(match && {siteId:String(match.site.id),usageId:String(match.usage.id),
+          processId:String(context.processId),libraryId:library!.libraryId})});
       return [index];
     }
     if (!['group','par','seq','strict'].includes(n.kind))
@@ -49,7 +78,7 @@ export function weakPlan(source: string, context: Context) {
     }
     return groups.flat();
   }
-  visit(ast);
+  visit(root);
   if (!hasWeak) throw Error('Enter an expression containing seq.');
   return {source, sites, candidates};
 }
@@ -73,7 +102,11 @@ export function confirmOrder(plan: ReturnType<typeof weakPlan>, values: string[]
 export function verifyOrder(source: string, context: Context) {
   const binding = context.weakSequence as WeakSequence;
   const plan = weakPlan(source,context);
-  if (plan.sites.some(({siteId,participants},i) => siteId !== binding.sites[i]?.siteId ||
+  if (plan.sites.some(({siteId,participants,callPath,processId,libraryId,usageId},i) =>
+      siteId !== binding.sites[i]?.siteId ||
+      JSON.stringify(callPath)!==JSON.stringify(binding.sites[i]?.callPath) ||
+      (binding.sites[i]?.usageId !== undefined && (usageId!==binding.sites[i].usageId ||
+        processId!==binding.sites[i].processId || libraryId!==binding.sites[i].libraryId)) ||
       participants.some(p=>!binding.sites[i]?.participants.includes(p))))
     throw Error('Participant or IUT binding changed. Review weak dependencies again.');
 }
