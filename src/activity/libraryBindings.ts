@@ -74,9 +74,26 @@ export function bindLibrary(input: ActivityEditorInput, context: Context, source
   for (const edge of input.edges) {
     const h = edge.handler as Context | undefined;
     if (!h) continue;
+    // A local PA event can name the same interaction at several AD sites.
+    // Resolve the specific accept occurrence, never the first matching token.
+    let eventId = h.event;
+    if (h.kind === 'interrupt' || h.kind === 'accept') {
+      const trigger = input.nodes.find(n => n.id === (h.triggerNodeId ?? edge.from));
+      const binding = trigger?.libraryBinding as Context | undefined;
+      if (binding) {
+        const usage = lib.usages.find(u => u.id === binding.usageId);
+        const site = (usage?.sites as RecordData[] | undefined)?.find(s => s.id === binding.siteId);
+        if (site?.localId === trigger?.interaction && site?.localId === h.event) {
+          if (lib.interactions.some(i => i.id === h.event && i.id !== binding.interactionId))
+            throw Error('Conflicting event identity at ' + binding.siteId);
+          eventId = binding.interactionId;
+        }
+        if (eventId !== binding.interactionId) throw Error('Event does not match usage ' + binding.siteId);
+      }
+    }
     const target = h.kind === 'region' ? lib.conditions.find(c => c.id === h.conditionId)
       : h.kind === 'catch' ? lib.structure.find(c => c.id === edge.name && c.recordFamily === 'definitions')
-      : lib.interactions.find(i => i.id === h.event);
+      : lib.interactions.find(i => i.id === eventId);
     if (!target) throw Error('Invalid library handler ' + edge.id);
     h.libraryId = lib.libraryId;
     h.targetId = target.id;

@@ -110,7 +110,15 @@
     }
 
     // ---------------- model primitives ----------------
-    nextId(prefix) { return prefix + ++this.counters[prefix]; }
+    nextId(prefix) {
+      const key = prefix + ++this.counters[prefix];
+      const table = this.regionConditions && this.ctx.options.handlerIdentity?.ids;
+      if (!table || !Object.hasOwn(table,key)) return key;
+      const id = table[key];
+      if (typeof id !== 'string' || !/^(?:[ner][1-9]\d*|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.test(id))
+        fail('Invalid local handler ID');
+      return id;
+    }
 
     addNode(kind, label, props, scope) {
       const id = this.nextId('n');
@@ -779,10 +787,15 @@
       const main = this.build(ast, scope);
       const initial = this.single(this.addNode('initial', '', {}, null));
       let whole = this.seq(initial, main);
-      if (whole.pending) {
+      // A standalone fork with bare action targets has no implicit join,
+      // final or continuation. Keep its leaves open. A following process
+      // still needs an explicit join, enforced by seq above.
+      const openFork = ast.type === 'fork' && ast.branches.every(b =>
+        b.type === 'prefix' && b.next.type === 'continue' && !b.strictSource);
+      if (whole.pending && !openFork) {
         fail('The diagram ends with unsynchronised fork branches. Add ">> join" or end every branch with 0.');
       }
-      if (whole.exits.length) {
+      if (whole.exits.length && !openFork) {
         // Top-level continuation (C / ©) continues into the enclosing process. The assignment
         // says it must not be drawn as a final node, so the open flow ends in a labelled
         // UML connector instead of an Activity Final.

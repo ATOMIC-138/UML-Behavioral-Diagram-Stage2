@@ -172,10 +172,15 @@ const exportData = async name => JSON.parse(readFileSync(await download('export-
   if (loopMode) delete sample.context.options.dataBindings.structured[0].loop;
   await newSession();
   const region = async id => {
-    const point = await evaluate(id=>{
-      const b=document.querySelector('.region-hit[data-id="'+id+'"]').getBoundingClientRect();
-      return {x:b.x+23,y:b.y};
-    },id);
+    // The previous frame may still be present immediately after history changes.
+    const point = await waitFor('hittable region '+id,()=>evaluate(id=>{
+      const selector='.region-hit[data-id="'+id+'"]';
+      const el=document.querySelector(selector);
+      if (!el) return null;
+      const b=el.getBoundingClientRect();
+      return [{x:b.x+23,y:b.y},{x:b.x,y:b.y+b.height/2},{x:b.x+b.width/2,y:b.y},
+        {x:b.right,y:b.y+b.height/2}].find(({x,y})=>document.elementFromPoint(x,y)===el);
+    },id));
     for(const type of ['mousePressed','mouseReleased']) await command('Input.dispatchMouseEvent',{type,button:'left',clickCount:1,...point});
     await waitFor('region '+id,()=>evaluate(selector=>!!document.querySelector(selector),prop('structuredPins')));
   };

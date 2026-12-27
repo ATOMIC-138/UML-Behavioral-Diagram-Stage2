@@ -6,7 +6,17 @@ const url = process.env.GHIP_ACTIVITY_URL || 'http://127.0.0.1:5193/';
 const ad = p => p.locator('.activity-workspace');
 const upload = (p,file) => p.getByLabel('Open File (Smart)').setInputFiles(file);
 const action = (p,key) => ad(p).locator('[data-action="'+key+'"]').first().click();
+// Space only the automated export clicks. No retry, timeout or assertion
+// changes. --burst-downloads retains the original stress schedule.
+const lastExport=new WeakMap();
+async function paceExport(p) {
+  if (!process.argv.includes('--decision') || process.argv.includes('--burst-downloads')) return;
+  const wait=150-(performance.now()-(lastExport.get(p)??-Infinity));
+  if(wait>0) await new Promise(resolve=>setTimeout(resolve,wait));
+  lastExport.set(p,performance.now());
+}
 const capture = async (p,key='export-json') => {
+  await paceExport(p);
   const [download] = await Promise.all([p.waitForEvent('download'),action(p,key)]);
   const text = fs.readFileSync(await download.path(),'utf8');
   return key==='export-svg' ? text : JSON.parse(text);
@@ -79,6 +89,7 @@ async function matrix(p) {
   assert.deepEqual(failures,[]);
 }
 async function saveProject(p) {
+  await paceExport(p);
   const [download]=await Promise.all([p.waitForEvent('download'),p.getByText('Save Project',{exact:true}).click()]);
   return fs.readFileSync(await download.path());
 }
@@ -830,7 +841,23 @@ async function startup(p) {
     if(process.argv.includes('--startup')) await startup(p);
     else {
       await p.goto(url);
-      if(process.argv.includes('--mixed')) await require('./activity-mixed.cjs')(p,{ad,action,capture,saveProject,reopen,fresh,clickVisibleEdge});
+      if(process.argv.includes('--phase72')){
+        const suite=require('./activity-phase72.cjs');
+        await suite[process.argv[process.argv.indexOf('--phase72')+1]](p,{
+          ad,action,capture,native,clearDiagram,semantics,saveProject,reopen,fresh,evidence,clickVisibleEdge
+        });
+      } else if(process.argv.includes('--phase71')){
+        const test=process.argv[process.argv.indexOf('--phase71')+1];
+        await require('./activity-phase71.cjs')[test](p,{
+          ad,action,capture,native,clearDiagram,semantics,saveProject,reopen,fresh,evidence,clickVisibleEdge
+        });
+      } else if(process.argv.includes('--compare7') || process.argv.includes('--phase7')) {
+        const suite=require('./activity-phase7.cjs');
+        await (process.argv.includes('--compare7')?suite.compare7:suite.phase7)(p,{
+          ad,action,capture,native,clearDiagram,semantics,saveProject,reopen,fresh,evidence,clickVisibleEdge
+        });
+      }
+      else if(process.argv.includes('--mixed')) await require('./activity-mixed.cjs')(p,{ad,action,capture,saveProject,reopen,fresh,clickVisibleEdge});
       else if(process.argv.includes('--guards')) await require('./activity-guards.cjs')(p,{ad,action,capture,saveProject,reopen,fresh,clickVisibleEdge});
       else if(process.argv.includes('--upgraded')) await upgradedSamples(p);
       else if(process.argv.includes('--decision')) await decisionFlow(p);

@@ -1,3 +1,5 @@
+import { verifyHandlerIdentity } from './handlerIdentity';
+import { activityCheck, weakGraph, verifyWeak, type WeakSequence } from './weakSequence';
 import { resolveActivityReferences } from './sharedSync';
 import { bindLibrary, checkLibraryGraph } from './libraryBindings';
 import { sharedAction, actionValues } from './semanticActionParameters';
@@ -106,7 +108,10 @@ export function handlerGraph(input: ActivityEditorInput) {
     throw Error('Invalid handler edge probability.');
   if (input.edges.some(e => e.weight !== undefined && (typeof e.weight !== 'string' || !e.weight.trim())))
     throw Error('Invalid handler edge weight.');
-  if (Array.isArray(input.notes) && input.notes.length) throw Error('Handler views do not support notes.');
+  const notes = Array.isArray(input.notes) ? input.notes.map(({id,text,attachTo})=>({id,text,attachTo})) : [];
+  if (notes.some(n=>!n.id || typeof n.text!=='string' ||
+      (n.attachTo && !input.nodes.some(v=>v.id===n.attachTo))) ||
+      new Set(notes.map(n=>n.id)).size!==notes.length) throw Error('Invalid handler note attachment.');
   if (!Array.isArray(regions)) throw Error('Missing handler regions.');
   // Preserve the saved graph shape for existing, handler-only projects.
   const origin = input.meta?.source;
@@ -115,6 +120,7 @@ export function handlerGraph(input: ActivityEditorInput) {
   const pins = (value: unknown) => Array.isArray(value)
     ? value.map(({ id, role, dir, type, name, ...rest }) => ({ id, role, dir, type, name, ...flowProperties(rest) })) : [];
   return {
+    ...(notes.length && {notes}),
     ...(input.meta?.activity !== undefined && {activity: input.meta.activity}),
     nodes: input.nodes.map(({ id, type, interaction, label, libraryBinding, usageId, pins: ports,
       parameterId, objectType, state, keyword }) =>
@@ -224,7 +230,7 @@ function inspectContext(value: unknown, source: string) {
   const context = isRecord(value) ? resolveActivityReferences(source, value) : value ?? {};
   if (!isRecord(context)) activityError('INVALID_CONTEXT', '$.context', 'Interaction definitions must be a JSON object.');
   // A shared process can carry SD lifelines alongside its Activity interactions.
-  const isContextField = (key: string) => nativeFields.has(key) || checkFields.has(key) ||
+  const isContextField = (key: string) => key === 'weakSequence' || nativeFields.has(key) || checkFields.has(key) ||
     (key === 'libraryReferencesOnly' && context.libraryReferencesOnly === true &&
       context.library !== undefined && context.processId === undefined) ||
     (key === 'participants' && Array.isArray(context.participants));
@@ -246,7 +252,7 @@ function inspectContext(value: unknown, source: string) {
   }
   const opts = context.options;
   if (isRecord(opts) && isRecord(opts.regionConditions)) {
-    const allowed = ['regionConditions','handlerEvents','catchTargets','interruptExits','exceptionTypes',
+    const allowed = ['handlerIdentity','handlerPinNames','regionConditions','handlerEvents','catchTargets','interruptExits','exceptionTypes',
       'activityDeclaration','dataBindings'];
     const unknown = Object.keys(opts).find(key => !allowed.includes(key));
     if (unknown) activityError('UNSUPPORTED_CONTEXT', '$.context.options.' + unknown,
@@ -260,7 +266,7 @@ function inspectContext(value: unknown, source: string) {
   } else if (isRecord(opts) && opts.dataBindings && Object.keys(opts).length === 1) {
     legacyReason = 'Local Activity data bindings';
   } else if (isRecord(opts) && isRecord(opts.regionConditions)) {
-    for (const key of ['handlerEvents','interruptExits','catchTargets','exceptionTypes']) {
+    for (const key of ['handlerPinNames','handlerEvents','interruptExits','catchTargets','exceptionTypes']) {
       if (opts[key] !== undefined && !isRecord(opts[key]))
         activityError('INVALID_CONTEXT', '$.context.options.' + key, 'Expected a handler mapping for ' + key);
     }
@@ -387,7 +393,7 @@ export function generateActivityProjection(
   const checkOptions = diagramCheckOptions({ ...project, context });
   // Native definitions are optional display overrides. The Inspector supplies
   // its own accepted check (including its existing declared-name constraints).
-  const checked = options.checked ?? checkProcessDocument(source, 'AD', { ...checkOptions, interactions: undefined });
+  const checked = activityCheck(options.checked ?? checkProcessDocument(source, 'AD', { ...checkOptions, interactions: undefined }), context);
   if (checked.target !== 'AD' || checked.source !== source) {
     activityError('INCOMPATIBLE_PA', '$.accepted', 'The accepted Activity expression does not match this request.');
   }
@@ -397,6 +403,33 @@ export function generateActivityProjection(
       Array.isArray(context.externalProcesses) && context.externalProcesses.includes(d.text));
   if (!checked.compatible && (checked.validSyntax || options.checked || errors.some(d => d.code === 'PROCESS_MIXED_CHAIN_OPERATORS')) && !legacyBareReference) {
     activityError('INCOMPATIBLE_PA', '$.accepted', errors.map(formatProcessDiagnostic).join(' '));
+  }
+  if (context.weakSequence !== undefined) {
+    const {input} = weakGraph(source, context.weakSequence as WeakSequence,context);
+    if (context.options || directFlows.length || (Array.isArray(context.notes) && context.notes.length) ||
+        (!!context.library !== !!context.processId))
+      throw Error('Weak sequence requires plain actions and an explicit occurrence table.');
+    for (const node of input.nodes) {
+      if (typeof node.interaction !== 'string') continue;
+      const definition = entries[node.interaction];
+      if (definition == null) continue;
+      if (typeof definition === 'string') node.label = definition;
+      else if (isRecord(definition)) {
+        const op = definition.kind === 'operationCall';
+        const keys = ['label','from','to','caller','callee','kind'];
+        const operationFields = ['operation','signature','operationRefId','receiverRoleId','receiverTypeId','arguments','returnValue'];
+        if (op) keys.push(...operationFields);
+        if ((!op && definition.kind && definition.kind!=='action') ||
+            Object.keys(definition).some(k=>definition[k] != null && !keys.includes(k)))
+          throw Error('Unsupported weak action definition: ' + node.interaction);
+        if (op) node.invocation = {kind:'operation', ...Object.fromEntries(operationFields
+          .filter(k=>definition[k]!=null).map(k=>[k,definition[k]]))};
+        if (typeof definition.label === 'string') node.label = definition.label;
+      } else throw Error('Unsupported weak action definition: ' + node.interaction);
+    }
+    bindLibrary(input,context,source);
+    const projection: DataProjection = {path:'data',source,contextKey:contextIdentity(context),graph:dataGraph(input)};
+    return {input:freshData(projection,layout),projection};
   }
   const equations = splitProcessEquations(source);
   const root = checked.ast;
@@ -423,8 +456,10 @@ export function generateActivityProjection(
     Object.hasOwn(entries, attribute.values[0].text) && attribute.bodies.every(n => semanticUses(n, [])) &&
     parts.filter(n => n.kind === 'loop').length === 1 &&
     parts.every(n => n.kind === 'loop' ? n.children.every(c => semanticUses(c, [])) : semanticUses(n, []));
-  if (root && (followedCatch || attribute && ['interrupt','catch','accept'].includes(attribute.text)) && !context.options &&
-      !context.notes && !context.objectFlows && (!hasBranch(root) || protectedLoop)) {
+  const handlers=root?.kind==='region' && root.attributes?.length &&
+    root.attributes.every(a=>['interrupt','catch','accept'].includes(a.text));
+  if (root && (followedCatch || handlers) && !context.options &&
+      !context.objectFlows && (!hasBranch(root) || protectedLoop)) {
     context = { ...context, options: { regionConditions: {} } };
   }
   const uses: ProcessNode[] = [];
@@ -481,7 +516,21 @@ export function generateActivityProjection(
           }
         }
       }
+      if (context.options.handlerIdentity!==undefined &&
+          (!!context.library!==!!context.processId || context.options.dataBindings || context.options.activityDeclaration))
+        throw Error('Local handler identities cannot override external bindings.');
+      verifyHandlerIdentity(input,source,context.options.handlerIdentity);
       assignInterruptExits(input, context.options.interruptExits);
+      if (isRecord(context.options.handlerPinNames)) {
+        for (const [id,name] of Object.entries(context.options.handlerPinNames)) {
+          const edge=input.edges.find(e=>e.id===id && isRecord(e.handler) && e.handler.kind==='catch');
+          const owner=[...input.nodes,...(Array.isArray(input.regions)?input.regions:[])].find(n=>isRecord(n) && n.id===edge?.to);
+          const pin=isRecord(owner) && Array.isArray(owner.pins) &&
+            owner.pins.find(p=>p.id===edge?.targetPin && p.role==='exception' && p.dir==='in');
+          if (!edge || !pin || typeof name!=='string' || !name.trim()) throw Error('Invalid handler input pin ' + id);
+          pin.name=name.trim();
+        }
+      }
       if (Object.hasOwn(context.options,'activityDeclaration') || Object.hasOwn(context.options,'dataBindings')) {
         bindHandlerData(input, context.options);
       }
@@ -661,6 +710,7 @@ export function verifyActivityPreview(input: ActivityEditorInput, projection: Ac
   if (projection.path === 'legacy') return;
   if (projection.path === 'partitions') return verifyPartitions(input,projection);
   if (projection.path === 'data') {
+    verifyWeak(input, projection.source, JSON.parse(projection.contextKey));
     checkLibraryGraph(input, JSON.parse(projection.contextKey));
     const source = input.meta?.source;
     if (!isRecord(source) || source.processAlgebra !== projection.source ||

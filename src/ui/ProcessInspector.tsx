@@ -1,3 +1,4 @@
+import { WeakOrderEditor } from './WeakOrderEditor';
 import { generateIOD } from '../shared/iodAlgebra';
 import { arrange } from '../shared/iodLayout';
 import type { Drawing } from '../shared/interactionOverview';
@@ -9,6 +10,7 @@ import { formatProcessDiagnostic, type CheckOptions, type ProcessCheck, type Pro
 import { generateProcessDiagram } from '../conversion/convertDiagram';
 import type { ConvertibleDiagramKind, DiagramConversion } from '../conversion/convertDiagram';
 import type { DiagramProcessAlgebra } from '../shared/diagramContract';
+import { activityCheck } from '../activity/weakSequence';
 import type { Library, RecordData } from '../shared/libraries/model';
 import { saveSharedProcess } from './saveSharedProcess';
 import { iodBinder, iodCompatible, renameTokens } from '../shared/libraries/iod';
@@ -176,7 +178,8 @@ export function ProcessInspector({ initialTarget, loadCurrent, onIOD, onGenerate
   }
   function check() {
     try {
-      const next = checkProcessDocument(source, target, options());
+      const opts = options();
+      const next = activityCheck(checkProcessDocument(source, target, opts), opts as Record<string, unknown>);
       setResult(next); setDefinition(''); setNotice('');
       return next;
     } catch (e) {
@@ -246,7 +249,20 @@ export function ProcessInspector({ initialTarget, loadCurrent, onIOD, onGenerate
           const definition = library.processes.find(row => row.id === id);
           setProcessId(id);
           setProcessName(definition?.name ?? '');
-          if (!definition) return;
+          if (!definition) {
+            if (target==='AD') {
+              try {
+                const base={...(contextText.trim()?JSON.parse(contextText):project?.context??{})};
+                if (base.weakSequence) {
+                  delete base.weakSequence;
+                  setContextText(JSON.stringify(base,null,2));
+                  setNotice('Confirm dependencies for the new process.');
+                }
+              } catch { /* Preserve unfinished JSON edits. */ }
+              setResult(null);
+            }
+            return;
+          }
           setPicks([]);
           setProject(null);
           setSource(String(definition.expression));
@@ -307,6 +323,14 @@ export function ProcessInspector({ initialTarget, loadCurrent, onIOD, onGenerate
         <select id="process-target-select" value={target} onChange={e => { setTarget(e.target.value as ProcessTarget); setResult(null); setDefinition(''); }}>
           {(['SD','SMD','AD','IOD'] as const).map(t => <option key={t}>{t}</option>)}
         </select>
+        {target==='AD' && <WeakOrderEditor key={JSON.stringify([library.libraryId,processId,source,picks,contextText])} read={()=>({
+          source,context:resolveActivityDraft(source,contextText.trim()?JSON.parse(contextText):project?.context??{},library,processId,picks)
+        })} apply={ctx=>{
+          // Resolved definitions and the active library are preview-only.
+          const base=contextText.trim()?JSON.parse(contextText):project?.context??{};
+          setContextText(JSON.stringify({...base,weakSequence:ctx.weakSequence},null,2));
+          setResult(null);setNotice('');
+        }}/>}
         <button type="button" onClick={check}>Check</button>
         <button type="button" onClick={generate}>Generate preview</button>
       </div>

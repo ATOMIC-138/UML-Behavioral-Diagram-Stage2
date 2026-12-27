@@ -31,6 +31,11 @@ export interface ActivityEditorOptions {
     projectInput?:typeof import('./sharedSync').projectInput;
     proposeReferences?:typeof import('./sharedSync').proposeReferences;
     contextIdentity?:typeof import('./semanticDocument').contextIdentity;
+    handlerIdentity?:typeof import('./handlerIdentity').handlerIdentity;
+    restorePlainIdentity?:typeof import('./handlerIdentity').restorePlainIdentity;
+    handlerPlan?:typeof import('./handlerAuthoring').handlerPlan;
+    handlerContext?:typeof import('./handlerAuthoring').handlerContext;
+    changeHandler?:typeof import('./handlerAuthoring').changeHandler;
     generate: typeof generateActivityProjection;
     draw: typeof drawSemanticActivity;
     verifyPreview: typeof verifyActivityPreview;

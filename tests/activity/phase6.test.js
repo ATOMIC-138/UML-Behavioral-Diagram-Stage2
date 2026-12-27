@@ -17,6 +17,7 @@ const sources = [
   'i1', 'i1 >> i2 >> i3', 'i1 . i2 . C', 'i1 alt[g1,g2] i2',
   'i1 alt[g1,g2] i2 alt[g3] i3', '(loop(2,4)[ok]: i1 . C)', '(["Check"]: i1 . C)',
   '([expansion[parallel]]: i1 . C)', '([interrupt[i2:i3 . C]]: i1 . C)', 'ref Prepare',
+  'i1 par i2', 'i1 par i2 par i3', 'i1 par (i2 par i3)',
 ];
 function project(source) {
   const context = structuredClone(fixture.meta.context);
@@ -52,6 +53,21 @@ for (const source of sources) {
       return {input,projection:restoreActivity(input,uml)};
     })();
     const doc = verify(input,projection);
+    const sizes = new Map([
+      ['i1 par i2', [2]],
+      ['i1 par i2 par i3', [3]],
+      ['i1 par (i2 par i3)', [2,2]],
+    ]).get(source);
+    if (sizes) {
+      expect(projection.path).toBe('branches');
+      const groups = projection.graph.branches.filter(g=>g.kind==='par');
+      expect(groups.map(g=>g.operands.length).sort()).toEqual(sizes);
+      for (const group of groups) {
+        expect(doc.nodes.some(n=>n.id===group.head && n.type==='fork')).toBe(true);
+        expect(doc.nodes.some(n=>n.id===group.tail && n.type==='join')).toBe(true);
+      }
+      expect(doc.nodes.filter(n=>n.type==='action').map(n=>n.interaction).sort()).toEqual(source.match(/i[0-9]+/g).sort());
+    }
     if (source.includes('g3')) {
       const decision = doc.nodes.find(n=>n.type==='decision');
       const merge = doc.nodes.find(n=>n.type==='merge');

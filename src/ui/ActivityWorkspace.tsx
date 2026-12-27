@@ -1,3 +1,6 @@
+import { handlerIdentity, restorePlainIdentity } from '../activity/handlerIdentity';
+import { handlerPlan, changeHandler, handlerContext } from '../activity/handlerAuthoring';
+import { WeakOrderEditor } from './WeakOrderEditor';
 /** Unified Activity Diagram workspace (Groups Q&T Stage 1 3813259 + scoped mount + UI bugfixes). */
 import { SharedLibraryContext } from './sharedLibraryContext';
 import { projectInput, proposeReferences, resolveActivityReferences, refreshActivityReferences } from '../activity/sharedSync';
@@ -80,6 +83,7 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
             semantic: {
               shared:()=>sharedRef.current, projectInput, proposeReferences, contextIdentity,
               resolveActivityReferences, refreshActivityReferences,
+              handlerPlan, changeHandler, handlerContext, handlerIdentity, restorePlainIdentity,
               generate: generateActivityProjection, draw: drawSemanticActivity, verifyPreview: verifyActivityPreview,
               partitionExample, objectExample, editPartitions, changePartition,
               structuralParts: () => {
@@ -401,6 +405,11 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
             </div>
             <label htmlFor="pa-source">程序代數（process algebra）</label>
             <textarea id="pa-source" rows={6} spellCheck={false} />
+            <WeakOrderEditor read={()=>{
+              const source = rootRef.current!.querySelector<HTMLTextAreaElement>('#pa-source')!.value;
+              const context = JSON.parse(rootRef.current!.querySelector<HTMLTextAreaElement>('#pa-context')!.value || '{}');
+              return {source,context};
+            }} apply={ctx=>{rootRef.current!.querySelector<HTMLTextAreaElement>('#pa-context')!.value=JSON.stringify(ctx,null,2);}}/>
             <label htmlFor="pa-context">互動定義 Interaction definitions（JSON）</label>
             <textarea id="pa-context" rows={8} spellCheck={false} />
             <fieldset>
