@@ -17,6 +17,8 @@ import {
   multiplicityText,
   nameOf,
   portDirection,
+  redefinedIds,
+  resolveRedefined,
   typeLabel,
   usagesOf,
 } from './queries';
@@ -585,7 +587,8 @@ export function generateIbd(lib: IbdModel, view: IbdView): IbdScene {
   for (const { prefix, connector: c } of allConnectorPairs) {
     const key = connectorKey(prefix, c.id);
     const resolved = c.ends.map((end) => {
-      const full = [...prefix, ...end.path];
+      // Stored ends keep the general feature's ID; draw them on the feature that redefines it here.
+      const full = canonicalPath(lib, context.id, [...prefix, ...end.path]);
       if (hidden(pathKey(full))) return null;
       for (let n = full.length; n > 0; n--) {
         const k = pathKey(full.slice(0, n));
@@ -876,6 +879,36 @@ function route(start: Point, end: Point, sideA: PortSide | undefined, sideB: Por
  * Nested ports of a port: ports declared on the port's type, and ports owned by the port itself
  * (the canonical model records nested ports with the port as owner).
  */
+/**
+ * Rewrites a stored occurrence path (roles, then ports) so that each step names the feature that is
+ * effective at that point: an inherited feature redefined further down is replaced by its redefiner.
+ * Steps that do not resolve are kept unchanged (the connector then falls back as usual).
+ */
+export function canonicalPath(lib: IbdModel, contextId: Id, path: Id[]): Id[] {
+  const out: Id[] = [];
+  let typeId: Id | null = contextId;
+  let port: Port | null = null;
+  for (let i = 0; i < path.length; i++) {
+    const id = path[i];
+    if (!port) {
+      const prop: ResolvedFeature<Property> | undefined = resolveRedefined(lib, typeId, 'properties', id);
+      if (prop) { out.push(prop.record.id); typeId = prop.record.typeId; continue; }
+      const own: ResolvedFeature<Port> | undefined = resolveRedefined(lib, typeId, 'ports', id);
+      if (!own) return [...out, ...path.slice(i)];
+      out.push(own.record.id);
+      port = own.record;
+      continue;
+    }
+    const nested: ResolvedFeature<Port> | undefined = nestedPortsOf(lib, port).find((f) => f.record.id === id)
+      ?? lib.ports.filter((x) => x.ownerId === port!.id && redefinedIds(x).includes(id)).map((record) => ({ record }))[0]
+      ?? resolveRedefined(lib, port.typeId, 'ports', id);
+    if (!nested) return [...out, ...path.slice(i)];
+    out.push(nested.record.id);
+    port = nested.record;
+  }
+  return out;
+}
+
 export function nestedPortsOf(lib: IbdModel, p: Port): Array<ResolvedFeature<Port>> {
   const owned = lib.ports.filter((x) => x.ownerId === p.id).map((record) => ({ record }));
   return [...owned, ...featuresOf(lib, p.typeId, 'ports')];

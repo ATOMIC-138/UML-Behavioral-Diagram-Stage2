@@ -182,14 +182,24 @@ export function svg(lib,viewId){const p=projectS(lib,viewId);return engine.expor
 // Editable ibdContexts fields: connectors and view state (IBD task Q/T/L adds the view-state keys).
 const IBD_CONTEXT_KEYS=["partGeometry","portSides","connectors","portGeometry","name","hidden","expanded","compartments","bends","labels","notes"];
 /** Resolves a connector endpoint inside `subjectId` (nested role path, then port path); throws when dangling. */
+// A stored endpoint keeps the general feature's ID; in a specialization it resolves to the
+// effective feature that redefines it (directly or through a chain of redefinitions).
+const redefinedIds=f=>[...(f.redefinesId?[f.redefinesId]:[]),...(f.redefinedIds??[])];
+function effectiveOrRedefiner(n,list,id,ok){
+ const replaced=new Set([id]);
+ for(let grew=true;grew;){
+  const hit=list.find(x=>replaced.has(x.id)&&ok(x));if(hit)return hit;
+  grew=false;for(const f of n.features)if(!replaced.has(f.id)&&redefinedIds(f).some(r=>replaced.has(r))){replaced.add(f.id);grew=true}
+ }
+}
 function resolveIBDEndpoint(lib,n,subjectId,e){
  check(e&&typeof e==="object","Dangling IBD endpoint");
  const roles=e.rolePath?.length?e.rolePath:e.roleId?[e.roleId]:[];
  check(!e.rolePath?.length||e.rolePath[0]===e.roleId,"Endpoint roleId must start its rolePath");
  let typeId=subjectId;
- for(const r of roles){const f=N.effective(n,typeId).find(x=>x.id===r&&["part","reference","boundReference"].includes(x.kind)&&x.state!=="proposed");check(f,"Dangling IBD endpoint role "+r);typeId=f.localTypeId??f.typeId}
+ for(const r of roles){const f=effectiveOrRedefiner(n,N.effective(n,typeId),r,x=>["part","reference","boundReference"].includes(x.kind)&&x.state!=="proposed");check(f,"Dangling IBD endpoint role "+r);typeId=f.localTypeId??f.typeId}
  let ports=N.effective(n,typeId);
- for(const id of e.portPath??[]){const p=ports.find(x=>x.id===id&&x.kind==="port"&&x.state!=="proposed");check(p,"Dangling IBD endpoint port "+id);ports=[...n.features.filter(f=>f.ownerId===p.id),...N.effective(n,p.typeId)]}
+ for(const id of e.portPath??[]){const p=effectiveOrRedefiner(n,ports,id,x=>x.kind==="port"&&x.state!=="proposed");check(p,"Dangling IBD endpoint port "+id);ports=[...n.features.filter(f=>f.ownerId===p.id),...N.effective(n,p.typeId)]}
  check(roles.length||(e.portPath??[]).length,"Empty IBD endpoint");
  return [...roles,...(e.portPath??[])].join("/");
 }

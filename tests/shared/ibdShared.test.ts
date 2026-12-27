@@ -10,6 +10,7 @@ import {
   addItemFlow,
   addPort,
   addProperty,
+  addType,
   contextView,
   createView,
   deletePort,
@@ -198,6 +199,74 @@ describe('boundary and nesting', () => {
     const s = generateIbd(toIbdModel(lib), setExpanded(setExpanded(view(lib), 'R1', true), `R1/${twin}`, true));
     expect(s.parts.find((p) => p.key === `R1/${twin}`)!.recursive).toBe(true);
     expect(s.warnings.join()).toMatch(/already appears/);
+  });
+});
+
+describe('recursive and ambiguous paths (review follow-up)', () => {
+  const generalize = (lib: Lib, id: string, specific: string, general: string) =>
+    B.transact(lib, [{ op: 'create', collection: 'relationships', id, record: { id, kind: 'generalization', sourceId: specific, targetId: general } }]);
+
+  it('a connector stored on an inherited port is drawn on the port that redefines it', () => {
+    let lib = fresh();
+    const data2 = addPort(lib, 'B4', 'data2', 'I1');
+    lib = B.editFeature(data2.lib, { type: 'update', id: data2.id, patch: { redefinedIds: ['P1'] } });
+    lib = updateFeature(lib, 'R1', { typeId: 'B4' });
+    const s = scene(lib);
+    expect(s.ports.filter((p) => p.key.startsWith('R1/')).map((p) => p.key)).toEqual([`R1/${data2.id}`]);
+    const wire1 = s.connectors.find((c) => c.connector.id === 'IBD1::wire1')!;
+    expect(wire1.ends.map((e) => [e.key, e.exact])).toEqual([[`R1/${data2.id}`, true], ['R3/P2', true]]);
+    expect(s.hiddenConnectors).toEqual([]);
+    // The stored end keeps the general feature's ID, so it is still valid for plain Sensors.
+    expect(lib.ibdContexts[0].connectors[0].source).toEqual({ roleId: 'R1', portPath: ['P1'] });
+    expect(scene(updateFeature(lib, 'R1', { typeId: 'B2' })).connectors[0].ends[0].key).toBe('R1/P1');
+  });
+
+  it('follows a chain of port redefinitions', () => {
+    let lib = fresh();
+    const mid = addType(lib, 'block', 'Mid');
+    lib = generalize(mid.lib, 'G9', mid.id, 'B2');
+    lib = generalize(lib, 'G10', 'B4', mid.id);
+    lib = B.transact(lib, [{ op: 'update', collection: 'relationships', id: 'G1', patch: { targetId: mid.id } }]);
+    const m = addPort(lib, mid.id, 'midData', 'I1');
+    lib = B.editFeature(m.lib, { type: 'update', id: m.id, patch: { redefinedIds: ['P1'] } });
+    const leaf = addPort(lib, 'B4', 'leafData', 'I1');
+    lib = B.editFeature(leaf.lib, { type: 'update', id: leaf.id, patch: { redefinedIds: [m.id] } });
+    lib = updateFeature(lib, 'R1', { typeId: 'B4' });
+    expect(scene(lib).connectors.find((c) => c.connector.id === 'IBD1::wire1')!.ends[0]).toMatchObject({ key: `R1/${leaf.id}`, exact: true });
+  });
+
+  it('a nested end through a redefined part resolves to the redefining part', () => {
+    let lib = fresh();
+    const adc = addProperty(lib, 'B2', 'part', 'adc', 'B3');
+    const adc2 = addProperty(adc.lib, 'B4', 'part', 'adc2', 'B3');
+    lib = B.editFeature(adc2.lib, { type: 'update', id: adc2.id, patch: { redefinedIds: [adc.id] } });
+    const power = addPort(lib, 'B1', 'power', 'I1');
+    const k = addConnector(power.lib, 'B1', [power.id], ['R1', adc.id, 'P2'], 'IBD1', 'supply');
+    lib = updateFeature(k.lib, 'R1', { typeId: 'B4' });
+    const s = generateIbd(toIbdModel(lib), setExpanded(view(lib), 'R1', true));
+    expect(s.parts.filter((p) => p.parentKey === 'R1').map((p) => p.key)).toEqual([`R1/${adc2.id}`]);
+    expect(s.connectors.find((c) => c.connector.name === 'supply')!.ends[1]).toMatchObject({ key: `R1/${adc2.id}/P2`, exact: true });
+  });
+
+  it('lists a port inherited along two generalization paths once', () => {
+    let lib = fresh();
+    const other = addType(lib, 'block', 'OtherSensor');
+    const fused = addType(other.lib, 'block', 'Fused');
+    lib = generalize(fused.lib, 'G2', other.id, 'B2');
+    lib = generalize(lib, 'G3', fused.id, 'B4');
+    lib = generalize(lib, 'G4', fused.id, other.id);
+    lib = updateFeature(lib, 'R1', { typeId: fused.id });
+    expect(scene(lib).ports.filter((p) => p.key.startsWith('R1/')).map((p) => p.key)).toEqual(['R1/P1']);
+  });
+
+  it('a path through a recursive reference is kept and drawn on the last part that can be shown', () => {
+    let lib = fresh();
+    const owner = addProperty(lib, 'B2', 'reference', 'owner', 'B1');
+    lib = reconnectEnd(owner.lib, 'IBD1::wire1', 1, ['R1', owner.id, 'R3', 'P2']);
+    expect(lib.ibdContexts[0].connectors[0].target).toMatchObject({ roleId: 'R1', rolePath: ['R1', owner.id, 'R3'], portPath: ['P2'] });
+    const s = generateIbd(toIbdModel(lib), setExpanded(setExpanded(view(lib), 'R1', true), `R1/${owner.id}`, true));
+    expect(s.parts.find((p) => p.key === `R1/${owner.id}`)!.recursive).toBe(true);
+    expect(s.connectors.find((c) => c.connector.id === 'IBD1::wire1')!.ends[1]).toMatchObject({ key: `R1/${owner.id}`, exact: false });
   });
 });
 

@@ -175,6 +175,20 @@ the original file stays on the imported IBD as `legacyDocument`. The v1 reader a
 - The library rejected `actor` definitions and unnamed roles.
 - Automatic layout could stack a part on the column of the part feeding it; labels no longer overlap by default.
 
+## Review follow-up (25 December)
+
+The review asked for manual review of "advanced recursive and ambiguous paths". Probing them found one defect:
+
+- **Redefined features on a connector path.** A connector stores the IDs of the features it passes through. When a
+  specialized block redefines an inherited port or part (`redefinedIds` / `redefinesId`), retyping a part to that block
+  failed with `Dangling IBD endpoint port …`, and the connector could not be drawn. Now the shared validator
+  (`resolveIBDEndpoint`) and the generator (`canonicalPath`) resolve each stored ID to the effective feature that
+  redefines it, also along a chain of redefinitions. The stored end is unchanged, so it stays valid for the general
+  block; ports now carry their redefinitions into the derived model (`resolveRedefined` in `queries.ts`).
+- Already correct and now covered by tests: expansion stops at a recursive reference, a port inherited along two
+  generalization paths is listed once, and an end path through a recursive reference is kept and drawn on the last
+  part that can be shown (`tests/shared/ibdShared.test.ts`, "recursive and ambiguous paths").
+
 ## Known limitations
 
 - Flow properties, redefinitions, subsets and associations are created or added here only where the tables say so; the

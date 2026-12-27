@@ -145,6 +145,7 @@ export function toIbdModel(lib: Lib): IbdModel {
         multiplicity: multiplicity(f),
         ...(f.providedInterfaceIds?.length ? { provided: [...f.providedInterfaceIds] } : {}),
         ...(f.requiredInterfaceIds?.length ? { required: [...f.requiredInterfaceIds] } : {}),
+        ...(redefinedBy(f).length ? { redefines: redefinedBy(f)[0], alsoRedefines: redefinedBy(f).slice(1) } : {}),
       });
     } else if (f.kind === 'flow') {
       model.flowProperties.push({ id: f.id, ownerId: f.ownerId, name: f.name, direction: f.direction ?? 'inout', typeId: f.typeId ?? null });

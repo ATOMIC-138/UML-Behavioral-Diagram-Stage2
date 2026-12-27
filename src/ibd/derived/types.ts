@@ -71,6 +71,7 @@ export interface Property {
   defaultValue?: string;
   /** Redefined (inherited) property, subsetted properties. */
   redefines?: Id;
+  alsoRedefines?: Id[];
   subsets?: Id[];
   /** Bound reference: ordered property path it is bound to, and the path multiplicity. */
   boundTo?: Id[];
@@ -95,6 +96,9 @@ export interface Port {
   /** Interfaces (UML interface or interface block IDs) offered / needed at this port (ball / socket). */
   provided?: Id[];
   required?: Id[];
+  /** Redefined (inherited) port(s). */
+  redefines?: Id;
+  alsoRedefines?: Id[];
   source?: Provenance;
   [extra: string]: unknown;
 }

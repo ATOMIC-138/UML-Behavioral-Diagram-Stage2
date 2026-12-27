@@ -141,18 +141,47 @@ export function featuresOf<C extends FeatureCollection>(
   const records = lib[collection] as Array<FeatureOf<C>>;
   const owned = records.filter((r) => r.ownerId === classifierId);
   const out: Array<ResolvedFeature<FeatureOf<C>>> = owned.map((record) => ({ record }));
-  const redefined = new Set(owned.map((r) => (r as { redefines?: Id }).redefines).filter(Boolean) as Id[]);
+  const redefined = new Set(owned.flatMap(redefinedIds));
   const listed = new Set(owned.map((r) => r.id));
   for (const general of generalsOf(lib, classifierId)) {
     for (const record of records.filter((r) => r.ownerId === general.id)) {
-      const redefines = (record as { redefines?: Id }).redefines;
-      if (redefines) redefined.add(redefines);
+      for (const id of redefinedIds(record)) redefined.add(id);
       if (listed.has(record.id) || redefined.has(record.id)) continue;
       listed.add(record.id);
       out.push({ record, inheritedFrom: general.id });
     }
   }
   return out;
+}
+
+/** IDs a feature redefines (`redefines` plus any further `alsoRedefines`). */
+export function redefinedIds(record: unknown): Id[] {
+  const r = record as { redefines?: Id; alsoRedefines?: Id[] };
+  return [...(r.redefines ? [r.redefines] : []), ...(r.alsoRedefines ?? [])];
+}
+
+/**
+ * The effective feature of a classifier that stands for `id`: the feature itself, or the owned or
+ * inherited feature that redefines it (directly or through a chain of redefinitions). A stored path
+ * keeps the general feature's ID, so it stays valid in every specialization.
+ */
+export function resolveRedefined<C extends FeatureCollection>(
+  lib: IbdModel,
+  classifierId: Id | null | undefined,
+  collection: C,
+  id: Id,
+): ResolvedFeature<FeatureOf<C>> | undefined {
+  const effective = featuresOf(lib, classifierId, collection);
+  const replaced = new Set<Id>([id]);
+  for (let grew = true; grew;) {
+    const hit = effective.find((f) => replaced.has(f.record.id));
+    if (hit) return hit;
+    grew = false;
+    for (const record of lib[collection] as Array<FeatureOf<C>>) {
+      if (!replaced.has(record.id) && redefinedIds(record).some((r) => replaced.has(r))) { replaced.add(record.id); grew = true; }
+    }
+  }
+  return undefined;
 }
 
 export function multiplicityText(m: Multiplicity | undefined): string {
