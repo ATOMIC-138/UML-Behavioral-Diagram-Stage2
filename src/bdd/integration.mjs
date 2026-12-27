@@ -29,8 +29,8 @@ function canonicalFeature(f,old={}){
  if(f.redefinedIds){delete next.redefinesId;if(f.redefinedIds.length===1)next.redefinesId=f.redefinedIds[0]}
  return next;
 }
-export function featureLines(lib,id,viewId){
- const n=projectN(lib),v=byId(lib.views,viewId),d=byId(lib.definitions,id);
+export function featureLines(lib,id,viewId,behaviorNames=new Map()){
+ const n={...projectN(lib),behaviorNames},v=byId(lib.views,viewId),d=byId(lib.definitions,id);
  const groups=N.compartments(n,id,v?.compartments?.[id]??{});
  for(const group of groups)for(const row of group.rows){const feature=byId(lib.features,row.id);if(feature?.defaultLiteralId){const literal=byId(lib.features,feature.defaultLiteralId);if(literal)row.text+=" = "+literal.name;}}
  const settings=v?.compartments?.[id]??{};
@@ -44,8 +44,8 @@ export function featureLines(lib,id,viewId){
  const special=[d.ownerId?"qualified: "+M.qualifiedName(lib,d.id):null,d.symbol?"symbol: "+d.symbol:null,d.baseTypeId?"base: "+byId(lib.definitions,d.baseTypeId)?.name:null,d.classifierId?"classifier: "+byId(lib.definitions,d.classifierId)?.name:null,d.abstract?"{abstract}":null,...(d.stereotypes??[]).map(x=>"«"+x+"»"),...Object.entries(d.tags??{}).map(([k,v])=>k+" = "+(typeof v==="object"?JSON.stringify(v):String(v))),d.unitId?"unit: "+byId(lib.definitions,d.unitId)?.name:null,d.quantityKindId?"quantity: "+byId(lib.definitions,d.quantityKindId)?.name:null,...(d.expressions??[])];
  return [...special.filter(Boolean),...unresolvedLegacyLines(lib,id).map(row=>row.text),...extra,...groups.flatMap(g=>["— "+g.name+" —",...g.rows.map(row=>row.text)])].flatMap(x=>String(x).split(/\r?\n/));
 }
-export function projectS(lib,viewId){
- const s=mAdapter.projectM(M,lib,viewId,{featureLines:(p,id)=>featureLines(p,id,viewId)});
+export function projectS(lib,viewId,behaviorNames=new Map()){
+ const s=mAdapter.projectM(M,lib,viewId,{featureLines:(p,id)=>featureLines(p,id,viewId,behaviorNames)});
  const portKindMap={proxyPort:"proxy",fullPort:"full",ordinaryPort:"ordinary"};
  const portsByOwner=new Map();
  for(const f of lib.features){
@@ -180,7 +180,7 @@ export function editPortSide(lib,contextId,portId,side){
 }
 export function read(text){return validateIntegrated(M.readLibrary(text))}
 export function write(lib){return M.writeLibrary(validateIntegrated(lib))}
-export function svg(lib,viewId){const p=projectS(lib,viewId);return engine.exportSvg(p.records,p.definitions,p.view,{sets:p.sets,frame:p.frame})}
+export function svg(lib,viewId,behaviorNames=new Map()){const p=projectS(lib,viewId,behaviorNames);return engine.exportSvg(p.records,p.definitions,p.view,{sets:p.sets,frame:p.frame})}
 
 // Editable ibdContexts fields: connectors and view state (IBD task Q/T/L adds the view-state keys).
 const IBD_CONTEXT_KEYS=["partGeometry","portSides","connectors","portGeometry","name","hidden","expanded","compartments","bends","labels","notes"];

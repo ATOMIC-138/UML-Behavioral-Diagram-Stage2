@@ -436,6 +436,18 @@ describe('BDD large-scale layout scalability & zero-overlap benchmarks', () => {
 });
 
 describe('BDD T01-T06 acceptance bridge (tests/integration/cases.mjs)', () => {
+  it('preserves external behavior identities and labels them using the active Process Library', () => {
+    const behaviorId = 'sensor-acquire-process';
+    const linked = B.editFeature(structuredClone(allFeaturesJson), {
+      type: 'update', id: 'Behavior', patch: { behaviorId },
+    });
+    const restored = B.read(B.write(linked));
+    expect(restored.features.find((feature: { id: string }) => feature.id === 'Behavior')).toMatchObject({ behaviorId });
+    expect(restored.definitions).toEqual(linked.definitions);
+    expect(B.svg(restored, 'view')).toContain(behaviorId);
+    expect(B.svg(restored, 'view', new Map([[behaviorId, 'AcquireSensorReading']]))).toContain('AcquireSensorReading');
+  });
+
   it('passes all 10 canonical acceptance scenarios in default Vitest CI', () => {
     const results = runTests(B, M, structuredClone(stationJson)) as Array<{
       name: string;

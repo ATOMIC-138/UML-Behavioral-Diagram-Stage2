@@ -1,6 +1,6 @@
 import type { ProcessTarget } from '../../conversion/processCompatibility';
 import type { DiagramProcessAlgebra } from '../diagramContract';
-import type { Library } from './model';
+import type { Library, RecordData } from './model';
 import { movePicks, type PickedReference } from './process';
 
 export interface ProcessDraft {
@@ -17,6 +17,19 @@ export interface ProcessWorkspace {
   version: 1;
   draft?: ProcessDraft;
   issues: string[];
+}
+
+export const DEFAULT_PROCESS_EXPRESSION = 'i1 alt[g1,g2] i2';
+
+export function hasProcessDraftEdits(draft: ProcessDraft, saved?: RecordData) {
+  const source = saved?.expression ?? draft.project?.source ?? DEFAULT_PROCESS_EXPRESSION;
+  const context = saved?.context ?? draft.project?.context ?? {};
+  if (draft.source !== source || draft.processName !== (saved?.name ?? '') || draft.picks?.length) return true;
+  try {
+    return !!draft.contextText.trim() && JSON.stringify(JSON.parse(draft.contextText)) !== JSON.stringify(context);
+  } catch {
+    return true;
+  }
 }
 
 // Follow bound identities even if the PA inspector is unmounted on a structural tab.

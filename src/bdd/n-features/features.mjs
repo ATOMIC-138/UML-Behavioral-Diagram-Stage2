@@ -26,7 +26,8 @@ function validate(s){
   for(const id of [...(f.subsetIds??[]),...(f.redefinedIds??[])])assert(id!==f.id&&fs.get(id)?.kind===f.kind,"Invalid feature reference");
   if(f.kind==="reception")assert(defs.get(f.signalId)?.kind==="signal","Expected signal");
   if(f.kind==="constraint"){assert(typeof f.expression==="string","Expected expression");if(f.typeId)ref(f.typeId,defs)}
-  if(f.kind==="behavior"){ref(f.behaviorId,defs);assert(["classifier","owned"].includes(f.behaviorRole),"Invalid behavior role")}
+  // Process Library IDs may be unresolved when opening standalone BDD files.
+  if(f.kind==="behavior"){assert(typeof f.behaviorId==="string"&&f.behaviorId.trim(),"Expected behavior ID");assert(["classifier","owned"].includes(f.behaviorRole),"Invalid behavior role")}
   if(f.kind==="port"){assert(["ordinary","proxy","full"].includes(f.portKind),"Invalid port kind");if(f.portKind==="proxy")assert(defs.get(f.typeId).kind==="interfaceBlock","Proxy requires interface block")}
   if(f.kind==="flow")assert(["in","out","inout"].includes(f.direction),"Invalid flow direction");
   if(f.featureDirection)assert(["provided","required","combined"].includes(f.featureDirection),"Invalid feature direction");
@@ -59,7 +60,7 @@ function label(s,f,conjugated=false){
  if(f.kind==="flow")t=dir(f.direction)+" "+t;
  if(f.kind==="reception")t+=" «signal» "+name(f.signalId);
  if(f.kind==="constraint")t+=" {"+f.expression+"}"+(f.note?" [note: "+f.note+"]":"");
- if(f.kind==="behavior")t+=" («"+f.behaviorRole+"» "+name(f.behaviorId)+")";
+ if(f.kind==="behavior")t+=" («"+f.behaviorRole+"» "+(s.behaviorNames?.get(f.behaviorId)??name(f.behaviorId))+")";
  if(f.kind==="boundReference")t+=" {bound "+f.path.map(id=>s.features.find(p=>p.id===id)?.name).join(".")+mult(f.pathBounds)+"}";
  const mods=[...(f.modifiers??[]),...(f.subsetIds??[]).map(id=>"subsets "+id),...(f.redefinedIds??[]).map(id=>"redefines "+id)];if(f.localTypeId)mods.push("base "+name(f.typeId));
  return [f.visibility,dir(f.featureDirection),t+(mods.length?" {"+mods.join(", ")+"}":"")].filter(Boolean).join(" ")

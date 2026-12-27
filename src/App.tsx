@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { convertDiagram, isConvertible, type ConvertibleDiagramKind, type DiagramConversion } from './conversion/convertDiagram';
-import { ProcessInspector } from './ui/ProcessInspector';
+import { ProcessInspector, type ProcessOpenRequest } from './ui/ProcessInspector';
 import type { ProcessTarget } from './conversion/processCompatibility';
 import { openConversionPreview } from './conversion/preview';
 import {
@@ -23,7 +23,7 @@ import { collectBehaviorEvidence } from './ui/mns/behaviorEvidence';
 
 import { migrateInteractions } from './shared/libraries/interactionMigration';
 import { migrateProcesses, browserDefinitions } from './shared/libraries/processMigration';
-import { readProcessWorkspace, refreshDraft, snapshotDraft, type ProcessDraft } from './shared/libraries/processWorkspace';
+import { hasProcessDraftEdits, readProcessWorkspace, refreshDraft, snapshotDraft, type ProcessDraft } from './shared/libraries/processWorkspace';
 import { projectOperationLinks } from './shared/libraries/operationLinks';
 import { SharedLibraryContext } from './ui/sharedLibraryContext';
 import { ProjectLibraryManager } from './ui/ProjectLibraryManager';
@@ -76,6 +76,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const [librarySession, setLibrarySession] = useState(0);
   const [library, setLibrary] = useState(emptyLibrary);
   const draftRef = useRef<ProcessDraft | undefined>(undefined);
+  const [processOpenRequest, setProcessOpenRequest] = useState<ProcessOpenRequest | null>(null);
+  const handleProcessOpened = useCallback(() => setProcessOpenRequest(null), []);
   const [processIssues, setProcessIssues] = useState<string[]>([]);
   const [pendingLibrary, setPendingLibrary] = useState<Library | null>(null);
   const hadExchangeRef = useRef(false);
@@ -140,6 +142,25 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       }
     }
     setActiveTab(kind);
+  }
+
+  function navigateToDiagram(kind: DiagramKind) {
+    switchTab(kind);
+    setConversionTarget('');
+    setConversionError(null);
+    setPreviewLink(null);
+  }
+
+  function openBehavior(kind: ConvertibleDiagramKind, behaviorId: string) {
+    const definition = library.processes.find(row => row.id === behaviorId);
+    if (!definition) throw Error(`Process Library definition "${behaviorId}" was not found. Select an available process for this behavior.`);
+    const draft = draftRef.current;
+    const saved = draft && library.processes.find(row => row.id === draft.processId);
+    const hasEdits = !!draft && hasProcessDraftEdits(draft, saved);
+    const keepDraft = hasEdits && draft?.processId === behaviorId;
+    if (hasEdits && !keepDraft && !window.confirm('Discard unsaved changes to the current Process Library draft?')) return;
+    setProcessOpenRequest({ definition, target: processTargets[kind]!, keepDraft });
+    navigateToDiagram(kind);
   }
 
   const handleConvert = (kind: ConvertibleDiagramKind) => {
@@ -478,12 +499,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       <SharedLibraryContext.Provider value={{ library, onChange: changeLibrary }}>
       <StructureProvider
         structureRef={structureRef}
-        onNavigateDiagram={(kind: DiagramKind) => {
-          switchTab(kind);
-          setConversionTarget('');
-          setConversionError(null);
-          setPreviewLink(null);
-        }}
+        onNavigateDiagram={navigateToDiagram}
         readEvidence={() => collectBehaviorEvidence({'state-machine': smRef.current, sequence: seqRef.current, activity: actRef.current})}
       >
         <div className="project-inspectors">
@@ -493,6 +509,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
           </details>}
           {processTargets[activeTab] && <ProcessInspector
             key={librarySession} draftRef={draftRef}
+            openRequest={processOpenRequest} onOpenRequestHandled={handleProcessOpened}
             library={library} onLibraryChange={changeLibrary}
             initialTarget={processTargets[activeTab]!}
             loadCurrent={() => workspaces[activeTab].current?.getProcessAlgebra?.()}
@@ -530,7 +547,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         </div>
         <div className="workspace-slot" hidden={activeTab !== 'interaction-overview'}><InteractionOverviewWorkspace currentSequence={()=>seqRef.current?.exportProjectSnapshot?.()} ref={iodRef} isActive={activeTab === 'interaction-overview'} /></div>
         <div className="workspace-slot" hidden={activeTab !== 'block-definition'}>
-          <SharedBlockDefinitionWorkspace ref={bddRef} isActive={activeTab === 'block-definition'} />
+          <SharedBlockDefinitionWorkspace ref={bddRef} isActive={activeTab === 'block-definition'} processes={library.processes} onOpenBehavior={openBehavior} />
         </div>
         <div className="workspace-slot" hidden={activeTab !== 'internal-block'}>
           <SharedInternalBlockWorkspace ref={ibdRef} isActive={activeTab === 'internal-block'} />

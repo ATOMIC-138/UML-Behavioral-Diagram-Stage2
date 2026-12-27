@@ -112,6 +112,50 @@ try{
  for(const id of ['A','Agg','Dep','Contain','Realize','Required','Provided'])await freshBdd.locator('[data-bdd-relationship="'+id+'"]').waitFor();
  await freshBdd.locator('[data-bdd-branch="branch"]').waitFor();
  await freshPage.screenshot({path:out+'/all-features.png'});
+
+ // A legacy ID remains visible and reports a missing Process Library definition.
+ await freshBdd.locator('.mns-classifiers').getByLabel('Selected classifier').selectOption('B2');
+ const behavior = freshBdd.getByRole('button',{name:'acquire · declared · behavior',exact:true});
+ await behavior.click();
+ await freshBdd.getByRole('button',{name:'Open SMD',exact:true}).click();
+ await freshBdd.getByRole('alert').getByText(/definition "B3" was not found/).waitFor();
+ const bddTab = freshPage.getByRole('tab',{name:/Block Definition Diagram/});
+ assert.equal(await bddTab.getAttribute('aria-selected'),'true');
+
+ // Link a stable Process Library ID with a homonym in another scope.
+ const process = {id:'sensor-acquire',name:'Acquire',scope:'Sensor',expression:'i2 . C',references:[],context:{definitions:{}}};
+ const homonym = {...process,id:'other-acquire',scope:'Other',expression:'i1 . C'};
+ const exchange = {format:'uml-sysml-libraries',version:1,libraryId:'behavior-test',structure:[],usages:[],
+   conditions:[],interactions:[],processes:[homonym,process]};
+ await freshPage.getByLabel('Open File (Smart)').setInputFiles({
+   name:'behavior-library.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exchange)),
+ });
+ await freshPage.getByRole('button',{name:'Commit import'}).click();
+ await freshBdd.getByLabel('Behavior process',{exact:true}).selectOption(process.id);
+ await freshBdd.locator('[data-bdd-block="B2"]').getByText('acquire («owned» Acquire)',{exact:true}).waitFor();
+ const pa = freshPage.locator('details.process-inspector').filter({has:freshPage.locator('#process-target-select')});
+ for(const [target,tabName] of [['SMD','State Machine Diagram'],['SD','Sequence Diagram'],['AD','Activity Diagram']]){
+   await freshBdd.getByRole('button',{name:'Open '+target,exact:true}).click();
+   assert.equal(await freshPage.getByRole('tab',{name:new RegExp('^'+tabName)}).getAttribute('aria-selected'),'true');
+   assert.notEqual(await pa.getAttribute('open'),null);
+   assert.equal(await pa.locator('select').first().inputValue(),process.id);
+   assert.equal(await pa.getByLabel('Target',{exact:true}).inputValue(),target);
+   assert.equal(await pa.locator('textarea').first().inputValue(),process.expression);
+   assert.deepEqual(JSON.parse(await pa.locator('textarea').nth(1).inputValue()),process.context);
+   await bddTab.click();
+ }
+ const behaviorDownload=freshPage.waitForEvent('download');
+ await freshPage.getByRole('button',{name:'Save Project'}).click();
+ await(await behaviorDownload).saveAs(out+'/behavior-navigation.project.json');
+ await freshPage.getByLabel('Open File (Smart)').setInputFiles(out+'/behavior-navigation.project.json');
+ await freshPage.getByText('Opened project "behavior-navigation.project.json".',{exact:true}).waitFor();
+ await freshBdd.locator('.mns-classifiers').getByLabel('Selected classifier').selectOption('B2');
+ await behavior.click();
+ assert.equal(await freshBdd.getByLabel('Behavior process',{exact:true}).inputValue(),process.id);
+ await freshBdd.getByRole('button',{name:'Open SD',exact:true}).click();
+ assert.equal(await pa.locator('select').first().inputValue(),process.id);
+ console.log('PASS BDD Open SMD/SD/AD by behavior ID, missing link, and project round trip');
+
  await freshPage.close();
  assert.deepEqual(errors,[]);console.log('PASS integrated actual BDD/IBD edits, SVG, project save and Smart Open');
 }finally{await browser.close()}
