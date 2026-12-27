@@ -5,13 +5,14 @@ import type { Point, TransitionEdge } from '../types/graph';
 
 interface Props {
   edge: TransitionEdge;
-  position: Point;
+  position?: Point;
+  embedded?: boolean;
   onRename: (edgeId: string, newName: string) => void;
   onClose: () => void;
   onOpenReference?: (name: string) => void;
 }
 
-export function BehaviorContextMenu({ edge, position, onRename, onClose, onOpenReference }: Props) {
+export function BehaviorContextMenu({ edge, position, embedded, onRename, onClose, onOpenReference }: Props) {
   const fields = behaviorInspection(edge);
   const referencedProcess = fields.referencedProcess;
   const [editing, setEditing] = useState(false);
@@ -25,10 +26,10 @@ export function BehaviorContextMenu({ edge, position, onRename, onClose, onOpenR
 
   return (
     <div
-      className="context-menu behavior-context-menu"
-      role="menu"
+      className={embedded ? "behavior-context-menu behavior-menu-embedded" : "context-menu behavior-context-menu"}
+      role={embedded ? "group" : "menu"}
       aria-label={`Behavior for transition ${edge.id}`}
-      style={{ left: position.x, top: position.y }}
+      style={position ? { left: position.x, top: position.y } : undefined}
       onPointerDown={(event) => event.stopPropagation()}
       onContextMenu={(event) => {
         event.preventDefault();

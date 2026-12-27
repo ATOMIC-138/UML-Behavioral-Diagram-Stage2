@@ -35,6 +35,7 @@ import {
 import { ownedValues } from '../shared/interaction/share';
 import type { InteractionDefinition } from '../shared/interaction/types';
 import { InteractionEditor } from './InteractionEditor';
+import { BehaviorContextMenu } from './BehaviorContextMenu';
 import { LabelFormatPopover } from './LabelFormatPopover';
 import './transitionLabels.css';
 
@@ -57,6 +58,8 @@ export interface TransitionLabelsOptions {
   notify: (message: string) => void;
   /** True while a hierarchy is being modified (FO): label editing is locked like every other edit. */
   isModifying: boolean;
+  onRename: (edgeId: string, name: string) => void;
+  onOpenReference: (name: string) => void;
 }
 
 export interface TransitionLabels {
@@ -70,11 +73,12 @@ export interface TransitionLabels {
   dialogs: ReactNode;
 }
 
-export function useTransitionLabels({ doc, setDoc, editor, notify, isModifying }: TransitionLabelsOptions): TransitionLabels {
+export function useTransitionLabels({ doc, setDoc, editor, notify, isModifying, onOpenReference, onRename }: TransitionLabelsOptions): TransitionLabels {
   const [editingEdgeId, setEditingEdgeId] = useState<string | null>(null);
   const [formattingEdgeId, setFormattingEdgeId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; edgeId: string } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [behaviorOpen, setBehaviorOpen] = useState(false);
   const drag = useRef<(() => void) | null>(null);
 
   const reset = useCallback(() => {
@@ -182,7 +186,8 @@ export function useTransitionLabels({ doc, setDoc, editor, notify, isModifying }
 
   const openProcessAlgebra = (edge: TransitionEdge) => {
     const b = resolveInteraction(edge).behavior;
-    const target = b.paExpression?.trim() || b.paRef?.trim();
+    if (b.paRef?.trim()) { onOpenReference(b.paRef.trim()); return; }
+    const target = b.paExpression?.trim();
     notify(
       target
         ? `Process algebra target: ${target}. The PA editor is not integrated yet; the reference / expression is kept.（PA 編輯器尚未整合，已保留參照／運算式）`
@@ -233,6 +238,7 @@ export function useTransitionLabels({ doc, setDoc, editor, notify, isModifying }
     if (!rect) return;
     editor.dismissMenu();
     editor.setSelection({ type: 'edge', id: edge.id, waypoint: null });
+    setBehaviorOpen(false);
     setMenu({ x: event.clientX - rect.left, y: event.clientY - rect.top, edgeId: edge.id });
   };
 
@@ -295,6 +301,11 @@ export function useTransitionLabels({ doc, setDoc, editor, notify, isModifying }
           style={{ left: `min(${menu.x}px, calc(100% - 240px))`, top: `min(${menu.y}px, calc(100% - 230px))` }}
           onContextMenu={(event) => event.preventDefault()}
         >
+          <button type="button" role="menuitem" aria-expanded={behaviorOpen} onClick={() => setBehaviorOpen(value => !value)}>
+            Behavior
+          </button>
+          {behaviorOpen && <BehaviorContextMenu embedded key={menuEdge.id} edge={menuEdge} onRename={onRename}
+            onClose={() => setMenu(null)} onOpenReference={name => run(() => onOpenReference(name))} />}
           <button type="button" role="menuitem" onClick={() => run(() => setEditingEdgeId(menuEdge.id))}>
             Edit Interaction（編輯互動）…
           </button>

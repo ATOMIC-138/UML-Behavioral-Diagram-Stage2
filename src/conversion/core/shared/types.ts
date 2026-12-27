@@ -33,6 +33,7 @@ export interface Diagnostic {
 export interface AugmentedInteractionMetadata {
   condition: {
     guard?: string;
+    triggers?: string[];
   } | null;
   wrapper: {
     pre?: string;
