@@ -73,7 +73,19 @@ export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarc
         message.siteId = linked.id;
         message.usageId = linked.id;
         officialUses.push({ siteId: linked.id, usageId: linked.id, interaction: linked.interaction });
-        const overrides = { guard: m.guard ?? null, ...(linked.site.bindings?.arguments != null ? { arguments: linked.site.bindings.arguments } : {}), ...(linked.site.bindings?.returnValue != null ? { returnValue: linked.site.bindings.returnValue } : {}) };
+        // Bindings belong to occurrences. A shared definition edit must not copy
+        // the selected message's endpoints to every other site.
+        const bindings = linked.site.bindings ?? {};
+        const overrides = {
+          guard: m.guard ?? null,
+          ...(Object.hasOwn(bindings, 'caller') && { sender: message.sender }),
+          ...(Object.hasOwn(bindings, 'callee') && { receiver: message.receiver }),
+          ...(bindings.name != null && { label: m.label ?? null }),
+          ...(bindings.sd?.messageSort && { type: message.type, asyncKind: message.asyncKind }),
+        };
+        for (const key of ['arguments', 'returnValue', 'operationRefId', 'signalRefId']) {
+          if (bindings[key] != null) overrides[key] = bindings[key];
+        }
         usageOverrides.push({ kind: "messageProperties", id, targets: [{kind:"message", id}], overrides });
       }
       order?.child("message", messages.at(-1), parentId, parentOperandIndex, undefined, linked?.id ?? model.messageUsages?.[messages.length - 1]?.siteId);

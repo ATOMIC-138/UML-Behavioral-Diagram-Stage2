@@ -4,6 +4,7 @@ export interface MountSequenceEditorOptions {
   onFocusChange?: (path: import('../../shared/namedViews/types').Occurrence) => void;
   onFramesChange?: (paths: import('../../shared/namedViews/types').Occurrence[]) => void;
   onOpenFrame?: (handle: import("./windowView.js").FrameHandle, model: SequenceLayoutModel) => void;
+  publishAlternative?: (model: SequenceLayoutModel, source: string, edits: {start: number; end: number; value: string}[], starts: number[]) => boolean;
   onEditInteraction?: () => void;
   onViewChange?: () => void;
   onChange?: (model: SequenceLayoutModel) => void;

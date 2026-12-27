@@ -56,11 +56,29 @@ import { openReferenceWindow, loadReferenceWindow, isReferenceWindow } from '../
 import { sequenceReferenceGraph } from '../editor/sequenceReferenceGraph';
 import { classifyEdit } from '../editor/graphicalEditingServices';
 
-function prepareReferences(doc: StateMachineDocument): StateMachineDocument {
+function prepareReferences(doc: StateMachineDocument) {
   const metadata = doc.metadata ?? {};
   const modelId = typeof metadata.modelId === 'string' && metadata.modelId.trim()
     ? metadata.modelId : crypto.randomUUID();
-  const registry = new ReferenceRegistry(modelId);
+  let registry: ReferenceRegistry;
+  let browser: ProcessDefinition[] = [];
+  let readError: unknown;
+  try {
+    registry = new ReferenceRegistry(modelId);
+    browser = registry.list();
+  } catch (error) {
+    readError = error;
+    registry = ReferenceRegistry.isolated(modelId);
+  }
+  const catalog = listSmdDefinitions(doc.meta?.context);
+  const saved = Array.isArray(metadata.referenceDefinitions) ? metadata.referenceDefinitions : [];
+  const incoming = [...saved, ...catalog];
+  if (incoming.some(entry => browser.some(saved => saved.name === entry?.name?.trim() &&
+      saved.processAlgebra !== entry.processAlgebra))) {
+    // Context-backed navigation may need a different value than the legacy browser copy.
+    registry = ReferenceRegistry.isolated(modelId);
+    registry.replaceAll(browser);
+  }
   if (Array.isArray(metadata.referenceDefinitions)) {
     for (const entry of metadata.referenceDefinitions) {
       if (!entry || typeof entry.name !== 'string' || typeof entry.processAlgebra !== 'string') continue;
@@ -70,11 +88,15 @@ function prepareReferences(doc: StateMachineDocument): StateMachineDocument {
     }
   }
   // Shared source definitions are authoritative for record-backed navigation.
-  for (const definition of listSmdDefinitions(doc.meta?.context)) {
+  for (const definition of catalog) {
     if (registry.list().some(item => item.name === definition.name)) registry.update(definition.name, definition.processAlgebra);
     else registry.create(definition.name, definition.processAlgebra);
   }
-  return { ...doc, metadata: { ...metadata, modelId, referenceDefinitions: registry.list() } };
+  const nextDoc = { ...doc, metadata: { ...metadata, modelId, referenceDefinitions: registry.list() } };
+  return { nextDoc, registry, readBrowser: () => {
+    if (readError) throw readError;
+    return browser;
+  } };
 }
 
 
@@ -99,6 +121,7 @@ interface OutputRequest {
 export interface StateMachineWorkspaceProps {
   isActive?: boolean;
   onNewDocument?: () => void;
+  onLegacyDefinitions?: (snapshot: Record<string, unknown>, read?: () => ProcessDefinition[]) => void;
 }
 
 export interface StateMachineWorkspaceHandle extends DiagramWorkspaceHandle {
@@ -130,7 +153,7 @@ function layoutShape(doc: StateMachineDocument) {
 }
 
 export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, StateMachineWorkspaceProps>(
-  function StateMachineWorkspace({ isActive = true, onNewDocument }, ref) {
+  function StateMachineWorkspace({ isActive = true, onNewDocument, onLegacyDefinitions }, ref) {
     const [doc, replaceDoc] = useState<StateMachineDocument | null>(null);
     const [view, setView] = useState<HierarchyViewState>({ currentId: null, selectedId: null, expansion: {} });
     const setDoc: typeof replaceDoc = useCallback((value) => {
@@ -238,9 +261,10 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
           const opened = produce();
           const name = sanitizeDiagramName(nextName);
           confirmReplacement(() => {
-            const nextDoc = prepareReferences(opened.doc);
-            projectRegistry.current = null;
-            setReferenceDefinitions(new ReferenceRegistry(String(nextDoc.metadata?.modelId)).list());
+            const { nextDoc, registry, readBrowser } = prepareReferences(opened.doc);
+            onLegacyDefinitions?.({ metadata: { ...opened.doc.metadata, modelId: nextDoc.metadata.modelId } }, readBrowser);
+            projectRegistry.current = registry;
+            setReferenceDefinitions(nextDoc.metadata.referenceDefinitions);
             setDocName(name);
             const nextView = smdViewAdapter.read(nextDoc);
             setSaved(isClean ? { doc: nextDoc, name, expansion: nextView.expansion, presentation: JSON.stringify(readScope(nextDoc, nextView)) } : null);
@@ -252,7 +276,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
           fail(action, error);
         }
       },
-      [confirmReplacement, fail, showOpened, onNewDocument],
+      [confirmReplacement, fail, showOpened, onNewDocument, onLegacyDefinitions],
     );
 
     const [startOpenRequest] = useState(trackLatestRequest);
@@ -409,10 +433,10 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
           );
           const name = opened.doc.meta?.name || 'state-machine';
           const nextView = work?.kind === 'state-machine' ? restoreScope(opened.doc, work.display) : smdViewAdapter.read(opened.doc);
+          const registry = ReferenceRegistry.isolated(modelId);
+          const nextDefinitions = registry.replaceAll(validatedDefinitions);
           return () => {
-            const registry = work ? ReferenceRegistry.isolated(modelId) : new ReferenceRegistry(modelId);
-            const nextDefinitions = registry.replaceAll(validatedDefinitions);
-            projectRegistry.current = work ? registry : null;
+            projectRegistry.current = registry;
             const nextDoc = { ...opened.doc, metadata: { ...metadata, referenceDefinitions: nextDefinitions } };
             startOpenRequest();
             setSavedModalOpen(false);
@@ -554,6 +578,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
           registry.update(referenceName, referenceExpression);
         else registry.create(referenceName, referenceExpression);
         const definitions = registry.list();
+        onLegacyDefinitions?.({ metadata: { modelId: doc?.metadata?.modelId, referenceDefinitions: definitions } });
         setReferenceDefinitions(definitions);
         setDoc(current => {
           if (!current) return current;

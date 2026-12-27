@@ -158,7 +158,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     }
     report('');
     if (isBehaviorChange && nextState.meta?.source && !nextState.meta.sourceStale) {
-      const source = alternativeSource(state, nextState, sequenceBehavior);
+      const source = alternativeSource(state, nextState, sequenceBehavior, options.publishAlternative);
       const change = source ? { source } : { sourceStale: true };
       nextState = { ...nextState, meta: { ...nextState.meta, ...change } };
     }

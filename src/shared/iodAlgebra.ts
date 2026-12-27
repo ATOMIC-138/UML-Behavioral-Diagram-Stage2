@@ -50,6 +50,7 @@ export function generateIOD(
   source: string,
   context: string,
   existing: NonNullable<Drawing['definitions']> = {},
+  bind?: (name: string) => Partial<Node>,
 ): Drawing {
   const rootContext = JSON.parse(context || '{}');
   const definitions: Record<string, SequenceLayoutModel> = Object.assign(
@@ -112,6 +113,7 @@ export function generateIOD(
   }
   // Resolve only the referenced library processes, preserving per-SD metadata.
   const external = rootContext.definitions ?? {};
+  const localNames = new Set(named.keys());
   const pending = new Set<string>();
   function resolve(id: string): SequenceLayoutModel {
     if (pending.has(id)) throw Error('Circular interaction reference: ' + id);
@@ -211,15 +213,17 @@ export function generateIOD(
       case 'Parenthesized':
         return walk(a.expression);
       case 'Reference': {
-        if (Object.hasOwn(external, a.target)) resolve(a.target);
+        const binding = localNames.has(a.target) ? undefined : bind?.(a.target);
+        const key = binding?.target ?? a.target;
+        if (Object.hasOwn(external, key)) resolve(key);
         if (
           (a.target === name && root !== source) ||
-          !Object.hasOwn(definitions, a.target)
+          !Object.hasOwn(definitions, key)
         )
           throw Error(
             'Unresolved ref ' + a.target + at(rootBase + a.span.start.offset),
           );
-        const id = add('Interaction Use', a.target, { target: a.target });
+        const id = add('Interaction Use', a.target, { target: a.target, ...binding });
         return [id, id];
       }
       case 'ContinuationChain': {

@@ -26,6 +26,8 @@ export type Node = {
   y: number;
   label: string;
   target?: string;
+  targetProcessId?: string;
+  referenceId?: string;
   bindings?: string;
   expanded?: boolean;
   width?: number;
@@ -93,7 +95,15 @@ export function parseDrawing(text: string): Drawing {
     throw Error('Invalid interaction definitions');
   if (data.stale !== undefined && typeof data.stale !== 'boolean')
     throw Error('Invalid source status');
+  const occurrences = new Set<string>();
   for (const n of data.nodes) {
+    if (n.targetProcessId !== undefined || n.referenceId !== undefined) {
+      if (n.kind !== 'Interaction Use' || typeof n.targetProcessId !== 'string' ||
+          !n.targetProcessId.trim() || typeof n.referenceId !== 'string' ||
+          !n.referenceId.trim() || occurrences.has(n.referenceId))
+        throw Error('Invalid or duplicate IOD process reference');
+      occurrences.add(n.referenceId);
+    }
     if (n.expanded !== undefined && typeof n.expanded !== 'boolean')
       throw Error('Invalid expansion state');
     if (n.inlineSd !== undefined) {

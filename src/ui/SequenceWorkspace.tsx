@@ -43,6 +43,7 @@ import { downloadFile } from '../shared/download';
 import { FileButton } from './FileButton';
 import { SharedLibraryContext } from './sharedLibraryContext';
 import { prettyToRaw } from '../sequence/pretty/adapter.js';
+import { updateAlternativeLibrary } from '../sequence/features/interaction/libraryEditing';
 import { preserveLibraryLinks } from '../sequence/pretty/regenerateLibrary.js';
 import { collections, readLibrary } from '../shared/libraries/model';
 import { useSequenceInteractionEditor } from './useInteractionEditors';
@@ -120,6 +121,14 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
             } catch (error) { setStatus({text: String(error), isError: true}); }
           },
           editMessage: interactions.editMessage,
+          publishAlternative(before, source, edits, starts) {
+            const shared = sharedLibraryRef.current;
+            if (!shared) return false;
+            const next = updateAlternativeLibrary(shared.library, before, source, edits, starts);
+            if (!next) return false;
+            shared.onChange(next);
+            return true;
+          },
           onEditInteraction: () => setFrameEditorOpen(true),
           onScaleChange(nextScale) {
             setZoomPercent(Math.round(nextScale * 100));

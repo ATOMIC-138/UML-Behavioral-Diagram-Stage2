@@ -16,6 +16,9 @@ export function interactionEditorDefinition(model: SequenceLayoutModel, message:
     ? library[message.interaction] : sequenceMessageDefinition(model, message);
   return {
     ...definition,
+    ...(message.siteId && model.meta?.context?.libraryLink ? {
+      caller: message.sender, callee: message.receiver,
+    } : {}),
     arguments: Array.isArray(entry.arguments) ? entry.arguments as string[] : undefined,
     returnValue: typeof entry.returnValue === 'string' ? entry.returnValue : undefined,
   };
@@ -58,8 +61,13 @@ export function saveMessageUse(model: SequenceLayoutModel, messageId: string, de
   }
   if (edited.type === 'asynchronous') {
     overrides.asyncKind = definition.sd?.asyncKind === 'signal' ? 'signal' : 'call';
-    if (overrides.asyncKind === 'signal') overrides.signalRefId = definition.signalRefId ?? null;
-    else overrides.operationRefId = definition.operationRefId ?? null;
+    if (overrides.asyncKind === 'signal') {
+      delete overrides.operationRefId;
+      overrides.signalRefId = definition.signalRefId ?? null;
+    } else {
+      delete overrides.signalRefId;
+      overrides.operationRefId = definition.operationRefId ?? null;
+    }
     overrides.arguments = definition.arguments ?? [];
   } else if (message.type === 'asynchronous') {
     delete overrides.asyncKind;

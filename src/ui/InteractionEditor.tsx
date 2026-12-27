@@ -392,6 +392,13 @@ export function InteractionEditor(props: InteractionEditorProps) {
       </Field>
     </>
   );
+  const messageIdentity = diagram === 'sd' && (sort === 'signal' || sort === 'asynchronous') && (
+    <Field label={sort === 'signal' ? 'Signal ID' : 'Operation ID'}>
+      {sort === 'signal'
+        ? <input value={draft.signalRefId} onChange={e => set('signalRefId', e.target.value)} />
+        : <input value={draft.operationRefId} onChange={e => set('operationRefId', e.target.value)} />}
+    </Field>
+  );
   const operation = (
     <>
       {(declaredOps.length > 0 || declaredSignals.length > 0) && (
@@ -430,13 +437,7 @@ export function InteractionEditor(props: InteractionEditorProps) {
         </div>
       </Field>
       <div className="ie-grid3">
-        {diagram === 'sd' && (sort === 'signal' || sort === 'asynchronous') && (
-          <Field label={sort === 'signal' ? 'Signal ID' : 'Operation ID'}>
-            {sort === 'signal'
-              ? <input value={draft.signalRefId} onChange={e => set('signalRefId', e.target.value)} />
-              : <input value={draft.operationRefId} onChange={e => set('operationRefId', e.target.value)} />}
-          </Field>
-        )}
+        {messageIdentity}
         <Field label={sort === 'signal' ? 'Signal' : 'Operation'}>
           <input value={draft.operation} onChange={(e) => set('operation', e.target.value)} />
         </Field>
@@ -519,7 +520,7 @@ export function InteractionEditor(props: InteractionEditorProps) {
         {calleeField}
         {nameField}
         {guardField}
-        {props.sequenceScope && (messageUse ? <div className="ie-grid3">{actuals}</div> : operation)}
+        {props.sequenceScope && (messageUse ? <div className="ie-grid3">{props.managedSequenceSite && messageIdentity}{actuals}</div> : operation)}
       </>
     );
     common = (

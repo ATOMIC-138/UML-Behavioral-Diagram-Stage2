@@ -899,6 +899,13 @@
     const opts = { selfLoop: edge.from === edge.to, sourcePort: edge.sourcePort, targetPort: edge.targetPort };
     opts.checkGeometry = !edge.sourcePin && !edge.targetPin && !doc.meta.dataLayout &&
       !regionById(doc,edge.from) && !regionById(doc,edge.to);
+    // A newly drawn arrow or a pair moved together can otherwise land
+    // exactly on top of its sibling. Score alternatives against its route.
+    if (!neighbours && opts.checkGeometry && plainLanes(doc)) {
+      const parallel = doc.edges.filter(other => other.id !== edge.id &&
+        other.from === edge.from && other.to === edge.to && other.sourcePort && other.targetPort);
+      if (parallel.length) neighbours = parallel.map(other => ({ path: edgePoints(doc, other), incident: true }));
+    }
     opts.neighbours = neighbours;
     opts.width = doc.lanes.reduce((sum, l) => sum + l.width, 0);
     const sp = edge.sourcePin ? UML.pinPort(s, edge.sourcePin) : null;
@@ -1368,6 +1375,26 @@
     const edge = Object.assign({ id, from, to, kind: 'control', waypoints: [], manual: false }, props || {}, { id });
     doc.edges.push(edge);
     routeEdge(doc, edge);
+    // Separate a new branch from a busy trunk without moving existing
+    // arrows or trading the overlap for more crossings, turns or length.
+    if (!edge.manual && !edge.sourcePin && !edge.targetPin && plainLanes(doc) &&
+        nodeById(doc, from) && nodeById(doc, to) &&
+        doc.edges.some(e => e !== edge && (e.from === from || e.to === to))) {
+      const neighbours = nearbyPaths(doc, edge);
+      const lines = neighbours.map(n => n.path);
+      const before = AL.measurePath(edgePoints(doc, edge), lines);
+      if (before.shared > 4) {
+        const trial = routeEdge(doc, { ...edge, sourcePort: null, targetPort: null }, neighbours);
+        const path = edgePoints(doc, trial);
+        const after = AL.measurePath(path, lines);
+        if (after.shared < before.shared && after.crossings <= before.crossings &&
+            after.bends <= before.bends && after.length <= before.length &&
+            AL.validTerminals(path, nodeById(doc, from), nodeById(doc, to), trial.sourcePort, trial.targetPort) &&
+            !doc.nodes.some(n => n.id !== from && n.id !== to && pathHitsBox(path, n))) {
+          Object.assign(edge, trial);
+        }
+      }
+    }
     return edge;
   }
   function deleteEdge(doc, id) { doc.edges = doc.edges.filter(e => e.id !== id); }

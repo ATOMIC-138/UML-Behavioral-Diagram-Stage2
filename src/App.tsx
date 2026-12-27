@@ -22,7 +22,8 @@ import type { StructureHandle } from './ui/mns/structureContext';
 import { collectBehaviorEvidence } from './ui/mns/behaviorEvidence';
 
 import { migrateInteractions } from './shared/libraries/interactionMigration';
-import { migrateProcessRegistry } from './shared/libraries/process';
+import { migrateProcesses, browserDefinitions } from './shared/libraries/processMigration';
+import { readProcessWorkspace, refreshDraft, snapshotDraft, type ProcessDraft } from './shared/libraries/processWorkspace';
 import { projectOperationLinks } from './shared/libraries/operationLinks';
 import { SharedLibraryContext } from './ui/sharedLibraryContext';
 import { ProjectLibraryManager } from './ui/ProjectLibraryManager';
@@ -73,10 +74,14 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   // A restored snapshot can reuse both IDs. Only successful restores end a draft session.
   const [librarySession, setLibrarySession] = useState(0);
   const [library, setLibrary] = useState(emptyLibrary);
+  const draftRef = useRef<ProcessDraft | undefined>(undefined);
+  const [processIssues, setProcessIssues] = useState<string[]>([]);
   const [pendingLibrary, setPendingLibrary] = useState<Library | null>(null);
   const hadExchangeRef = useRef(false);
   const libraryEditedRef = useRef(false);
   function changeLibrary(next: Library) {
+    if (draftRef.current && !processTargets[activeTab])
+      draftRef.current = refreshDraft(draftRef.current, library, next);
     libraryEditedRef.current = true;
     setLibrary(next);
     setSession(current => ({ ...current, status: 'dirty' }));
@@ -190,8 +195,10 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       const editors = getProjectWorkspaces();
       const sharedStructure = structureRef.current?.exportStructureSnapshot?.();
       const sharedLibraries: Record<string, unknown> = {
+        processWorkspace: { version: 1, draft: snapshotDraft(draftRef.current, library), issues: processIssues },
         ...(sharedStructure ? { structure: sharedStructure } : {}),
-        ...(hadExchangeRef.current || (libraryEditedRef.current && hasLibraryData(library)) ? { exchange: projectOperationLinks(library, sharedStructure) } : {}),
+        ...(hadExchangeRef.current || ((libraryEditedRef.current || iodRef.current?.hasProcessBindings()) && hasLibraryData(library))
+          ? { exchange: projectOperationLinks(library, sharedStructure) } : {}),
       };
       const { text, next } = saveSession(session, editors, activeDiagram, Object.keys(sharedLibraries).length ? sharedLibraries : undefined);
       downloadFile(projectFilename, text, 'application/json');
@@ -208,12 +215,20 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     const prepared = prepareDecodedProject(decoded, getProjectWorkspaces(), (shared, diagrams) => {
       const restoreStructure = structureRef.current?.prepareStructureSnapshot?.(shared?.structure);
       const hadExchange = shared?.exchange !== undefined;
-      const base = hadExchange ? readLibrary(shared.exchange) : migrateProcessRegistry(emptyLibrary(),diagrams['state-machine']);
+      const original = hadExchange ? readLibrary(shared.exchange) : emptyLibrary();
+      const workspace = readProcessWorkspace(shared?.processWorkspace, original);
+      const migration = shared?.processWorkspace === undefined
+        ? migrateProcesses(original, diagrams['state-machine'], hadExchange || decoded.session.upgraded ? undefined : browserDefinitions)
+        : { library: original, issues: workspace.issues };
+      const base = migration.library;
       const migrated = hadExchange ? base : migrateInteractions(base, diagrams).library;
       const nextLibrary = projectOperationLinks(migrated, shared?.structure);
       commitLibrary = () => {
         hadExchangeRef.current = hadExchange;
-        libraryEditedRef.current = migrated !== base;
+        libraryEditedRef.current = migrated !== original;
+        draftRef.current = workspace.draft;
+        setProcessIssues(migration.issues);
+        if (!diagrams['interaction-overview']) iodRef.current?.resetProject();
         setLibrary(nextLibrary);
         setPendingLibrary(null);
         setLibrarySession(version => version + 1);
@@ -471,7 +486,12 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         readEvidence={() => collectBehaviorEvidence({'state-machine': smRef.current, sequence: seqRef.current, activity: actRef.current})}
       >
         <div className="project-inspectors">
+          {processIssues.length > 0 && <details className="process-inspector">
+            <summary>Process migration report ({processIssues.length})</summary>
+            <ul>{processIssues.map((issue, i) => <li key={i}>{issue}</li>)}</ul>
+          </details>}
           {processTargets[activeTab] && <ProcessInspector
+            key={librarySession} draftRef={draftRef}
             library={library} onLibraryChange={changeLibrary}
             initialTarget={processTargets[activeTab]!}
             loadCurrent={() => workspaces[activeTab].current?.getProcessAlgebra?.()}
@@ -492,7 +512,12 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
             pending={pendingLibrary} onPending={setPendingLibrary} />
         </div>
         <div className="workspace-slot" hidden={activeTab !== 'state-machine'}>
-          <StateMachineWorkspace ref={smRef} onNewDocument={newMachine} isActive={activeTab === 'state-machine'} />
+          <StateMachineWorkspace ref={smRef} onNewDocument={newMachine} isActive={activeTab === 'state-machine'}
+            onLegacyDefinitions={(snapshot, read) => {
+              const result = migrateProcesses(library, snapshot, read);
+              if (result.library !== library) changeLibrary(result.library);
+              setProcessIssues(previous => [...new Set([...previous, ...result.issues])]);
+            }} />
         </div>
         <div className="workspace-slot" hidden={activeTab !== 'sequence'}>
           <SequenceWorkspace ref={seqRef} onNewDocument={newSequence} isActive={activeTab === 'sequence'} />

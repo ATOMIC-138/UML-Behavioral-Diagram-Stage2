@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
-import { preview } from 'vite';
+import { createServer, preview } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)('playwright-core');
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+const modules = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false } });
 let browser;
 try {
+  const { decodeProjectFile } = await modules.ssrLoadModule('/src/shared/projectDocument.ts');
   browser = await chromium.launch({
     channel: process.env.BROWSER_CHANNEL || process.env.O3_BROWSER_CHANNEL || 'msedge',
     headless: true,
@@ -33,7 +35,7 @@ try {
   const saveDiagram = () => save(workspace.getByRole('button', { name: 'Save JSON', exact: true }));
   const fixture = async (name) => JSON.parse(await readFile(new URL(name, import.meta.url), 'utf8'));
   const withoutTimestamp = (project) => {
-    const snapshot = structuredClone(project);
+    const snapshot = structuredClone(decodeProjectFile(project).project);
     delete snapshot.diagrams.activity.meta.savedAt;
     // Opening a project derives its Process Library records from the state machine (shared libraries, Group C).
     delete snapshot.sharedLibraries;
@@ -103,7 +105,8 @@ try {
   await open('internal-block.json', ibd);
   await notice('internal-block.json');
   assert.deepEqual(await saveDiagram(), ibd);
-  const project = await saveProject();
+  const file = await saveProject();
+  const project = decodeProjectFile(file).project;
   const dragged = (diagram) => diagram.nodes.find((node) => node.id === id);
   assert.notDeepEqual(dragged(project.diagrams['state-machine']), dragged(beforeDrag));
   assert.equal(project.diagrams.activity.nodes[0].x, activity.nodes[0].x);
@@ -121,15 +124,16 @@ try {
   await page.reload();
   await page.locator('#sample-select option').first().waitFor({ state: 'attached' });
   page.once('dialog', (dialog) => dialog.accept());
-  await open('task6.project.json', project);
+  await open('task6.project.json', file);
   await notice('Opened project');
   const reopened = await saveProject();
   assert.deepEqual(withoutTimestamp(reopened), withoutTimestamp(project));
   const modelId = project.diagrams['state-machine'].metadata.modelId;
-  assert.deepEqual(await page.evaluate(
-    (id) => JSON.parse(localStorage.getItem('smd:reference-registry:' + encodeURIComponent(id))).definitions,
+  assert.deepEqual(decodeProjectFile(reopened).project.diagrams['state-machine'].metadata.referenceDefinitions, definitions);
+  assert.equal(await page.evaluate(
+    (id) => localStorage.getItem('smd:reference-registry:' + encodeURIComponent(id)),
     modelId,
-  ), definitions);
+  ), null);
 
   const broken = structuredClone(project);
   broken.diagrams.activity = {};
@@ -164,6 +168,7 @@ try {
   try {
     await browser?.close();
   } finally {
+    await modules.close();
     await new Promise((resolve) => server.httpServer.close(resolve));
   }
 }

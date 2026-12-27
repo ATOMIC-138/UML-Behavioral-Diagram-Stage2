@@ -90,6 +90,27 @@ describe('Process Algebra in the unified workspace', () => {
     expect(input).toEqual(before);
   });
 
+  it.each(directions)('keeps a context-only ref definition through Convert To (%s → %s)', (from, to) => {
+    const input = {
+      ...project,
+      source: 'ref Prepare',
+      context: {
+        ...project.context,
+        definitions: { Prepare: { kind: 'SD', source: 'i1 . C' } },
+      },
+    };
+    const output = JSON.parse(convertDiagram(input, from, to).file);
+
+    if (to === 'sequence') {
+      expect(output.references).toContainEqual(expect.objectContaining({ targetDiagramId: 'Prepare' }));
+      expect(output.interactionDefinitions.Prepare.messages).toContainEqual(expect.objectContaining({ interaction: 'i1' }));
+    } else if (to === 'state-machine') {
+      expect(output.nodes).toContainEqual(expect.objectContaining({ submachine: expect.objectContaining({ id: 'Prepare' }) }));
+    } else {
+      expect(output.nodes).toContainEqual(expect.objectContaining({ type: 'call', ref: 'Prepare' }));
+    }
+  });
+
   it('keeps only the explicit guard when other alternatives omit theirs or use a dash', () => {
     const source = 'i1 alt i2 alt[g3] i3 alt[-] i1';
     const output = reopenDocument(generateProcessDiagram({ ...project, source }, 'sequence'));

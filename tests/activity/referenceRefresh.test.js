@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import fixture from '../../fixtures/rs-order-conversion.smd.json';
 import { migrateInteractions } from '../../src/shared/libraries/interactionMigration';
 import { emptyLibrary } from '../../src/shared/libraries/model';
-import { saveProcessRecord } from '../../src/shared/libraries/process';
+import { AmbiguousReferences, insertProcessReference, saveProcessRecord } from '../../src/shared/libraries/process';
 import { projectInput, refreshActivityReferences, resolveActivityReferences } from '../../src/activity/sharedSync';
 import { generateActivityProjection } from '../../src/activity/semanticIntegration';
 import { freshActivity, restoreActivity, saveActivity } from '../../src/activity/semanticPersistence';
@@ -140,7 +140,12 @@ it('rejects deleted dependencies and same-name replacements with different ids',
   const saved = edited(generate(base));
   const missing = { ...base, processes: base.processes.filter(p => p.id !== 'Q') };
   rejects(saved, missing, /unresolved target Q/, base);
-  const reassigned = put(put(missing, 'R', 'Check', 'i2 . C'), 'P', 'Prepare', 'ref Check');
+  const replacement = put(missing, 'R', 'Check', 'i2 . C');
+  // Reassignment must be explicit. The unchanged spelling cannot repair a deleted ID.
+  expect(() => put(replacement, 'P', 'Prepare', 'ref Check')).toThrow(/Unknown process reference/);
+  const { pick } = insertProcessReference('', replacement.processes.find(p => p.id === 'R'));
+  const reassigned = saveProcessRecord(replacement, replacement.processes.find(p => p.id === 'P'), false, [pick]);
+  expect(reassigned.processes.find(p => p.id === 'P').references[0].targetProcessId).toBe('R');
   rejects(saved, reassigned, /deleted process: Check/, base);
 });
 
@@ -224,7 +229,9 @@ it('rejects two names in the same scope and a changed owner', () => {
   const saved = owned(lib);
   const ambiguous = { ...lib, processes: [...lib.processes, { ...lib.processes[0], id: 'Z' }] };
   rejects(saved, ambiguous, /Duplicate process name/, nested(lib));
-  rejects(saved, put(lib, 'Main', 'Main', 'ref Prepare'), /calling process changed/, nested(lib));
+  expect(() => put(lib, 'Main', 'Main', 'ref Prepare')).toThrow(AmbiguousReferences);
+  const changed = saveProcessRecord(lib, { ...lib.processes.find(p => p.id === 'Main'), expression: 'ref Prepare' }, true);
+  rejects(saved, changed, /calling process changed/, nested(lib));
 });
 
 it('rejects a nested binding with the right name but the wrong scoped target id', () => {

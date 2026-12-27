@@ -1,5 +1,7 @@
 import { useContext } from 'react';
 import { SharedLibraryContext } from './sharedLibraryContext';
+import { iodBinder, iodCompatible, linkedProcess, refreshOverview, selectProcess } from '../shared/libraries/iod';
+import { saveSharedProcess } from './saveSharedProcess';
 import { collections, readLibrary } from '../shared/libraries/model';
 import { SequenceWorkspace } from './SequenceWorkspace';
 import { FileButton } from './FileButton';
@@ -72,6 +74,8 @@ function description(error: unknown) {
 }
 export type IodHandle = DiagramWorkspaceHandle & {
   preview(drawing: Drawing): void;
+  hasProcessBindings(): boolean;
+  resetProject(): void;
 };
 export function InteractionOverviewWorkspace({
   isActive,
@@ -104,6 +108,26 @@ export function InteractionOverviewWorkspace({
   const node = doc.nodes.find((n) => n.id === selected);
   const edge = doc.flows.find((f) => f.id === selected);
   const shared = useContext(SharedLibraryContext);
+  const library = shared?.library;
+  const previousLibrary = useRef(library);
+  const process = node && library && linkedProcess(library, node);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [processName, setProcessName] = useState('');
+  const [expression, setExpression] = useState('');
+  const [saveError, setSaveError] = useState('');
+  useEffect(() => {
+    const before = previousLibrary.current;
+    previousLibrary.current = library;
+    if (!library || !before || before === library) return;
+    const refresh = (drawing: Drawing) => refreshOverview(drawing, before, library);
+    past.current = past.current.map(refresh);
+    future.current = future.current.map(refresh);
+    const next = refresh(doc);
+    if (next === doc) return;
+    setDoc(next);
+    if (draft === doc.source) setDraft(next.source ?? '');
+    if (context === doc.context) setContext(next.context ?? '');
+  }, [library]);
   const inlineNode = node?.kind === 'Inline SD' ? node : undefined;
   function updateInline(id: string, model: SequenceLayoutModel) {
     const previous = doc.nodes.find((n) => n.id === id)?.inlineSd;
@@ -185,6 +209,7 @@ export function InteractionOverviewWorkspace({
     }
   }, [isActive, ready]);
   function clear() {
+    dialog.current?.close();
     select('');
     setSource('');
     setTool('Select');
@@ -228,6 +253,8 @@ export function InteractionOverviewWorkspace({
     return { format, version: 1, ...doc };
   }
   useImperativeHandle(ref, () => ({
+    hasProcessBindings: () => doc.nodes.some(n => !!n.targetProcessId),
+    resetProject: () => replace(blank),
     fitToView: () => fit(doc),
     exportProjectSnapshot: snapshot,
     prepareProjectSnapshot(data) {
@@ -279,7 +306,7 @@ export function InteractionOverviewWorkspace({
   }
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
   keyHandler.current = (e: KeyboardEvent) => {
-    if (isEditableKeyboardTarget(e.target)) return;
+    if (dialog.current?.open || isEditableKeyboardTarget(e.target)) return;
     if (e.key === 'Escape') clear();
     if (e.key === 'Delete') remove();
     if (
@@ -298,7 +325,15 @@ export function InteractionOverviewWorkspace({
   }, [isActive, editing]);
   function generate() {
     try {
-      const generated = generateIOD(draft, context, definitions);
+      const model = JSON.parse(context || '{}');
+      const local = { ...model.definitions, ...definitions };
+      const available = library?.processes.filter(p => !p.scope && iodCompatible(p)) ?? [];
+      const external = Object.fromEntries(available.filter(p => p.name && !Object.hasOwn(local, p.name))
+        .map(p => [p.name, { kind: 'SD', source: p.expression, context: p.context }]));
+      const input = Object.keys(external).length
+        ? JSON.stringify({ ...model, definitions: { ...external, ...model.definitions } }) : context;
+      const generated = generateIOD(draft, input, definitions,
+        library && iodBinder(library, draft, undefined, local, doc));
       const next = arrange(generated);
       clear();
       commit(next, false);
@@ -485,7 +520,18 @@ export function InteractionOverviewWorkspace({
       ),
     );
   }
+  function openShared(n: Node) {
+    const record = library && linkedProcess(library, n);
+    if (!record) return;
+    select(n.id);
+    setProcessName(record.name ?? '');
+    setExpression(String(record.expression));
+    setSaveError('');
+    dialog.current?.showModal();
+  }
   function open(n: Node) {
+    if (!target(n) && n.targetProcessId && library && linkedProcess(library, n))
+      return openShared(n);
     if (target(n)) {
       setEditing(n.id);
       setPanel(false);
@@ -518,6 +564,22 @@ export function InteractionOverviewWorkspace({
   }
   return (
     <section className="iod">
+      <dialog ref={dialog} aria-label="Shared process definition">
+        <h3>Shared process definition</h3>
+        <p>{process?.id}</p>
+        <label>Name <input value={processName} onChange={e => setProcessName(e.target.value)} /></label>
+        <label>Process expression <textarea rows={6} cols={48} value={expression}
+          onChange={e => setExpression(e.target.value)} /></label>
+        {saveError && <p role="alert">{saveError}</p>}
+        <button disabled={!process} onClick={() => {
+          if (!process || !shared) return;
+          try {
+            shared.onChange(saveSharedProcess(shared.library, { ...process, name: processName.trim(), expression }));
+            dialog.current?.close();
+          } catch (error) { setSaveError(description(error)); }
+        }}>Save shared process and return</button>
+        <button onClick={() => dialog.current?.close()}>Return to overview</button>
+      </dialog>
       <nav aria-label="IOD tools">
         <button
           className="iod-primary"
@@ -951,6 +1013,18 @@ export function InteractionOverviewWorkspace({
           )}
           {node?.kind === 'Interaction Use' && (
             <>
+              {library && <>
+                <label>Process Library
+                  <select aria-label="Linked process" value={node.targetProcessId ?? ''}
+                    onChange={e => changeNode(selectProcess(node, library.processes.find(p => p.id === e.target.value)))}>
+                    <option value="">No shared process</option>
+                    {node.targetProcessId && !process && <option value={node.targetProcessId}>Unresolved ({node.targetProcessId})</option>}
+                    {library.processes.filter(iodCompatible).map(p =>
+                      <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}
+                  </select>
+                </label>
+                <button disabled={!process} onClick={() => openShared(node)}>Open shared process</button>
+              </>}
               <label>
                 Target
                 <select
@@ -958,6 +1032,8 @@ export function InteractionOverviewWorkspace({
                   onChange={(e) =>
                     changeNode({
                       target: e.target.value,
+                      targetProcessId: undefined,
+                      referenceId: undefined,
                       label: e.target.value,
                       expanded: false,
                       width: undefined,

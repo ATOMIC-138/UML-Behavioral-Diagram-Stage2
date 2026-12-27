@@ -159,6 +159,8 @@ async function editAndReject(p) {
   assert.deepEqual(reopened.activityBranches,before.activityBranches);
   assert.deepEqual(reopened.edges,before.edges);
   const original=reopened;
+  const initialLibraries=JSON.parse(saved).sharedLibraries;
+  const draft=initialLibraries.processWorkspace.draft;
   const inspector=p.locator('.process-inspector:has(#process-target-select)');
   await inspector.locator('summary').first().click();
   await inspector.locator('details summary').click();
@@ -179,7 +181,12 @@ async function editAndReject(p) {
     const unchanged=await capture(p);
     for(const key of ['nodes','edges','regions','lanes','activityBranches','notes']) assert.deepEqual(unchanged[key],original[key]);
     assert.deepEqual(unchanged.meta.source,original.meta.source);
+    const expected=structuredClone(initialLibraries);
+    Object.assign(expected.processWorkspace.draft,{source:bad,contextText:JSON.stringify(ctx)});
+    assert.deepEqual(JSON.parse(await saveProject(p)).sharedLibraries,expected);
   }
+  await inspector.locator('textarea').first().fill(draft.source);
+  await inspector.locator('textarea').nth(1).fill(draft.contextText);
   await inspector.locator('summary').first().click();
   const rebuilt=await fresh(p);
   assert.deepEqual(rebuilt.activityBranches,before.activityBranches);
