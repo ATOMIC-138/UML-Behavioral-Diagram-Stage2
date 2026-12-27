@@ -144,6 +144,22 @@ async function scopes(p,h){
  await p.reload({waitUntil:'domcontentloaded'});
  await open(saved);
  assert.deepEqual(JSON.parse(await text.inputValue()).weakSequence,ctx.weakSequence);
+ if(!await text.isVisible())await inspector.locator('details summary').click();
+ const before=await h.capture(p);
+ for(const field of ['libraryId','processId']){
+   const bad=structuredClone(ctx);
+   delete bad.weakSequence.sites[0].usageId;
+   bad.weakSequence.sites[0][field]='unrelated';
+   await text.fill(JSON.stringify(bad));
+   await inspector.getByText('Generate preview',{exact:true}).click();
+   await inspector.locator('[role=status]').filter({hasText:/binding changed/i}).waitFor();
+   const after=await h.capture(p);
+   assert.deepEqual(after.nodes,before.nodes);
+   assert.deepEqual(after.edges,before.edges);
+   assert.deepEqual(JSON.parse((await h.saveProject(p)).toString()).sharedLibraries.exchange,lib);
+   console.log('SAFE common without usageId',field);
+ }
+ await text.fill(JSON.stringify(ctx));
  const [popup]=await Promise.all([p.context().waitForEvent('page'),inspector.getByText('Generate preview',{exact:true}).click()]);
  try{
    await h.ad(popup).locator('#doc-status[data-projection-path=data]').waitFor({state:'attached'});

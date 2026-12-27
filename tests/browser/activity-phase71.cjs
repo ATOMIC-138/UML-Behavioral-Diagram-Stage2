@@ -10,6 +10,8 @@ const weakCases=[
  ['i1 seq (i2 seq i3)',['p','p','p'],['01','02','12']],
  ['(i1 seq i2) par i3',['p','p','p'],['01']],
  ['i1 seq i1',['A','B'],[]],
+ ['i1 seq (ref Prepare)',['p','p'],['01'],
+  {definitions:{Prepare:{kind:'AD',source:'ref Inner'},Inner:{kind:'AD',source:'i2 . C'}}}],
 ];
 async function weak(p,helpers) {
   const {ad,action,capture,native,saveProject,reopen,fresh,evidence,clearDiagram}=helpers;
@@ -27,9 +29,9 @@ async function weak(p,helpers) {
     await root.getByText('確認動作相依',{exact:true}).click();
     assert.equal(await inputs.count(),0);
   }
-  for(const [source,participants,want] of weakCases){
+  for(const [source,participants,want,ctx] of weakCases){
     await clearDiagram(p);
-    const reason=await native(p,source,{});
+    const reason=await native(p,source,ctx||{});
     assert.match(reason,/seq/);
     assert.equal((await capture(p)).nodes.length,0);
     await action(p,'process-algebra');
@@ -47,11 +49,17 @@ async function weak(p,helpers) {
         for(const [j] of table.sites.entries())if(i!==j&&seen.has('a'+j))reach.push(String(i)+j);
       }
       assert.deepEqual(reach,want);
+      if(ctx){
+        const returns=d.nodes.filter(n=>n.type==='connector' && n.label==='C' && n.continuation);
+        assert.equal(returns.length,1);
+        assert.deepEqual(d.edges.filter(e=>e.to===returns[0].id).map(e=>e.from),['a1']);
+        assert.equal(d.nodes.filter(n=>n.type==='flowFinal').length,0);
+      }
       assert.deepEqual(table,before.meta.source.context.weakSequence);
     }
     check(before);
     await inspector.locator('textarea').first().fill(source);
-    await inspector.locator('textarea').nth(1).fill('');
+    await inspector.locator('textarea').nth(1).fill(ctx?JSON.stringify(ctx):'');
     await bind(inspector,participants);
     const [popup]=await Promise.all([p.context().waitForEvent('page'),inspector.getByText('Generate preview',{exact:true}).click()]);
     try {
@@ -72,7 +80,7 @@ async function weak(p,helpers) {
     if(!await inspector.locator('textarea').nth(1).isVisible())await inspector.locator('details summary').click();
   }
   for(const source of ['i1 seq (ref Prepare)','i1 seq (i2 alt[x,y] i3)','i1 seq (loop(2,4)[ok]: i2 . C)']){
-    const ctx={definitions:{Prepare:{kind:'AD',source:'ref Inner'},Inner:{kind:'AD',source:'i2 . C'}}};
+    const ctx={definitions:{Prepare:{kind:'AD',source:'ref Inner'},Inner:{kind:'AD',source:'i2 . 0'}}};
     const before=await capture(p);
     assert.ok(await native(p,source,ctx));
     await action(p,'process-algebra');
@@ -578,4 +586,43 @@ async function fields(p,h){
  });
 }
 
-module.exports={run71,weak,handlers,firm,fields};
+async function identity(p,h){
+  await run71(p,h,{identity:async t=>{
+    const library=structuredClone(require('../../examples/group-c-libraries/LibraryExample.json'));
+    const source=library.processes[1].expression='i1 seq i2 seq i1';
+    Object.assign(library.usages[0].sites[1],{start:14,end:16});
+    Object.assign(library.usages[1].sites[0],{start:7,end:9});
+    await h.action(p,'process-algebra');
+    await t.one('#pa-source').fill(source);
+    await t.one('#pa-context').fill(JSON.stringify({library,processId:'P2',interactions:{}}));
+    await t.root.getByText('設定 seq 弱序',{exact:true}).click();
+    for(const [i,v] of ['left','right','left'].entries())await t.root.locator('[data-weak-site]').nth(i).fill(v);
+    await t.root.getByText('確認動作相依',{exact:true}).click();
+    await t.click('#pa-load');
+    assert.equal(await t.one('#pa-error').textContent(),'');
+    const a=await t.get();
+    await t.drag('.node-hit[data-id="a0"]',43,18);
+    const b=await t.get();
+    const snapshot=async()=>JSON.parse((await h.saveProject(p)).toString());
+    const original=await snapshot();
+    for(const field of ['processId','libraryId']){
+      const ctx=structuredClone(b.meta.source.context);
+      const site=ctx.weakSequence.sites[0];
+      delete site.usageId;
+      site[field]='unrelated';
+      assert.match(await h.native(p,source,ctx),/binding changed/i);
+      const after=await t.get();
+      after.meta.savedAt=b.meta.savedAt;
+      assert.deepEqual(after,b);
+      const saved=await snapshot();
+      assert.deepEqual(saved.sharedLibraries,original.sharedLibraries);
+      assert.ok(!JSON.stringify(saved).includes('unrelated'));
+      console.log('SAFE without usageId',field);
+    }
+    await t.trip('73-identity',a,b,d=>{
+      assert.deepEqual(d.meta.source.context.weakSequence,b.meta.source.context.weakSequence);
+      assert.deepEqual(d.nodes.filter(n=>n.libraryBinding).map(n=>n.usageId),['S1','S2','S3']);
+    });
+  }});
+}
+module.exports={run71,weak,handlers,firm,fields,identity};
