@@ -104,7 +104,7 @@ function tools71(p,h){
     const nodes=d.nodes.map(n=>[n.id,n.type,n.label,n.interaction,n.usageId,n.libraryBinding,n.invocation,
       n.joinSpec,n.pins?.map(t=>[t.id,t.name,t.type,t.dir,t.role])??[],n.boundary,n.specialAction]);
     const edges=d.edges.map(e=>[e.id,e.kind,e.from,e.to,e.label,e.name,e.weight,e.probability,e.sourcePin,e.targetPin,
-      e.handler,e.triggerUsageId,e.interruptRegionId,e.constraint]);
+      e.handler,e.triggerUsageId,e.triggerEdgeId,e.interruptRegionId,e.constraint]);
     const regions=(d.regions||[]).map(r=>[r.id,r.kind,r.members,r.label,r.mode]);
     return JSON.parse(JSON.stringify([d.meta?.source?.context?.participants,
       nodes.sort(),edges.sort(),regions.sort(),keys.map(k=>d[k])]));
@@ -570,4 +570,4 @@ async function fields(p,h){
  });
 }
 
-module.exports={weak,handlers,firm,fields};
+module.exports={run71,weak,handlers,firm,fields};

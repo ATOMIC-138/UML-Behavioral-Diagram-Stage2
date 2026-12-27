@@ -64,4 +64,40 @@ async function conditional(p,{ad,action,native,capture,fresh}){
  }
  assert.deepEqual(errors,[]);
 }
-module.exports={conditional,};
+
+async function traversal(p,h){
+ await require('./activity-phase71.cjs').run71(p,h,{edge:async t=>{
+   const station=structuredClone(require('../activity/phase7Cases.cjs').find(r=>r.id==='8.3'&&r.arm==='B').p);
+   const b=station.context.options.dataBindings;
+   b.structured[0].members.push('n2');
+   b.interruptBindings[0].exitEdgeId='e2';
+   await t.load(station.source,station.context);
+   const targets=d=>d.edges.filter(e=>e.kind==='interrupt').map(e=>[e.id,e.triggerEdgeId,e.triggerUsageId]);
+   for(const id of ['e1','e2','S2','']){
+     const a=await t.get();
+     await t.edge('e2');
+     const usage=id==='S2';
+     await t.field('select[data-field=interruptBinding]',id?JSON.stringify(usage?['group',id]:['group',null,id]):'');
+     await t.trip('72-rebind-'+(id||'clear'),a,await t.get(),d=>{
+       assert.deepEqual(targets(d),id?[['e2',usage?undefined:id,usage?id:undefined]]:[]);
+       assert.equal(d.edges.find(e=>e.id==='e1').kind,'control');
+     });
+   }
+   b.interruptBindings=[{regionId:'group',exitEdgeId:'e2',triggerEdgeId:'e1'}];
+   const start=await t.load(station.source,station.context);
+   for(const id of ['e2','e1']){
+     await t.edge(id);
+     const selector='.seg-handle[data-id="'+id+'"]';
+     if(!await t.one(selector).count())continue;
+     const horizontal=await t.one(selector).evaluate(el=>el.classList.contains('h'));
+     await t.drag(selector,horizontal?0:34,horizontal?34:0);
+     const routed=await t.get();
+     assert.notDeepEqual(routed.edges,start.edges);
+     assert.deepEqual(t.compare(routed),t.compare(start));
+     await t.trip('72-traversal-route',start,routed);
+     return;
+   }
+   assert.fail('No editable segment');
+ }});
+}
+module.exports={conditional,traversal};
