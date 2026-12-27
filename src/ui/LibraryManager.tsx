@@ -79,6 +79,12 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
     if (pending) setOpen(true);
   }, [pending]);
   const decisions = reviewedImport === pending ? choices : new Map();
+  let preview: ReturnType<typeof previewImport> = [];
+  let previewError = '';
+  if (pending) {
+    try { preview = previewImport(library, pending); }
+    catch (error) { previewError = error instanceof Error ? error.message : String(error); }
+  }
   const selectedUsage = kind === 'usages' ? library.usages.find(row => row.id === selected) : undefined;
   // Draft shortcuts bypass edit(row). Never carry another usage's wrapper across records.
   const wrapper = selectedUsage?.wrapper as { pre?: string; post?: string } | null | undefined;
@@ -149,6 +155,7 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
   function remove() {
     if (!selected || stale) return;
     const next = { ...library, [kind]: library[kind].filter(row => row.id !== selected) };
+    if (next.importSources) next.importSources = next.importSources.filter(s => s.localId !== selected);
     const issues = libraryIssues(protectSites(next));
     if (issues.length) throw new Error(issues.join('\n'));
     if (window.confirm(local ? 'Delete this record and its unsaved draft?' : 'Delete this library record?')) {
@@ -210,6 +217,8 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
           <button type="button" disabled={!liveRow || stale} onClick={() => attempt(remove)}>Delete record</button>
           <button type="button" disabled={!liveRow} onClick={() => download(true)}>Export with dependencies</button>
         </div>
+        {selected && library.importSources?.filter(s => s.localId === selected).map(s =>
+          <div key={JSON.stringify([s.libraryId, s.recordId])}>Imported from {s.libraryId} · {s.recordId}</div>)}
         {selected && occurrenceImpact(library, selected).map(site =>
           <div key={site.id}>Occurrence {site.id} · {String(site.diagram || site.processId || '')} {String(site.diagramId || '')} {String(site.element || site.token || '')}</div>)}
         {selected && usesOf(library, selected).map(({ kind: usedIn, row }) =>
@@ -241,21 +250,28 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
       </div>}
       {pending && <section aria-label="Library import preview">
         <h2>Import preview</h2>
-        <ul>{previewImport(library, pending).map(({ row, status, existing }) => <li key={row.id}>
-          {row.name || row.id} ({row.id}): {status}
+        <p>Source library {pending.libraryId}</p>
+        {previewError && <p role="alert">{previewError}</p>}
+        <ul>{preview.map(({ row, sourceId, status, existing, tracked, nameConflict, idConflict }) => <li key={sourceId}>
+          {row.name || row.id} ({sourceId}): {status}
+          {tracked && <span> · linked to {row.id}</span>}
+          {!tracked && status === 'identical' && <span> · new source, reuse {row.id}</span>}
+          {nameConflict && <p>Process name already used by {nameConflict.id} in scope {String(row.scope || '(global)')}.</p>}
           {status === 'conflict' && <>
             <details><summary>Compare records</summary><pre>{JSON.stringify({ existing, incoming: row }, null, 2)}</pre></details>
-            <select aria-label={'Resolve ' + row.id} value={decisions.get(row.id) ?? ''}
+            <select aria-label={'Resolve ' + sourceId} value={decisions.get(sourceId) ?? ''}
               onChange={event => {
                 setReviewedImport(pending);
-                setChoices(new Map(decisions).set(row.id, event.target.value as 'keep' | 'update' | 'copy'));
+                setChoices(new Map(decisions).set(sourceId, event.target.value as 'keep' | 'update' | 'copy'));
               }}>
               <option value="" disabled>Choose an action</option>
-              <option value="keep">Keep existing</option><option value="update">Update</option><option value="copy">Import as new</option>
+              {idConflict && <option value="keep">Keep existing</option>}
+              {!nameConflict && <option value="update">Update</option>}
+              <option value="copy">{nameConflict ? 'Import with unique name' : 'Import as new'}</option>
             </select>
           </>}
         </li>)}</ul>
-        <button type="button" onClick={() => attempt(() => {
+        <button type="button" disabled={!!previewError} onClick={() => attempt(() => {
           onChange(protectSites(mergeLibrary(library, pending, decisions)));
           onPending(null);
         })}>Commit import</button>

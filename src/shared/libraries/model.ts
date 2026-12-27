@@ -2,13 +2,19 @@ export const libraryFormat = 'uml-sysml-libraries';
 export const collections = ['processes', 'interactions', 'conditions', 'structure', 'usages'] as const;
 export type Collection = typeof collections[number];
 export type RecordData = Record<string, unknown> & { id: string; name?: string };
+type ImportSource = {
+  libraryId: string; recordId: string; localId: string;
+  rename?: ProcessRename;
+  occurrences?: { sourceId: string; localId: string }[];
+};
 export type Library = Record<Collection, RecordData[]> & {
+  importSources?: ImportSource[];
   format: typeof libraryFormat;
   version: 1;
   libraryId: string;
 };
 
-export function emptyLibrary(libraryId = crypto.randomUUID()): Library {
+export function emptyLibrary(libraryId: string = crypto.randomUUID()): Library {
   return { format: libraryFormat, version: 1, libraryId, processes: [], interactions: [],
     conditions: [], structure: [], usages: [] };
 }
@@ -55,6 +61,20 @@ export function readLibrary(value: unknown): Library {
       }
       if (kind === 'processes') row.references.forEach(checkId);
       if (kind === 'usages') row.sites.forEach(checkId);
+    }
+  }
+  if (value.importSources !== undefined) {
+    const seen = new Set<string>();
+    if (!Array.isArray(value.importSources)) throw Error('Invalid import sources.');
+    for (const s of value.importSources) {
+      if (!object(s) || !id(s.libraryId) || !id(s.recordId) || !id(s.localId) ||
+          (s.rename !== undefined && (!object(s.rename) || !id(s.rename.oldName) || !id(s.rename.newName))) ||
+          (s.occurrences !== undefined && (!Array.isArray(s.occurrences) ||
+            s.occurrences.some(p => !object(p) || !id(p.sourceId) || !id(p.localId)))))
+        throw Error('Invalid import source.');
+      const key = JSON.stringify([s.libraryId, s.recordId]);
+      if (seen.has(key)) throw Error('Duplicate import source: ' + key);
+      seen.add(key);
     }
   }
   return structuredClone(value) as Library;
@@ -114,16 +134,23 @@ export function libraryIssues(library: Library): string[] {
   const issues: string[] = [];
   const names = new Set<string>();
   for (const row of library.processes) {
-    const name = JSON.stringify([row.scope ?? '', row.name]);
+    const name = processKey(row);
     if (names.has(name)) issues.push('Duplicate process name in scope: ' + row.name);
     names.add(name);
   }
   for (const kind of collections) {
     for (const row of library[kind]) {
+      if (kind === 'conditions' && row.propertyId != null && !id(row.propertyId))
+        issues.push(row.id + '.propertyId: expected a structural property ID');
       for (const link of links(row)) {
         const target = indexed.get(link.target);
         if (!target || (link.kind && (target.kind !== link.kind || target.row.id !== link.target))) {
           issues.push(row.id + '.' + link.field + ': unresolved target ' + link.target);
+        } else if (kind === 'conditions' && link.field === 'propertyId' &&
+            (target.kind !== 'structure' || target.row.id !== link.target ||
+             (target.row.recordFamily !== undefined && target.row.recordFamily !== 'features') ||
+             typeof target.row.kind !== 'string' || !['part', 'reference', 'value', 'property'].includes(target.row.kind))) {
+          issues.push(row.id + '.propertyId: expected a structural property, got ' + link.target);
         }
       }
     }
@@ -185,6 +212,13 @@ export function exportRecords(library: Library, roots?: readonly string[]): Libr
     const ids = new Set((usage.sites as RecordData[]).map(site => site.id));
     usage.sites = structuredClone(original.filter(site => ids.has(site.id)));
   }
+  if (result.importSources) {
+    const included = index(result);
+    result.importSources = result.importSources.filter(s => emitted.has(s.localId));
+    for (const source of result.importSources) {
+      if (source.occurrences) source.occurrences = source.occurrences.filter(pair => included.has(pair.localId));
+    }
+  }
   return result;
 }
 
@@ -194,71 +228,23 @@ function canonical(value: unknown): unknown {
   return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
 }
 
-export function previewImport(current: Library, incoming: Library) {
-  const existing = index(current);
-  return collections.flatMap(kind => incoming[kind].map(row => {
-    const found = existing.get(row.id);
-    const status = !found ? 'new' : found.kind === kind &&
-      JSON.stringify(canonical(found.row)) === JSON.stringify(canonical(row)) ? 'identical' : 'conflict';
-    return { kind, row, existing: found?.row, status };
-  }));
+type ProcessRename = { oldName: string; newName: string };
+function processKey(row: RecordData) {
+  return JSON.stringify([row.scope ?? '', row.name]);
 }
 
-type Decision = 'keep' | 'update' | 'copy';
+function occurrences(kind: Collection, row: RecordData): RecordData[] {
+  return (kind === 'processes' ? row.references : kind === 'usages' ? row.sites : []) as RecordData[];
+}
 
-export function mergeLibrary(current: Library, incoming: Library, decisions: ReadonlyMap<string, Decision>) {
-  const next = structuredClone(current);
-  const existing = index(current);
-  const changes = previewImport(current, incoming);
-  const remap = new Map<string, string>();
-  const usedProcessKeys = new Set(next.processes.map(row => JSON.stringify([row.scope ?? '', row.name])));
-  const renamedProcesses = new Map<string, { oldName: string; newName: string; scope: string }>();
-  const replacedFromOtherCollection = new Map<string, Collection>();
-  for (const { kind, status, row } of changes) {
-    if (status !== 'conflict') continue;
-    const decision = decisions.get(row.id);
-    if (!decision) throw new Error('Choose an import action for ' + row.id);
-    if (decision === 'copy') {
-      remap.set(row.id, crypto.randomUUID());
-      const occurrences = kind === 'processes' ? row.references : kind === 'usages' ? row.sites : [];
-      for (const occurrence of occurrences as RecordData[]) remap.set(occurrence.id, crypto.randomUUID());
-      if (kind === 'processes' && typeof row.name === 'string') {
-        const scope = String(row.scope ?? '');
-        const key = JSON.stringify([scope, row.name]);
-        if (usedProcessKeys.has(key)) {
-          const base = /^[A-Za-z_]\w*$/.test(row.name) ? row.name : 'Process';
-          let candidate = `${base}_copy`;
-          let suffix = 2;
-          while (usedProcessKeys.has(JSON.stringify([scope, candidate]))) {
-            candidate = `${base}_copy${suffix++}`;
-          }
-          renamedProcesses.set(row.id, { oldName: row.name, newName: candidate, scope });
-          usedProcessKeys.add(JSON.stringify([scope, candidate]));
-        } else {
-          usedProcessKeys.add(key);
-        }
-      }
-    } else if (decision === 'update') {
-      const found = existing.get(row.id);
-      if (found) {
-        if (found.row.id !== row.id) {
-          throw new Error('Cannot update ' + row.id + ': ID collides with an occurrence.');
-        }
-        if (found.kind !== kind) {
-          replacedFromOtherCollection.set(row.id, found.kind);
-        }
-      }
-    }
-  }
+// Translate an incoming batch together so reference tokens, offsets and IUT sites
+// follow the same ID mapping during preview, first import and later reimports.
+function translate(incoming: Library, remap: Map<string, string>, renamedProcesses: Map<string, ProcessRename>) {
+  if (!remap.size && !renamedProcesses.size) return incoming;
+  const next = structuredClone(incoming);
   const copiedProcessSiteShifts = new Map<string, Array<{ end: number; delta: number }>>();
-  for (const { kind, status, row } of changes) {
-    const decision = decisions.get(row.id);
-    if (status === 'identical' || (status === 'conflict' && decision === 'keep')) continue;
-    const previousCollection = replacedFromOtherCollection.get(row.id);
-    if (previousCollection) {
-      next[previousCollection] = next[previousCollection].filter(entry => entry.id !== row.id);
-    }
-    const copy = structuredClone(row);
+  for (const kind of collections) for (const copy of next[kind]) {
+    const originalId = copy.id;
     const originalRefTargets = kind === 'processes' && Array.isArray(copy.references)
       ? (copy.references as RecordData[]).map(ref => typeof ref.targetProcessId === 'string' ? ref.targetProcessId : '')
       : [];
@@ -272,18 +258,17 @@ export function mergeLibrary(current: Library, incoming: Library, decisions: Rea
       }
     });
     if (kind === 'processes') {
-      const renamedSelf = renamedProcesses.get(row.id);
-      if (renamedSelf) copy.name = renamedSelf.newName;
+      const renamedSelf = renamedProcesses.get(originalId);
+      if (renamedSelf && copy.name === renamedSelf.oldName) copy.name = renamedSelf.newName;
       if (typeof copy.expression === 'string' && Array.isArray(copy.references)) {
         const refs = copy.references as RecordData[];
         const renames = refs
           .map((ref, idx) => ({ ref, target: renamedProcesses.get(originalRefTargets[idx]) }))
-          .filter((entry): entry is { ref: RecordData; target: { oldName: string; newName: string; scope: string } } =>
+          .filter((entry): entry is { ref: RecordData; target: ProcessRename } =>
             Boolean(entry.target) &&
             typeof entry.ref.start === 'number' &&
             typeof entry.ref.end === 'number' &&
-            entry.ref.token === entry.target!.oldName &&
-            String(copy.scope ?? '') === entry.target!.scope)
+            entry.ref.token === entry.target!.oldName)
           .sort((a, b) => (b.ref.start as number) - (a.ref.start as number));
         if (renames.length > 0) {
           let expression = copy.expression;
@@ -291,6 +276,9 @@ export function mergeLibrary(current: Library, incoming: Library, decisions: Rea
           for (const { ref, target } of renames) {
             const start = ref.start as number;
             const end = ref.end as number;
+            if (start < 0 || !Number.isInteger(start) || !Number.isInteger(end) ||
+                end > expression.length || expression.slice(start, end) !== target.oldName)
+              throw Error('Stale process reference ' + ref.id + ' in ' + originalId);
             const delta = target.newName.length - (end - start);
             expression = expression.slice(0, start) + target.newName + expression.slice(end);
             ref.token = target.newName;
@@ -310,9 +298,6 @@ export function mergeLibrary(current: Library, incoming: Library, decisions: Rea
         }
       }
     }
-    const position = next[kind].findIndex(existing => existing.id === copy.id);
-    if (position === -1) next[kind].push(copy);
-    else next[kind][position] = copy;
   }
   if (copiedProcessSiteShifts.size > 0) {
     for (const usage of next.usages) {
@@ -329,6 +314,110 @@ export function mergeLibrary(current: Library, incoming: Library, decisions: Rea
       }
     }
   }
+  return next;
+}
+
+export function previewImport(current: Library, incoming: Library) {
+  const existing = index(current);
+  const sources = new Map((current.importSources ?? [])
+    .filter(s => s.libraryId === incoming.libraryId && existing.get(s.localId)?.row.id === s.localId)
+    .map(s => [s.recordId, s]));
+  const remap = new Map<string, string>();
+  const renames = new Map<string, ProcessRename>();
+  for (const source of sources.values()) {
+    if (source.recordId !== source.localId) remap.set(source.recordId, source.localId);
+    for (const pair of source.occurrences ?? []) remap.set(pair.sourceId, pair.localId);
+    if (source.rename) renames.set(source.recordId, source.rename);
+  }
+  const translated = translate(incoming, remap, renames);
+  const names = new Map(current.processes.map(row => [processKey(row), row]));
+  return collections.flatMap(kind => translated[kind].map((row, i) => {
+    const original = incoming[kind][i];
+    const sourceId = original.id;
+    const found = existing.get(row.id);
+    // A copied dependency must not silently rebind an unchanged shared caller.
+    // Prefer its exact original links on repeat imports of that same caller.
+    if (found && found.kind === kind && sources.has(sourceId) &&
+        JSON.stringify(canonical(found.row)) === JSON.stringify(canonical(original))) row = original;
+    const named = kind === 'processes' ? names.get(processKey(row)) : undefined;
+    const nameConflict = named && named.id !== row.id ? named : undefined;
+    if (kind === 'processes' && !named) names.set(processKey(row), row);
+    const status = nameConflict ? 'conflict' : !found ? 'new' : found.kind === kind &&
+      JSON.stringify(canonical(found.row)) === JSON.stringify(canonical(row)) ? 'identical' : 'conflict';
+    return { kind, row, sourceId, tracked: sources.has(sourceId), existing: found?.row ?? named,
+      nameConflict, idConflict: !!found, status };
+  }));
+}
+
+type Decision = 'keep' | 'update' | 'copy';
+
+export function mergeLibrary(current: Library, incoming: Library, decisions: ReadonlyMap<string, Decision>) {
+  const next = structuredClone(current);
+  const existing = index(current);
+  const changes = previewImport(current, incoming);
+  const remap = new Map<string, string>();
+  const usedProcessKeys = new Set(current.processes.map(processKey));
+  for (const change of changes) {
+    if (change.kind === 'processes' && change.status !== 'conflict') usedProcessKeys.add(processKey(change.row));
+  }
+  const renamedProcesses = new Map<string, ProcessRename>();
+  const replacedFromOtherCollection = new Map<string, Collection>();
+  for (const { kind, status, row, sourceId, nameConflict, idConflict } of changes) {
+    if (status !== 'conflict') continue;
+    const decision = decisions.get(sourceId);
+    if (!decision) throw new Error('Choose an import action for ' + sourceId);
+    if (nameConflict && (decision === 'update' || (!idConflict && decision === 'keep')))
+      throw Error('Duplicate process name in scope: ' + row.name + '. Import under a unique name or cancel.');
+    if (decision === 'copy') {
+      // A spelling collision alone never requires replacing a stable ID.
+      if (idConflict) {
+        remap.set(row.id, crypto.randomUUID());
+        for (const occurrence of occurrences(kind, row)) remap.set(occurrence.id, crypto.randomUUID());
+      }
+      if (kind === 'processes' && typeof row.name === 'string' && usedProcessKeys.has(processKey(row))) {
+        const base = /^[A-Za-z_]\w*$/.test(row.name) ? row.name : 'Process';
+        let candidate = base + '_copy';
+        let suffix = 2;
+        while (usedProcessKeys.has(processKey({ ...row, name: candidate }))) {
+          candidate = base + '_copy' + suffix++;
+        }
+        renamedProcesses.set(row.id, { oldName: row.name, newName: candidate });
+        usedProcessKeys.add(processKey({ ...row, name: candidate }));
+      }
+    } else if (decision === 'update') {
+      const found = existing.get(row.id);
+      if (found && found.row.id !== row.id) throw Error('Cannot update ' + row.id + ': ID collides with an occurrence.');
+      if (found && found.kind !== kind) replacedFromOtherCollection.set(row.id, found.kind);
+    }
+  }
+
+  const batch = emptyLibrary(incoming.libraryId);
+  for (const { kind, row } of changes) batch[kind].push(row);
+  const translated = translate(batch, remap, renamedProcesses);
+  const byId = index(readLibrary(translated));
+  const original = index(incoming);
+  const sources = new Map((next.importSources ?? []).map(s => [JSON.stringify([s.libraryId, s.recordId]), s]));
+  for (const { kind, status, row, sourceId } of changes) {
+    if (status === 'conflict' && decisions.get(sourceId) === 'keep') continue;
+    const copy = byId.get(remap.get(row.id) ?? row.id)!.row;
+    const previousCollection = replacedFromOtherCollection.get(row.id);
+    if (previousCollection) next[previousCollection] = next[previousCollection].filter(entry => entry.id !== row.id);
+    if (status !== 'identical') {
+      const position = next[kind].findIndex(entry => entry.id === copy.id);
+      if (position === -1) next[kind].push(copy);
+      else next[kind][position] = copy;
+    }
+    const raw = original.get(sourceId)!.row;
+    const source: ImportSource = { libraryId: incoming.libraryId, recordId: sourceId, localId: copy.id };
+    if (kind === 'processes' && raw.name !== copy.name)
+      source.rename = { oldName: raw.name!, newName: copy.name! };
+    const local = occurrences(kind, copy);
+    const pairs = occurrences(kind, raw).map((entry, i) => ({ sourceId: entry.id, localId: local[i].id }))
+      .filter(pair => pair.sourceId !== pair.localId);
+    if (pairs.length) source.occurrences = pairs;
+    sources.set(JSON.stringify([source.libraryId, sourceId]), source);
+  }
+  if (sources.size) next.importSources = [...sources.values()];
   const checked = readLibrary(next);
   const issues = libraryIssues(checked);
   if (issues.length) throw new Error(issues.join('\n'));
