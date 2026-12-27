@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import stationExample from '../../examples/group-c-libraries/LibraryExample.json';
 import { saveSharedProcess } from './saveSharedProcess';
+import { OccurrenceBrowser } from './OccurrenceBrowser';
+import type { projectCanvases } from '../shared/libraries/occurrences';
 import { downloadFile } from '../shared/download';
 import { occurrenceImpact, removedSites, collections, exportRecords, libraryIssues, mergeLibrary, previewImport, readLibrary, splitUsage, usesOf,
   type Collection, type Library, type RecordData } from '../shared/libraries/model';
@@ -24,7 +26,8 @@ function changed(library: Library, draft: Draft) {
   return !live || JSON.stringify(live) !== draft.original;
 }
 
-export function LibraryManager({ library, onChange, pending, onPending }: {
+export function LibraryManager({ library, onChange, pending, onPending, readCanvases }: {
+  readCanvases?: () => ReturnType<typeof projectCanvases>;
   library: Library;
   onChange: (library: Library) => void;
   pending: Library | null;
@@ -219,6 +222,8 @@ export function LibraryManager({ library, onChange, pending, onPending }: {
         </div>
         {selected && library.importSources?.filter(s => s.localId === selected).map(s =>
           <div key={JSON.stringify([s.libraryId, s.recordId])}>Imported from {s.libraryId} · {s.recordId}</div>)}
+        {selected && liveRow && readCanvases &&
+          <OccurrenceBrowser key={selected} library={library} recordId={selected} read={readCanvases} />}
         {selected && occurrenceImpact(library, selected).map(site =>
           <div key={site.id}>Occurrence {site.id} · {String(site.diagram || site.processId || '')} {String(site.diagramId || '')} {String(site.element || site.token || '')}</div>)}
         {selected && usesOf(library, selected).map(({ kind: usedIn, row }) =>

@@ -1,6 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import type { DrawingFrame } from './ui/OccurrenceBrowser';
+import { OccurrenceDrawing } from './ui/OccurrenceDrawing';
 import { readConversionPreview } from './conversion/preview';
 import { clampEditorScale, classifyEdit, isEditableKeyboardTarget, isEditorSelection, pointerDelta, registerEditorKeyboard, sameEditorSelection, selectionIdentity, translateViewport, zoomViewportAt } from './editor/graphicalEditingServices';
 import { readViewUrl } from './sequence/editor/portableView.js';
@@ -26,6 +28,8 @@ declare global {
 
 window.umlGraphicalEditing = { clampEditorScale, classifyEdit, isEditableKeyboardTarget, isEditorSelection, pointerDelta, registerEditorKeyboard, sameEditorSelection, selectionIdentity, translateViewport, zoomViewportAt };
 
+const occurrence = new URLSearchParams(location.search).has('library-occurrence')
+  ? (window.frameElement as DrawingFrame | null)?.occurrence : undefined;
 let childPreview: DiagramConversion | null = null;
 let invalidChild = false;
 try {
@@ -37,7 +41,8 @@ const expiredPreview = new URLSearchParams(window.location.search).has('converte
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {invalidChild ? <p role="alert">Invalid sequence interaction view. Open it again from the parent diagram.</p> : expiredPreview
+    {occurrence?.canvas ? <OccurrenceDrawing entry={occurrence} /> :
+      invalidChild ? <p role="alert">Invalid sequence interaction view. Open it again from the parent diagram.</p> : expiredPreview
       ? <p role="alert">轉換結果已失效。請回原視窗重新轉換。</p>
       : <App preview={preview} />}
   </StrictMode>,
