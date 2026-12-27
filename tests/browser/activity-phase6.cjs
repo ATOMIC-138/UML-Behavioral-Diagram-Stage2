@@ -830,7 +830,12 @@ async function startup(p) {
     if(process.argv.includes('--startup')) await startup(p);
     else {
       await p.goto(url);
-      if(process.argv.includes('--phase71')){
+      if(process.argv.includes('--phase72')){
+        const suite=require('./activity-phase72.cjs');
+        await suite[process.argv[process.argv.indexOf('--phase72')+1]](p,{
+          ad,action,capture,native,clearDiagram,semantics,saveProject,reopen,fresh,evidence,clickVisibleEdge
+        });
+      } else if(process.argv.includes('--phase71')){
         const test=process.argv[process.argv.indexOf('--phase71')+1];
         await require('./activity-phase71.cjs')[test](p,{
           ad,action,capture,native,clearDiagram,semantics,saveProject,reopen,fresh,evidence,clickVisibleEdge
