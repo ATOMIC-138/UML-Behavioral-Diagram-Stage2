@@ -12,9 +12,8 @@ function nameText(value: string): string {
 export function formatAugmentedInteraction(
   metadata: AugmentedInteractionMetadata,
 ): string {
-  const condition = metadata.condition?.guard
-    ? `guard[${metadata.condition.guard}]`
-    : "-";
+  const condition = [metadata.condition?.triggers?.length ? `on[${metadata.condition.triggers.join(", ")}]` : "",
+    metadata.condition?.guard ? `guard[${metadata.condition.guard}]` : ""].filter(Boolean).join(" ") || "-";
 
   const wrapperParts: string[] = [];
   if (metadata.wrapper?.pre !== undefined) {

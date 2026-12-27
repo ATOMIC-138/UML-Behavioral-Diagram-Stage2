@@ -127,3 +127,8 @@
   align-items: center;
   gap: 0.4rem;
 }
+
+/* Group C inspection shares the Group L label menu without altering its formatting controls. */
+.label-context-menu { max-height: min(75vh, 100%); overflow: auto; }
+.behavior-menu-embedded { max-width: 290px; padding: 6px; }
+.behavior-menu-embedded .behavior-menu-details dd { overflow-wrap: anywhere; }

@@ -1,3 +1,4 @@
+import { splitArguments } from "../../../shared/interaction/signature";
 import type { Diagnostic } from "../shared/types";
 import type {
   AugmentedInteractionNode,
@@ -201,6 +202,18 @@ class ProgramParser extends ExpressionParser<ExpressionNode> {
     let condition: AugmentedInteractionNode["metadata"]["condition"] = null;
     if (this.matchLexeme("-")) {
       // Explicitly absent condition.
+    } else if (this.matchLexeme("on")) {
+      const start = this.peek().span.end.offset;
+      const parts = this.readConditions("on", "list");
+      if (!parts) return null;
+      // Preserve trigger spelling (quoted event names, nested arguments).
+      const end = this.previous().span.start.offset;
+      condition = { triggers: splitArguments(this.source.slice(start, end), true) };
+      if (this.match(TOKEN_TYPES.guard)) {
+        const guard = this.parseBracketText("guard");
+        if (guard === null) return null;
+        condition.guard = guard;
+      }
     } else if (this.match(TOKEN_TYPES.guard)) {
       const guard = this.parseBracketText("guard");
       if (guard === null) return null;
@@ -208,7 +221,7 @@ class ProgramParser extends ExpressionParser<ExpressionNode> {
     } else {
       this.report(
         "PARSE_EXPECTED_INTERACTION_CONDITION",
-        "Expected '-' or guard[condition] as the augmented-interaction condition.",
+        "Expected '-', on[triggers] or guard[condition] as the augmented-interaction condition.",
         this.peek(),
       );
       return null;
@@ -399,7 +412,7 @@ class ProgramParser extends ExpressionParser<ExpressionNode> {
   }
 
   private isAugmentedInteractionStart(token: Token): boolean {
-    return token.type === TOKEN_TYPES.guard || token.lexeme === "-";
+    return token.type === TOKEN_TYPES.guard || token.lexeme === "-" || (token.lexeme === "on" && this.peek(1).lexeme === "[");
   }
 
   private parsePseudostate(pseudoToken: Token): PseudostateNode | null {

@@ -289,7 +289,7 @@ export function fromConversionMetadata(id: string, metadata: AugmentedInteractio
       // A behavior that is a call signature is also the operation signature.
       signature: spec && !reference && parseSignature(spec) ? spec : undefined,
       behavior: behaviorPart({ specification: spec, reference }),
-      smd: metadata.behavior.smdName ? { smdName: metadata.behavior.smdName } : undefined,
+      smd: metadata.behavior.smdName || metadata.condition?.triggers?.length ? { smdName: metadata.behavior.smdName, triggers: metadata.condition?.triggers } : undefined,
     }),
   );
 }
@@ -299,7 +299,7 @@ export function toConversionMetadata(def: InteractionDefinition): AugmentedInter
   const specification =
     def.behavior?.specification ?? def.signature ?? (def.behavior?.reference ? `ref ${def.behavior.reference}` : undefined);
   return {
-    condition: def.guard ? { guard: def.guard } : null,
+    condition: def.guard || def.smd?.triggers?.length ? { ...(def.guard ? { guard: def.guard } : {}), ...(def.smd?.triggers?.length ? { triggers: def.smd.triggers } : {}) } : null,
     wrapper: def.pre || def.post ? { ...(def.pre ? { pre: def.pre } : {}), ...(def.post ? { post: def.post } : {}) } : null,
     behavior: {
       ...(def.name ? { name: def.name } : {}),

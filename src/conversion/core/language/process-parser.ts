@@ -186,11 +186,16 @@ class ProcessParser extends ExpressionSyntax {
       return this.node(s, op, [first, body], this.expect(')').span);
     }
     const nextLex = this.peek(1).lexeme;
-    if (s === '(' && ((this.is('guard') && nextLex === '[') || (this.is('-') && nextLex === ','))) {
+    if (s === '(' && ((['guard','on'].includes(this.peek().lexeme) && nextLex === '[') || (this.is('-') && nextLex === ','))) {
       const start = this.peek();
       // Legacy augmented interactions use three comma-separated fields.
       const details: LocatedText[] = [];
-      if (this.eat('guard')) {
+      if (this.eat('on')) {
+        this.expect('[');
+        do { details.push(this.condition()); } while (this.eat(','));
+        this.expect(']');
+        if (this.eat('guard')) { this.expect('['); details.push(this.condition()); this.expect(']'); }
+      } else if (this.eat('guard')) {
         this.expect('['); details.push(this.condition()); this.expect(']');
       } else this.expect('-');
       this.expect(',');
@@ -205,28 +210,46 @@ class ProcessParser extends ExpressionSyntax {
       const field = this.take();
       if (!['name','behavior'].includes(field.lexeme)) this.fail('Expected name or behavior.', field);
       this.expect('[');
-      const identity = this.take();
-      if (!['identifier','stringLiteral'].includes(identity.type)) this.fail('Expected an interaction name.', identity);
-      details.push(located(identity));
-      if (field.lexeme === 'name' && this.eat(',')) {
-        this.expect('smd'); this.expect(':');
-        const smdTarget = this.peek();
-        if (!['identifier','stringLiteral'].includes(smdTarget.type)) this.fail('Expected an SMD target name.', smdTarget);
-        details.push(located(this.take()));
-      }
-      this.expect(']');
       let behaviorRef: LocatedText | undefined;
-      if (field.lexeme === 'name' && this.eat(',')) {
-        this.expect('behavior'); this.expect('[');
+      const readBehavior = () => {
         if (this.eat('ref')) {
           behaviorRef = this.name();
           details.push(behaviorRef);
-        } else details.push(this.name());
+          return behaviorRef;
+        }
+        const start = this.peek();
+        if (!['identifier','stringLiteral'].includes(start.type)) this.fail('Expected a behavior signature or name.', start);
+        const tokens = this.readConditionTokens(token => token.lexeme === ']', token => this.fail('Unexpected delimiter in behavior.', token));
+        const last = tokens?.at(-1);
+        if (!last) this.fail('Expected a behavior specification.');
+        const value = { text: this.source.slice(start.span.start.offset, last.span.end.offset), span: span(start.span, last.span) };
+        details.push(value);
+        return value;
+      };
+      let identity: LocatedText;
+      if (field.lexeme === 'behavior') {
+        identity = readBehavior();
+      } else {
+        const token = this.take();
+        if (!['identifier','stringLiteral'].includes(token.type)) this.fail('Expected an interaction name.', token);
+        identity = located(token);
+        details.push(identity);
+        if (this.eat(',')) {
+          this.expect('smd'); this.expect(':');
+          const smdTarget = this.peek();
+          if (!['identifier','stringLiteral'].includes(smdTarget.type)) this.fail('Expected an SMD target name.', smdTarget);
+          details.push(located(this.take()));
+        }
+      }
+      this.expect(']');
+      if (field.lexeme === 'name' && this.eat(',')) {
+        this.expect('behavior'); this.expect('[');
+        readBehavior();
         this.expect(']');
       }
       const end = this.expect(')');
       const children = behaviorRef ? [{ ...this.node('ref', behaviorRef, [], behaviorRef.span), reference: behaviorRef }] : [];
-      return { ...this.node('interaction', located(identity), children, end.span), span: span(t.span, end.span), details: [located(start), ...details] };
+      return { ...this.node('interaction', identity, children, end.span), span: span(t.span, end.span), details: [located(start), ...details] };
     }
     if (s === '(') {
       if (this.eat('[')) {

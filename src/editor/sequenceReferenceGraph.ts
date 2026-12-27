@@ -1,3 +1,4 @@
+import { fromConversionMetadata, toSmdTransition } from "../shared/interaction/adapters";
 import { analyzeSource } from '../conversion/core/application/workflow';
 import { analyzeProgram } from '../conversion/core/semantic/analyzer';
 import type { ExpressionNode } from '../conversion/core/language/ast';
@@ -60,14 +61,25 @@ export function sequenceReferenceGraph(definition: ProcessDefinition, modelId: s
       case 'Interaction':
       case 'AugmentedInteraction': {
         const target = to ?? newState();
-        const ref = node.kind === 'AugmentedInteraction' ? node.metadata.behavior.reference : undefined;
+        const metadata = node.kind === 'AugmentedInteraction' ? node.metadata : undefined;
+        const ref = metadata?.behavior.reference;
+        const fields = metadata ? toSmdTransition(fromConversionMetadata(`e${edgeCounter}`, metadata)) : undefined;
+        if (fields) {
+          // A legacy specification may not be a recognised operation call; keep
+          // the original behavior text rather than silently discarding it.
+          if (!ref && metadata?.behavior.specification && !fields.interaction.behavior.signature)
+            fields.interaction.behavior.signature = metadata.behavior.specification;
+          if (guard && guard !== fields.interaction.condition.localGuard) {
+            fields.interaction.condition.inheritedGuards = [guard];
+          }
+        }
         edges.push({
           id: `e${edgeCounter++}`,
           source: from,
           target,
           label: ref ? `ref ${ref}` : node.name,
-          ...(guard ? { guard } : {}),
-          ...(ref ? { interaction: { condition: { triggers: [] }, wrapper: {}, behavior: { paRef: ref } } } : {}),
+          ...(guard && !fields ? { guard } : {}),
+          ...(fields ? { interaction: fields.interaction } : {}),
         });
         return target;
       }
