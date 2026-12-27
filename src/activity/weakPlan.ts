@@ -105,6 +105,10 @@ export function verifyOrder(source: string, context: Context) {
   if (plan.sites.some(({siteId,participants,callPath,processId,libraryId,usageId},i) =>
       siteId !== binding.sites[i]?.siteId ||
       JSON.stringify(callPath)!==JSON.stringify(binding.sites[i]?.callPath) ||
+      // Older site-only tables omit all three IDs. Missing usageId must not
+      // suppress checks of an explicitly supplied process or library identity.
+      (binding.sites[i]?.processId !== undefined && processId !== binding.sites[i].processId) ||
+      (binding.sites[i]?.libraryId !== undefined && libraryId !== binding.sites[i].libraryId) ||
       (binding.sites[i]?.usageId !== undefined && (usageId!==binding.sites[i].usageId ||
         processId!==binding.sites[i].processId || libraryId!==binding.sites[i].libraryId)) ||
       participants.some(p=>!binding.sites[i]?.participants.includes(p))))
