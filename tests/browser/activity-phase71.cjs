@@ -184,6 +184,7 @@ async function run71(p,h,batches){
      if(process.env.PHASE71)await p.screenshot({path:path.join(process.env.PHASE71,'failure-'+name+'.png')});
      await p.reload({waitUntil:'domcontentloaded'});
      await p.getByText('Activity Diagram',{exact:true}).first().click();
+     await h.ad(p).locator('#doc-status[data-projection-path]').waitFor({state:'attached'});
    }
  }
  assert.deepEqual(failed,[]);
@@ -350,8 +351,15 @@ async function firm(p,h){
    const selector='[data-move-guard="'+key+'"]';
    const before=await t.one(selector).boundingBox();
    await t.drag(selector,18,-23);
-   const after=await t.one(selector).boundingBox();
-   assert.ok(Math.abs(after.y-before.y)>8);
+   // Rendering replaces the SVG overlay. Observe the new connected
+   // handle and the move together, without holding its old DOM node.
+   const moved=await p.waitForFunction(({selector,y})=>{
+     const el=document.querySelector('.activity-workspace '+selector);
+     if(!el?.isConnected)return false;
+     const r=el.getBoundingClientRect();
+     return r.width>0 && r.height>0 && Math.abs(r.y-y)>8 && r.y;
+   },{selector,y:before.y});
+   assert.ok(Math.abs((await moved.jsonValue())-before.y)>8);
  };
  return run71(p,h,{
    target:async t=>{
