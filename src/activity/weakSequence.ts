@@ -13,12 +13,13 @@ export interface WeakSequence {
 }
 
 export function weakGraph(source: string, binding: WeakSequence, context:Record<string,unknown>={}) {
-  const {root,ast,paths} = weakOperands(source,context);
+  const {root,ast,paths,returns} = weakOperands(source,context);
   if (!binding || binding.source !== source || !Array.isArray(binding.sites) ||
       !Array.isArray(binding.dependencies)) throw Error('Missing or stale dependency table');
   const sites: {id:string; token:string; start:number; end:number; participants:string[]}[] = [];
   const allowed = new Set<string>(), arcs = new Set<string>();
   let weak = 0;
+  let exposed: number | undefined;
   function visit(n: ProcessNode): number[] {
     if (n.attributes?.length || n.details?.length || n.guards?.length || n.reference)
       throw Error('Unsupported weak operand annotations');
@@ -29,6 +30,7 @@ export function weakGraph(source: string, binding: WeakSequence, context:Record<
           !site.participants.length || new Set(site.participants).size !== site.participants.length ||
           site.participants.some(p => typeof p !== 'string' || !p.trim() || p !== p.trim()))
         throw Error('Missing participant or mismatched occurrence');
+      if (returns.has(n)) exposed=i;
       sites.push({id:'a'+i, token:site.token, start:n.span.start.offset, end:n.span.end.offset,
         participants:[...site.participants]});
       return [i];
@@ -102,7 +104,10 @@ export function weakGraph(source: string, binding: WeakSequence, context:Record<
   sites.forEach(({id},i) => {
     if (starts[i] !== id) link(starts[i],id);
     if (ends[i] !== id) link(id,ends[i]);
-    if (outgoing[i] === 0) link(id,add('end'+i,'flowFinal'));
+    if (i===exposed) {
+      input.nodes.push({id:'return', type:'connector', lane:'main', label:'C', continuation:true});
+      link(id,'return');
+    } else if (outgoing[i] === 0) link(id,add('end'+i,'flowFinal'));
   });
   for (const [i,j] of pairs) link(ends[i],starts[j]);
   return {ast, sites, input};
@@ -136,7 +141,8 @@ export function verifyWeak(input: ActivityEditorInput, source: string, context: 
   if (input.nodes.length !== expected.nodes.length || input.edges.length !== expected.edges.length ||
     expected.nodes.some((n,i)=>{
       const v=nodes.get(n.id);
-      return !v || v.type!==n.type || v.interaction!==n.interaction || v.usageId!==(sites[i]?.siteId ?? n.usageId) ||
+      return !v || v.type!==n.type ||
+        (n.type==='connector' && (v.label!==n.label || v.continuation!==true)) || v.interaction!==n.interaction || v.usageId!==(sites[i]?.siteId ?? n.usageId) ||
         (sites[i]?.siteId !== undefined && (v.libraryBinding as {siteId?:string})?.siteId !== sites[i].siteId);
     }) || expected.edges.some(e=>{
       const v=edges.get(e.id);

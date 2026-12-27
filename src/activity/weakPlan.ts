@@ -9,11 +9,12 @@ const row = (value: unknown): Context =>
 // Only expand local, unconditional actions for ordering. Keep every
 // call site distinct. Shared references need per-invocation IUT identity.
 export function weakOperands(source:string, context:Context) {
+  const returns = new Set<ProcessNode>();
   const paths = new Map<ProcessNode, string[]>();
   const {ast, diagnostics} = parseProcess(source);
   if (!ast || diagnostics.length) throw Error('Check the process syntax first.');
   let budget = 1024;
-  function expand(node:ProcessNode, path:string[], active:string[]):ProcessNode {
+  function expand(node:ProcessNode, path:string[], active:string[], tail:boolean):ProcessNode {
     if (--budget<0 || active.length>32) throw Error('Weak ordering expansion limit exceeded.');
     if (node.kind==='ref' && node.reference && !node.attributes?.length &&
         !node.guards?.length && !node.details?.length) {
@@ -25,13 +26,26 @@ export function weakOperands(source:string, context:Context) {
       const body=parseProcess(def.source);
       if (!body.ast || body.diagnostics.length) throw Error('Weak ordering cannot parse '+name);
       const key=JSON.stringify([name,node.reference.span.start.offset,def.source]);
-      return expand(body.ast,[...path,key],[...active,name]);
+      return expand(body.ast,[...path,key],[...active,name],tail);
     }
-    const result={...node, children:node.children.map(child=>expand(child,path,active))};
+    // Only a local call at the exposed end of the expression can return
+    // straight to C here. In a par, earlier operand or compound body the
+    // enclosing continuation would need a separate binding.
+    const [action,marker]=node.children;
+    if (tail && path.length && node.kind==='strict' && node.operator.text==='.' &&
+        node.children.length===2 && action.kind==='interaction' &&
+        marker.kind==='marker' && ['C','©'].includes(marker.operator.text) &&
+        !node.guards?.length && !node.attributes?.length && !node.details?.length) {
+      const result=expand(action,path,active,false);
+      returns.add(result);
+      return result;
+    }
+    const result={...node, children:node.children.map((child,i)=>expand(child,path,active,
+      tail && (node.kind==='group' || node.kind==='seq') && i===node.children.length-1))};
     if (path.length) paths.set(result,path);
     return result;
   }
-  return {ast, root:expand(ast,[],[]),paths};
+  return {ast, root:expand(ast,[],[],true),paths,returns};
 }
 
 export function weakPlan(source: string, context: Context) {
