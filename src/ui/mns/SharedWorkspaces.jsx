@@ -1,4 +1,4 @@
-import React,{useContext,useState,useRef,useLayoutEffect,useEffect,useImperativeHandle} from 'react';
+import React,{useContext,useState,useRef,useLayoutEffect,useEffect,useImperativeHandle,useMemo} from 'react';
 import * as M from '../../bdd/structureModel.mjs';
 import * as B from '../../bdd/integration.mjs';
 import {mountClassifierInspector} from '../../bdd/classifierInspector.mjs';
@@ -35,13 +35,14 @@ export function StructureProvider({children,readEvidence,structureRef,onNavigate
  const state={lib,load,commit,update,readEvidence,navigateToDiagram:onNavigateDiagram,ibdRequest,openIbd:contextId=>{setIbdRequest({contextId});onNavigateDiagram?.('internal-block')},clear:()=>sync(null),current:()=>history.current?.present,undo:()=>sync(M.undo(history.current)),redo:()=>sync(M.redo(history.current)),canUndo:()=>!!history.current?.past.length,canRedo:()=>!!history.current?.future.length};
  return <Context.Provider value={state}>{children}</Context.Provider>
 }
-function StructuredBDD({onReturnLegacy}){
+function StructuredBDD({onReturnLegacy,processes,onOpenBehavior}){
  const ctx=useContext(Context),lib=ctx.lib;
  const [chosen,setChosen]=useState(''),[chosenView,setChosenView]=useState(''),[notice,setNotice]=useState(''),[packageName,setPackageName]=useState(''),[packageId,setPackageId]=useState(''),[packageRename,setPackageRename]=useState('');
  const view=byId(lib.views,chosenView)??lib.views[0],viewId=view?.id;
  const definition=byId(lib.definitions,chosen)??lib.definitions[0],ownerId=definition?.id;
- const classRoot=useRef(null),drawingRoot=useRef(null),sEditor=useRef(null),lastS=useRef(null),ctxRef=useRef(ctx),viewRef=useRef(viewId);
- ctxRef.current=ctx;viewRef.current=viewId;
+ const behaviorNames=useMemo(()=>new Map(processes.map(process=>[process.id,process.name])),[processes]);
+ const classRoot=useRef(null),drawingRoot=useRef(null),sEditor=useRef(null),lastS=useRef(null),ctxRef=useRef(ctx),viewRef=useRef(viewId),behaviorNamesRef=useRef(behaviorNames);
+ ctxRef.current=ctx;viewRef.current=viewId;behaviorNamesRef.current=behaviorNames;
  const guard=fn=>{try{setNotice('');return fn()}catch(e){setNotice(e.message);return undefined}};
  useLayoutEffect(()=>{
   if(!classRoot.current)return;
@@ -49,10 +50,13 @@ function StructuredBDD({onReturnLegacy}){
  },[lib,ownerId,viewId]);
  useLayoutEffect(()=>{
   if(!viewId||!drawingRoot.current)return;
-  const snap=p=>B.projectS(p,viewRef.current);
-  lastS.current=ctxRef.current.current();
-  const finish=p=>{lastS.current=p;return snap(p)};
-  sEditor.current=mountRelationshipEditor(drawingRoot.current,snap(lastS.current),{
+  const finish=p=>{
+   const names=behaviorNamesRef.current;
+   const snapshot=B.projectS(p,viewRef.current,names);
+   lastS.current={library:p,names};
+   return snapshot;
+  };
+  sEditor.current=mountRelationshipEditor(drawingRoot.current,finish(ctxRef.current.current()),{
    embedded:true,
    selectedBlockId:ownerId,
    onSelectBlock:blockId=>{if(blockId)setChosen(blockId)},
@@ -60,13 +64,23 @@ function StructuredBDD({onReturnLegacy}){
    onUndo:()=>finish(ctxRef.current.undo()),onRedo:()=>finish(ctxRef.current.redo()),
    canUndo:()=>ctxRef.current.canUndo(),canRedo:()=>ctxRef.current.canRedo(),
    onSerialize:()=>B.write(ctxRef.current.current()),
-   onRead:text=>{const p=B.read(text);if(!p.views.length)throw Error('A BDD view is required');ctxRef.current.load(p);setChosenView(p.views[0].id);lastS.current=p;return B.projectS(p,p.views[0].id)},
+   onRead:text=>{
+    const p=B.read(text);if(!p.views.length)throw Error('A BDD view is required');
+    ctxRef.current.load(p);setChosenView(p.views[0].id);
+    const names=behaviorNamesRef.current;
+    lastS.current={library:p,names};
+    return B.projectS(p,p.views[0].id,names);
+   },
    onDeleteRole:r=>guard(()=>{const role=r?.ends.find(e=>e.propertyId)?.propertyId;if(!role)throw Error('No linked role');if(window.confirm('Remove declaration '+role+' and its linked composition? References will block deletion.'))ctxRef.current.update(p=>B.editFeature(p,{type:'delete',id:role}))}),
    onDeleteDefinition:impact=>guard(()=>{if(window.confirm('Delete shared definition '+impact.definitionId+'? Related relationships: '+impact.relationshipIds.join(', ')+'; other references will block deletion.'))ctxRef.current.update(p=>B.transact(p,[{op:'delete',collection:'definitions',id:impact.definitionId}]))})
   });
   return ()=>{sEditor.current?.destroy();sEditor.current=null};
  },[viewId]);
- useLayoutEffect(()=>{if(viewId&&sEditor.current&&lastS.current!==lib){lastS.current=lib;sEditor.current.replaceSnapshot(B.projectS(lib,viewId),{resetView:false})}},[lib,viewId]);
+ useLayoutEffect(()=>{
+  if(!viewId||!sEditor.current||(lastS.current?.library===lib&&lastS.current.names===behaviorNames))return;
+  sEditor.current.replaceSnapshot(B.projectS(lib,viewId,behaviorNames),{resetView:false});
+  lastS.current={library:lib,names:behaviorNames};
+ },[lib,viewId,behaviorNames]);
  useLayoutEffect(()=>{if(sEditor.current&&ownerId)sEditor.current.selectBlock?.(ownerId)},[ownerId]);
  const addView=()=>guard(()=>{const v={id:id('bdd'),name:'New BDD',scope:{kind:'all'},geometry:{}};ctx.update(p=>B.transact(p,[{op:'create',collection:'views',id:v.id,record:v}]));setChosenView(v.id)});
  const settings=view?.compartments?.[ownerId]??{};
@@ -76,7 +90,7 @@ function StructuredBDD({onReturnLegacy}){
    <button onClick={addView}>Add BDD view</button>
    <label>BDD view <select value={viewId??''} onChange={e=>setChosenView(e.target.value)}>{lib.views.map(v=><option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
    <button data-save-json onClick={()=>guard(()=>download('bdd-library.json',B.write(lib)))}>Save Library JSON</button>
-   <button onClick={()=>guard(()=>download('bdd-library.svg',B.svg(lib,viewId),'image/svg+xml'))} disabled={!viewId}>Export Library SVG</button>
+   <button onClick={()=>guard(()=>download('bdd-library.svg',B.svg(lib,viewId,behaviorNames),'image/svg+xml'))} disabled={!viewId}>Export Library SVG</button>
    <button onClick={()=>guard(()=>ctx.undo())} disabled={!ctx.canUndo()}>Undo library</button><button onClick={()=>guard(()=>ctx.redo())} disabled={!ctx.canRedo()}>Redo library</button>
    {onReturnLegacy&&<button onClick={onReturnLegacy}>Return to legacy BDD</button>}
    {view&&<span className="mns-frame">{M.generateBDD(lib,viewId).frame}</span>}
@@ -94,7 +108,7 @@ function StructuredBDD({onReturnLegacy}){
     {definition&&<div className="mns-features"><h2>Declarations · {definition.name}</h2>
      {definition.kind==='block'&&<button type="button" onClick={()=>guard(()=>{let target=(lib.ibdContexts??[]).find(c=>c.subjectId===ownerId)?.id;if(!target)ctx.update(p=>{const made=createView(p,ownerId);target=made.id;return made.lib});ctx.openIbd(target)})}>Open internal structure (IBD)</button>}
      <LegacyBindingPanel key={'legacy-'+ownerId} lib={lib} ownerId={ownerId} update={ctx.update}/>
-     <FeatureInspector key={ownerId} store={B.projectN(lib)} literalNames={Object.fromEntries(lib.features.filter(f=>f.kind==="literal").map(f=>[f.id,f.name]))} ownerId={ownerId} onChange={next=>ctx.update(p=>B.applyNProjection(p,next))} makeId={()=>id('feature')} onNavigate={setChosen} onOpenBehavior={(targetKind)=>ctx.navigateToDiagram?.(targetKind)} view={settings} onViewChange={next=>guard(()=>ctx.update(p=>B.updateCompartment(p,viewId,ownerId,next)))}/>
+     <FeatureInspector key={ownerId} store={B.projectN(lib)} literalNames={Object.fromEntries(lib.features.filter(f=>f.kind==="literal").map(f=>[f.id,f.name]))} ownerId={ownerId} onChange={next=>ctx.update(p=>B.applyNProjection(p,next))} makeId={()=>id('feature')} onNavigate={setChosen} processes={processes} onOpenBehavior={onOpenBehavior&&((kind,behaviorId)=>guard(()=>onOpenBehavior(kind,behaviorId)))} view={settings} onViewChange={next=>guard(()=>ctx.update(p=>B.updateCompartment(p,viewId,ownerId,next)))}/>
     </div>}
     <InteractionBindingPanel lib={lib} readEvidence={ctx.readEvidence} update={ctx.update}/>
    </aside>
@@ -102,7 +116,8 @@ function StructuredBDD({onReturnLegacy}){
   </div>
  </section>
 }
-export function SharedBlockDefinitionWorkspace({ref,isActive}){
+const noProcesses=[];
+export function SharedBlockDefinitionWorkspace({ref,isActive,processes=noProcesses,onOpenBehavior}){
  const ctx=useContext(Context),legacy=useRef(null),root=useRef(null),[notice,setNotice]=useState('');
  const activate=p=>ctx.load(p.views.length?p:{...p,views:[{id:id('bdd'),name:'Structure BDD',scope:{kind:'all'},geometry:{}}]});
  const importJsonText=(text,name)=>{const raw=JSON.parse(text.replace(/^\uFEFF/,''));if(raw.version===2){activate(B.read(text.replace(/^\uFEFF/,'')));setNotice('Opened shared library '+name)}else{legacy.current.importJsonText(text,name);ctx.clear()}};
@@ -118,7 +133,7 @@ export function SharedBlockDefinitionWorkspace({ref,isActive}){
    {notice&&<span role="status">{notice}</span>}
   </div>}
   <div className="mns-legacy" hidden={!!ctx.lib}><BlockDefinitionWorkspace ref={legacy} isActive={isActive&&!ctx.lib}/></div>
-  {ctx.lib&&<StructuredBDD onReturnLegacy={()=>{if(window.confirm('Return to legacy drawing and close the current shared library? Save it first.'))ctx.clear()}}/>}
+  {ctx.lib&&<StructuredBDD processes={processes} onOpenBehavior={onOpenBehavior} onReturnLegacy={()=>{if(window.confirm('Return to legacy drawing and close the current shared library? Save it first.'))ctx.clear()}}/>}
  </div>
 }
 export function SharedInternalBlockWorkspace({ref,isActive}){

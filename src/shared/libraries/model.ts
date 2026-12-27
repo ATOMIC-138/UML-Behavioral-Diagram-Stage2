@@ -89,7 +89,7 @@ const otherReferences = new Set(['ownerId', 'propertyId', 'targetId', 'occurrenc
   'beforeOccurrenceId', 'afterOccurrenceId', 'signalId', 'parameterId', 'roleId', 'portId',
   'operationRefId', 'signalRefId', 'receiverTypeId', 'receiverRoleId', 'sourceId', 'subjectId',
   'baseTypeId', 'localTypeId', 'unitId', 'quantityKindId', 'classifierId', 'redefinesId',
-  'definingFeatureId', 'defaultLiteralId', 'associationId']);
+  'definingFeatureId', 'defaultLiteralId', 'associationId', 'behaviorId']);
 const referenceLists = new Set(['parameterIds', 'literalIds', 'redefinedIds', 'slotIds',
   'participantIds', 'connectorPropertyIds', 'portPath', 'providedInterfaceIds', 'requiredInterfaceIds']);
 

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { emptyLibrary, readLibrary, type RecordData } from '../../src/shared/libraries/model';
 import { insertProcessReference, movePicks, resolveProcessReference, saveProcessRecord } from '../../src/shared/libraries/process';
 import { migrateProcesses } from '../../src/shared/libraries/processMigration';
-import { readProcessWorkspace, refreshDraft } from '../../src/shared/libraries/processWorkspace';
+import { hasProcessDraftEdits, readProcessWorkspace, refreshDraft, type ProcessDraft } from '../../src/shared/libraries/processWorkspace';
 import { iodBinder, linkedProcess, refreshOverview } from '../../src/shared/libraries/iod';
 import { generateIOD, sampleContext } from '../../src/shared/iodAlgebra';
 import { format, parseDrawing } from '../../src/shared/interactionOverview';
@@ -81,4 +81,19 @@ it('protects older null references with no blocked flag against an ordinary resa
   const row = { ...caller, expression: 'ref Pay', references: [ref] };
   lib.processes.push(row);
   expect(saveProcessRecord(lib, row).processes[2]).toEqual(row);
+});
+
+it('treats clearing or corrupting saved context as an unsaved draft edit', () => {
+  const saved: RecordData = {
+    id: 'acquire', name: 'Acquire', expression: 'i1 . C',
+    context: { definitions: { C: { kind: 'SD', source: 'i1' } } }, references: [],
+  };
+  const draft: ProcessDraft = {
+    processId: 'acquire', processName: 'Acquire', referenceId: '', source: 'i1 . C',
+    contextText: JSON.stringify(saved.context, null, 2), target: 'SD', project: null,
+  };
+  expect(hasProcessDraftEdits(draft, saved)).toBe(false);
+  expect(hasProcessDraftEdits({ ...draft, contextText: '' }, saved)).toBe(true);
+  expect(hasProcessDraftEdits({ ...draft, contextText: '  ' }, saved)).toBe(true);
+  expect(hasProcessDraftEdits({ ...draft, contextText: '{' }, saved)).toBe(true);
 });

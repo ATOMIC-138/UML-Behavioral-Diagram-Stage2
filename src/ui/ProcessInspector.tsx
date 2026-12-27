@@ -3,7 +3,7 @@ import { generateIOD } from '../shared/iodAlgebra';
 import { arrange } from '../shared/iodLayout';
 import type { Drawing } from '../shared/interactionOverview';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { refreshDraft, type ProcessDraft } from '../shared/libraries/processWorkspace';
+import { DEFAULT_PROCESS_EXPRESSION, refreshDraft, type ProcessDraft } from '../shared/libraries/processWorkspace';
 import { bindProcess, copyProcessGraph, insertProcessReference, movePicks, resolveProcessReference } from '../shared/libraries/process';
 import { checkProcessDocument, diagramCheckOptions, processGenerationContext } from '../conversion/processDocument';
 import { formatProcessDiagnostic, type CheckOptions, type ProcessCheck, type ProcessTarget } from '../conversion/processCompatibility';
@@ -21,8 +21,16 @@ import { useOptionalStructure } from './mns/structureContext';
 const kinds: Record<Exclude<ProcessTarget, 'IOD'>, ConvertibleDiagramKind> = {
   SD: 'sequence', SMD: 'state-machine', AD: 'activity',
 };
-export function ProcessInspector({ initialTarget, loadCurrent, onIOD, onGenerated, library, onLibraryChange, draftRef }: {
+export interface ProcessOpenRequest {
+  definition: RecordData;
+  target: ProcessTarget;
+  keepDraft: boolean;
+}
+
+export function ProcessInspector({ initialTarget, loadCurrent, onIOD, onGenerated, library, onLibraryChange, draftRef, openRequest, onOpenRequestHandled }: {
   draftRef: { current: ProcessDraft | undefined };
+  openRequest?: ProcessOpenRequest | null;
+  onOpenRequestHandled?: () => void;
   initialTarget: ProcessTarget;
   library: Library;
   onLibraryChange: (library: Library) => void;
@@ -60,18 +68,41 @@ export function ProcessInspector({ initialTarget, loadCurrent, onIOD, onGenerate
       setNotice(error instanceof Error ? error.message : String(error));
     }
   }
-  const [source, setSource] = useState(draft?.source ?? 'i1 alt[g1,g2] i2');
+  const [source, setSource] = useState(draft?.source ?? DEFAULT_PROCESS_EXPRESSION);
   const [target, setTarget] = useState<ProcessTarget>(draft?.target ?? initialTarget);
   const [result, setResult] = useState<ProcessCheck | null>(null);
   const [project, setProject] = useState<DiagramProcessAlgebra | null>(draft?.project ?? null);
   const [notice, setNotice] = useState('');
   const [definition, setDefinition] = useState('');
   const [contextText, setContextText] = useState(draft?.contextText ?? '');
+  const details = useRef<HTMLDetailsElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  function loadDefinition(definition: RecordData) {
+    setProcessId(definition.id);
+    setProcessName(definition.name ?? '');
+    setPicks([]);
+    setProject(null);
+    setSource(String(definition.expression));
+    setContextText(JSON.stringify(definition.context ?? {}, null, 2));
+    setResult(null);
+    setDefinition('');
+    setNotice('');
+  }
+  useLayoutEffect(() => {
+    if (!openRequest) return;
+    if (!openRequest.keepDraft) {
+      loadDefinition(openRequest.definition);
+      setReferenceId('');
+    }
+    setTarget(openRequest.target);
+    if (details.current) details.current.open = true;
+    input.current?.focus();
+    onOpenRequestHandled?.();
+  }, [openRequest, onOpenRequestHandled]);
   useLayoutEffect(() => {
     draftRef.current = { processId, processName, referenceId, source, contextText, target, project,
       ...(picks.length ? { picks } : {}) };
   }, [draftRef, processId, processName, referenceId, source, contextText, target, project, picks]);
-  const input = useRef<HTMLTextAreaElement>(null);
   const owner = library.processes.find(row => row.id === processId);
   const refs = (owner?.references ?? []) as RecordData[];
   const unresolved = refs.filter(r => r.targetProcessId === null);
@@ -240,34 +271,30 @@ export function ProcessInspector({ initialTarget, loadCurrent, onIOD, onGenerate
       }
     } catch (e) { setNotice(e instanceof Error ? e.message : String(e)); }
   }
-  return <details className="process-inspector">
+  return <details className="process-inspector" ref={details}>
     <summary>Process Algebra · syntax and diagram compatibility</summary>
     <div className="process-inspector-body">
       <div className="process-inspector-actions">
         <label>Process Library <select value={processId} onChange={event => {
           const id = event.target.value;
           const definition = library.processes.find(row => row.id === id);
-          setProcessId(id);
-          setProcessName(definition?.name ?? '');
-          if (!definition) {
-            if (target==='AD') {
-              try {
-                const base={...(contextText.trim()?JSON.parse(contextText):project?.context??{})};
-                if (base.weakSequence) {
-                  delete base.weakSequence;
-                  setContextText(JSON.stringify(base,null,2));
-                  setNotice('Confirm dependencies for the new process.');
-                }
-              } catch { /* Preserve unfinished JSON edits. */ }
-              setResult(null);
-            }
+          if (definition) {
+            loadDefinition(definition);
             return;
           }
-          setPicks([]);
-          setProject(null);
-          setSource(String(definition.expression));
-          setContextText(JSON.stringify(definition.context ?? {}, null, 2));
-          setResult(null);
+          setProcessId(id);
+          setProcessName('');
+          if (target==='AD') {
+            try {
+              const base={...(contextText.trim()?JSON.parse(contextText):project?.context??{})};
+              if (base.weakSequence) {
+                delete base.weakSequence;
+                setContextText(JSON.stringify(base,null,2));
+                setNotice('Confirm dependencies for the new process.');
+              }
+            } catch { /* Preserve unfinished JSON edits. */ }
+            setResult(null);
+          }
         }}>
           <option value="">New / Save as copy</option>
           {library.processes.map(row => <option key={row.id} value={row.id}>{describe(row)}</option>)}
