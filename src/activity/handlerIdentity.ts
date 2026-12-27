@@ -5,11 +5,11 @@ type Identity = {source:string;ids:Record<string,string>;usages:Record<string,st
 const regions=(d:ActivityEditorInput):Row[]=>Array.isArray(d.regions)?d.regions:[];
 const all=(d:ActivityEditorInput)=>[...d.nodes,...regions(d),...d.edges];
 
-// This adapter is for a local, unbound PA rewrite only. A label is never
-// evidence of identity. Repeated tokens need a separate occurrence mapping.
+// Only a verified library site can disambiguate repeated tokens.
+// The local identity table never supplies site IDs.
 export function handlerIdentity(before:ActivityEditorInput, after:ActivityEditorInput, source:string):Identity {
   const ids:Record<string,string>={}, usages:Record<string,string>={};
-  const input=(n:Row)=>JSON.stringify([n.type,n.interaction]);
+  const input=(n:Row)=>JSON.stringify([n.type,n.interaction,(n.libraryBinding as Row|undefined)?.siteId]);
   function match(prev:Row[],next:Row[],key:(n:Row)=>string){
     for(const n of next){
       const candidates=prev.filter(old=>key(n)===key(old));
@@ -18,7 +18,7 @@ export function handlerIdentity(before:ActivityEditorInput, after:ActivityEditor
         throw Error('Repeated interaction. Bind individual occurrences in the source before restructuring.');
       const old=unique&&candidates.length===1?candidates[0]:undefined;
       const id=ids[n.id]=old?.id??crypto.randomUUID();
-      if(n.interaction) usages[id]=typeof old?.usageId==='string'?old.usageId:crypto.randomUUID();
+      if(n.interaction && !n.libraryBinding) usages[id]=typeof old?.usageId==='string'?old.usageId:crypto.randomUUID();
     }
   }
   match(before.nodes,after.nodes,input);
@@ -39,15 +39,16 @@ export function verifyHandlerIdentity(input:ActivityEditorInput,source:string,ra
   const {ids,usages,source:owner}=(raw||{}) as Identity;
   if(!map(ids)||!map(usages)||owner!==source)throw Error('Invalid handler identity table.');
   const entities=all(input);
-  const keys=[...Object.values(ids),...Object.values(usages)];
+  const keys=[...Object.values(ids),...Object.values(usages),
+    ...input.nodes.filter(n=>n.libraryBinding).map(n=>String(n.usageId))];
   if(Object.keys(ids).length!==entities.length || new Set(keys).size!==keys.length ||
-     Object.keys(usages).length!==input.nodes.filter(n=>n.interaction).length)
+     Object.keys(usages).length!==input.nodes.filter(n=>n.interaction && !n.libraryBinding).length)
     throw Error('Stale or duplicate handler identities.');
   for(const [prefix,rows] of [['n',input.nodes],['r',regions(input)],['e',input.edges]] as const) {
     const expected=new Set(rows.map((_,i)=>ids[prefix+(i+1)]));
     if(rows.some(n=>!expected.delete(n.id)))throw Error('Inconsistent handler identities.');
   }
-  for(const n of input.nodes)if(n.interaction){
+  for(const n of input.nodes)if(n.interaction && !n.libraryBinding){
     if(!Object.hasOwn(usages,n.id))throw Error('Missing handler occurrence.');
     n.usageId=usages[n.id];
   }

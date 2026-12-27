@@ -34,6 +34,7 @@ export interface ActivityEditorOptions {
     handlerIdentity?:typeof import('./handlerIdentity').handlerIdentity;
     restorePlainIdentity?:typeof import('./handlerIdentity').restorePlainIdentity;
     handlerPlan?:typeof import('./handlerAuthoring').handlerPlan;
+    handlerContext?:typeof import('./handlerAuthoring').handlerContext;
     changeHandler?:typeof import('./handlerAuthoring').changeHandler;
     generate: typeof generateActivityProjection;
     draw: typeof drawSemanticActivity;

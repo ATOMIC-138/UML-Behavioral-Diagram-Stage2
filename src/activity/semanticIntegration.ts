@@ -108,7 +108,10 @@ export function handlerGraph(input: ActivityEditorInput) {
     throw Error('Invalid handler edge probability.');
   if (input.edges.some(e => e.weight !== undefined && (typeof e.weight !== 'string' || !e.weight.trim())))
     throw Error('Invalid handler edge weight.');
-  if (Array.isArray(input.notes) && input.notes.length) throw Error('Handler views do not support notes.');
+  const notes = Array.isArray(input.notes) ? input.notes.map(({id,text,attachTo})=>({id,text,attachTo})) : [];
+  if (notes.some(n=>!n.id || typeof n.text!=='string' ||
+      (n.attachTo && !input.nodes.some(v=>v.id===n.attachTo))) ||
+      new Set(notes.map(n=>n.id)).size!==notes.length) throw Error('Invalid handler note attachment.');
   if (!Array.isArray(regions)) throw Error('Missing handler regions.');
   // Preserve the saved graph shape for existing, handler-only projects.
   const origin = input.meta?.source;
@@ -117,6 +120,7 @@ export function handlerGraph(input: ActivityEditorInput) {
   const pins = (value: unknown) => Array.isArray(value)
     ? value.map(({ id, role, dir, type, name, ...rest }) => ({ id, role, dir, type, name, ...flowProperties(rest) })) : [];
   return {
+    ...(notes.length && {notes}),
     ...(input.meta?.activity !== undefined && {activity: input.meta.activity}),
     nodes: input.nodes.map(({ id, type, interaction, label, libraryBinding, usageId, pins: ports,
       parameterId, objectType, state, keyword }) =>
@@ -452,8 +456,10 @@ export function generateActivityProjection(
     Object.hasOwn(entries, attribute.values[0].text) && attribute.bodies.every(n => semanticUses(n, [])) &&
     parts.filter(n => n.kind === 'loop').length === 1 &&
     parts.every(n => n.kind === 'loop' ? n.children.every(c => semanticUses(c, [])) : semanticUses(n, []));
-  if (root && (followedCatch || attribute && ['interrupt','catch','accept'].includes(attribute.text)) && !context.options &&
-      !context.notes && !context.objectFlows && (!hasBranch(root) || protectedLoop)) {
+  const handlers=root?.kind==='region' && root.attributes?.length &&
+    root.attributes.every(a=>['interrupt','catch','accept'].includes(a.text));
+  if (root && (followedCatch || handlers) && !context.options &&
+      !context.objectFlows && (!hasBranch(root) || protectedLoop)) {
     context = { ...context, options: { regionConditions: {} } };
   }
   const uses: ProcessNode[] = [];
@@ -511,7 +517,7 @@ export function generateActivityProjection(
         }
       }
       if (context.options.handlerIdentity!==undefined &&
-          (context.library || context.processId || context.options.dataBindings || context.options.activityDeclaration))
+          (!!context.library!==!!context.processId || context.options.dataBindings || context.options.activityDeclaration))
         throw Error('Local handler identities cannot override external bindings.');
       verifyHandlerIdentity(input,source,context.options.handlerIdentity);
       assignInterruptExits(input, context.options.interruptExits);

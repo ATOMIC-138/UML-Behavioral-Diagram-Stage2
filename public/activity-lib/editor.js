@@ -2460,10 +2460,10 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (cmd === 'handler-structure') {
       try {
         const old = state.projection;
-        const context = JSON.parse(old.contextKey);
+        let context = JSON.parse(old.contextKey);
         const options = context.options || {};
-        if (state.doc.meta.sourceStale || old.stale || context.library || context.processId ||
-            state.doc.hierarchies?.length || state.doc.notes?.length ||
+        if (state.doc.meta.sourceStale || old.stale ||
+            state.doc.hierarchies?.length || old.collapsed?.length ||
             Object.keys(options).some(k=>k!=='regionConditions' && k!=='handlerIdentity' && Object.keys(options[k]||{}).length) ||
             Object.keys(options.regionConditions||{}).length ||
             state.doc.edges.some(e=>e.weight!=null || e.probability!=null))
@@ -2474,6 +2474,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           index:Number(row.dataset.handlerRow),action:e.target.dataset.op,kind:read('kind'),
           event:read('event'),body:read('body'),scope:Number(read('scope'))
         });
+        context=opts.semantic.handlerContext(context,old.source,source);
         if (opts.semantic.handlerPlan(source).handlers.length) context.options={regionConditions:{}};
         else delete context.options;
         let {input,projection}=opts.semantic.generate({name:state.name,source,context},'smart',UML);
@@ -2489,6 +2490,16 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
           }
         }
         const {doc,warnings}=prepareInput(input);
+        for(const node of state.doc.nodes.filter(n=>n.libraryBinding)){
+          const next=doc.nodes.find(n=>n.id===node.id);
+          if(!next || next.usageId!==node.usageId ||
+            JSON.stringify(next.libraryBinding)!==JSON.stringify(node.libraryBinding))
+            throw Error('Shared usage changed. Rebind the occurrence first.');
+        }
+        for(const note of state.doc.notes||[]){
+          if(!doc.notes?.some(n=>n.id===note.id && n.text===note.text && n.attachTo===note.attachTo))
+            throw Error('Move the attached note before changing this handler.');
+        }
         verifyProjectionWarnings(warnings,projection);
         opts.semantic.verifyPreview(doc,projection);
         for (const layout of ['smart','structured']) {

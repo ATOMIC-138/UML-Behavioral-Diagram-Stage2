@@ -45,6 +45,7 @@ for(const [source,events] of [
  ['([interrupt[i2:ref Prepare]]: i1)',['interrupt:i2']],
  ['([catch["E":i2,"F":i3]]: i1)',['exception:E','exception:F']],
  ['([interrupt[i1:i2]]: i1)',['interrupt:i1']],
+ ['([interrupt[i2:i3],accept[i4:i5]]: i1)',['control:i4','interrupt:i2']],
  ['([interrupt[i2:i3,i4:i5]]: i1)',['interrupt:i2','interrupt:i4']],
  ['([accept[i2:i3]]: ([catch["PaymentError":i5]]: i1))',['control:i2','exception:PaymentError']],
 ])it.each(['native','common'])('%s handles '+source,route=>{

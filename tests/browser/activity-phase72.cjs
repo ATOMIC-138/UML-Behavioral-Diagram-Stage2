@@ -156,4 +156,71 @@ async function scopes(p,h){
  assert.ok(!(await text.inputValue()).includes('S1b'));
  console.log('PASS same-name scopes, draft restore, preview IDs and project switch',source);
 }
-module.exports={conditional,traversal,scopes};
+
+async function bound(p,h){
+ await require('./activity-phase71.cjs').run71(p,h,{nested:async t=>{
+   const scenario=require('../activity/sharedHandlers.cjs')();
+   scenario.context.notes=[{text:'Keep this',attachTo:'iFix'}];
+   const {source,context}=scenario;
+   const seed=JSON.parse(await h.saveProject(p));
+   seed.sharedLibraries.exchange=context.library;
+   await p.getByLabel('Open File (Smart)').setInputFiles({name:'nested.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(seed))});
+   await p.getByText(/Opened project "nested.json"/).waitFor();
+   await t.one('#doc-status[data-projection-path]').waitFor({state:'attached'});
+   const original=JSON.parse(await h.saveProject(p));
+   const untouched=original.sharedLibraries.exchange;
+   assert.equal(untouched.libraryId,context.library.libraryId);
+   const a=await t.load(source,context);
+   const bindings=d=>d.nodes.filter(n=>n.libraryBinding).map(n=>[n.id,n.usageId,n.libraryBinding]);
+   const check=d=>{
+     assert.deepEqual(bindings(d),bindings(a));
+     assert.equal(d.notes[0].text,'Keep this');
+     assert.equal(d.notes[0].attachTo,a.notes[0].attachTo);
+     assert.equal(d.nodes.find(n=>n.id===d.notes[0].attachTo).interaction,'iFix');
+     assert.equal(d.edges.filter(e=>e.kind==='exception').length,1);
+   };
+   async function edit(index,op,changes={}){
+     const panel=t.one('[data-handler-tools]');
+     if(!await panel.evaluate(el=>el.open))await t.click('[data-handler-tools] summary');
+     const row=panel.locator('[data-handler-row="'+index+'"]');
+     for(const [key,v] of Object.entries(changes)){
+       const f=row.locator('[data-h-'+key+']');
+       if(key==='scope'||key==='kind')await f.selectOption(v);
+       else await f.fill(v);
+     }
+     await row.locator('[data-op='+op+']').click();
+     console.log('handler',op,await t.one('#toast').textContent());
+     return t.get();
+   }
+   const b=await edit(1,'replace',{body:'iRetry . C'});
+   await t.trip('72-body',a,b,d=>{check(d);assert.ok(d.nodes.some(n=>n.interaction==='iRetry'));});
+   const c=await edit(0,'replace',{kind:'accept'});
+   await t.trip('72-accept',b,c,d=>{check(d);assert.equal(d.edges.find(e=>e.handler?.kind==='accept').kind,'control');});
+   const restored=await edit(0,'replace',{kind:'interrupt'});
+   await t.trip('72-event',c,restored,d=>{check(d);assert.equal(d.edges.find(e=>e.handler?.event==='I1').kind,'interrupt');});
+   const ambiguous=await edit(-1,'add',{kind:'accept',event:'I1',body:'iAudit . C'});
+   assert.deepEqual(t.compare(ambiguous),t.compare(restored));
+   const add=await edit(-1,'add',{kind:'accept',event:'I2',body:'iAudit . C'});
+   await t.trip('72-add',restored,add,d=>{check(d);assert.equal(d.edges.filter(e=>e.handler).length,3);});
+   const del=await edit(0,'remove');
+   await t.trip('72-delete',add,del,d=>{check(d);assert.equal(d.edges.filter(e=>e.handler).length,2);});
+   const rejected=await edit(1,'replace',{body:'i1 . C'});
+   assert.deepEqual(t.compare(rejected),t.compare(del));
+   const scope=await t.one('[data-handler-row="1"] [data-h-scope]').evaluate(el=>[...el.options].filter(o=>o.textContent.endsWith(' · i1'))[1].value);
+   const moved=await edit(1,'replace',{scope,body:'iRetry . C'});
+   await t.trip('72-scope',del,moved,d=>{check(d);assert.equal(d.edges.find(e=>e.kind==='exception').from,d.nodes.find(n=>n.usageId==='S2').id);});
+   await t.field('[data-handler-pin]','failure');
+   await t.click('[data-cmd=apply-handlers]');
+   await t.trip('72-pin',moved,await t.get(),d=>{
+     check(d);
+     const edge=d.edges.find(e=>e.kind==='exception');
+     assert.equal(d.nodes.find(n=>n.id===edge.to).pins.find(q=>q.id===edge.targetPin).name,'failure');
+   });
+   const after=JSON.parse(await h.saveProject(p));
+   assert.deepEqual(after.sharedLibraries.exchange,untouched);
+   for(const [name,data] of Object.entries(original.diagrams)){
+     if(name!=='activity')assert.deepEqual(after.diagrams[name],data,name);
+   }
+ }});
+}
+module.exports={conditional,traversal,scopes,bound};

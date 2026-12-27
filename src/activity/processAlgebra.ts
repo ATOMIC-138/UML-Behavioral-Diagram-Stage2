@@ -114,21 +114,25 @@ function revisedChain(source: string, context: Record<string, unknown> = {}): Ac
       case 'fork': supportedChain = true; return {type:'fork',branches};
       case 'join': return {type:'join',cond:node.details?.[0]?.text ?? ''};
       case 'region': {
-        if (node.attributes?.length !== 1 || branches.length !== 1) return null;
-        const attr=node.attributes[0], kind=attr.text;
-        if (kind==='activityFinal') return {type:'group',attrs:[{kind}],body:branches[0]};
-        if (kind!=='interrupt' && kind!=='accept' && kind!=='catch') return null;
-        if (!attr.bodies.length || attr.bodies.length!==attr.values.length) return null;
-        const handlers: {event:string;body:ActivityAst}[]=[];
-        for (const [i,child] of attr.bodies.entries()) {
-          const body=lower(child);
-          if (!body) return null;
-          const raw=attr.values[i].text;
-          const event=kind==='catch' && raw.startsWith('"') ? JSON.parse(raw) : raw;
-          handlers.push({event,body});
+        if (!node.attributes?.length || branches.length!==1) return null;
+        const attrs:ActivityAstAttribute[]=[];
+        for (const attr of node.attributes) {
+          const kind=attr.text;
+          if (kind==='activityFinal') { attrs.push({kind}); continue; }
+          if (kind!=='interrupt' && kind!=='accept' && kind!=='catch') return null;
+          if (!attr.bodies.length || attr.bodies.length!==attr.values.length) return null;
+          const handlers: {event:string;body:ActivityAst}[]=[];
+          for (const [i,child] of attr.bodies.entries()) {
+            const body=lower(child);
+            if (!body) return null;
+            const raw=attr.values[i].text;
+            const event=kind==='catch' && raw.startsWith('"') ? JSON.parse(raw) : raw;
+            handlers.push({event,body});
+          }
+          attrs.push({kind,handlers});
+          supportedChain=true;
         }
-        supportedChain=true;
-        return {type:'group',attrs:[{kind,handlers}],body:branches[0]};
+        return {type:'group',attrs,body:branches[0]};
       }
       default: return null;
     }

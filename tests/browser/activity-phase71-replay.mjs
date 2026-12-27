@@ -17,8 +17,8 @@ try {
   const paths={activityBranches:'branches',activityHandlers:'handlers',activityPartitions:'partitions',activityData:'data',activitySemantic:'semantic'};
   const json=v=>JSON.parse(JSON.stringify(v));
   const identity=d=>json([d.nodes.map(n=>[n.id,n.label,n.type,n.interaction,n.usageId,n.libraryBinding,n.invocation,n.joinSpec,n.pins?.map(p=>[p.id,p.type,p.name,p.dir])]).sort(),
-    d.edges.map(e=>[e.id,e.from,e.to,e.kind,e.sourcePin,e.targetPin,e.handler,e.name,e.label,e.weight,e.triggerUsageId,e.interruptRegionId]).sort(),
-    (d.regions||[]).map(r=>[r.id,r.kind,r.members,r.mode]).sort()]);
+    d.edges.map(e=>[e.id,e.from,e.to,e.kind,e.sourcePin,e.targetPin,e.handler,e.name,e.label,e.weight,e.triggerUsageId,e.triggerEdgeId,e.interruptRegionId]).sort(),
+    (d.notes||[]).map(n=>[n.id,n.text,n.attachTo]),(d.regions||[]).map(r=>[r.id,r.kind,r.members,r.mode]).sort()]);
   let count=0;
   for(const dir of dirs)for(const entry of fs.readdirSync(dir)){
     const file=f=>path.join(dir,entry,f+'.json');

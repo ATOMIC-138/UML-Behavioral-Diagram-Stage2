@@ -1,3 +1,4 @@
+import {readLibrary, type RecordData} from '../shared/libraries/model';
 import {parseProcess, type ProcessNode} from '../conversion/processLanguage';
 
 type Request = {
@@ -90,4 +91,51 @@ export function changeHandler(source:string, request:Request): string {
   if (result.handlers.length!==handlers.length+(active?request.action==='remove'?-1:0:1))
     throw Error('Unexpected change to handler scope.');
   return next;
+}
+
+// Only a private AD snapshot changes. Remap source spans after proving
+// that the protected occurrence sequence has not changed.
+export function handlerContext(context:Record<string,unknown>, before:string, after:string) {
+  const snapshot=structuredClone(context);
+  if (!context.library && !context.processId) return snapshot;
+  const library=readLibrary(snapshot.library);
+  const process=library.processes.find(p=>p.id===context.processId);
+  if (!process || process.expression!==before || (process.references as unknown[]).length)
+    throw Error('Reload the owner. Process calls require explicit rebinding.');
+  function sequence(source:string) {
+    const parsed=parseProcess(source);
+    if (!parsed.ast || parsed.diagnostics.length) throw Error('Check the Activity expression.');
+    const core:ProcessNode[]=[], handlers=new Set<string>();
+    function visit(node:ProcessNode,handler:boolean) {
+      if (node.kind==='ref') throw Error('Rebind process calls in the Process Library.');
+      if (node.kind==='interaction') {
+        if (handler) handlers.add(node.operator.text);
+        else core.push(node);
+      }
+      node.children.forEach(c=>visit(c,handler));
+      node.attributes?.forEach(a=>{
+        a.bodies.forEach(b=>visit(b,true));
+        a.values.forEach(v=>handlers.add(v.text));
+      });
+    }
+    visit(parsed.ast,false);
+    return {core,handlers};
+  }
+  const old=sequence(before), next=sequence(after);
+  if (old.core.length!==next.core.length || old.core.some((n,i)=>n.operator.text!==next.core[i].operator.text))
+    throw Error('Protected occurrences changed. Rebind individual sites.');
+  const bound=new Set<ProcessNode>();
+  for (const usage of library.usages) for (const site of usage.sites as RecordData[]) {
+    if (site.processId!==process.id) continue;
+    const index=old.core.findIndex(n=>n.operator.text===site.token &&
+      n.operator.span.start.offset===site.start && n.operator.span.end.offset===site.end);
+    if (index<0 || bound.has(old.core[index]) || old.handlers.has(String(site.token)) || next.handlers.has(String(site.token)))
+      throw Error('Ambiguous handler occurrence. Rebind site '+site.id+' in the Process Library.');
+    bound.add(old.core[index]);
+    const span=next.core[index].operator.span;
+    site.start=span.start.offset;
+    site.end=span.end.offset;
+  }
+  process.expression=after;
+  return {...snapshot,library};
 }
