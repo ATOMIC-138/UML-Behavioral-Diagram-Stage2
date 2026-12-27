@@ -1611,7 +1611,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   function interruptBindingField(doc, edge) {
     if (!dataMode() || !['control','interrupt'].includes(edge.kind)) return '';
     const current = edge.kind === 'interrupt'
-      ? JSON.stringify([edge.interruptRegionId, edge.triggerUsageId]) : '';
+      ? JSON.stringify(edge.triggerEdgeId
+        ? [edge.interruptRegionId,null,edge.triggerEdgeId] : [edge.interruptRegionId, edge.triggerUsageId]) : '';
     const choices = [];
     for (const region of doc.regions || []) {
       if (region.kind !== 'interruptible') continue;
@@ -1625,6 +1626,11 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         const usage = n.usageId || n.id;
         choices.push(opt(JSON.stringify([region.id, usage]),
           [region.id, n.label || n.interaction, usage].join(' · '), current));
+      }
+      for (const flow of doc.edges) {
+        if (!inside.has(flow.from) || !['control','interrupt'].includes(flow.kind) || flow.decisionInput) continue;
+        choices.push(opt(JSON.stringify([region.id,null,flow.id]),
+          [region.id,'通過連線',flow.id,flow.from+' → '+flow.to].join(' · '),current));
       }
     }
     if (!choices.length && !current) return '';
@@ -2142,7 +2148,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (dataMode() && s.kind === 'edge' && f === 'interruptBinding') {
       const draft = structuredClone(doc);
       const edge = draft.edges.find(row => row.id === s.id);
-      if (val) {
+      delete edge.triggerEdgeId;
+      if (val && JSON.parse(val)[2]) {
+        const [regionId,,triggerEdgeId]=JSON.parse(val);
+        delete edge.triggerUsageId;
+        Object.assign(edge,{kind:'interrupt',interruptRegionId:regionId,triggerEdgeId});
+      } else if (val) {
         const [regionId, usage] = JSON.parse(val);
         const trigger = draft.nodes.find(n => n.interaction && (n.usageId || n.id) === usage);
         if (!trigger) return renderProps();

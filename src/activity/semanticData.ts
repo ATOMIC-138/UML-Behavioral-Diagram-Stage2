@@ -51,7 +51,7 @@ export function dataGraph(input: ActivityEditorInput) {
     check(e.probability === undefined || isProbability(e.probability), 'Invalid edge probability');
     check(validFlow(e) && (e.rateKind === undefined || e.kind === 'object'), 'Invalid object flow rate');
     return fields<Row>({kind: 'control', ...normalizeTransformationEdge(e)},
-      'from to kind interruptRegionId triggerUsageId decisionInput sourcePin targetPin label name constraint weight probability conditionId rateKind rate units selectionBehavior transformationBehavior');
+      'from to kind interruptRegionId triggerUsageId triggerEdgeId decisionInput sourcePin targetPin label name constraint weight probability conditionId rateKind rate units selectionBehavior transformationBehavior');
   });
   for (const r of (input.regions ?? []) as Region[]) {
     check(r.conditional === undefined || (r.kind === 'structured' && r.loop === undefined &&
@@ -148,11 +148,16 @@ export function dataGraph(input: ActivityEditorInput) {
       const region=regions.find(r=>r.id===e.interruptRegionId && r.kind==='interruptible');
       const trigger=nodes.filter(n=>n.usageId && n.usageId===e.triggerUsageId);
       const inside=(id:string)=>region?.members.some(member=>member===id || contains(member,id));
-      check(region && trigger.length===1 && inside(trigger[0].id) && inside(a.id) && !inside(b.id) &&
+      const observer=edges.find(row=>row.id===e.triggerEdgeId);
+      const validTrigger=e.triggerEdgeId!==undefined
+        ? e.triggerUsageId===undefined && observer && inside(String(observer.from)) &&
+          (observer.kind==='control'||observer.kind==='interrupt') && !observer.decisionInput
+        : trigger.length===1 && inside(trigger[0].id);
+      check(region && validTrigger && inside(a.id) && !inside(b.id) &&
         !e.sourcePin && !e.targetPin, 'Invalid protected exit');
       continue;
     }
-    check(!e.triggerUsageId && !e.interruptRegionId,'Unexpected interrupt reference');
+    check(e.triggerEdgeId===undefined && !e.triggerUsageId && !e.interruptRegionId,'Unexpected interrupt reference');
     if (e.kind !== 'object') {
       check(!a.parameterId && !b.parameterId, 'Activity parameters require object flows');
       check(e.kind === 'control' && !a.boundary && !b.boundary && !e.sourcePin && !e.targetPin, 'Invalid control flow');
@@ -281,10 +286,17 @@ export function bindData(input: ActivityEditorInput, overlay: unknown) {
         input.edges.push({id:r.id+'.start',kind:'control',from:id,to:r.entry});
     }
   }
-  const interrupts=(overlay as {interruptBindings?:{regionId:string;exitEdgeId:string;triggerUsageId:string}[]}).interruptBindings;
+  const interrupts=(overlay as {interruptBindings?:{regionId:string;exitEdgeId:string;triggerUsageId?:string;triggerEdgeId?:string}[]}).interruptBindings;
   for (const binding of interrupts ?? []) {
     const exit=input.edges.find(e=>e.id===binding.exitEdgeId);
-    const trigger=input.nodes.find(n=>(n.usageId ?? n.id)===binding.triggerUsageId && n.interaction);
+    if (binding.triggerEdgeId!==undefined) {
+      check(exit?.kind==='control' && valid(binding.triggerEdgeId) && binding.triggerUsageId===undefined,
+        'Expected one trigger and one existing control exit');
+      Object.assign(exit,{kind:'interrupt',interruptRegionId:binding.regionId,triggerEdgeId:binding.triggerEdgeId});
+      continue;
+    }
+    const matches=input.nodes.filter(n=>(n.usageId ?? n.id)===binding.triggerUsageId && n.interaction);
+    const trigger=matches.length===1 && matches[0];
     check(exit?.kind==='control' && trigger,'Missing or duplicate interrupt exit');
     trigger.usageId??=trigger.id;
     Object.assign(exit,{kind:'interrupt',interruptRegionId:binding.regionId,triggerUsageId:trigger.usageId});

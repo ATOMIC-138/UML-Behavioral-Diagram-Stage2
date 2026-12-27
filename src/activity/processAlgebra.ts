@@ -111,7 +111,7 @@ function revisedChain(source: string, context: Record<string, unknown> = {}): Ac
       case 'par':
         supportedChain = true;
         return { type: 'par', branches, guards: [] };
-      case 'fork': return {type:'fork',branches};
+      case 'fork': supportedChain = true; return {type:'fork',branches};
       case 'join': return {type:'join',cond:node.details?.[0]?.text ?? ''};
       case 'region': {
         if (node.attributes?.length !== 1 || branches.length !== 1) return null;
