@@ -26,7 +26,8 @@ export function hasProcessDraftEdits(draft: ProcessDraft, saved?: RecordData) {
   const context = saved?.context ?? draft.project?.context ?? {};
   if (draft.source !== source || draft.processName !== (saved?.name ?? '') || draft.picks?.length) return true;
   try {
-    return !!draft.contextText.trim() && JSON.stringify(JSON.parse(draft.contextText)) !== JSON.stringify(context);
+    const editedContext = draft.contextText.trim() ? JSON.parse(draft.contextText) : draft.project?.context ?? {};
+    return JSON.stringify(editedContext) !== JSON.stringify(context);
   } catch {
     return true;
   }
