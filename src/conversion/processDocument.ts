@@ -1,3 +1,4 @@
+import { SEMANTIC_DIAGNOSTIC_CODES } from './core/diagnostics/semantic-diagnostics';
 import { checkProcess, type CheckOptions, type CompatibilityDiagnostic, type ProcessCheck, type ProcessTarget, type ProcessDefinition } from './processCompatibility';
 import type { SourcePosition, SourceSpan } from './core/shared/types';
 import { parseProcess, type ProcessNode } from './processLanguage';
@@ -100,7 +101,21 @@ export function checkProcessDocument(source: string, target: ProcessTarget, opti
   const headers = findEquationHeaders(source);
   if (!headers.length) return checkProcess(source, target, options);
   const definitions: Record<string, ProcessDefinition> = Object.assign(Object.create(null), options.definitions);
+  // A local declaration may override the catalog once. Two local bodies
+  // would make reference resolution depend on the selected native builder.
+  const defined = new Set<string>();
+  const duplicates: CompatibilityDiagnostic[] = [];
   const equations = headers.map((header, i) => {
+    if (defined.has(header.name)) {
+      const offset = source.indexOf(header.name, header.index);
+      duplicates.push({
+        code: SEMANTIC_DIAGNOSTIC_CODES.duplicateEquation,
+        message: `Duplicate process equation "${header.name}". Declare each local equation only once.`,
+        source, text: header.name, equation: header.name,
+        span: { start: position(source, offset), end: position(source, offset + header.name.length) },
+      });
+    }
+    defined.add(header.name);
     const start = header.end;
     const end = headers[i + 1]?.index ?? source.length;
     const body = source.slice(start, end).trimEnd();
@@ -110,7 +125,6 @@ export function checkProcessDocument(source: string, target: ProcessTarget, opti
       : { kind: target === 'IOD' ? 'SD' : target, source: body };
     return { name: header.name, body, start };
   });
-  const defined = new Set(equations.map(e => e.name));
   const refsByEquation = new Map<string, Set<string>>();
   const referencedByOther = new Set<string>();
   for (const equation of equations) {
@@ -166,7 +180,8 @@ export function checkProcessDocument(source: string, target: ProcessTarget, opti
         }));
     });
   return { ...result, source, ast: result.ast ? shiftNode(source, result.ast, entry.start) : null,
-    diagnostics: [...diagnostics, ...warnings] };
+    compatible: result.compatible && duplicates.length === 0,
+    diagnostics: [...duplicates, ...diagnostics, ...warnings] };
 }
 
 /** Adapt the optional catalog and source mapping supplied by a diagram model. */
