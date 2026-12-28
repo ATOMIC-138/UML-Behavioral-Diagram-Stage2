@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import type { LibraryDraft } from '../shared/libraries/libraryDraftWorkspace';
 import stationExample from '../../examples/group-c-libraries/LibraryExample.json';
 import { saveSharedProcess } from './saveSharedProcess';
 import { OccurrenceBrowser } from './OccurrenceBrowser';
+import { UsageReassignment } from './UsageReassignment';
 import type { projectCanvases } from '../shared/libraries/occurrences';
 import { downloadFile } from '../shared/download';
 import { occurrenceImpact, removedSites, collections, exportRecords, libraryIssues, mergeLibrary, previewImport, readLibrary, splitUsage, usesOf,
@@ -12,13 +14,7 @@ const labels: Record<Collection, string> = {
   structure: 'Structure', usages: 'Interaction Usage Table',
 };
 
-type Draft = {
-  kind: Collection;
-  id: string | null;
-  text: string;
-  original?: string;
-  stale?: boolean;
-};
+type Draft = LibraryDraft;
 
 function changed(library: Library, draft: Draft) {
   if (draft.id === null) return false;
@@ -26,7 +22,9 @@ function changed(library: Library, draft: Draft) {
   return !live || JSON.stringify(live) !== draft.original;
 }
 
-export function LibraryManager({ library, onChange, pending, onPending, readCanvases }: {
+export function LibraryManager({ library, onChange, pending, onPending, readCanvases, drafts, setDrafts }: {
+  drafts: Map<string, Draft>;
+  setDrafts: Dispatch<SetStateAction<Map<string, Draft>>>;
   readCanvases?: () => ReturnType<typeof projectCanvases>;
   library: Library;
   onChange: (library: Library) => void;
@@ -41,7 +39,6 @@ export function LibraryManager({ library, onChange, pending, onPending, readCanv
   const [post, setPost] = useState('');
   const [conditionId, setConditionId] = useState('');
   // Only dirty records own a snapshot. Clean selections read live undo/redo state.
-  const [drafts, setDrafts] = useState(new Map<string, Draft>());
   const [newKey, setNewKey] = useState('');
   const key = selected === null ? newKey : JSON.stringify([kind,selected]);
   const liveRow = library[kind].find(row => row.id === selected);
@@ -144,6 +141,10 @@ export function LibraryManager({ library, onChange, pending, onPending, readCanv
     const row: RecordData = JSON.parse(draft);
     if (selected !== null && !liveRow) throw new Error('The selected record is no longer available.');
     if (selected !== null && row.id !== selected) throw new Error('An existing record ID is immutable.');
+    // Rebinding a live usage through raw JSON would bypass the impact review.
+    if (kind === 'usages' && liveRow && (liveRow.sites as RecordData[]).length &&
+        (row.interactionId !== liveRow.interactionId || row.conditionId !== liveRow.conditionId))
+      throw Error('Discard the draft and use Preview reassignment to change an existing usage binding.');
     if (selected === null && library[kind].some(entry => entry.id === row.id)) throw new Error('That ID already exists.');
     const next = kind === 'processes' ? saveSharedProcess(library, row) : readLibrary({ ...library, [kind]: [
       ...library[kind].map(entry => entry.id === selected ? row : entry), ...(selected === null ? [row] : []),
@@ -200,7 +201,7 @@ export function LibraryManager({ library, onChange, pending, onPending, readCanv
         </li>)}
       </ul>
       {drafts.size > 0 && <div className="process-inspector-actions">
-        <span>Unsaved drafts (excluded from Save Project)</span>
+        <span>Uncommitted drafts (saved with project)</span>
         {[...drafts].map(([id, entry], index) =>
           <button type="button" key={id} aria-pressed={id === key} onClick={() => {
             setKind(entry.kind);
@@ -253,6 +254,7 @@ export function LibraryManager({ library, onChange, pending, onPending, readCanv
           setNewKey('');
         })}>Edit this use</button>
       </div>}
+      {readCanvases && <UsageReassignment library={library} usage={selectedUsage} read={readCanvases} onChange={onChange} disabled={!!local} />}
       {pending && <section aria-label="Library import preview">
         <h2>Import preview</h2>
         <p>Source library {pending.libraryId}</p>
