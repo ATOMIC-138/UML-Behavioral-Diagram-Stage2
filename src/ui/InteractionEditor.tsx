@@ -11,11 +11,12 @@ import type { DiagramKind, InteractionDefinition, InteractionLibrary, MessageSor
 import * as B from '../bdd/integration.mjs';
 import { definitionFromDraft, draftFromDefinition, list, MESSAGE_SORT_OPTIONS, opt, validateDefinition, type Draft } from './interactionDraft';
 import { listDeclaredOperations, listDeclaredSignals, useOptionalStructure } from './mns/structureContext';
-import { linkedDefinition, linkedUsage, publishInteraction } from '../shared/libraries/interaction';
+import { linkedDefinition, linkedUsage, publishInteraction, siteIdentity } from '../shared/libraries/interaction';
 import { locateSite } from '../shared/libraries/interactionMigration';
 import { triggerLabels } from '../shared/libraries/condition';
 import { resolveOperation } from '../shared/libraries/operationLinks';
 import { SharedLibraryContext } from './sharedLibraryContext';
+import { same } from '../shared/namedViews/store';
 import './interactionEditor.css';
 
 export interface InteractionParticipant {
@@ -129,6 +130,8 @@ export function InteractionEditor(props: InteractionEditorProps) {
   const otherExisting = id && id !== definition.id && library[id] ? library[id] : null;
   const uses = id ? (usages.get(id) ?? 0) : 0;
   const sharedWith = id === definition.id ? Math.max(0, uses - 1) : uses;
+  const legacyConflict = shared && linkedUsage(shared.library, base)?.sites;
+  const conflict = Array.isArray(legacyConflict) ? legacyConflict.find(site => site.id === siteIdentity(base))?.legacyConflict : undefined;
   const inherited = base.smd?.inheritedGuards ?? [];
   const paTarget = draft.expression.trim() || draft.reference.trim();
 
@@ -259,10 +262,31 @@ export function InteractionEditor(props: InteractionEditorProps) {
       if (affected.length && !window.confirm('Update shared records for these uses?\n' +
         affected.map(row => [row.name || row.id, ...(row.sites as Record<string,unknown>[]).map(site =>
           [site.diagram || site.processId, site.element || site.token, site.id].join(' '))].join(' · ')).join('\n'))) return;
+      if (conflict && !window.confirm("Resolve this legacy conflict using the values currently shown in the editor? Other uses will be retained.")) return;
       const published = publishInteraction(shared.library, next, diagram, props.elementId,
         sharedInteractionId || undefined, effectiveConditionId,
         { updateInteraction: updateShared, updateCondition, conditionSource: sharedConditionId,
-          typedEvents: props.typedEvents, diagramId: props.diagramId, replaceBindings: true });
+          typedEvents: props.typedEvents, diagramId: props.diagramId, replaceBindings: true, resolveLegacyConflict: Boolean(conflict) });
+      // Updating a shared definition is a cross-editor transaction. A local
+      // occurrence edit/rebind is separate and must not be overwritten by the
+      // prepared native snapshots.
+      if (shared.onSharedDefinitionEdit && affected.length && (updateShared || updateCondition)) {
+        if(updateShared && updateCondition) throw Error('Update one shared definition at a time.');
+        const kind=updateShared?'interactions':'conditions';
+        const id=updateShared?sharedInteractionId:sharedConditionId;
+        const candidate=published.library;
+        const normalized=(value:unknown)=>JSON.parse(JSON.stringify(value));
+        for(const key of ['interactions','conditions','usages','processes','structure'] as const) {
+          const old=shared.library[key], changed=candidate[key];
+          const retained=key===kind?old.filter(row=>row.id!==id):old;
+          const proposed=key===kind?changed.filter(row=>row.id!==id):changed;
+          if(!same(normalized(retained),normalized(proposed)))
+            throw Error('Save the local occurrence or rebind separately, then update the linked definition.');
+        }
+        shared.onSharedDefinitionEdit(kind,id,candidate);
+        props.onClose();
+        return;
+      }
       const attributes = next.extra?.attributes as Record<string, unknown> | undefined;
       const extra = diagram === 'smd'
         ? { ...next.extra, attributes: { ...attributes, librarySiteId: published.siteId } }
@@ -617,6 +641,8 @@ export function InteractionEditor(props: InteractionEditorProps) {
             ))}
           </fieldset>
 
+          {Boolean(conflict) && <details className="ie-note"><summary>Legacy conflict — review original and effective values before saving</summary>
+            <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(conflict,null,2)}</pre></details>}
           <fieldset>
             <legend>Fields shown in this diagram（此圖顯示的欄位）— {DIAGRAM_NAMES[diagram]}</legend>
             {own}

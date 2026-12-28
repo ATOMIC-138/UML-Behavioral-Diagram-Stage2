@@ -2,27 +2,359 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "UML/SysML shared libraries",
   "type": "object",
-  "required": ["format", "version", "libraryId", "processes", "interactions", "conditions", "structure", "usages"],
+  "required": [
+    "format",
+    "version",
+    "libraryId",
+    "processes",
+    "interactions",
+    "conditions",
+    "structure",
+    "usages"
+  ],
   "properties": {
-    "format": {"const":"uml-sysml-libraries"},
-    "version": {"const":1},
-    "libraryId": {"type":"string","minLength":1},
-    "processes": {"type":"array","items":{"allOf":[{"$ref":"#/$defs/record"},{"required":["name","expression","references"],"properties":{
-      "name":{"type":"string","minLength":1},"expression":{"type":"string"},"references":{"type":"array","items":{"$ref":"#/$defs/record"}}
-    }}]}},
-    "interactions": {"type":"array","items":{"$ref":"#/$defs/record"}},
-    "conditions": {"type":"array","items":{"allOf":[{"$ref":"#/$defs/record"},{"required":["triggers","guard"],"properties":{
-      "triggers":{"type":"array","items":{"type":["string","object"]}},"guard":{"type":["string","null"]}
-    }}]}},
-    "structure": {"type":"array","items":{"$ref":"#/$defs/record"}},
-    "usages": {"type":"array","items":{"allOf":[{"$ref":"#/$defs/record"},{"required":["interactionId","conditionId","wrapper","sites"],"properties":{
-      "interactionId":{"type":"string","minLength":1},"conditionId":{"type":["string","null"]},
-      "wrapper":{"type":["object","null"],"properties":{"pre":{"type":"string"},"post":{"type":"string"}},
-        "anyOf":[{"type":"null"},{"required":["pre"]},{"required":["post"]}]},
-      "sites":{"type":"array","items":{"$ref":"#/$defs/record"}}
-    }}]}}
+    "format": {
+      "const": "uml-sysml-libraries"
+    },
+    "version": {
+      "const": 1
+    },
+    "libraryId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "processes": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/record"
+          },
+          {
+            "required": [
+              "name",
+              "expression",
+              "references"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "expression": {
+                "type": "string"
+              },
+              "references": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/record"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "interactions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/record"
+      }
+    },
+    "conditions": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/record"
+          },
+          {
+            "required": [
+              "triggers",
+              "guard"
+            ],
+            "properties": {
+              "triggers": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "object"
+                  ]
+                }
+              },
+              "guard": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "structure": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/record"
+      }
+    },
+    "usages": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/record"
+          },
+          {
+            "required": [
+              "interactionId",
+              "conditionId",
+              "wrapper",
+              "sites"
+            ],
+            "properties": {
+              "interactionId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "conditionId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "wrapper": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "pre": {
+                    "type": "string"
+                  },
+                  "post": {
+                    "type": "string"
+                  }
+                },
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "required": [
+                      "pre"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "post"
+                    ]
+                  }
+                ]
+              },
+              "sites": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/site"
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
   },
-  "$defs": {"record":{"type":"object","required":["id"],"properties":{
-    "id":{"type":"string","minLength":1},"name":{"type":"string"}
-  }}}
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "sequenceOrdering": {
+      "type": "object",
+      "required": [
+        "nativeOrderingId",
+        "diagramId",
+        "beforeOccurrenceId",
+        "beforeEnd",
+        "beforeElement",
+        "afterOccurrenceId",
+        "afterEnd",
+        "afterElement",
+        "scope"
+      ],
+      "properties": {
+        "nativeOrderingId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "diagramId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "beforeOccurrenceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "beforeElement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "afterOccurrenceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "afterElement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "beforeEnd": {
+          "enum": [
+            "send",
+            "receive"
+          ]
+        },
+        "afterEnd": {
+          "enum": [
+            "send",
+            "receive"
+          ]
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "kind",
+                "element"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "frame",
+                    "operand"
+                  ]
+                },
+                "element": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "site": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/record"
+        },
+        {
+          "properties": {
+            "sequenceOrderings": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/sequenceOrdering"
+              }
+            },
+            "activityInterrupts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/activityInterrupt"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "activityInterrupt": {
+      "type": "object",
+      "required": [
+        "processId",
+        "occurrenceId",
+        "regionId",
+        "exitEdgeId",
+        "sourceOccurrenceId",
+        "targetOccurrenceId",
+        "memberOccurrenceIds"
+      ],
+      "properties": {
+        "processId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "occurrenceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "regionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "exitEdgeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceOccurrenceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "targetOccurrenceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "memberOccurrenceIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "observedEdgeId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "observedSourceOccurrenceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "observedTargetOccurrenceId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "dependentRequired": {
+        "observedEdgeId": [
+          "observedSourceOccurrenceId",
+          "observedTargetOccurrenceId"
+        ],
+        "observedSourceOccurrenceId": [
+          "observedEdgeId",
+          "observedTargetOccurrenceId"
+        ],
+        "observedTargetOccurrenceId": [
+          "observedEdgeId",
+          "observedSourceOccurrenceId"
+        ]
+      }
+    }
+  }
 }

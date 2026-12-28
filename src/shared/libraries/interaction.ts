@@ -41,11 +41,13 @@ export function linkedDefinition(library: Library, local: InteractionDefinition)
 
 export function publishInteraction(library: Library, definition: InteractionDefinition,
   diagram: DiagramKind, element: string, selectedInteraction?: string, selectedCondition?: string,
-  options?: { updateInteraction?: boolean; updateCondition?: boolean; diagramId?: string; conditionSource?: string; typedEvents?: unknown[]; replaceBindings?: boolean }) {
+  options?: { updateInteraction?: boolean; updateCondition?: boolean; diagramId?: string; conditionSource?: string; typedEvents?: unknown[]; replaceBindings?: boolean; resolveLegacyConflict?: boolean }) {
   const { id: localId, pre, post, guard, caller, callee, arguments: args, receiverRoleId, returnValue, ...details } = definition;
   const { triggers = [], inheritedGuards, inheritedSources, ...smd } = details.smd ?? {};
   const previous = linkedUsage(library, definition);
   const prior = (previous?.sites as RecordData[] | undefined)?.find(s => s.id === siteIdentity(definition));
+  if (prior?.legacyConflict && !options?.resolveLegacyConflict)
+    throw Error("Confirm the legacy conflict before replacing the saved binding.");
   const siteId = prior?.id ?? crypto.randomUUID();
   const interactionId = selectedInteraction || crypto.randomUUID();
   const conditionId = selectedCondition || (triggers.length || guard ? crypto.randomUUID() : null);
@@ -100,5 +102,13 @@ export function publishInteraction(library: Library, definition: InteractionDefi
     sites: (row.sites as RecordData[]).map(current => current.id !== siteId ? current :
       { ...current, diagram:site.diagram, ...(site.diagramId ? {diagramId:site.diagramId} : {}), element, localId, bindings,
         inheritedGuards:site.inheritedGuards, inheritedSources:site.inheritedSources }) });
+  if (prior?.legacyConflict && options?.resolveLegacyConflict) {
+    next.usages = next.usages.map(row => row.id !== usage.id ? row : { ...row,
+      sites: (row.sites as RecordData[]).map(current => {
+        if (current.id !== siteId) return current;
+        const { legacyConflict: _resolved, ...resolved } = current;
+        return resolved;
+      }) });
+  }
   return { library: readLibrary(next), usageId: usage.id, siteId };
 }

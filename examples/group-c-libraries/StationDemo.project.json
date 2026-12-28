@@ -1,0 +1,1415 @@
+{
+  "format": "uml-behavioral-project",
+  "version": 1,
+  "activeDiagram": "activity",
+  "diagrams": {
+    "state-machine": {
+      "format": "state-machine-diagram",
+      "version": 2,
+      "schemaVersion": "1.1",
+      "layoutApplied": true,
+      "metadata": {
+        "modelId": "station-smd",
+        "referenceDefinitions": []
+      },
+      "meta": {
+        "name": "Station read"
+      },
+      "nodes": [
+        {
+          "id": "ready",
+          "label": "Ready",
+          "x": 40,
+          "y": 80,
+          "width": 100,
+          "height": 48,
+          "regionId": null
+        },
+        {
+          "id": "done",
+          "label": "Done",
+          "x": 350,
+          "y": 80,
+          "width": 100,
+          "height": 48,
+          "regionId": null
+        }
+      ],
+      "edges": [
+        {
+          "id": "read-edge",
+          "source": "ready",
+          "target": "done",
+          "waypoints": [],
+          "label": "Read sensor",
+          "interaction": {
+            "condition": {
+              "triggers": [],
+              "localGuard": "enabled"
+            },
+            "wrapper": {},
+            "behavior": {
+              "name": "Read sensor",
+              "signature": "Sensor.read(channel)",
+              "attributes": {
+                "librarySiteId": "SMD-site",
+                "operationRefId": "OP1"
+              }
+            }
+          },
+          "guard": "enabled",
+          "effect": "Read sensor",
+          "sourceInteractionId": "read-local"
+        }
+      ],
+      "regions": []
+    },
+    "sequence": {
+      "format": "sequence-diagram",
+      "version": 1,
+      "diagramId": "station-sd",
+      "meta": {
+        "source": "i1 >> i2 >> i1",
+        "context": {
+          "messageUsages": [
+            {
+              "siteId": "S1",
+              "usageId": "S1",
+              "interaction": "I1"
+            },
+            {
+              "siteId": "S2",
+              "usageId": "S2",
+              "interaction": "I1"
+            },
+            {
+              "siteId": "S3",
+              "usageId": "S3",
+              "interaction": "I1"
+            }
+          ],
+          "libraryLink": {
+            "libraryId": "StationDemo",
+            "processId": "P2"
+          },
+          "structure": [
+            {
+              "id": "B1",
+              "name": "Station",
+              "kind": "block",
+              "recordFamily": "definitions"
+            },
+            {
+              "id": "B2",
+              "name": "Sensor",
+              "kind": "block",
+              "recordFamily": "definitions"
+            },
+            {
+              "id": "BOOL",
+              "name": "Boolean",
+              "kind": "primitiveType",
+              "recordFamily": "definitions"
+            },
+            {
+              "id": "left",
+              "name": "left",
+              "ownerId": "B1",
+              "typeId": "B2",
+              "kind": "part",
+              "recordFamily": "features"
+            },
+            {
+              "id": "right",
+              "name": "right",
+              "ownerId": "B1",
+              "typeId": "B2",
+              "kind": "part",
+              "recordFamily": "features"
+            },
+            {
+              "id": "OP1",
+              "name": "read",
+              "ownerId": "B2",
+              "kind": "operation",
+              "recordFamily": "features"
+            },
+            {
+              "id": "enabled",
+              "name": "enabled",
+              "ownerId": "B1",
+              "typeId": "BOOL",
+              "kind": "value",
+              "recordFamily": "features"
+            }
+          ],
+          "participants": [
+            {
+              "id": "control",
+              "label": "Control"
+            },
+            {
+              "id": "left-line",
+              "label": "left : Sensor"
+            },
+            {
+              "id": "right-line",
+              "label": "right : Sensor"
+            }
+          ],
+          "interactions": {
+            "I1": {
+              "label": "Read sensor",
+              "type": "sync",
+              "signature": "Sensor.read(channel)",
+              "operationRefId": "OP1"
+            }
+          }
+        },
+        "afo": {
+          "version": 1,
+          "records": [
+            {
+              "kind": "interactionOrder",
+              "id": "order-6d34210f-a676-4db0-a6a0-a8419fde4c2a",
+              "contents": [
+                {
+                  "kind": "frame",
+                  "id": "frame-f610ccf8-3d48-47f8-aad3-937fa2bb5679"
+                }
+              ]
+            },
+            {
+              "kind": "operand",
+              "id": "operand-e07c7b84-6559-48b9-b62d-a76678d947b2",
+              "frameId": "frame-f610ccf8-3d48-47f8-aad3-937fa2bb5679",
+              "guard": "",
+              "contents": [
+                {
+                  "kind": "message",
+                  "id": "S1"
+                }
+              ]
+            },
+            {
+              "kind": "operand",
+              "id": "operand-dcdc01ee-e610-486b-b89f-dfcc2d32d17b",
+              "frameId": "frame-f610ccf8-3d48-47f8-aad3-937fa2bb5679",
+              "guard": "",
+              "contents": [
+                {
+                  "kind": "message",
+                  "id": "S2"
+                }
+              ]
+            },
+            {
+              "kind": "operand",
+              "id": "operand-735e940c-b085-4dbc-a994-359cbbabfecf",
+              "frameId": "frame-f610ccf8-3d48-47f8-aad3-937fa2bb5679",
+              "guard": "",
+              "contents": [
+                {
+                  "kind": "message",
+                  "id": "S3"
+                }
+              ]
+            },
+            {
+              "kind": "messageProperties",
+              "id": "S1",
+              "targets": [
+                {
+                  "kind": "message",
+                  "id": "S1"
+                }
+              ],
+              "overrides": {
+                "guard": "enabled",
+                "sender": "control",
+                "receiver": "left-line",
+                "arguments": [
+                  "channel"
+                ]
+              }
+            },
+            {
+              "kind": "messageProperties",
+              "id": "S2",
+              "targets": [
+                {
+                  "kind": "message",
+                  "id": "S2"
+                }
+              ],
+              "overrides": {
+                "guard": "retryAllowed",
+                "sender": "control",
+                "receiver": "right-line",
+                "arguments": [
+                  "channel"
+                ]
+              }
+            },
+            {
+              "kind": "messageProperties",
+              "id": "S3",
+              "targets": [
+                {
+                  "kind": "message",
+                  "id": "S3"
+                }
+              ],
+              "overrides": {
+                "guard": "enabled",
+                "sender": "control",
+                "receiver": "left-line",
+                "arguments": [
+                  "channel"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "lifelines": [
+        {
+          "id": "left-line",
+          "label": "left : Sensor",
+          "x": 100
+        },
+        {
+          "id": "control",
+          "label": "Control",
+          "x": 260
+        },
+        {
+          "id": "right-line",
+          "label": "right : Sensor",
+          "x": 420
+        }
+      ],
+      "messages": [
+        {
+          "siteId": "S1",
+          "usageId": "S1",
+          "id": "S1",
+          "interaction": "I1",
+          "sender": "control",
+          "receiver": "left-line",
+          "y": 154,
+          "type": "synchronous",
+          "label": "Read sensor",
+          "guard": "enabled"
+        },
+        {
+          "siteId": "S2",
+          "usageId": "S2",
+          "id": "S2",
+          "interaction": "I1",
+          "sender": "control",
+          "receiver": "right-line",
+          "y": 246,
+          "type": "synchronous",
+          "label": "Read sensor",
+          "guard": "retryAllowed"
+        },
+        {
+          "siteId": "S3",
+          "usageId": "S3",
+          "id": "S3",
+          "interaction": "I1",
+          "sender": "control",
+          "receiver": "left-line",
+          "y": 322,
+          "type": "synchronous",
+          "label": "Read sensor",
+          "guard": "enabled"
+        }
+      ],
+      "fragments": [
+        {
+          "id": "frame-f610ccf8-3d48-47f8-aad3-937fa2bb5679",
+          "parentId": null,
+          "type": "strict",
+          "origin": "generated",
+          "x": 60,
+          "y": 88,
+          "width": 400,
+          "height": 258,
+          "messageIds": [
+            "S1",
+            "S2",
+            "S3"
+          ],
+          "interactions": [],
+          "operands": [
+            {
+              "id": "operand-e07c7b84-6559-48b9-b62d-a76678d947b2",
+              "guard": "",
+              "messageIds": [
+                "S1"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "S1"
+                }
+              ]
+            },
+            {
+              "id": "operand-dcdc01ee-e610-486b-b89f-dfcc2d32d17b",
+              "guard": "",
+              "messageIds": [
+                "S2"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "S2"
+                }
+              ]
+            },
+            {
+              "id": "operand-735e940c-b085-4dbc-a994-359cbbabfecf",
+              "guard": "",
+              "messageIds": [
+                "S3"
+              ],
+              "members": [
+                {
+                  "kind": "message",
+                  "id": "S3"
+                }
+              ]
+            }
+          ],
+          "dividers": [
+            173,
+            265
+          ]
+        }
+      ],
+      "layoutMeta": {
+        "orderingMethod": "exhaustive",
+        "cost": {
+          "total": 7,
+          "fragmentWidth": 2,
+          "messageLength": 3,
+          "unwantedLifelines": 0
+        }
+      },
+      "navigation": {
+        "frames": {},
+        "depth": null,
+        "viewport": {
+          "zoom": 1,
+          "panX": 0,
+          "panY": 0
+        },
+        "externalContext": true,
+        "localLayouts": {}
+      }
+    },
+    "activity": {
+      "format": "activity-diagram-layout",
+      "version": 2,
+      "meta": {
+        "dataLayout": "smart",
+        "source": {
+          "processAlgebra": "i1 >> i2 >> i1",
+          "context": {
+            "definitions": {
+              "Acquire": {
+                "kind": "AD",
+                "source": "i1 >> i2 >> i1"
+              },
+              "Main": {
+                "kind": "AD",
+                "source": "ref Acquire"
+              }
+            },
+            "interactions": {
+              "i1": {
+                "kind": "operationCall",
+                "label": "Read sensor",
+                "operation": "read",
+                "operationRefId": "OP1",
+                "receiverTypeId": "B2",
+                "signature": "Sensor.read(channel)"
+              },
+              "i2": {
+                "kind": "operationCall",
+                "label": "Read sensor",
+                "operation": "read",
+                "operationRefId": "OP1",
+                "receiverTypeId": "B2",
+                "signature": "Sensor.read(channel)"
+              }
+            },
+            "library": {
+              "conditions": [
+                {
+                  "guard": "enabled",
+                  "id": "C1",
+                  "name": "Enabled",
+                  "propertyId": "enabled",
+                  "triggers": []
+                },
+                {
+                  "guard": "retryAllowed",
+                  "id": "C2",
+                  "name": "Retry allowed",
+                  "triggers": []
+                }
+              ],
+              "format": "uml-sysml-libraries",
+              "interactions": [
+                {
+                  "id": "I1",
+                  "name": "Read sensor",
+                  "operation": "read",
+                  "operationRefId": "OP1",
+                  "sd": {
+                    "messageSort": "synchronous"
+                  },
+                  "signature": "Sensor.read(channel)"
+                }
+              ],
+              "libraryId": "StationDemo",
+              "processes": [
+                {
+                  "expression": "ref Acquire",
+                  "id": "P1",
+                  "name": "Main",
+                  "references": [
+                    {
+                      "end": 11,
+                      "id": "PR1",
+                      "start": 4,
+                      "targetProcessId": "P2",
+                      "token": "Acquire"
+                    }
+                  ]
+                },
+                {
+                  "context": {
+                    "participants": [
+                      {
+                        "id": "control",
+                        "label": "Control"
+                      },
+                      {
+                        "id": "left-line",
+                        "label": "left : Sensor"
+                      },
+                      {
+                        "id": "right-line",
+                        "label": "right : Sensor"
+                      }
+                    ]
+                  },
+                  "expression": "i1 >> i2 >> i1",
+                  "id": "P2",
+                  "name": "Acquire",
+                  "references": []
+                }
+              ],
+              "structure": [
+                {
+                  "id": "B1",
+                  "kind": "block",
+                  "name": "Station",
+                  "recordFamily": "definitions"
+                },
+                {
+                  "id": "B2",
+                  "kind": "block",
+                  "name": "Sensor",
+                  "recordFamily": "definitions"
+                },
+                {
+                  "id": "BOOL",
+                  "kind": "primitiveType",
+                  "name": "Boolean",
+                  "recordFamily": "definitions"
+                },
+                {
+                  "id": "left",
+                  "kind": "part",
+                  "name": "left",
+                  "ownerId": "B1",
+                  "recordFamily": "features",
+                  "typeId": "B2"
+                },
+                {
+                  "id": "right",
+                  "kind": "part",
+                  "name": "right",
+                  "ownerId": "B1",
+                  "recordFamily": "features",
+                  "typeId": "B2"
+                },
+                {
+                  "id": "OP1",
+                  "kind": "operation",
+                  "name": "read",
+                  "ownerId": "B2",
+                  "recordFamily": "features"
+                },
+                {
+                  "id": "enabled",
+                  "kind": "value",
+                  "name": "enabled",
+                  "ownerId": "B1",
+                  "recordFamily": "features",
+                  "typeId": "BOOL"
+                }
+              ],
+              "usages": [
+                {
+                  "conditionId": "C1",
+                  "id": "U1",
+                  "interactionId": "I1",
+                  "name": "i1",
+                  "sites": [
+                    {
+                      "bindings": {
+                        "arguments": [
+                          "channel"
+                        ],
+                        "callee": "left-line",
+                        "caller": "control",
+                        "roleId": "left"
+                      },
+                      "end": 2,
+                      "id": "S1",
+                      "ordinal": 0,
+                      "processId": "P2",
+                      "start": 0,
+                      "token": "i1"
+                    },
+                    {
+                      "bindings": {
+                        "arguments": [
+                          "channel"
+                        ],
+                        "callee": "left-line",
+                        "caller": "control",
+                        "roleId": "left"
+                      },
+                      "end": 14,
+                      "id": "S3",
+                      "ordinal": 1,
+                      "processId": "P2",
+                      "start": 12,
+                      "token": "i1"
+                    }
+                  ],
+                  "wrapper": null
+                },
+                {
+                  "conditionId": "C2",
+                  "id": "U2",
+                  "interactionId": "I1",
+                  "name": "i2",
+                  "sites": [
+                    {
+                      "bindings": {
+                        "arguments": [
+                          "channel"
+                        ],
+                        "callee": "right-line",
+                        "caller": "control",
+                        "roleId": "right"
+                      },
+                      "end": 8,
+                      "id": "S2",
+                      "ordinal": 0,
+                      "processId": "P2",
+                      "start": 6,
+                      "token": "i2"
+                    }
+                  ],
+                  "wrapper": {
+                    "pre": "logRetry()"
+                  }
+                },
+                {
+                  "conditionId": "C1",
+                  "id": "U3",
+                  "interactionId": "I1",
+                  "name": "SMD local read",
+                  "sites": [
+                    {
+                      "diagram": "SMD",
+                      "diagramId": "station-smd",
+                      "element": "read-edge",
+                      "id": "SMD-site",
+                      "localId": "read-local"
+                    }
+                  ],
+                  "wrapper": null
+                }
+              ],
+              "version": 1
+            },
+            "processId": "P2"
+          }
+        },
+        "lastAutoLayout": {
+          "algorithm": "swimlane-sugiyama",
+          "layers": 5,
+          "reversedEdges": 0,
+          "dummyNodes": 0,
+          "laneOrderInput": [
+            "main"
+          ],
+          "laneOrder": [
+            "main"
+          ],
+          "laneSearch": "keep",
+          "candidatesEvaluated": 1,
+          "layeredCrossings": 0,
+          "laneSpan": 0,
+          "timeMs": 5.5
+        },
+        "layoutState": "auto",
+        "savedAt": "2026-12-28T04:27:45.643Z"
+      },
+      "lanes": [
+        {
+          "id": "main",
+          "implicit": true,
+          "order": 0,
+          "name": "",
+          "x": 0,
+          "width": 400,
+          "height": 482
+        }
+      ],
+      "nodes": [
+        {
+          "id": "n1",
+          "type": "action",
+          "libraryBinding": {
+            "libraryId": "StationDemo",
+            "usageId": "U1",
+            "siteId": "S1",
+            "interactionId": "I1",
+            "conditionId": "C1",
+            "bindings": {
+              "roleId": "left",
+              "caller": "control",
+              "callee": "left-line",
+              "arguments": [
+                "channel"
+              ]
+            }
+          },
+          "invocation": {
+            "kind": "operation",
+            "operation": "read",
+            "signature": "Sensor.read(channel)",
+            "operationRefId": "OP1",
+            "receiverRoleId": "left",
+            "receiverTypeId": "B2",
+            "arguments": [
+              "channel"
+            ]
+          },
+          "interaction": "i1",
+          "usageId": "S1",
+          "label": "Read sensor",
+          "lane": "main",
+          "x": 26,
+          "y": 124,
+          "width": 214,
+          "height": 50
+        },
+        {
+          "id": "n2",
+          "type": "action",
+          "libraryBinding": {
+            "libraryId": "StationDemo",
+            "usageId": "U2",
+            "siteId": "S2",
+            "interactionId": "I1",
+            "conditionId": "C2",
+            "bindings": {
+              "roleId": "right",
+              "caller": "control",
+              "callee": "right-line",
+              "arguments": [
+                "channel"
+              ]
+            }
+          },
+          "invocation": {
+            "kind": "operation",
+            "operation": "read",
+            "signature": "Sensor.read(channel)",
+            "operationRefId": "OP1",
+            "receiverRoleId": "right",
+            "receiverTypeId": "B2",
+            "arguments": [
+              "channel"
+            ]
+          },
+          "interaction": "i2",
+          "usageId": "S2",
+          "label": "Read sensor",
+          "lane": "main",
+          "x": 26,
+          "y": 222,
+          "width": 214,
+          "height": 50
+        },
+        {
+          "id": "n3",
+          "type": "action",
+          "libraryBinding": {
+            "libraryId": "StationDemo",
+            "usageId": "U1",
+            "siteId": "S3",
+            "interactionId": "I1",
+            "conditionId": "C1",
+            "bindings": {
+              "roleId": "left",
+              "caller": "control",
+              "callee": "left-line",
+              "arguments": [
+                "channel"
+              ]
+            }
+          },
+          "invocation": {
+            "kind": "operation",
+            "operation": "read",
+            "signature": "Sensor.read(channel)",
+            "operationRefId": "OP1",
+            "receiverRoleId": "left",
+            "receiverTypeId": "B2",
+            "arguments": [
+              "channel"
+            ]
+          },
+          "interaction": "i1",
+          "usageId": "S3",
+          "label": "Read sensor",
+          "lane": "main",
+          "x": 26,
+          "y": 320,
+          "width": 214,
+          "height": 50
+        },
+        {
+          "id": "n4",
+          "type": "initial",
+          "lane": "main",
+          "label": "",
+          "x": 124,
+          "y": 58,
+          "width": 18,
+          "height": 18
+        },
+        {
+          "id": "n5",
+          "type": "connector",
+          "label": "C",
+          "lane": "main",
+          "continuation": true,
+          "x": 121,
+          "y": 418,
+          "width": 24,
+          "height": 24
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "n1",
+          "to": "n2",
+          "kind": "control",
+          "waypoints": [],
+          "manual": false,
+          "sourcePort": {
+            "side": "bottom",
+            "ratio": 0.5
+          },
+          "targetPort": {
+            "side": "top",
+            "ratio": 0.5
+          }
+        },
+        {
+          "id": "e2",
+          "from": "n2",
+          "to": "n3",
+          "kind": "control",
+          "waypoints": [],
+          "manual": false,
+          "sourcePort": {
+            "side": "bottom",
+            "ratio": 0.5
+          },
+          "targetPort": {
+            "side": "top",
+            "ratio": 0.5
+          }
+        },
+        {
+          "id": "e3",
+          "from": "n4",
+          "to": "n1",
+          "kind": "control",
+          "waypoints": [],
+          "manual": false,
+          "sourcePort": {
+            "side": "bottom",
+            "ratio": 0.5
+          },
+          "targetPort": {
+            "side": "top",
+            "ratio": 0.5
+          }
+        },
+        {
+          "id": "e4",
+          "from": "n3",
+          "to": "n5",
+          "kind": "control",
+          "waypoints": [],
+          "manual": false,
+          "sourcePort": {
+            "side": "bottom",
+            "ratio": 0.5
+          },
+          "targetPort": {
+            "side": "top",
+            "ratio": 0.5
+          }
+        }
+      ],
+      "regions": [],
+      "notes": [],
+      "activityData": {
+        "version": 1,
+        "graph": {
+          "nodes": [
+            {
+              "id": "n1",
+              "type": "action",
+              "libraryBinding": {
+                "libraryId": "StationDemo",
+                "usageId": "U1",
+                "siteId": "S1",
+                "interactionId": "I1",
+                "conditionId": "C1",
+                "bindings": {
+                  "roleId": "left",
+                  "caller": "control",
+                  "callee": "left-line",
+                  "arguments": [
+                    "channel"
+                  ]
+                }
+              },
+              "invocation": {
+                "kind": "operation",
+                "operation": "read",
+                "signature": "Sensor.read(channel)",
+                "operationRefId": "OP1",
+                "receiverRoleId": "left",
+                "receiverTypeId": "B2",
+                "arguments": [
+                  "channel"
+                ]
+              },
+              "interaction": "i1",
+              "usageId": "S1",
+              "label": "Read sensor",
+              "lane": "main"
+            },
+            {
+              "id": "n2",
+              "type": "action",
+              "libraryBinding": {
+                "libraryId": "StationDemo",
+                "usageId": "U2",
+                "siteId": "S2",
+                "interactionId": "I1",
+                "conditionId": "C2",
+                "bindings": {
+                  "roleId": "right",
+                  "caller": "control",
+                  "callee": "right-line",
+                  "arguments": [
+                    "channel"
+                  ]
+                }
+              },
+              "invocation": {
+                "kind": "operation",
+                "operation": "read",
+                "signature": "Sensor.read(channel)",
+                "operationRefId": "OP1",
+                "receiverRoleId": "right",
+                "receiverTypeId": "B2",
+                "arguments": [
+                  "channel"
+                ]
+              },
+              "interaction": "i2",
+              "usageId": "S2",
+              "label": "Read sensor",
+              "lane": "main"
+            },
+            {
+              "id": "n3",
+              "type": "action",
+              "libraryBinding": {
+                "libraryId": "StationDemo",
+                "usageId": "U1",
+                "siteId": "S3",
+                "interactionId": "I1",
+                "conditionId": "C1",
+                "bindings": {
+                  "roleId": "left",
+                  "caller": "control",
+                  "callee": "left-line",
+                  "arguments": [
+                    "channel"
+                  ]
+                }
+              },
+              "invocation": {
+                "kind": "operation",
+                "operation": "read",
+                "signature": "Sensor.read(channel)",
+                "operationRefId": "OP1",
+                "receiverRoleId": "left",
+                "receiverTypeId": "B2",
+                "arguments": [
+                  "channel"
+                ]
+              },
+              "interaction": "i1",
+              "usageId": "S3",
+              "label": "Read sensor",
+              "lane": "main"
+            },
+            {
+              "id": "n4",
+              "type": "initial",
+              "lane": "main"
+            },
+            {
+              "id": "n5",
+              "type": "connector",
+              "label": "C",
+              "lane": "main",
+              "continuation": true
+            }
+          ],
+          "edges": [
+            {
+              "id": "e1",
+              "from": "n1",
+              "to": "n2",
+              "kind": "control"
+            },
+            {
+              "id": "e2",
+              "from": "n2",
+              "to": "n3",
+              "kind": "control"
+            },
+            {
+              "id": "e3",
+              "from": "n4",
+              "to": "n1",
+              "kind": "control"
+            },
+            {
+              "id": "e4",
+              "from": "n3",
+              "to": "n5",
+              "kind": "control"
+            }
+          ],
+          "regions": [],
+          "lanes": [
+            {
+              "id": "main",
+              "implicit": true,
+              "order": 0,
+              "name": ""
+            }
+          ],
+          "notes": []
+        }
+      }
+    },
+    "block-definition": {
+      "format": "block-definition-diagram",
+      "version": 2,
+      "packages": [],
+      "definitions": [
+        {
+          "id": "B1",
+          "name": "Station",
+          "kind": "block"
+        },
+        {
+          "id": "B2",
+          "name": "Sensor",
+          "kind": "block"
+        },
+        {
+          "id": "BOOL",
+          "name": "Boolean",
+          "kind": "primitiveType"
+        }
+      ],
+      "features": [
+        {
+          "id": "left",
+          "name": "left",
+          "ownerId": "B1",
+          "typeId": "B2",
+          "kind": "part"
+        },
+        {
+          "id": "right",
+          "name": "right",
+          "ownerId": "B1",
+          "typeId": "B2",
+          "kind": "part"
+        },
+        {
+          "id": "OP1",
+          "name": "read",
+          "ownerId": "B2",
+          "kind": "operation"
+        },
+        {
+          "id": "enabled",
+          "name": "enabled",
+          "ownerId": "B1",
+          "typeId": "BOOL",
+          "kind": "value"
+        }
+      ],
+      "relationships": [],
+      "views": [
+        {
+          "id": "station-bdd",
+          "name": "Station Structure",
+          "scope": {
+            "kind": "all"
+          },
+          "geometry": {}
+        }
+      ],
+      "ibdContexts": [
+        {
+          "id": "station-ibd",
+          "subjectId": "B1",
+          "connectors": [],
+          "portSides": {},
+          "partGeometry": {}
+        }
+      ]
+    },
+    "internal-block": {
+      "format": "internal-block-diagram",
+      "version": 1,
+      "blockName": "System",
+      "parts": [],
+      "ports": [],
+      "connectors": [],
+      "mnsUseLegacy": false
+    }
+  },
+  "sharedLibraries": {
+    "exchange": {
+      "format": "uml-sysml-libraries",
+      "version": 1,
+      "libraryId": "StationDemo",
+      "processes": [
+        {
+          "id": "P1",
+          "name": "Main",
+          "expression": "ref Acquire",
+          "references": [
+            {
+              "id": "PR1",
+              "token": "Acquire",
+              "start": 4,
+              "end": 11,
+              "targetProcessId": "P2"
+            }
+          ]
+        },
+        {
+          "id": "P2",
+          "name": "Acquire",
+          "expression": "i1 >> i2 >> i1",
+          "references": [],
+          "context": {
+            "participants": [
+              {
+                "id": "control",
+                "label": "Control"
+              },
+              {
+                "id": "left-line",
+                "label": "left : Sensor"
+              },
+              {
+                "id": "right-line",
+                "label": "right : Sensor"
+              }
+            ]
+          }
+        }
+      ],
+      "interactions": [
+        {
+          "id": "I1",
+          "name": "Read sensor",
+          "operationRefId": "OP1",
+          "operation": "read",
+          "signature": "Sensor.read(channel)",
+          "sd": {
+            "messageSort": "synchronous"
+          }
+        }
+      ],
+      "conditions": [
+        {
+          "id": "C1",
+          "name": "Enabled",
+          "triggers": [],
+          "guard": "enabled",
+          "propertyId": "enabled"
+        },
+        {
+          "id": "C2",
+          "name": "Retry allowed",
+          "triggers": [],
+          "guard": "retryAllowed"
+        }
+      ],
+      "structure": [
+        {
+          "id": "B1",
+          "name": "Station",
+          "kind": "block",
+          "recordFamily": "definitions"
+        },
+        {
+          "id": "B2",
+          "name": "Sensor",
+          "kind": "block",
+          "recordFamily": "definitions"
+        },
+        {
+          "id": "BOOL",
+          "name": "Boolean",
+          "kind": "primitiveType",
+          "recordFamily": "definitions"
+        },
+        {
+          "id": "left",
+          "name": "left",
+          "ownerId": "B1",
+          "typeId": "B2",
+          "kind": "part",
+          "recordFamily": "features"
+        },
+        {
+          "id": "right",
+          "name": "right",
+          "ownerId": "B1",
+          "typeId": "B2",
+          "kind": "part",
+          "recordFamily": "features"
+        },
+        {
+          "id": "OP1",
+          "name": "read",
+          "ownerId": "B2",
+          "kind": "operation",
+          "recordFamily": "features"
+        },
+        {
+          "id": "enabled",
+          "name": "enabled",
+          "ownerId": "B1",
+          "typeId": "BOOL",
+          "kind": "value",
+          "recordFamily": "features"
+        }
+      ],
+      "usages": [
+        {
+          "id": "U1",
+          "name": "i1",
+          "interactionId": "I1",
+          "conditionId": "C1",
+          "wrapper": null,
+          "sites": [
+            {
+              "id": "S1",
+              "processId": "P2",
+              "token": "i1",
+              "start": 0,
+              "end": 2,
+              "ordinal": 0,
+              "bindings": {
+                "roleId": "left",
+                "caller": "control",
+                "callee": "left-line",
+                "arguments": [
+                  "channel"
+                ]
+              }
+            },
+            {
+              "id": "S3",
+              "processId": "P2",
+              "token": "i1",
+              "start": 12,
+              "end": 14,
+              "ordinal": 1,
+              "bindings": {
+                "roleId": "left",
+                "caller": "control",
+                "callee": "left-line",
+                "arguments": [
+                  "channel"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "U2",
+          "name": "i2",
+          "interactionId": "I1",
+          "conditionId": "C2",
+          "wrapper": {
+            "pre": "logRetry()"
+          },
+          "sites": [
+            {
+              "id": "S2",
+              "processId": "P2",
+              "token": "i2",
+              "start": 6,
+              "end": 8,
+              "ordinal": 0,
+              "bindings": {
+                "roleId": "right",
+                "caller": "control",
+                "callee": "right-line",
+                "arguments": [
+                  "channel"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "U3",
+          "name": "SMD local read",
+          "interactionId": "I1",
+          "conditionId": "C1",
+          "wrapper": null,
+          "sites": [
+            {
+              "id": "SMD-site",
+              "diagram": "SMD",
+              "diagramId": "station-smd",
+              "element": "read-edge",
+              "localId": "read-local"
+            }
+          ]
+        }
+      ]
+    },
+    "structure": {
+      "format": "block-definition-diagram",
+      "version": 2,
+      "packages": [],
+      "definitions": [
+        {
+          "id": "B1",
+          "name": "Station",
+          "kind": "block"
+        },
+        {
+          "id": "B2",
+          "name": "Sensor",
+          "kind": "block"
+        },
+        {
+          "id": "BOOL",
+          "name": "Boolean",
+          "kind": "primitiveType"
+        }
+      ],
+      "features": [
+        {
+          "id": "left",
+          "name": "left",
+          "ownerId": "B1",
+          "typeId": "B2",
+          "kind": "part"
+        },
+        {
+          "id": "right",
+          "name": "right",
+          "ownerId": "B1",
+          "typeId": "B2",
+          "kind": "part"
+        },
+        {
+          "id": "OP1",
+          "name": "read",
+          "ownerId": "B2",
+          "kind": "operation"
+        },
+        {
+          "id": "enabled",
+          "name": "enabled",
+          "ownerId": "B1",
+          "typeId": "BOOL",
+          "kind": "value"
+        }
+      ],
+      "relationships": [],
+      "views": [
+        {
+          "id": "station-bdd",
+          "name": "Station Structure",
+          "scope": {
+            "kind": "all"
+          },
+          "geometry": {}
+        }
+      ],
+      "ibdContexts": [
+        {
+          "id": "station-ibd",
+          "subjectId": "B1",
+          "connectors": [],
+          "portSides": {},
+          "partGeometry": {}
+        }
+      ]
+    }
+  }
+}

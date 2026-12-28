@@ -1,11 +1,15 @@
+import { captureActivityConstraints } from '../shared/libraries/activityConstraints';
 import { useEffect, useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { LibraryDraft } from '../shared/libraries/libraryDraftWorkspace';
 import stationExample from '../../examples/group-c-libraries/LibraryExample.json';
 import { saveSharedProcess } from './saveSharedProcess';
 import { OccurrenceBrowser } from './OccurrenceBrowser';
 import { UsageReassignment } from './UsageReassignment';
+import { stableDrawing, type CanvasUpdate } from '../shared/libraries/activityReassignment';
 import type { projectCanvases } from '../shared/libraries/occurrences';
 import { downloadFile } from '../shared/download';
+import { captureSequenceConstraints, restoreSequenceConstraints } from '../shared/libraries/sequenceConstraints';
+import { planSharedDefinitionEdit } from '../shared/libraries/sharedDefinitionEdit';
 import { occurrenceImpact, removedSites, collections, exportRecords, libraryIssues, mergeLibrary, previewImport, readLibrary, splitUsage, usesOf,
   type Collection, type Library, type RecordData } from '../shared/libraries/model';
 
@@ -22,11 +26,12 @@ function changed(library: Library, draft: Draft) {
   return !live || JSON.stringify(live) !== draft.original;
 }
 
-export function LibraryManager({ library, onChange, pending, onPending, readCanvases, drafts, setDrafts }: {
+export function LibraryManager({ library, onChange, pending, onPending, readCanvases, onReassign, drafts, setDrafts }: {
   drafts: Map<string, Draft>;
   setDrafts: Dispatch<SetStateAction<Map<string, Draft>>>;
   readCanvases?: () => ReturnType<typeof projectCanvases>;
   library: Library;
+  onReassign?: (library: Library, updates: CanvasUpdate[]) => void;
   onChange: (library: Library) => void;
   pending: Library | null;
   onPending: (library: Library | null) => void;
@@ -100,8 +105,8 @@ export function LibraryManager({ library, onChange, pending, onPending, readCanv
 
   function attempt(action: () => void) {
     try {
-      action();
       setMessage('');
+      action();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     }
@@ -151,7 +156,14 @@ export function LibraryManager({ library, onChange, pending, onPending, readCanv
     ] });
     const issues = libraryIssues(protectSites(next));
     if (issues.length) throw new Error(issues.join('\n'));
-    onChange(next);
+    if(liveRow && (kind==='interactions'||kind==='conditions') && readCanvases) {
+      const planned=planSharedDefinitionEdit(library,next,kind,liveRow.id,readCanvases());
+      if(planned.impact.length && !window.confirm('Update the shared definition and these occurrences?\n'+planned.impact.join('\n'))) return;
+      if(planned.canvasUpdates.length) {
+        if(!onReassign) throw Error('Native diagram update unavailable.');
+        onReassign(planned.candidate,planned.canvasUpdates);
+      } else onChange(next);
+    } else onChange(next);
     discard();
     edit(row);
   }
@@ -170,8 +182,36 @@ export function LibraryManager({ library, onChange, pending, onPending, readCanv
     }
   }
 
+  function captureAD() {
+    const drawing = readCanvases?.().canvases.find(c => c.key === 'activity')?.drawing;
+    if (!drawing) throw Error('No current Activity drawing to inspect.');
+    const captured=captureActivityConstraints(library,drawing);
+    if(captured.warnings.length)throw Error(captured.warnings.join('\n'));
+    if(captured.library!==library)onChange(captured.library);
+    else setMessage('No new matching AD interrupts.');
+  }
+  function captureSD() {
+    const drawing = readCanvases?.().canvases.find(c => c.key === 'sequence')?.drawing;
+    if (!drawing) throw Error('No current Sequence drawing to inspect.');
+    const captured = captureSequenceConstraints(library,drawing);
+    if (captured.warnings.length) throw Error(captured.warnings.join('\n'));
+    if (captured.library !== library) onChange(captured.library);
+  }
+
+  function restoreSD() {
+    const canvas = readCanvases?.().canvases.find(c => c.key === 'sequence');
+    if (!canvas || !onReassign) throw Error('No current Sequence drawing to update.');
+    const before=stableDrawing(canvas.drawing);
+    const after=restoreSequenceConstraints(library,before);
+    if (JSON.stringify(before)===JSON.stringify(after)) { setMessage('No new matching SD orderings.'); return; }
+    if (window.confirm('Restore imported SD orderings to the current drawing? Existing messages and layout are kept.')) onReassign(library,[{key:canvas.key,before,after}]);
+  }
+
   function download(selectedOnly: boolean) {
-    const bundle = exportRecords(library, selectedOnly && selected ? [selected] : undefined);
+    const drawing = readCanvases?.().canvases.find(c => c.key === 'sequence')?.drawing;
+    const captured = drawing ? captureSequenceConstraints(library, drawing) : {library,warnings:[]};
+    if (captured.warnings.length && !window.confirm('Some native SD constraints could not be captured. Export existing records only?\n' + captured.warnings.join('\n'))) return;
+    const bundle = exportRecords(captured.library, selectedOnly && selected ? [selected] : undefined);
     downloadFile('shared-libraries.json', JSON.stringify(bundle, null, 2), 'application/json');
   }
 
@@ -189,6 +229,7 @@ export function LibraryManager({ library, onChange, pending, onPending, readCanv
         </select></label>
         <label>Filter library records <input value={query} onChange={event => setQuery(event.target.value)} /></label>
         <button type="button" onClick={create}>New record</button>
+        {kind === "usages" && <><button type="button" onClick={() => attempt(captureSD)}>Capture SD orderings</button><button type="button" onClick={() => attempt(restoreSD)}>Restore SD orderings</button><button type="button" onClick={() => attempt(captureAD)}>Capture AD interrupts</button></>}
         <button type="button" onClick={() => download(false)}>Export all</button>
         <button type="button" onClick={() => attempt(() => onPending(readLibrary(stationExample)))}>Preview Station example</button>
       </div>
@@ -254,7 +295,7 @@ export function LibraryManager({ library, onChange, pending, onPending, readCanv
           setNewKey('');
         })}>Edit this use</button>
       </div>}
-      {readCanvases && <UsageReassignment library={library} usage={selectedUsage} read={readCanvases} onChange={onChange} disabled={!!local} />}
+      {readCanvases && <UsageReassignment library={library} usage={selectedUsage} read={readCanvases} onChange={onChange} onReassign={onReassign} disabled={!!local} />}
       {pending && <section aria-label="Library import preview">
         <h2>Import preview</h2>
         <p>Source library {pending.libraryId}</p>

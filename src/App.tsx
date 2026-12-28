@@ -22,12 +22,16 @@ import type { StructureHandle } from './ui/mns/structureContext';
 import { collectBehaviorEvidence } from './ui/mns/behaviorEvidence';
 
 import { migrateInteractions } from './shared/libraries/interactionMigration';
+import { captureSequenceConstraints } from './shared/libraries/sequenceConstraints';
 import { migrateProcesses, browserDefinitions } from './shared/libraries/processMigration';
 import { hasProcessDraftEdits, readProcessWorkspace, refreshDraft, snapshotDraft, type ProcessDraft } from './shared/libraries/processWorkspace';
 import { projectOperationLinks } from './shared/libraries/operationLinks';
 import { SharedLibraryContext } from './ui/sharedLibraryContext';
 import { ProjectLibraryManager } from './ui/ProjectLibraryManager';
 import { readLibraryDraftWorkspace, snapshotLibraryDraftWorkspace, type LibraryDraft } from './shared/libraries/libraryDraftWorkspace';
+import type { CanvasUpdate } from './shared/libraries/activityReassignment';
+import { stageNativeReassignment } from './shared/libraries/activityReassignmentProject';
+import { planSharedDefinitionEdit } from './shared/libraries/sharedDefinitionEdit';
 import { projectCanvases } from './shared/libraries/occurrences';
 import { collections, emptyLibrary, isLibrary, readLibrary, type Library } from './shared/libraries/model';
 
@@ -120,6 +124,45 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const ibdRef = useRef<DiagramWorkspaceHandle>(null);
   const structureRef = useRef<StructureHandle | null>(null);
   const workspaces = { 'state-machine': smRef, sequence: seqRef, activity: actRef, 'interaction-overview': iodRef, 'block-definition': bddRef, 'internal-block': ibdRef };
+
+  function readLibraryCanvases() {
+    return projectCanvases(session, kind => kind === "activity"
+      ? actRef.current?.inspectDrawing() : workspaces[kind].current?.exportProjectSnapshot?.());
+  }
+  function updateSharedDefinition(kind:"interactions"|"conditions",id:string,next:Library) {
+    const plan=planSharedDefinitionEdit(library,next,kind,id,readLibraryCanvases());
+    if(plan.canvasUpdates.length) reassignNativeActivity(plan.candidate,plan.canvasUpdates);
+    else changeLibrary(next);
+  }
+
+  function reassignNativeActivity(next:Library,updates:CanvasUpdate[]) {
+    const lives:Parameters<typeof stageNativeReassignment>[2]={};
+    const rollbacks:(()=>void)[]=[];
+    for(const kind of ['activity','sequence','state-machine'] as const) {
+      if(!updates.some(u=>u.key===kind)) continue;
+      const editor=workspaces[kind].current;
+      if(!editor?.getLiveView || !editor.exportProjectSnapshot || !editor.prepareProjectSnapshot)
+        throw Error('The '+kind+' editor is unavailable.');
+      const raw=editor.exportProjectSnapshot(), view=editor.getLiveView();
+      const oldWork=capture(session,kind,raw,view).work;
+      const restore=editor.prepareProjectSnapshot(raw,oldWork);
+      const restoreState=editor.captureEditorState?.();
+      rollbacks.push(()=>{restore();restoreState?.();});
+      lives[kind]={drawing:raw,view,prepare:(drawing,work)=>kind==='activity'
+        ? actRef.current!.prepareSharedReassignment(drawing,work)
+        : editor.prepareProjectSnapshot!(drawing,work)};
+    }
+    const staged=stageNativeReassignment(session,updates,lives);
+    const nextDraft=draftRef.current && !processTargets[activeTab]?refreshDraft(draftRef.current,library,next):draftRef.current;
+    try { staged.commit(); } catch (error) {
+      for(const rollback of rollbacks.reverse()) rollback();
+      throw error;
+    }
+    draftRef.current=nextDraft;
+    libraryEditedRef.current=true;
+    setLibrary({...next,structure:library.structure});
+    setSession(staged.session);
+  }
 
   useEffect(() => {
     if (!preview) return;
@@ -218,19 +261,20 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       const activeDiagram = isProjectKind(activeTab) ? activeTab : 'state-machine';
       const editors = getProjectWorkspaces();
       const sharedStructure = structureRef.current?.exportStructureSnapshot?.();
+      const sequence = captureSequenceConstraints(library, editors.sequence.exportProjectSnapshot!());
       const sharedLibraries: Record<string, unknown> = {
         processWorkspace: { version: 1, draft: snapshotDraft(draftRef.current, library), issues: processIssues },
         ...(libraryDrafts.size || session.sharedLibraries?.libraryManager !== undefined
           ? { libraryManager: snapshotLibraryDraftWorkspace(libraryDrafts) } : {}),
         ...(sharedStructure ? { structure: sharedStructure } : {}),
         ...(hadExchangeRef.current || ((libraryEditedRef.current || iodRef.current?.hasProcessBindings()) && hasLibraryData(library))
-          ? { exchange: projectOperationLinks(library, sharedStructure) } : {}),
+          ? { exchange: projectOperationLinks(sequence.library, sharedStructure) } : {}),
       };
       const { text, next } = saveSession(session, editors, activeDiagram, Object.keys(sharedLibraries).length ? sharedLibraries : undefined);
       downloadFile(projectFilename, text, 'application/json');
       setSession(next);
       Object.values(editors).forEach(editor => editor.markProjectSaved?.());
-      showNotice(`已匯出「${projectFilename}」，請確認下載完成。`);
+      showNotice(`已匯出「${projectFilename}」，請確認下載完成。` + (sequence.warnings.length ? " Shared ordering warnings: " + sequence.warnings.join("; ") : ""), Boolean(sequence.warnings.length));
     } catch (error) {
       showNotice(error instanceof Error ? error.message : String(error), true);
     }
@@ -248,13 +292,14 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         ? migrateProcesses(original, diagrams['state-machine'], hadExchange || decoded.session.upgraded ? undefined : browserDefinitions)
         : { library: original, issues: workspace.issues };
       const base = migration.library;
-      const migrated = hadExchange ? base : migrateInteractions(base, diagrams).library;
+      const interactionMigration = hadExchange ? {library:base,warnings:[]} : migrateInteractions(base, diagrams);
+      const migrated = interactionMigration.library;
       const nextLibrary = projectOperationLinks(migrated, shared?.structure);
       commitLibrary = () => {
         hadExchangeRef.current = hadExchange;
         libraryEditedRef.current = migrated !== original;
         draftRef.current = workspace.draft;
-        setProcessIssues(migration.issues);
+        setProcessIssues([...migration.issues,...interactionMigration.warnings]);
         if (!diagrams['interaction-overview']) iodRef.current?.resetProject();
         setLibrary(nextLibrary);
         setLibraryDrafts(restoredLibraryDrafts);
@@ -502,7 +547,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         </div>
       )}
 
-      <SharedLibraryContext.Provider value={{ library, onChange: changeLibrary }}>
+      <SharedLibraryContext.Provider value={{ library, onChange: changeLibrary, onSharedDefinitionEdit:updateSharedDefinition }}>
       <StructureProvider
         structureRef={structureRef}
         onNavigateDiagram={navigateToDiagram}
@@ -532,9 +577,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
             }}
           />}
           <ProjectLibraryManager key={JSON.stringify([session.projectId, library.libraryId, librarySession])}
-            readCanvases={() => projectCanvases(session, kind => kind === 'activity'
-              ? actRef.current?.inspectDrawing() : workspaces[kind].current?.exportProjectSnapshot?.())}
-            library={library} onChange={changeLibrary}
+            readCanvases={readLibraryCanvases}
+            library={library} onChange={changeLibrary} onReassign={reassignNativeActivity}
             drafts={libraryDrafts} setDrafts={setLibraryDrafts}
             pending={pendingLibrary} onPending={setPendingLibrary} />
         </div>

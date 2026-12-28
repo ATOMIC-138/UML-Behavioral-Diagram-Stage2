@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { Library, RecordData } from '../shared/libraries/model';
+import type { CanvasUpdate } from '../shared/libraries/activityReassignment';
 import type { projectCanvases } from '../shared/libraries/occurrences';
-import { confirmReassignment, planReassignment, replayReassignment, type Reassignment } from '../shared/libraries/reassignment';
+import { confirmReassignmentPlan, planReassignment, replayReassignmentPlan, type Reassignment } from '../shared/libraries/reassignment';
 
-export function UsageReassignment({ library, usage, read, onChange, disabled }: {
+export function UsageReassignment({ library, usage, read, onChange, onReassign, disabled }: {
   library: Library; usage?: RecordData; read: () => ReturnType<typeof projectCanvases>;
-  onChange: (library: Library) => void; disabled: boolean;
+  onChange: (library: Library) => void; onReassign?: (library: Library, updates: CanvasUpdate[]) => void; disabled: boolean;
 }) {
   const [interactionId, setInteraction] = useState('');
   const [conditionId, setCondition] = useState('');
@@ -18,6 +19,12 @@ export function UsageReassignment({ library, usage, read, onChange, disabled }: 
     setCondition(String(usage?.conditionId ?? ''));
     setPreview(undefined);
   }, [usage?.id, usage?.interactionId, usage?.conditionId]);
+  function apply(plan: ReturnType<typeof planReassignment>) {
+    if (plan.canvasUpdates.length) {
+      if (!onReassign) throw Error('Native diagram update is unavailable.');
+      onReassign(plan.candidate,plan.canvasUpdates);
+    } else onChange(plan.candidate);
+  }
   function attempt(f: () => void) {
     try { f(); setMessage(''); }
     catch (e) { setMessage(e instanceof Error ? e.message : String(e)); setPreview(undefined); }
@@ -40,9 +47,10 @@ export function UsageReassignment({ library, usage, read, onChange, disabled }: 
       {preview && <section aria-label="Reassignment impact">
         <p>{preview.impact.length} verified locations will use the new shared records.</p>
         <p>Interaction: {preview.before.interactionId} → {preview.after.interactionId}; condition: {preview.before.conditionId ?? 'none'} → {preview.after.conditionId ?? 'none'}</p>
+        {!!preview.canvasUpdates?.length && <p>Activity layouts and saved views will be synchronized. The current Activity editor history is reset; use the reassignment Undo/Redo buttons to reverse this shared transaction.</p>}
         <ul>{preview.impact.map(e=><li key={e.key}>{e.location} — {e.id} — {e.element}</li>)}</ul>
         <button type="button" disabled={disabled} onClick={()=>attempt(()=>{
-          onChange(confirmReassignment(library,preview,read()));
+          apply(confirmReassignmentPlan(library,preview,read()));
           setPast(p=>[...p,preview]);setFuture([]);setPreview(undefined);
         })}>Confirm reassignment</button>
         <button type="button" onClick={()=>setPreview(undefined)}>Cancel reassignment</button>
@@ -51,12 +59,12 @@ export function UsageReassignment({ library, usage, read, onChange, disabled }: 
     <div className="process-inspector-actions">
       <button type="button" disabled={!past.length || disabled} onClick={()=>attempt(()=>{
         const tx=past.at(-1)!;
-        onChange(replayReassignment(library,tx,'undo',read()));
+        apply(replayReassignmentPlan(library,tx,'undo',read()));
         setPast(p=>p.slice(0,-1));setFuture(f=>[...f,tx]);setPreview(undefined);
       })}>Undo reassignment</button>
       <button type="button" disabled={!future.length || disabled} onClick={()=>attempt(()=>{
         const tx=future.at(-1)!;
-        onChange(replayReassignment(library,tx,'redo',read()));
+        apply(replayReassignmentPlan(library,tx,'redo',read()));
         setFuture(f=>f.slice(0,-1));setPast(p=>[...p,tx]);setPreview(undefined);
       })}>Redo reassignment</button>
     </div>
