@@ -51,6 +51,7 @@ try {
   const revision=base.revisions.find(r=>r.revisionId===work.revisionId);
   const message=revision.drawing.messages[0];
   message.siteId='browser-sd-site';
+  message.guard='enabled';
   library.usages.find(u=>u.id==='U1').sites.push({id:message.siteId,diagram:'SD',diagramId:revision.drawing.diagramId,element:message.id});
   assert.ok(work.camera);
   base.views.push({...work,version:1,id:'assignment4-view',name:'Saved SD',projectId:base.projectId});
@@ -112,8 +113,37 @@ try {
   await click('Confirm reassignment');
   const archived=await save();
   assert.equal(archived.sharedLibraries.exchange.usages.find(u=>u.id==='U1').conditionId,'C2');
-  assert.deepEqual(archived.views,archiveOnly.views);
-  assert.deepEqual(archived.parked,archiveOnly.parked);
+    
+  const replacementCondition=library.conditions.find(c=>c.id==='C2');
+  assert.ok(replacementCondition);
+  
+  const savedView=archived.views.find(v=>v.id==='assignment4-view');
+  const parkedView=archived.parked.find(v=>v.id==='assignment4-parked');
+  
+  assert.ok(savedView);
+  assert.ok(parkedView);
+  
+  const getMessage=revisionId=>{
+    const revision=archived.revisions.find(r=>r.revisionId===revisionId);
+    assert.ok(revision);
+    const updatedMessage=revision.drawing.messages.find(m=>m.id===message.id);
+    assert.ok(updatedMessage);
+    return updatedMessage;
+  };
+  
+  for(const revisionId of [
+    savedView.revisionId,
+    parkedView.work.revisionId
+  ]){
+    const updatedMessage=getMessage(revisionId);
+    assert.equal(updatedMessage.siteId,message.siteId);
+    assert.equal(updatedMessage.guard,replacementCondition.guard);
+  }
+  
+  const currentMessage=getMessage(archived.diagrams.sequence.revisionId);
+  assert.equal(currentMessage.siteId,undefined);
+  assert.equal(currentMessage.guard,message.guard);
+  
   assert.deepEqual(errors,[]);
   console.log('PASS cross-workspace impact, cancel, confirmed reassignment, undo/redo and project reopen');
 } finally {await browser.close();}
