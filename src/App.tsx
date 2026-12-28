@@ -27,6 +27,7 @@ import { hasProcessDraftEdits, readProcessWorkspace, refreshDraft, snapshotDraft
 import { projectOperationLinks } from './shared/libraries/operationLinks';
 import { SharedLibraryContext } from './ui/sharedLibraryContext';
 import { ProjectLibraryManager } from './ui/ProjectLibraryManager';
+import { readLibraryDraftWorkspace, snapshotLibraryDraftWorkspace, type LibraryDraft } from './shared/libraries/libraryDraftWorkspace';
 import { projectCanvases } from './shared/libraries/occurrences';
 import { collections, emptyLibrary, isLibrary, readLibrary, type Library } from './shared/libraries/model';
 
@@ -75,6 +76,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   // A restored snapshot can reuse both IDs. Only successful restores end a draft session.
   const [librarySession, setLibrarySession] = useState(0);
   const [library, setLibrary] = useState(emptyLibrary);
+  const [libraryDrafts, setLibraryDrafts] = useState(new Map<string, LibraryDraft>());
   const draftRef = useRef<ProcessDraft | undefined>(undefined);
   const [processOpenRequest, setProcessOpenRequest] = useState<ProcessOpenRequest | null>(null);
   const handleProcessOpened = useCallback(() => setProcessOpenRequest(null), []);
@@ -218,6 +220,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       const sharedStructure = structureRef.current?.exportStructureSnapshot?.();
       const sharedLibraries: Record<string, unknown> = {
         processWorkspace: { version: 1, draft: snapshotDraft(draftRef.current, library), issues: processIssues },
+        ...(libraryDrafts.size || session.sharedLibraries?.libraryManager !== undefined
+          ? { libraryManager: snapshotLibraryDraftWorkspace(libraryDrafts) } : {}),
         ...(sharedStructure ? { structure: sharedStructure } : {}),
         ...(hadExchangeRef.current || ((libraryEditedRef.current || iodRef.current?.hasProcessBindings()) && hasLibraryData(library))
           ? { exchange: projectOperationLinks(library, sharedStructure) } : {}),
@@ -239,6 +243,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       const hadExchange = shared?.exchange !== undefined;
       const original = hadExchange ? readLibrary(shared.exchange) : emptyLibrary();
       const workspace = readProcessWorkspace(shared?.processWorkspace, original);
+      const restoredLibraryDrafts = readLibraryDraftWorkspace(shared?.libraryManager);
       const migration = shared?.processWorkspace === undefined
         ? migrateProcesses(original, diagrams['state-machine'], hadExchange || decoded.session.upgraded ? undefined : browserDefinitions)
         : { library: original, issues: workspace.issues };
@@ -252,6 +257,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         setProcessIssues(migration.issues);
         if (!diagrams['interaction-overview']) iodRef.current?.resetProject();
         setLibrary(nextLibrary);
+        setLibraryDrafts(restoredLibraryDrafts);
         setPendingLibrary(null);
         setLibrarySession(version => version + 1);
       };
@@ -529,6 +535,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
             readCanvases={() => projectCanvases(session, kind => kind === 'activity'
               ? actRef.current?.inspectDrawing() : workspaces[kind].current?.exportProjectSnapshot?.())}
             library={library} onChange={changeLibrary}
+            drafts={libraryDrafts} setDrafts={setLibraryDrafts}
             pending={pendingLibrary} onPending={setPendingLibrary} />
         </div>
         <div className="workspace-slot" hidden={activeTab !== 'state-machine'}>
