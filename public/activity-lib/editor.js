@@ -3473,6 +3473,15 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       snapshot.meta.name = state.name;
       return snapshot;
     },
+    prepareSharedReassignment(snapshot) {
+      if (HU.active() || state.drag || pendingField) throw Error('Finish the current Activity edit before reassignment.');
+      const prepared=prepareSaved(snapshot,true);
+      return work=>{
+        applyInput(prepared,state.name,true,{work});
+        state.savedRevision=null;
+        updateStatus();
+      };
+    },
     prepareProjectSnapshot(snapshot) {
       if (HU.active()) throw new Error('Accept or reject the current Activity hierarchy edit before opening a project.');
       if (snapshot.format !== M.FORMAT || snapshot.version !== M.VERSION ||

@@ -1,3 +1,4 @@
+import { restoreActivityConstraints } from '../shared/libraries/activityConstraints';
 import { verifyHandlerIdentity } from './handlerIdentity';
 import { activityCheck, weakGraph, verifyWeak, type WeakSequence } from './weakSequence';
 import { resolveActivityReferences } from './sharedSync';
@@ -428,6 +429,7 @@ export function generateActivityProjection(
       } else throw Error('Unsupported weak action definition: ' + node.interaction);
     }
     bindLibrary(input,context,source);
+    restoreActivityConstraints(input,context);
     const projection: DataProjection = {path:'data',source,contextKey:contextIdentity(context),graph:dataGraph(input)};
     return {input:freshData(projection,layout),projection};
   }
@@ -598,6 +600,7 @@ export function generateActivityProjection(
     if ((linear || structured || context.library || processCalls.length || expansion || overlay || basicData || requiresData) &&
         (structured || expansion || !(input.regions as unknown[])?.length) && input.edges.every(e => ['control', 'object'].includes(String(e.kind)))) {
       if (overlay) bindData(input, overlay);
+      restoreActivityConstraints(input,context);
       const projection: DataProjection = previous?.path === 'data' && previous.source === source &&
         previous.contextKey === contextKey ? previous : { path: 'data', source, contextKey, graph: dataGraph(input) };
       return { input: freshData(projection, layout), projection };

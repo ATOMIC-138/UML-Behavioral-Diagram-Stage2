@@ -1,3 +1,4 @@
+import { restoreSequenceConstraints } from "../../shared/libraries/sequenceConstraints";
 import { prepareLibraryProjection } from "./libraryProjection.js";
 import { covered } from "../shared/coregion.js";
 import { bindSites } from "../shared/usage.js";
@@ -153,6 +154,6 @@ export function prettyToRaw({ diagramId, algebra, model }, { hierarchy = hierarc
     notes: [...(model.notes ?? []), ...(model.constraints ?? []).map(c => ({...c, text: "{" + c.text + "}"}))] };
   return order ? order.finish(raw, draft => {
     if (official) draft.meta.afo.records.push(...usageOverrides);
-    return projectInteractionDiagram(draft);
+    return projectInteractionDiagram(official ? restoreSequenceConstraints(model.library,draft,true) : draft);
   }) : projectInteractionDiagram(raw);
 }

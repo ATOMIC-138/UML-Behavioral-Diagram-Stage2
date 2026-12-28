@@ -66,6 +66,7 @@ export interface ActivityEditorInstance {
   restoreView(work: ActivityView): void;
   markProjectSaved?: () => void;
   exportProjectSnapshot: (flush?: boolean) => Record<string, unknown>;
+  prepareSharedReassignment: (snapshot: Record<string, unknown>) => (work: ActivityView) => void;
   prepareProjectSnapshot: (snapshot: Record<string, unknown>) => (work?: ActivityView) => void;
   refreshLibrary?: () => void;
   refreshPartitionTargets?: () => void;

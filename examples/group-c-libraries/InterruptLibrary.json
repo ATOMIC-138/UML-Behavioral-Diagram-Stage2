@@ -1,0 +1,70 @@
+{
+  "format": "uml-sysml-libraries",
+  "version": 1,
+  "libraryId": "InterruptDemo",
+  "processes": [
+    {
+      "id": "P",
+      "name": "Run",
+      "expression": "i1 . i1 . i1 . C",
+      "references": []
+    }
+  ],
+  "interactions": [
+    {
+      "id": "I",
+      "name": "Same"
+    }
+  ],
+  "conditions": [],
+  "structure": [],
+  "usages": [
+    {
+      "id": "U",
+      "name": "Equal-label usage",
+      "interactionId": "I",
+      "conditionId": null,
+      "wrapper": null,
+      "sites": [
+        {
+          "id": "S1",
+          "processId": "P",
+          "token": "i1",
+          "ordinal": 0,
+          "start": 0,
+          "end": 2
+        },
+        {
+          "id": "S2",
+          "processId": "P",
+          "token": "i1",
+          "ordinal": 1,
+          "start": 5,
+          "end": 7,
+          "activityInterrupts": [
+            {
+              "processId": "P",
+              "occurrenceId": "S2",
+              "regionId": "protected",
+              "exitEdgeId": "e2",
+              "memberOccurrenceIds": [
+                "S1",
+                "S2"
+              ],
+              "sourceOccurrenceId": "S2",
+              "targetOccurrenceId": "S3"
+            }
+          ]
+        },
+        {
+          "id": "S3",
+          "processId": "P",
+          "token": "i1",
+          "ordinal": 2,
+          "start": 10,
+          "end": 12
+        }
+      ]
+    }
+  ]
+}

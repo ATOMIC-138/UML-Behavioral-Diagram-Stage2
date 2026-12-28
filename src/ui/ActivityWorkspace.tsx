@@ -25,6 +25,7 @@ import {
 import { readProcessAlgebra } from '../conversion/source';
 import { captureCamera } from '../shared/namedViews/store';
 import { createCanvasFraming } from '../shared/namedViews/framing';
+import type { Working } from '../shared/namedViews/types';
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
 import { useActivityInteractionEditor } from './useInteractionEditors';
 import './activity.css';
@@ -36,6 +37,7 @@ export interface ActivityWorkspaceProps {
 }
 
 export interface ActivityWorkspaceHandle extends DiagramWorkspaceHandle {
+  prepareSharedReassignment(snapshot:Record<string,unknown>,work:Working):()=>void;
   inspectDrawing(): Record<string, unknown> | undefined;
   isReady(): boolean;
   whenReady(): Promise<void>;
@@ -170,6 +172,11 @@ export const ActivityWorkspace = forwardRef<ActivityWorkspaceHandle, ActivityWor
         exportProjectSnapshot() {
           if (!instanceRef.current) throw new Error('The Activity editor is still loading or could not start.');
           return instanceRef.current.exportProjectSnapshot();
+        },
+        prepareSharedReassignment(snapshot, work) {
+          if (!instanceRef.current || work.kind!=='activity') throw Error('Activity editor is unavailable.');
+          const restore=instanceRef.current.prepareSharedReassignment(snapshot);
+          return ()=>{interactions.close();restore(work);};
         },
         prepareProjectSnapshot(snapshot, work) {
           if (!instanceRef.current) throw new Error('The Activity editor is still loading or could not start.');

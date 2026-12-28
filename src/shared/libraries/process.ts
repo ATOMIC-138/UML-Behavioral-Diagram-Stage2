@@ -96,12 +96,62 @@ export function bindProcess(library: Library, record: RecordData, edited = false
   return { ...record, references };
 }
 
+/**
+ * Rebase stable IUT site IDs after an insertion-only PA edit. Compare parser
+ * interaction tokens (not string matches). The earliest and latest possible
+ * subsequence embeddings must agree for every linked occurrence; otherwise
+ * the user must explicitly rebind instead of silently changing an interrupt.
+ */
+export function rebaseInteractionSites(library: Library, ownerId: string, before: string, after: string): Library {
+  const sites = library.usages.flatMap(u => (u.sites as RecordData[]).filter(site => site.processId === ownerId));
+  if (!sites.length || before === after) return library;
+  function operands(source: string) {
+    const parsed = parseProcess(source);
+    if (!parsed.ast) throw Error('Cannot refresh interaction sites in invalid PA.');
+    const tokens: ProcessNode['operator'][] = [];
+    function visit(node: ProcessNode) {
+      if (node.kind === 'interaction') tokens.push(node.operator);
+      node.children.forEach(visit);
+      node.attributes?.forEach(a => a.bodies.forEach(visit));
+    }
+    visit(parsed.ast);
+    return tokens.sort((a,b) => a.span.start.offset - b.span.start.offset);
+  }
+  const old = operands(before), next = operands(after);
+  const earliest: number[] = [], latest: number[] = [];
+  let cursor = 0;
+  for (const token of old) {
+    while (cursor < next.length && next[cursor].text !== token.text) cursor++;
+    if (cursor === next.length) throw Error('Existing PA interactions changed or were removed. Rebind their occurrences before saving.');
+    earliest.push(cursor++);
+  }
+  cursor = next.length - 1;
+  for (let i = old.length - 1; i >= 0; i--) {
+    while (cursor >= 0 && next[cursor].text !== old[i].text) cursor--;
+    latest[i] = cursor--;
+  }
+  const mapped = new Map<string, RecordData>();
+  const used = new Set<number>();
+  for (const site of sites) {
+    const index = old.findIndex(t => t.text === site.token && t.span.start.offset === site.start && t.span.end.offset === site.end);
+    if (index < 0 || used.has(index) || old.slice(0,index).filter(t=>t.text===site.token).length!==site.ordinal)
+      throw Error('Missing or stale PA interaction anchor: '+site.id);
+    used.add(index);
+    if (earliest[index] !== latest[index]) throw Error('Ambiguous PA interaction occurrence '+site.id+'. Rebind it before saving.');
+    const token = next[earliest[index]];
+    mapped.set(site.id,{...site,start:token.span.start.offset,end:token.span.end.offset,
+      ordinal:next.slice(0,earliest[index]).filter(t=>t.text===site.token).length});
+  }
+  return {...library,usages:library.usages.map(u=>({...u,sites:(u.sites as RecordData[]).map(site=>mapped.get(site.id)??site)}))};
+}
+
 export function saveProcessRecord(library: Library, row: RecordData, reset = false, picks: PickedReference[] = []) {
   if (!row.name || !/^[A-Za-z_]\w*$/.test(row.name)) throw new Error('Enter a valid process identifier.');
   if (library.processes.some(other => other.name === row.name && other.id !== row.id &&
     (other.scope ?? '') === (row.scope ?? ''))) throw new Error('The process name is already in use.');
   const previous = library.processes.find(other => other.id === row.id);
   const edited = !!previous && previous.expression !== row.expression;
+  if (previous && edited) library = rebaseInteractionSites(library,row.id,String(previous.expression),String(row.expression));
   const stored = previous?.references as RecordData[] | undefined;
   if (stored && (edited || stored.some(r => r.targetProcessId === null))) row = { ...row, references: stored };
   if (previous && previous.name !== row.name && edited)

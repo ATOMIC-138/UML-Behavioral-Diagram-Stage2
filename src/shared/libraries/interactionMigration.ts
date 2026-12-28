@@ -9,6 +9,7 @@ import type { TransitionEdge } from '../../types/graph';
 import { publishInteraction, siteIdentity } from './interaction';
 import { triggerLabels } from './condition';
 import type { Library, RecordData } from './model';
+import { captureSequenceConstraints } from './sequenceConstraints';
 
 type Snapshot = Record<string, unknown>;
 type Drawings = Partial<Record<'sequence' | 'activity' | 'state-machine', Snapshot>>;
@@ -116,6 +117,11 @@ export function migrateInteractions(initial: Library, drawings: Drawings) {
       const local = fromSmdTransition({ ...edge, ...transitionLabelFields(raw) },edge.sourceInteractionId || edge.id);
       add('smd',edge.id,local,definitions[local.id],typeof modelId === 'string' ? modelId : undefined,edge.triggerEvents,edge.sourceInteractionId);
     }
+  }
+  if (drawings.sequence) {
+    const captured = captureSequenceConstraints(library, drawings.sequence);
+    library = captured.library;
+    warnings.push(...captured.warnings);
   }
   return { library, warnings };
 }

@@ -164,7 +164,7 @@ export function checkLibraryGraph(input: ActivityEditorInput, context: Context) 
     const binding = node.libraryBinding as Context | undefined;
     if (!binding) continue;
     const usage = lib.usages.find(u=>u.id===binding.usageId);
-    if (!usage || binding.libraryId!==lib.libraryId || usage.interactionId!==binding.interactionId ||
+    if (!usage || binding.libraryId!==lib.libraryId || usage.interactionId!==binding.interactionId || usage.conditionId!==binding.conditionId ||
         !lib.interactions.some(i=>i.id===usage.interactionId) || binding.siteId!==node.usageId ||
         !(usage.sites as RecordData[]).some(s=>s.id===node.usageId)) throw Error('Invalid occurrence');
     const a = node.invocation as Context | undefined;

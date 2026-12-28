@@ -90,3 +90,22 @@ it('isolates saved revisions, parked work, unavailable workspaces and replacemen
   expect(projectCanvases(session, () => undefined).canvases).toEqual([]);
   expect(projectCanvases({...saved,revisions:[]}, () => ({closed:true})).issues).toHaveLength(2);
 });
+
+
+it('requires real PA syntax and correct interaction ordinal, not a matching substring', () => {
+  const lib=fixture();
+  const site={id:'PA',processId:'P2',token:'i1',start:0,end:2,ordinal:0};
+  lib.usages[0].sites=[site];
+  lib.usages[1].sites=[];
+  lib.processes[1].expression='i1 >> i1';
+  const lookup=()=>occurrenceIndex(lib,[]).get('U1')!;
+  expect(lookup().entries.map(e=>e.id)).toEqual(['PA']);
+  site.ordinal=1;
+  expect(lookup().entries).toEqual([]);
+  site.ordinal=0;
+  lib.processes[1].expression='i123';
+  expect(lookup().entries).toEqual([]);
+  lib.processes[1].expression='ref i1';
+  site.start=4;site.end=6;
+  expect(lookup().entries).toEqual([]);
+});

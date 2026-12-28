@@ -1,4 +1,5 @@
 import type { Library, RecordData } from './model';
+import { parseProcess, type ProcessNode } from '../../conversion/processLanguage';
 import type { Kind, Session } from '../namedViews/types';
 import { asWork, materialize, resolveRevision } from '../namedViews/store';
 
@@ -61,6 +62,23 @@ export function occurrenceIndex(library: Library, canvases: Canvas[]) {
   }
   const processes = new Map(library.processes.map(p => [p.id, p]));
   const spans = new Map<string, number>();
+  const syntax = new Map<string, { interactions: ProcessNode[]; refs: ProcessNode[] }>();
+  function parsedAnchors(owner: RecordData) {
+    if (!syntax.has(owner.id)) {
+      const result = { interactions: [] as ProcessNode[], refs: [] as ProcessNode[] };
+      function visit(node: ProcessNode) {
+        if (node.kind === 'interaction') result.interactions.push(node);
+        if (node.kind === 'ref') result.refs.push(node);
+        node.children.forEach(visit);
+        node.attributes?.forEach(attribute => attribute.bodies.forEach(visit));
+      }
+      const { ast } = parseProcess(String(owner.expression));
+      if (ast) visit(ast);
+      result.interactions.sort((a,b) => a.operator.span.start.offset - b.operator.span.start.offset);
+      syntax.set(owner.id, result);
+    }
+    return syntax.get(owner.id)!;
+  }
   const span = (owner: unknown, item: RecordData) => JSON.stringify([owner, item.start, item.end]);
   const countSpan = (owner: unknown, item: RecordData) => {
     const key = span(owner, item);
@@ -68,10 +86,15 @@ export function occurrenceIndex(library: Library, canvases: Canvas[]) {
   };
   for (const owner of library.processes) for (const ref of list(owner.references)) countSpan(owner.id, ref);
   for (const usage of library.usages) for (const site of list(usage.sites)) countSpan(site.processId, site);
-  function anchor(owner: RecordData, call: RecordData, targets: Results[]) {
+  function anchor(owner: RecordData, call: RecordData, targets: Results[], reference = false) {
     const text = String(owner.expression);
     const { start, end, token } = call;
-    if (spans.get(span(owner.id, call)) !== 1 ||
+    const parsed = parsedAnchors(owner);
+    const matching = (reference ? parsed.refs.map(n => n.reference) : parsed.interactions.map(n => n.operator))
+      .filter(n => n?.text === token);
+    const position = matching.findIndex(n => n?.span.start.offset === start && n?.span.end.offset === end);
+    if (position < 0 || (!reference && call.ordinal !== position) ||
+        spans.get(span(owner.id, call)) !== 1 ||
         typeof start !== 'number' || typeof end !== 'number' || !Number.isInteger(start) ||
         !Number.isInteger(end) || start < 0 || end <= start || end > text.length || text.slice(start, end) !== token) {
       for (const result of targets) result.issues.push('Missing or stale PA anchor ' + call.id);
@@ -84,7 +107,7 @@ export function occurrenceIndex(library: Library, canvases: Canvas[]) {
   }
   for (const owner of library.processes) for (const ref of list(owner.references)) {
     if (typeof ref.targetProcessId === 'string' && processes.has(ref.targetProcessId))
-      anchor(owner, ref, [bucket(ref.targetProcessId)]);
+      anchor(owner, ref, [bucket(ref.targetProcessId)], true);
   }
   type Site = { site: RecordData; usage: RecordData; targets: Results[] };
   const sites = new Map<string, Site>();
@@ -162,6 +185,8 @@ export function occurrenceIndex(library: Library, canvases: Canvas[]) {
         if (!match) continue;
         const { site, usage, targets } = match;
         if (matches.length !== 1 || (direct != null && (direct !== site.id || counts.get(direct) !== 1)) ||
+            (site.legacy && direct == null && (!site.localId ||
+              site.localId !== (kind === 'state-machine' ? item.sourceInteractionId ?? item.id : item.interaction ?? item.id))) ||
             (site.diagram && site.diagram !== codes[kind]) ||
             (libraryLink.libraryId && libraryLink.libraryId !== library.libraryId) ||
             (libraryLink.processId && site.processId && site.processId !== libraryLink.processId) ||

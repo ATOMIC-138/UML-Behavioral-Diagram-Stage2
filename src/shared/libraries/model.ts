@@ -60,7 +60,26 @@ export function readLibrary(value: unknown): Library {
         throw new Error(row.id + ': a usage requires an interaction, nullable condition and wrapper, and sites.');
       }
       if (kind === 'processes') row.references.forEach(checkId);
-      if (kind === 'usages') row.sites.forEach(checkId);
+      if (kind === 'usages') {
+        row.sites.forEach(checkId);
+        for (const site of row.sites) {
+          if (site.activityInterrupts !== undefined && (!Array.isArray(site.activityInterrupts) || site.activityInterrupts.some((item:unknown)=>
+            !object(item) || !['processId','occurrenceId','regionId','exitEdgeId','sourceOccurrenceId','targetOccurrenceId'].every(key=>id(item[key])) ||
+            item.occurrenceId!==site.id || item.processId!==site.processId ||
+            (['observedEdgeId','observedSourceOccurrenceId','observedTargetOccurrenceId'].some(k=>item[k]!==undefined) &&
+              (!['observedEdgeId','observedSourceOccurrenceId','observedTargetOccurrenceId'].every(k=>id(item[k])) || item.observedSourceOccurrenceId!==site.id)) || !Array.isArray(item.memberOccurrenceIds) ||
+            !item.memberOccurrenceIds.length || !item.memberOccurrenceIds.every(id) || new Set(item.memberOccurrenceIds).size!==item.memberOccurrenceIds.length ||
+            !item.memberOccurrenceIds.includes(String(item.occurrenceId)) || !item.memberOccurrenceIds.includes(String(item.sourceOccurrenceId)) || item.memberOccurrenceIds.includes(String(item.targetOccurrenceId)))))
+            throw Error(site.id+': invalid AD interrupt metadata.');
+          if (site.sequenceOrderings === undefined) continue;
+          if (!Array.isArray(site.sequenceOrderings) || site.sequenceOrderings.some((item: unknown) =>
+              !object(item) || !['nativeOrderingId','diagramId','beforeOccurrenceId','afterOccurrenceId','beforeElement','afterElement'].every(key=>id(item[key])) ||
+              item.beforeOccurrenceId !== site.id || !['send','receive'].includes(String(item.beforeEnd)) ||
+              !['send','receive'].includes(String(item.afterEnd)) ||
+              (item.scope !== null && (!object(item.scope) || !['frame','operand'].includes(String(item.scope.kind)) || !id(item.scope.element)))))
+            throw Error(site.id + ': invalid SD ordering metadata.');
+        }
+      }
     }
   }
   if (value.importSources !== undefined) {
@@ -86,12 +105,12 @@ const targetKinds: Record<string, Collection> = {
   conditionId: 'conditions', usageId: 'usages', operationId: 'structure', typeId: 'structure',
 };
 const otherReferences = new Set(['ownerId', 'propertyId', 'targetId', 'occurrenceId', 'siteId',
-  'beforeOccurrenceId', 'afterOccurrenceId', 'signalId', 'parameterId', 'roleId', 'portId',
+  'beforeOccurrenceId', 'afterOccurrenceId', 'sourceOccurrenceId', 'targetOccurrenceId', 'observedSourceOccurrenceId', 'observedTargetOccurrenceId', 'signalId', 'parameterId', 'roleId', 'portId',
   'operationRefId', 'signalRefId', 'receiverTypeId', 'receiverRoleId', 'sourceId', 'subjectId',
   'baseTypeId', 'localTypeId', 'unitId', 'quantityKindId', 'classifierId', 'redefinesId',
   'definingFeatureId', 'defaultLiteralId', 'associationId', 'behaviorId']);
 const referenceLists = new Set(['parameterIds', 'literalIds', 'redefinedIds', 'slotIds',
-  'participantIds', 'connectorPropertyIds', 'portPath', 'providedInterfaceIds', 'requiredInterfaceIds']);
+  'memberOccurrenceIds', 'participantIds', 'connectorPropertyIds', 'portPath', 'providedInterfaceIds', 'requiredInterfaceIds']);
 
 function walk(value: unknown, visit: (record: Record<string, unknown>, key: string, child: unknown) => void) {
   if (Array.isArray(value)) {
@@ -142,10 +161,22 @@ export function libraryIssues(library: Library): string[] {
     for (const row of library[kind]) {
       if (kind === 'conditions' && row.propertyId != null && !id(row.propertyId))
         issues.push(row.id + '.propertyId: expected a structural property ID');
+      if (kind==='usages') for (const site of row.sites as RecordData[]) {
+        for (const r of (site.activityInterrupts??[]) as RecordData[]) {
+          for (const siteId of [r.occurrenceId,r.sourceOccurrenceId,r.targetOccurrenceId,...r.memberOccurrenceIds as string[], ...[r.observedSourceOccurrenceId,r.observedTargetOccurrenceId].filter(Boolean)]) {
+            const target=indexed.get(String(siteId));
+            const hit=target?.kind==='usages' && (target.row.sites as RecordData[]).find(s=>s.id===siteId);
+            if(!hit || hit.processId!==r.processId) issues.push(site.id+'.activityInterrupts: occurrence not in the same process '+siteId);
+          }
+        }
+      }
       for (const link of links(row)) {
         const target = indexed.get(link.target);
         if (!target || (link.kind && (target.kind !== link.kind || target.row.id !== link.target))) {
           issues.push(row.id + '.' + link.field + ': unresolved target ' + link.target);
+        } else if (['occurrenceId','beforeOccurrenceId','afterOccurrenceId','sourceOccurrenceId','targetOccurrenceId','observedSourceOccurrenceId','observedTargetOccurrenceId','memberOccurrenceIds'].includes(link.field) &&
+            (target.row.id === link.target || !['usages','processes'].includes(target.kind))) {
+          issues.push(row.id + '.' + link.field + ': expected a stable occurrence ID, got ' + link.target);
         } else if (kind === 'conditions' && link.field === 'propertyId' &&
             (target.kind !== 'structure' || target.row.id !== link.target ||
              (target.row.recordFamily !== undefined && target.row.recordFamily !== 'features') ||
