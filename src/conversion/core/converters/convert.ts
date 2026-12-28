@@ -4,6 +4,7 @@ import type { ConversionResult } from "../application/result-types";
 import type { ConversionDocument, ProcessNode } from "./conversion-model";
 import { findConversionRule } from "./rules";
 import { createParallelCompletionCheck } from "./parallel-completion";
+import { compareConversionTraces, weakSequenceOrderIndexes } from "../semantic/lts";
 import {
   formatAugmentedInteraction,
   formatRegionAttributes,
@@ -22,6 +23,8 @@ interface RenderedNode {
 
 interface RenderOptions extends ConvertOptions {
   branchesContinue: ReturnType<typeof createParallelCompletionCheck>;
+  synthesizedParallelNodes: WeakSet<ProcessNode>;
+  interactionParticipants?: Record<string, string[]>;
 }
 
 const PRECEDENCE: Record<ProcessNode["kind"], number> = {
@@ -63,6 +66,53 @@ function openParallelWarning(
   );
 }
 
+function renderParticipantOrders(
+  interactions: ProcessNode[],
+  ruleId: string,
+  options: RenderOptions,
+  equationName: string,
+  diagnostics: Diagnostic[],
+  appliedRules: Set<string>,
+): RenderedNode | null {
+  if (interactions.some((interaction) => interaction.kind !== "interaction")) {
+    diagnostics.push(warning("CONVERSION_WEAK_SEQUENCE_INTERACTION_UNSUPPORTED",
+      "Participant-constrained sequencing currently requires interactions only.", equationName));
+    return null;
+  }
+  if (!options.interactionParticipants || interactions.some((interaction) =>
+    interaction.kind !== "interaction" || options.interactionParticipants?.[interaction.name] === undefined)) {
+    diagnostics.push(warning("CONVERSION_SEQUENCE_PARTICIPANTS_REQUIRED",
+      "Cannot linearize participant-constrained sequencing without participant membership for every interaction.", equationName));
+    return null;
+  }
+  if (interactions.length > 8) {
+    diagnostics.push(warning("CONVERSION_SEQUENCE_TOO_LARGE",
+      "Cannot linearize more than eight interactions within the configured conversion bound.", equationName));
+    return null;
+  }
+  const participants = interactions.map((interaction) =>
+    options.interactionParticipants![interaction.kind === "interaction" ? interaction.name : ""]!,
+  );
+  const orders = weakSequenceOrderIndexes(participants);
+  if (!orders) {
+    diagnostics.push(warning("CONVERSION_SEQUENCE_TOO_MANY_ORDERS",
+      "The sequence has too many legal linearizations to convert safely.", equationName));
+    return null;
+  }
+  const branches = orders.map((order) => {
+    const rendered = order.map((index) => renderNode(interactions[index], options, equationName, diagnostics, appliedRules));
+    if (rendered.some((item) => item === null)) return null;
+    return (rendered as RenderedNode[]).map((item) => item.text).join(" . ");
+  });
+  if (branches.some((branch) => branch === null)) return null;
+  const expressions = branches as string[];
+  appliedRules.add(ruleId);
+  return {
+    text: expressions.length === 1 ? expressions[0] : expressions.map((expression) => `(${expression})`).join(" alt "),
+    precedence: expressions.length === 1 ? PRECEDENCE.sequence : PRECEDENCE.alternative,
+  };
+}
+
 function renderNode(
   node: ProcessNode,
   options: RenderOptions,
@@ -70,7 +120,18 @@ function renderNode(
   diagnostics: Diagnostic[],
   appliedRules: Set<string>,
 ): RenderedNode | null {
-  const rule = findConversionRule(options.source, options.target, node.kind);
+  const participantOrderedChain = node.kind === "continuation_chain" && options.source !== options.target &&
+    node.elements.length > 1 && node.elements.every((element) => element.kind === "interaction" &&
+      options.interactionParticipants?.[element.name] !== undefined);
+  const rule = participantOrderedChain
+    ? { id: `common.continuation-chain.${options.source.toLowerCase()}-to-${options.target.toLowerCase()}.linearize`, source: options.source, target: options.target, construct: "continuation_chain" as const, action: "transform" as const, description: "Expand interaction-only continuation chains into participant-constrained strict-order alternatives." }
+    : node.kind === "extension" && node.construct === "weak_sequence" && options.source === "SD" && options.target !== "SD"
+    ? { id: `sd.weak-sequence.to-${options.target.toLowerCase()}.linearize`, source: "SD" as const, target: options.target, construct: "extension" as const, action: "transform" as const, description: "Expand SD weak sequencing into participant-constrained strict-order alternatives." }
+    : node.kind === "extension" && node.construct === "weak_sequence" && options.source === "SD" && options.target === "SD"
+      ? { id: "sd.weak-sequence.preserve", source: "SD" as const, target: "SD" as const, construct: "extension" as const, action: "preserve" as const, description: "Preserve SD weak sequencing and its interaction order within SD." }
+    : node.kind === "parallel" && options.synthesizedParallelNodes.has(node)
+    ? { id: `assignment.ad-fork-join.to-${options.target.toLowerCase()}.parallel-completion`, source: options.source, target: options.target, construct: "parallel" as const, action: "transform" as const, description: "Preserve the parallel completion proven by an adjacent AD fork/join pair." }
+    : findConversionRule(options.source, options.target, node.kind);
   if (!rule) {
     diagnostics.push(
       warning(
@@ -145,9 +206,25 @@ function renderNode(
         );
       }
       return { text: `ref ${node.target}`, precedence: PRECEDENCE.reference };
-    case "extension":
-      return null;
+    case "extension": {
+      if (node.construct !== "weak_sequence" || node.payload?.construct !== "weak_sequence") return null;
+      const weakSequence = node.payload;
+      if (options.source === "SD" && options.target !== "SD") {
+        return renderParticipantOrders(weakSequence.interactions, rule.id, options, equationName, diagnostics, appliedRules);
+      }
+      const interactions = weakSequence.interactions.map((interaction) =>
+        renderNode(interaction, options, equationName, diagnostics, appliedRules),
+      );
+      if (interactions.some((interaction) => interaction === null)) return null;
+      return {
+        text: (interactions as RenderedNode[]).map((interaction) => interaction.text).join(" seq "),
+        precedence: PRECEDENCE.extension,
+      };
+    }
     case "continuation_chain": {
+      if (rule.action === "transform" && participantOrderedChain) {
+        return renderParticipantOrders(node.elements, rule.id, options, equationName, diagnostics, appliedRules);
+      }
       const elements: ProcessNode[] = [];
       for (let index = 0; index < node.elements.length; index += 1) {
         const element = node.elements[index];
@@ -170,7 +247,9 @@ function renderNode(
           if (transformRule?.action === "transform") {
             appliedRules.add(transformRule.id);
           }
-          elements.push({ kind: "parallel", branches: element.branches });
+          const parallel: ProcessNode = { kind: "parallel", branches: element.branches };
+          options.synthesizedParallelNodes.add(parallel);
+          elements.push(parallel);
           index += 1;
           continue;
         }
@@ -237,6 +316,12 @@ function renderNode(
         appliedRules,
       );
     case "region": {
+      const formSpecific = node.attributes.filter((attribute) => attribute.kind === "defer" || attribute.kind === "invariant");
+      if (formSpecific.length && (options.source !== "SMD" || options.target !== "SMD")) {
+        diagnostics.push(warning("CONVERSION_UNSUPPORTED_REGION_ATTRIBUTE",
+          `Cannot preserve SMD region attributes from ${options.source} to ${options.target}.`, equationName));
+        return null;
+      }
       const expression = renderNode(
         node.expression,
         options,
@@ -346,6 +431,8 @@ export function convertDocument(
   const renderOptions: RenderOptions = {
     ...options,
     branchesContinue: createParallelCompletionCheck(document),
+    synthesizedParallelNodes: new WeakSet(),
+    ...(document.interactionParticipants ? { interactionParticipants: document.interactionParticipants } : {}),
   };
   const outputEquations: string[] = [];
   let unsupported = false;
@@ -426,6 +513,23 @@ export function convertDocument(
     };
   }
 
+  const behavior = compareConversionTraces(document, parsed.ast, undefined, options.source, options.target);
+  const behaviorEquivalence = behavior.equivalent === true
+    ? "equivalent"
+    : behavior.equivalent === false ? "different" : "inconclusive";
+  if (behavior.equivalent === null) {
+    diagnostics.push({
+      code: "CONVERSION_BEHAVIOR_UNVERIFIED",
+      severity: "information",
+      message: `Syntax and target compatibility passed, but common-LTS trace comparison is inconclusive: ${behavior.source.reason ?? behavior.target.reason ?? "unsupported semantics"}`,
+    });
+  } else if (!behavior.equivalent) {
+    diagnostics.push(warning(
+      "CONVERSION_BEHAVIOR_CHANGED",
+      "The generated target has a different trace set in the supported common-LTS model.",
+    ));
+  }
+
   return {
     status: diagnostics.some(
       (diagnostic) => diagnostic.severity !== "information",
@@ -438,5 +542,6 @@ export function convertDocument(
     appliedRules: [...appliedRules],
     reparsed: true,
     targetAst: parsed.ast,
+    behaviorEquivalence,
   };
 }

@@ -41,11 +41,30 @@ describe('Task 7 R shared conversion core', () => {
     expect(project).toEqual(original);
   });
 
-  it('reports a recognized extension without an equivalent target rule', () => {
+  it('uses interaction participant context to convert SD weak sequencing safely', () => {
     const project = { ...orderPreparation, source: 'System = i1 seq i2 . C' };
     const original = structuredClone(project);
-    expect(() => convertDiagram(project, 'sequence', 'activity'))
-      .toThrow(/SD → AD: CONVERSION_UNSUPPORTED_CONSTRUCT.*weak_sequence.*no conversion rule/);
+    const converted = convertDiagram(project, 'sequence', 'activity');
+    expect(converted.kind).toBe('activity');
+    expect(JSON.parse(converted.file).meta.source).toBe('System = (i1 . i2) . C');
+    expect(project).toEqual(original);
+  });
+
+  it('expands independent SD weak-sequence interactions to all legal AD orders', () => {
+    const project = {
+      name: 'Independent interactions',
+      source: 'System = i1 seq i2 . C',
+      context: {
+        participants: ['Client', 'Ledger', 'Stock', 'Courier'],
+        interactions: {
+          i1: { from: 'Client', to: 'Ledger' },
+          i2: { from: 'Stock', to: 'Courier' },
+        },
+      },
+    };
+    const original = structuredClone(project);
+    const converted = convertDiagram(project, 'sequence', 'activity');
+    expect(JSON.parse(converted.file).meta.source).toBe('System = ((i1 . i2) alt (i2 . i1)) . C');
     expect(project).toEqual(original);
   });
 
@@ -80,7 +99,7 @@ describe('Task 7 R shared conversion core', () => {
     }
   });
 
-  it('requires a complete SD result for a referenced combined fragment', () => {
+  it('converts a named SMD alternative to an SD combined fragment', () => {
     const source = 'Prepare = i1 . C\nWrap = ((ref Prepare) alt (i2 . C))\nSystem = ref Wrap >> (i3 . C)';
     const project = { ...orderPreparation, source };
     const original = structuredClone(project);

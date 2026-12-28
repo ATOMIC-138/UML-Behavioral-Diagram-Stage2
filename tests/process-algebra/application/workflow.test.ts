@@ -78,7 +78,43 @@ describe("application workflow", () => {
       SEMANTIC_DIAGNOSTIC_CODES.undefinedReference,
       "CONVERSION_INCOMPLETE_SOURCE",
       "CONVERSION_UNRESOLVED_REFERENCE",
+      "CONVERSION_BEHAVIOR_UNVERIFIED",
     ]);
+    expect(result.behaviorEquivalence).toBe("inconclusive");
+  });
+
+  it.each([
+    ["direct tail recursion", "System = i1 . ref System"],
+    ["mutual tail recursion", "System = i1 . ref Next\nNext = i2 . ref System"],
+  ])("coinductively verifies structurally preserved %s", (_label, source) => {
+    const result = convertSource(source, "SMD", "SD");
+    expect(result.output).not.toBeNull();
+    expect(result.behaviorEquivalence).toBe("equivalent");
+    expect(result.diagnostics.map(({ code }) => code)).not.toContain("CONVERSION_BEHAVIOR_UNVERIFIED");
+  });
+
+  it("keeps recursive conversions with alternative semantics inconclusive", () => {
+    const result = convertSource("System = (i1 alt i2) . ref System", "SMD", "SD");
+    expect(result.output).not.toBeNull();
+    expect(result.behaviorEquivalence).toBe("inconclusive");
+  });
+
+  it("coinductively verifies recursive alternatives when every converted branch retains an explicit guard", () => {
+    const source = "System = (guard[x], -, behavior[i1]) alt (guard[!x], -, behavior[i2]) . ref System";
+    const result = convertSource(source, "SMD", "SD");
+    expect(result.output).not.toBeNull();
+    expect(result.behaviorEquivalence).toBe("equivalent");
+  });
+
+  it.each([
+    ["alternative", "System = (i1 alt i2) . ref System", "SMD"],
+    ["parallel", "System = i1 par ref System", "SMD"],
+    ["continuation chain", "System = i1 >> ref System", "SMD"],
+    ["activity fork/join", "System = fork(i1, ref System) >> join", "AD"],
+  ] as const)("coinductively verifies structurally preserved same-form recursive %s", (_label, source, form) => {
+    const result = convertSource(source, form, form);
+    expect(result.output).not.toBeNull();
+    expect(result.behaviorEquivalence).toBe("equivalent");
   });
 
   it("uses target-specific synchronized-parallel rules in the real workflow", () => {
@@ -99,6 +135,17 @@ describe("application workflow", () => {
     );
     expect(smd.reparsed).toBe(true);
     expect(ad.reparsed).toBe(true);
+  });
+
+  it.each([
+    ["SMD", "AD", "System = (i1 . C) par (i2 . C)"],
+    ["SD", "AD", "System = (i1 . C) par (i2 . C)"],
+    ["AD", "SMD", "System = fork(i1 . C, i2 . C) >> join"],
+    ["AD", "SD", "System = fork(i1 . C, i2 . C) >> join"],
+  ] as const)("trace-checks closed parallel synchronization from %s to %s", (sourceForm, targetForm, source) => {
+    const result = convertSource(source, sourceForm, targetForm);
+    expect(result.output).not.toBeNull();
+    expect(result.behaviorEquivalence).toBe("equivalent");
   });
 
   it("lowers the supported AD default fork/join pattern through the real workflow", () => {

@@ -1,5 +1,6 @@
 import { DIAGRAM_FORMATS, type DiagramKind, type DiagramProcessAlgebra } from '../shared/diagramContract';
 import { analyzeSource, convertSource } from './core/application/workflow';
+import { provideConversionDocument } from './core/semantic/to-conversion-document';
 import type { DiagramType } from './core/shared/types';
 import { readBehavior, type Behavior } from './behavior';
 import { readRevisedBehavior } from './revisedBehavior';
@@ -46,6 +47,18 @@ function requireSequenceReferenceDefinitions(document: ReturnType<typeof sequenc
 }
 
 type PreviewSyntax = Pick<CheckOptions, 'allowRecordedPrecedence'>;
+
+function interactionParticipantMap(context: Record<string, unknown>): Record<string, string[]> {
+  const source = record(context.interactions ?? context);
+  const result: Record<string, string[]> = {};
+  for (const [name, raw] of Object.entries(source)) {
+    const item = record(raw);
+    const participants = [item.from, item.sender, item.to, item.receiver]
+      .filter((value): value is string => typeof value === 'string' && value.length > 0);
+    if (participants.length) result[name] = [...new Set(participants)];
+  }
+  return result;
+}
 
 function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKind, to: ConvertibleDiagramKind, allowSame: boolean, syntax?: PreviewSyntax): DiagramConversion {
   const sourceType = types[from];
@@ -124,7 +137,11 @@ function buildDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKi
       const model = requireSequenceReferenceDefinitions(revisedSequence(project, expanded, checkOptions));
       return { kind: to, name: project.name, file: JSON.stringify(model) };
     }
-    const result = convertSource(expanded, sourceType, targetType);
+    const participants = interactionParticipantMap(project.context);
+    const result = convertSource(expanded, sourceType, targetType, (ast) => {
+      const document = provideConversionDocument(ast);
+      return Object.keys(participants).length ? { ...document, interactionParticipants: participants } : document;
+    });
     let parsed: { name: string; body: Behavior; definitions: Map<string, Behavior> };
     let outputSource: string;
     if (result.status !== 'success' || !result.targetAst || result.output === null) {

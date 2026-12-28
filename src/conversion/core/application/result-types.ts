@@ -21,4 +21,6 @@ export interface ConversionResult {
   reparsed: boolean;
   /** The generated target equations, parsed while validating the output. */
   targetAst?: ProgramNode;
+  /** Bounded common-LTS trace comparison; inconclusive cases are never called equivalent. */
+  behaviorEquivalence?: "equivalent" | "different" | "inconclusive";
 }
