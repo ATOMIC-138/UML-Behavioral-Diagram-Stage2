@@ -88,6 +88,8 @@ export interface SemanticEquation {
 
 export interface ConversionDocument {
   equations: SemanticEquation[];
+  /** Optional SD participant membership used to validate `seq` weak ordering. */
+  interactionParticipants?: Record<string, string[]>;
   /** Completeness result supplied by Member B; omitted means unknown. */
   completeness?: "complete" | "incomplete" | "unknown";
   /** Diagnostics from Member B's semantic analysis, passed through as-is. */
