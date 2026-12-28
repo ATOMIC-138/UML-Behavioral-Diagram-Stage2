@@ -41,6 +41,29 @@ describe('Task 7 R shared conversion core', () => {
     expect(project).toEqual(original);
   });
 
+  it.each([
+    ['state-machine', 'activity'], ['activity', 'state-machine'],
+    ['state-machine', 'sequence'], ['sequence', 'state-machine'],
+    ['activity', 'sequence'], ['sequence', 'activity'],
+  ] as const)('converts a context-only reference from %s to %s', (from, to) => {
+    const project = {
+      ...orderPreparation,
+      source: 'System = ref Prepare',
+      context: {
+        ...orderPreparation.context,
+        definitions: { Prepare: { kind: 'SMD', source: 'i1 . C' } },
+      },
+    };
+    const converted = convertDiagram(project, from, to);
+    expect(converted.kind).toBe(to);
+    const document = JSON.parse(converted.file);
+    expect(document).toBeTruthy();
+    if (to === 'sequence') {
+      expect(document.references).toEqual(expect.arrayContaining([expect.objectContaining({ targetDiagramId: 'Prepare' })]));
+      expect(document.interactionDefinitions.Prepare.messages).toEqual(expect.arrayContaining([expect.objectContaining({ interaction: 'i1' })]));
+    }
+  });
+
   it('uses interaction participant context to convert SD weak sequencing safely', () => {
     const project = { ...orderPreparation, source: 'System = i1 seq i2 . C' };
     const original = structuredClone(project);
